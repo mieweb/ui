@@ -782,6 +782,17 @@ interface MessageRowProps {
   renderMessageMedia?: SuperChatRenderMessageMedia;
   /** The box an attachment card fits in, a CSS length (SuperChat's `mediaMaxSize`). */
   mediaMaxSize?: string;
+  /**
+   * Threaded rendering. Forces left alignment (so indentation reads as a tree)
+   * and enables the reply-collapse control. Bubble colors still reflect `isSelf`.
+   */
+  threaded?: boolean;
+  /** Number of nested replies under this message; shows the collapse toggle when > 0. */
+  replyCount?: number;
+  /** Whether this message's replies are currently collapsed. */
+  collapsed?: boolean;
+  /** Toggle this message's collapsed state. */
+  onToggleReplies?: () => void;
 }
 
 /** English defaults for {@link SuperChatAttachmentLabels}. */
@@ -855,6 +866,10 @@ export const MessageRow = React.memo(function MessageRow({
   scheduledLabel = 'Scheduled',
   renderMessageMedia,
   mediaMaxSize = '18rem',
+  threaded = false,
+  replyCount = 0,
+  collapsed = false,
+  onToggleReplies,
 }: MessageRowProps) {
   const streaming = message.status === 'streaming';
   const hasMedia = (message.media?.length ?? 0) > 0;
@@ -1197,6 +1212,11 @@ export const MessageRow = React.memo(function MessageRow({
       : []),
   ];
 
+  // Threaded mode left-aligns every row so indentation reads as a tree; the
+  // bubble variant still reflects `isSelf`, keeping self/other colors native.
+  const alignSelf = isSelf && !threaded;
+  const showReplyToggle = threaded && replyCount > 0;
+
   // Edit and Copy sit beside the message's bubble, in the avatar's column on
   // the outer side, level with the bubble and out of the row's flow, so the
   // bubble keeps its edge in line with the attachments under it. A message
@@ -1208,11 +1228,11 @@ export const MessageRow = React.memo(function MessageRow({
       data-slot="superchat-message-actions-slot"
       className={cn(
         'absolute inset-y-0 flex w-6 flex-col items-center justify-end gap-0.5',
-        isSelf ? '-end-8' : '-start-8'
+        alignSelf ? '-end-8' : '-start-8'
       )}
     >
       <MessageOverflowMenu
-        isSelf={isSelf}
+        isSelf={alignSelf}
         actions={actions}
         footerVisible={collapseToMenu ? false : footerVisible}
       />
@@ -1220,7 +1240,7 @@ export const MessageRow = React.memo(function MessageRow({
         <MessageActionsBar
           ref={actionsBarRef}
           actions={actions}
-          isSelf={isSelf}
+          isSelf={alignSelf}
         />
       )}
     </div>
@@ -1233,7 +1253,7 @@ export const MessageRow = React.memo(function MessageRow({
       aria-label={`${authorName}, ${formatTime(message.time)}${scheduled ? `, ${scheduled}` : ''}`}
       className={cn(
         'group flex gap-2',
-        isSelf ? 'flex-row-reverse' : 'flex-row'
+        alignSelf ? 'flex-row-reverse' : 'flex-row'
       )}
     >
       {/* The avatar's column; the message's actions sit beside its bubble. */}
@@ -1249,7 +1269,7 @@ export const MessageRow = React.memo(function MessageRow({
       <div
         className={cn(
           'flex min-w-0 flex-1 flex-col gap-1',
-          isSelf && 'items-end'
+          alignSelf && 'items-end'
         )}
       >
         <div
@@ -1258,6 +1278,26 @@ export const MessageRow = React.memo(function MessageRow({
         >
           {/* Each in its own direction: "9:05 AM" must not read "AM 9:05" in
               an RTL page, nor a Latin name take the page's. */}
+          {showReplyToggle && (
+            <button
+              type="button"
+              onClick={onToggleReplies}
+              aria-expanded={!collapsed}
+              aria-label={
+                collapsed
+                  ? `Expand ${replyCount} ${replyCount === 1 ? 'reply' : 'replies'}`
+                  : 'Collapse replies'
+              }
+              data-slot="superchat-thread-toggle"
+              className="-ms-1 inline-flex h-4 w-4 shrink-0 items-center justify-center self-center rounded text-neutral-500 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800"
+            >
+              {collapsed ? (
+                <ChevronRightIcon size={14} aria-hidden="true" />
+              ) : (
+                <ChevronDownIcon size={14} aria-hidden="true" />
+              )}
+            </button>
+          )}
           <span
             dir="auto"
             className="text-xs font-medium"
@@ -1306,7 +1346,7 @@ export const MessageRow = React.memo(function MessageRow({
           <div
             className={cn(
               'relative flex w-full items-center gap-1',
-              isSelf ? 'flex-row-reverse' : 'flex-row'
+              alignSelf ? 'flex-row-reverse' : 'flex-row'
             )}
           >
             {showBubble && actionsSlot}
@@ -1532,7 +1572,7 @@ export const MessageRow = React.memo(function MessageRow({
             data-slot="superchat-message-attachments"
             className={cn(
               'relative flex w-full flex-col gap-1',
-              isSelf ? 'items-end' : 'items-start'
+              alignSelf ? 'items-end' : 'items-start'
             )}
           >
             {!showBubble && actionsSlot}
@@ -1621,6 +1661,17 @@ export const MessageRow = React.memo(function MessageRow({
               role: participant?.kind === 'human' ? 'user' : 'assistant',
             })}
           </div>
+        )}
+        {showReplyToggle && collapsed && (
+          <button
+            type="button"
+            onClick={onToggleReplies}
+            data-slot="superchat-thread-replies"
+            className="mt-0.5 inline-flex items-center gap-1 self-start rounded-full border border-neutral-200 bg-neutral-50 px-2 py-0.5 text-[11px] font-medium text-neutral-600 hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
+          >
+            <ChevronRightIcon size={12} aria-hidden="true" />
+            {replyCount} {replyCount === 1 ? 'reply' : 'replies'}
+          </button>
         )}
       </div>
     </div>
