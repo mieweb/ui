@@ -70,6 +70,12 @@ import {
   RevisionDialog,
   type RevisionView,
 } from './RevisionDialog';
+import {
+  buildThreadTree,
+  collapsibleIds,
+  flattenThreadTree,
+  type ThreadNode,
+} from './thread-tree';
 import type {
   AIRenderTextContent,
   AttachmentKind,
@@ -210,6 +216,16 @@ export interface SuperChatProps {
    * messages) stay responsive. Off by default — enable for long histories.
    */
   virtualized?: boolean;
+  /**
+   * Render replies (messages carrying a `parentId`) as an indented, collapsible
+   * tree instead of a flat list. Siblings stay ordered by `time`; any message
+   * with replies can be collapsed. When omitted, threading turns on
+   * automatically if the conversation contains at least one reply. Threading is
+   * not supported together with `virtualized` (the flat list is used instead).
+   */
+  threaded?: boolean;
+  /** Collapse every thread with replies on first render. Defaults to `false`. */
+  defaultCollapsed?: boolean;
   /** Build hrefs for `ref` thread items. */
   linkBuilder?: SuperChatLinkBuilder;
   /**
@@ -487,6 +503,8 @@ export function SuperChat({
   onComposerError,
   order = 'asc',
   virtualized = false,
+  threaded,
+  defaultCollapsed = false,
   linkBuilder,
   defaultCopyFormat,
   className,
@@ -1153,6 +1171,57 @@ export function SuperChat({
     setRevisionView(undefined);
   }, [conversation.id, activeView, currentParticipantId]);
 
+  // --- Threading (reply tree) ----------------------------------------------
+  // Threading applies to the plain (non-virtualized) path. When `threaded` is
+  // omitted it auto-enables as soon as any message carries a parent.
+  const threadTree = React.useMemo(
+    () => buildThreadTree(conversation.thread),
+    [conversation.thread]
+  );
+  const useThreaded =
+    !virtualized &&
+    threaded !== false &&
+    (threaded === true || threadTree.hasThreading);
+
+  const [collapsedIds, setCollapsedIds] = React.useState<Set<string>>(() =>
+    defaultCollapsed ? collapsibleIds(threadTree.roots) : new Set()
+  );
+  React.useEffect(() => {
+    setCollapsedIds(
+      defaultCollapsed ? collapsibleIds(threadTree.roots) : new Set()
+    );
+  }, [threadTree, defaultCollapsed]);
+
+  const toggleReplies = React.useCallback((id: string) => {
+    setCollapsedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  // Stable per-id toggle handlers keep MessageRow's memoization intact (a fresh
+  // closure each render would re-run the Markdown pipeline for every row).
+  const toggleHandlersRef = React.useRef(new Map<string, () => void>());
+  const getToggleHandler = React.useCallback(
+    (id: string) => {
+      const cache = toggleHandlersRef.current;
+      let handler = cache.get(id);
+      if (!handler) {
+        handler = () => toggleReplies(id);
+        cache.set(id, handler);
+      }
+      return handler;
+    },
+    [toggleReplies]
+  );
+
+  const visibleThreadNodes = React.useMemo(
+    () => flattenThreadTree(threadTree.roots, collapsedIds, order === 'desc'),
+    [threadTree, collapsedIds, order]
+  );
+
   const turnIndex = React.useMemo(
     () =>
       turnStartId && order !== 'desc'
@@ -1161,8 +1230,9 @@ export function SuperChat({
     [orderedThread, turnStartId, order]
   );
 
+  // Threaded rows have no turn wrapper to size.
   const { viewportRef, turnLayout } = useTurnLayout(
-    activeView === 'thread' && !virtualized && turnIndex !== -1
+    activeView === 'thread' && !virtualized && !useThreaded && turnIndex !== -1
       ? turnStartId
       : null
   );
@@ -1180,44 +1250,78 @@ export function SuperChat({
     }
   }, [turnLayout, anchorToTurnStart, prefersReducedMotion, threadRef]);
 
-  const renderMessageRow = (m: SuperChatMessage) => {
+  const rowKey = (m: SuperChatMessage) =>
+    JSON.stringify([conversation.id, currentParticipantId, m.id]);
+
+  // Shared by flat and threaded rows so threading never changes how a message
+  // itself renders.
+  const messageRowProps = (
+    m: SuperChatMessage
+  ): React.ComponentProps<typeof MessageRow> => {
     const sources = replyContexts.get(m.id);
     const isSelf =
       !!currentParticipantId && m.participantId === currentParticipantId;
+    return {
+      message: m,
+      participant: participantById.get(m.participantId),
+      isSelf,
+      renderText,
+      linkBuilder,
+      onReferenceClick,
+      editable,
+      onMessageEdited: handleMessageEdited,
+      defaultCopyFormat,
+      onOpenMedia: handleOpenMedia,
+      openMediaLabel: labels.openMedia,
+      playMediaLabel: labels.playMedia,
+      attachmentLabels: labels,
+      mediaErrorLabel: mediaFeedProps?.labels?.mediaError,
+      mediaRetryLabel: mediaFeedProps?.labels?.retry,
+      messageLabels: rowLabels,
+      onShowRevisions: setRevisionView,
+      replySources: editable && isSelf ? sources : undefined,
+      confirmation: confirmations.byId.get(m.id),
+      onEditingChange: confirmations.onEditingChange,
+      replyStatus: sources
+        ? isReplyReconfirmed(m, sources)
+          ? 'reconfirmed'
+          : 'tentative'
+        : undefined,
+      renderMessageMedia,
+      mediaMaxSize: mediaBox,
+      toolCallGroup: stableToolCallGroup,
+    };
+  };
+
+  const renderMessageRow = (m: SuperChatMessage) => (
+    <MessageRow key={rowKey(m)} {...messageRowProps(m)} />
+  );
+
+  // A single threaded row: indentation + a thread guide for nested replies,
+  // with the collapse control wired through MessageRow.
+  const renderThreadNode = (node: ThreadNode) => {
+    const m = node.message;
+    const hasReplies = node.children.length > 0;
     return (
-      <MessageRow
-        key={JSON.stringify([conversation.id, currentParticipantId, m.id])}
-        message={m}
-        participant={participantById.get(m.participantId)}
-        isSelf={isSelf}
-        renderText={renderText}
-        linkBuilder={linkBuilder}
-        onReferenceClick={onReferenceClick}
-        editable={editable}
-        onMessageEdited={handleMessageEdited}
-        defaultCopyFormat={defaultCopyFormat}
-        onOpenMedia={handleOpenMedia}
-        openMediaLabel={labels.openMedia}
-        playMediaLabel={labels.playMedia}
-        attachmentLabels={labels}
-        mediaErrorLabel={mediaFeedProps?.labels?.mediaError}
-        mediaRetryLabel={mediaFeedProps?.labels?.retry}
-        messageLabels={rowLabels}
-        onShowRevisions={setRevisionView}
-        replySources={editable && isSelf ? sources : undefined}
-        confirmation={confirmations.byId.get(m.id)}
-        onEditingChange={confirmations.onEditingChange}
-        replyStatus={
-          sources
-            ? isReplyReconfirmed(m, sources)
-              ? 'reconfirmed'
-              : 'tentative'
-            : undefined
+      <div
+        key={rowKey(m)}
+        data-slot="superchat-thread-branch"
+        style={
+          node.depth > 0 ? { marginInlineStart: node.depth * 20 } : undefined
         }
-        renderMessageMedia={renderMessageMedia}
-        mediaMaxSize={mediaBox}
-        toolCallGroup={stableToolCallGroup}
-      />
+        className={cn(
+          node.depth > 0 &&
+            'border-s border-neutral-200 ps-3 dark:border-neutral-700'
+        )}
+      >
+        <MessageRow
+          {...messageRowProps(m)}
+          threaded
+          replyCount={node.descendantCount}
+          collapsed={collapsedIds.has(m.id)}
+          onToggleReplies={hasReplies ? getToggleHandler(m.id) : undefined}
+        />
+      </div>
     );
   };
 
@@ -1816,18 +1920,24 @@ export function SuperChat({
                 style={{ marginBlockStart: turnLayout?.inset || undefined }}
               >
                 <div ref={threadContentRef} className="space-y-4">
-                  {(turnIndex === -1
-                    ? orderedThread
-                    : orderedThread.slice(0, turnIndex)
-                  ).map(renderMessageRow)}
-                  {turnIndex !== -1 && (
-                    <div
-                      data-slot="superchat-turn"
-                      className="space-y-4 motion-reduce:transition-none"
-                      style={{ minHeight: turnLayout?.minHeight }}
-                    >
-                      {orderedThread.slice(turnIndex).map(renderMessageRow)}
-                    </div>
+                  {useThreaded ? (
+                    visibleThreadNodes.map(renderThreadNode)
+                  ) : (
+                    <>
+                      {(turnIndex === -1
+                        ? orderedThread
+                        : orderedThread.slice(0, turnIndex)
+                      ).map(renderMessageRow)}
+                      {turnIndex !== -1 && (
+                        <div
+                          data-slot="superchat-turn"
+                          className="space-y-4 motion-reduce:transition-none"
+                          style={{ minHeight: turnLayout?.minHeight }}
+                        >
+                          {orderedThread.slice(turnIndex).map(renderMessageRow)}
+                        </div>
+                      )}
+                    </>
                   )}
                 </div>
               </div>
