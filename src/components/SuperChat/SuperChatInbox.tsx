@@ -23,6 +23,7 @@ import {
   type SuperChatConversationsProps,
 } from './SuperChatConversations';
 import { ResizeHandle } from '../ResizeHandle/ResizeHandle';
+import { findConversation } from './parts';
 import type {
   AIRenderTextContent,
   AttachmentKind,
@@ -296,12 +297,25 @@ export function SuperChatInbox({
     defaultActiveConversationId ?? conversations[0]?.id
   );
   const requestedId = activeConversationId ?? internalActive;
+  const found = findConversation(conversations, requestedId);
+  const foundConversation = found?.conversation;
+  const foundParent = found?.parent;
   // A controlled id the host hasn't loaded (a deep link outside the current
   // page, or still loading) shows the empty panel rather than another
   // conversation; uncontrolled selection still falls back to the first.
-  const active =
-    conversations.find((c) => c.id === requestedId) ??
-    (activeConversationId === undefined ? conversations[0] : undefined);
+  // A nested conversation keeps its parent's name in the panel title so the
+  // context (e.g. which room a date slice belongs to) stays visible.
+  const active = React.useMemo(
+    () =>
+      foundConversation && foundParent
+        ? {
+            ...foundConversation,
+            title: `${foundParent.title} · ${foundConversation.title}`,
+          }
+        : (foundConversation ??
+          (activeConversationId === undefined ? conversations[0] : undefined)),
+    [foundConversation, foundParent, conversations, activeConversationId]
+  );
   // Resolve the active id from the conversation actually shown so the sidebar
   // highlight never disagrees with the panel when `conversations` changes. A
   // controlled id that isn't loaded is still passed down (matching no row), so
