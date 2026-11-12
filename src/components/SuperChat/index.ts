@@ -56,6 +56,7 @@ export type {
   SuperChatMessageLabels,
   SuperChatMessageMediaRenderProps,
   SuperChatRenderMessageMedia,
+  SuperChatThreadLabels,
   SuperChatView,
   SuperChatItemType,
   SuperChatChannel,

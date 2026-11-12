@@ -99,6 +99,8 @@ export interface SuperChatInboxProps {
   threaded?: SuperChatProps['threaded'];
   /** Collapse every thread with replies on first render; see {@link SuperChatProps.defaultCollapsed}. */
   defaultCollapsed?: SuperChatProps['defaultCollapsed'];
+  /** Localized reply-thread text; see {@link SuperChatProps.threadLabels}. */
+  threadLabels?: SuperChatProps['threadLabels'];
   /** Show the conversation sidebar. */
   showSidebar?: boolean;
   /** Heading above the conversation list; `null` hides it. See {@link SuperChatConversationsProps.listTitle}. */
@@ -209,6 +211,7 @@ export function SuperChatInbox({
   virtualized,
   threaded,
   defaultCollapsed,
+  threadLabels,
   showSidebar = true,
   listTitle,
   listHeader,
@@ -397,6 +400,7 @@ export function SuperChatInbox({
           virtualized={virtualized}
           threaded={threaded}
           defaultCollapsed={defaultCollapsed}
+          threadLabels={threadLabels}
           linkBuilder={linkBuilder}
           defaultCopyFormat={defaultCopyFormat}
           onMessageSent={onMessageSent}
