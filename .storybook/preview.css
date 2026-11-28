@@ -1,10 +1,22 @@
 /* Storybook preview styles for dark mode support */
 
-/* Keep fixed-width fixtures inside the available canvas without changing
-   fullscreen application layouts or their descendants' scrolling behavior. */
-.sb-main-centered #storybook-root,
-[data-storybook-frame]:not([data-storybook-frame='fullscreen']) > * {
+/* Defaults must yield to fixtures' own max-w-* utilities. */
+@layer base {
+  .sb-main-centered #storybook-root,
+  [data-storybook-frame]:not([data-storybook-frame='fullscreen']) > * {
+    max-width: 100%;
+  }
+}
+
+/* Inline docs have their own centered flex item around the zoom wrapper. */
+.docs-story div:has(> .innerZoomElementWrapper) {
   max-width: 100%;
+}
+
+/* Wide documentation should scroll locally instead of widening the page. */
+.sbdocs-content pre:not(.sb-unstyled *),
+.catalog-controls {
+  overflow-x: auto;
 }
 
 /* Apply theme background to the entire document */

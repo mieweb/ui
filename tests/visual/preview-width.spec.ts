@@ -99,6 +99,23 @@ test('desktop Textarea keeps its intended width and horizontal centering', async
     .toEqual({ width: 384, centered: true });
 });
 
+test('shared containment preserves a fixture with a tighter width limit', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(storyUrl('editors-textarearich-kerebron--with-variables'));
+  const editor = page.getByRole('textbox', {
+    name: 'Letter body',
+    exact: true,
+  });
+  await expect(editor).toBeVisible();
+  await expect
+    .poll(() =>
+      editor.evaluate((element) => element.getBoundingClientRect().width)
+    )
+    .toBeLessThanOrEqual(672);
+});
+
 test('fixed-width decorators and fixtures fit alongside an already responsive Input', async ({
   page,
 }) => {
