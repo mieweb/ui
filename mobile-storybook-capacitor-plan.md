@@ -5,19 +5,20 @@ Capacitor reference app that demonstrates the same controls in Storybook and on
 an independent application page. Track implementation in
 [issue #841](https://github.com/mieweb/ui/issues/841).
 
-This change adds the plan only. All implementation and validation tasks below
-remain open. Check a task when its implementation and supporting evidence are
-linked from the issue; check each objective only after its phase exit criteria
-are met.
+This change adds the plan only. Implementation and native-device validation
+remain open. The investigation below establishes the starting cause and scope.
+Check a task when its implementation and supporting evidence are linked from the
+issue; check each objective only after its phase exit criteria are met.
 
 ## Starting point and scope
 
 The [reported Textarea story](https://ui.mieweb.org/?path=/story/text-inputs-textarea--default)
 clips the Notes field at the right edge in the
 [original iPhone Safari screenshot](https://github.com/user-attachments/assets/711e7152-d209-4ae5-8826-8551238abd24).
-The screenshot does not establish the root cause. The Default story's fixed
-`w-96` wrapper is a candidate to investigate alongside the manager, iframe,
-decorators, and component sizing.
+The deployed story reproduces this geometry in a narrow Chromium viewport,
+without focusing the input. Both manager and preview already have
+`width=device-width, initial-scale=1` viewport metadata. The width failure is
+shared preview layout behavior; no additional Safari viewport tag is indicated.
 
 Build on the existing
 [mobile sandbox and Safari smoke suite](https://github.com/mieweb/ui/pull/540),
@@ -33,55 +34,128 @@ Document the Android support decision and any follow-up separately. Component
 fixes discovered during testing should stay in focused implementation PRs linked
 to #841.
 
-## Phase 1 Configure and validate Storybook on mobile Safari
+## Root cause and breadth
+
+The centered preview is a flex layout whose `#storybook-root` can retain its
+content's intrinsic width. The Textarea fixture requests `w-96` (384px), the
+shared brand decorator adds 16px padding on each side, and Storybook's root adds
+another 16px on each side: **384 + 32 + 32 = 448px**. At a 390px viewport the
+field starts at x=32 and ends at x=416. The source footer follows the expanded
+parent. The Textarea component itself fills that fixture with `w-full`.
+
+A diagnostic copy of the deployed assets, with only injected CSS changed,
+isolates two constraints: cap the centered root and cap the immediate fixture in
+the shared brand frame. A root-only cap leaves 416px of document width; a
+fixture-only cap leaves 448px. Together they reduce the document to 390px and the
+field to 326px, preserving its 32px inset on both sides.
+
+The smallest shared implementation to validate is one marker on `withBrand`:
+
+```tsx
+data-storybook-frame={context.parameters.layout ?? 'padded'}
+```
+
+and one rule addressing both missing constraints:
+
+```css
+.sb-main-centered #storybook-root,
+[data-storybook-frame]:not([data-storybook-frame='fullscreen']) > * {
+  max-width: 100%;
+}
+```
+
+The diagnostic CSS located the existing brand wrapper structurally; a stable
+marker avoids depending on translation or sandbox wrapper nesting in production.
+Restrict the fixture cap to direct children and preserve fullscreen application
+layouts. Do not force a maximum width on every descendant or hide overflow.
+
+A source audit of **278 CSF files** found **171 outer wrapper declarations in 52
+files** with literal widths of at least 288px and no parent-width cap. Of these,
+122 occur directly in typed story exports and 49 in shared decorators/helpers.
+Common examples are `w-80`, `w-96`, and `w-[400px]`. These are candidates rather
+than a count of failing stories. Smaller widths, dynamic wrappers, internal
+minimum widths, MDX canvases, and the uninitialized datavis submodule are outside
+that count. Centered layout appears in 101 declarations across 93 files.
+
+Representative Chromium measurements using the deployed fixtures:
+
+| Story or presentation             | Viewport | Baseline document width | With shared caps |
+| --------------------------------- | -------: | ----------------------: | ---------------: |
+| Textarea Default, normal canvas   |    390px |                   448px |            390px |
+| AudioPlayer Default               |    390px |                   448px |            390px |
+| Tabs Underline                    |    390px |                   464px |            390px |
+| QuickLinksCard Default            |    320px |                   384px |            320px |
+| Input With Label                  |    320px |                   364px |            320px |
+| Select Default                    |    320px |                   344px |            320px |
+| Textarea mobile sandbox           |    320px |                   400px |            320px |
+| Textarea fullscreen preview       |    320px |                   384px |            320px |
+| Tabs Underline, narrower viewport |    320px |                   464px |            349px |
+
+Desktop Textarea retains its 384px width and centered x=408 position at 1200px
+with either stylesheet. At 390px, QuickLinksCard and Switch SettingsExample
+already fit and retain their dimensions with the caps.
+
+The remaining Tabs overflow at 320px comes from content inside its now-constrained
+wrapper. ScheduleCalendar Day View likewise retains overflow and its internal
+`min-w-[600px]`; coordinate that work with
+[calendar issue #539](https://github.com/mieweb/ui/issues/539). Explicit minimum
+widths in CommandPalette, the text translation demo, and ESheet also need separate
+review. The shared fix addresses fixture containment, not every control's own
+responsive behavior.
+
+These measurements establish a reproducible cause matching the reported Safari
+clipping. They are Chromium diagnostics, not completed iOS Safari or WKWebView
+validation. No production CSS or component implementation has changed.
+
+## Phase 1 Apply the shared preview constraint and validate Safari
 
 **Objective 1**
 
 - [ ] Storybook is configured and verified for mobile Safari, including the
       reported Textarea case, with repeatable regression coverage.
 
-### Investigation and fixes
+### Minimal shared fix and catalog coverage
 
-- [ ] Reproduce the linked production story and the current local static build.
-      Record build/commit, device model, iOS/Safari version, CSS viewport,
-      orientation, text/zoom settings, and keyboard/browser-toolbar state.
-- [ ] Compare the normal manager canvas, mobile sandbox, and fullscreen preview.
-      Measure field bounds and document overflow to distinguish story-wrapper,
-      decorator, manager/iframe, and component problems before choosing a fix.
-- [ ] Audit viewport metadata in both manager and preview documents, responsive
-      widths/padding, dynamic viewport heights, safe areas, and toolbar changes.
-      Preserve the navigation behavior fixed by #575/#621 and user pinch zoom.
-- [ ] Correct the confirmed sizing/configuration problems. Textarea and ordinary
-      form controls must fit their available width without clipped content or
-      unintended horizontal page scrolling; do not mask defects by globally
-      hiding overflow. Document intentional scrolling for wider controls.
-- [ ] Exercise text entry, long content, focus/blur, keyboard open/close, scrolling
-      to the active field, touch targets, and overlay placement. Include Textarea,
-      Input, Select/popover, Modal, and a composed form with accessible labels.
+- [ ] Add the stable brand-frame marker and the two shared width constraints
+      above. Preserve centered desktop dimensions, fullscreen application
+      layouts, pinch zoom, and the navigation behavior fixed by #575/#621.
+- [ ] Verify the normal manager canvas, embedded docs playgrounds, mobile sandbox,
+      and fullscreen component preview. Ensure the rule reaches the fixture
+      through decorator nesting rather than constraining only an outer wrapper.
+- [ ] Sweep the catalog for document overflow at 320, 375, 390, and 430 CSS pixels,
+      starting with the 52 candidate files and smaller Input/Select wrappers.
+      Reuse the common fix where it applies; record intentional
+      scrolling and distinguish internal component defects from fixture defects.
+- [ ] Recheck Tabs at 320px, explicit minimum-width demos, and the calendar case.
+      Link focused follow-up fixes instead of overriding all descendant sizes.
+      Verify text entry, long content, focus/blur, touch targets, Select/popover,
+      Modal, and a composed form after the shared frame changes.
 
 ### Regression coverage and phase exit
 
-- [ ] Add meaningful viewport/bounds and interaction assertions to the existing
-      browser and Appium/XCUITest suites, starting with the Textarea clipping case.
-      Reuse existing infrastructure rather than introduce a second Safari runner.
-- [ ] Cover 320, 375, 390, and 430 CSS-pixel portrait widths in browser checks,
-      plus landscape. Validate representative iPhone Safari sizes natively with
-      browser controls expanded/collapsed, keyboard open/closed, rotation, and
-      larger text. Include desktop and existing navigation regression checks.
-- [ ] Run native Safari on an iOS simulator first, then verify a physical iPhone's
-      keyboard, focus zoom, safe areas, and toolbar behavior. Browser emulation is
-      supplemental evidence, not a substitute for native Safari testing.
+- [ ] Add viewport/bounds assertions for Textarea and representative shared-frame
+      cases to existing browser coverage. Include sandbox and docs nesting,
+      desktop sizing, fullscreen exclusions, and a wider control whose scrolling
+      must remain usable. Reuse the existing Appium/XCUITest Safari runner.
+- [ ] Verify the original case on an iOS simulator, then a physical iPhone.
+      Record build/commit, model, iOS/Safari version, CSS viewport, orientation,
+      text/zoom settings, and browser-toolbar/keyboard state. Include expanded
+      and collapsed browser controls, rotation, larger text, active-field
+      visibility, and native focus/keyboard behavior.
 - [ ] For physical-device work, follow the shared iOS testing skill and
       device-session guard: acquire the global device lease, keep sessions short,
       and verify automation/capture teardown and disconnection before release or
       handoff. Resolve any unverified release before further work or handoff.
 - [ ] Publish the supported configuration and test matrix in the mobile testing
       guide. Link before/after screenshots, viewport measurements, test results,
-      and known gaps from #841. Keep device identifiers and signing material out
-      of committed artifacts.
-- [ ] **Phase 1 exit:** the reported Textarea case fits and remains usable in all
-      three Storybook presentations at the tested sizes; regression checks pass,
-      native Safari evidence is recorded, and remaining limitations are explicit.
+      and remaining exceptions from #841. Keep device identifiers and signing
+      material out of committed artifacts. Browser emulation remains supplemental
+      to native Safari evidence.
+- [ ] **Phase 1 exit:** the shared containment change fixes the reported Textarea
+      case across Storybook presentations; catalog exceptions are documented or
+      linked to focused fixes; regression checks pass; native Safari evidence is
+      recorded. A broader Safari configuration change requires a separately
+      reproduced defect rather than an assumption from this clipping report.
 
 ## Phase 2 Build and validate the Capacitor reference app
 
