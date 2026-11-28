@@ -713,6 +713,7 @@ const withBrand: Decorator = (Story, context) => {
     <>
       {fontLink && <link rel="stylesheet" href={fontLink} />}
       <div
+        data-storybook-frame={context.parameters.layout ?? 'padded'}
         className={`${isMobilePreview ? '' : 'min-h-[200px]'} transition-colors duration-200 ${isDark ? 'dark' : ''} ${isFullscreen || isMobilePreview ? '' : 'p-4'}`}
         style={{
           backgroundColor: semanticColors.background,

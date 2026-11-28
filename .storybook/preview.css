@@ -1,5 +1,12 @@
 /* Storybook preview styles for dark mode support */
 
+/* Keep fixed-width fixtures inside the available canvas without changing
+   fullscreen application layouts or their descendants' scrolling behavior. */
+.sb-main-centered #storybook-root,
+[data-storybook-frame]:not([data-storybook-frame='fullscreen']) > * {
+  max-width: 100%;
+}
+
 /* Apply theme background to the entire document */
 html, body {
   background-color: var(--mieweb-background, #ffffff);
