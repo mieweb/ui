@@ -1371,9 +1371,7 @@ export function SuperChat({
     if (!container) return;
     const behavior = prefersReducedMotion ? 'auto' : 'smooth';
     const target = Array.from(
-      container.querySelectorAll<HTMLElement>(
-        '[data-slot="superchat-message"][data-message-id]'
-      )
+      container.querySelectorAll<HTMLElement>('[data-message-id]')
     ).find((el) => el.dataset.messageId === turnStartId);
     if (!target) return;
     const newestVisible =
