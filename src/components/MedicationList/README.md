@@ -83,7 +83,9 @@ import { CodeLookup } from '…/CodeLookup'; // app bundlers only, see below
 
 Modal editor capturing the NCPDP SCRIPT NewRx `MedicationPrescribed` field
 set, with CodeLookup-based drug coding. Mount with a `key` per target so a
-different medication reseeds the draft.
+different medication reseeds the draft. The prescription fields are declared
+once, as `PrescriptionDetails` in `@mieweb/ui/prescribing`; `Medication`
+extends it, so the same record feeds the shared validator.
 
 | Editor field                                  | `Medication` prop              | NCPDP element                        |
 | --------------------------------------------- | ------------------------------ | ------------------------------------ |
