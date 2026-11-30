@@ -938,6 +938,11 @@ interface MessageRowProps {
    */
   threaded?: boolean;
   /**
+   * Reply depth in threaded rendering (0 = root). Replies indent toward the
+   * inline end, capped so deep chains stay readable, behind a thread guide.
+   */
+  threadDepth?: number;
+  /**
    * Names the message this one replies to (e.g. "reply to Alice"). Added to the
    * row's accessible name so the relationship is not conveyed by indentation alone.
    */
@@ -1040,6 +1045,7 @@ export const MessageRow = React.memo(function MessageRow({
   mediaMaxSize = '18rem',
   toolCallGroup,
   threaded = false,
+  threadDepth = 0,
   replyToLabel,
   replyCount = 0,
   repliesLabel,
@@ -1437,6 +1443,7 @@ export const MessageRow = React.memo(function MessageRow({
   // Threaded mode left-aligns every row so indentation reads as a tree; the
   // bubble variant still reflects `isSelf`, keeping self/other colors native.
   const alignSelf = isSelf && !threaded;
+  const reply = threaded && threadDepth > 0;
   const showReplyToggle = threaded && replyCount > 0;
 
   // Edit and Copy sit beside the message's bubble, in the avatar's column on
@@ -1475,9 +1482,16 @@ export const MessageRow = React.memo(function MessageRow({
       aria-label={`${authorName}, ${sentTime}${scheduled ? `, ${scheduled}` : ''}${
         replyToLabel ? `, ${replyToLabel}` : ''
       }`}
+      data-message-id={threaded ? message.id : undefined}
+      style={
+        reply
+          ? { marginInlineStart: `min(${threadDepth * 20}px, 30%)` }
+          : undefined
+      }
       className={cn(
         'group flex gap-2',
-        alignSelf ? 'flex-row-reverse' : 'flex-row'
+        alignSelf ? 'flex-row-reverse' : 'flex-row',
+        reply && 'border-s border-neutral-200 ps-3 dark:border-neutral-700'
       )}
     >
       {/* The avatar's column; the message's actions sit beside its bubble. */}
