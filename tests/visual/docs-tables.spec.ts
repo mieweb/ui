@@ -31,7 +31,8 @@ for (const example of [
 
     await region.focus();
     await expect(region).toBeFocused();
-    await region.press('ArrowRight');
+    // WebKit scrolls the focused region while the key is down.
+    await region.press('ArrowRight', { delay: 150 });
     await expect
       .poll(() => region.evaluate((el) => el.scrollLeft))
       .toBeGreaterThan(0);

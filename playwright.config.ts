@@ -48,6 +48,11 @@ export default defineConfig({
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
     },
+    {
+      name: 'mobile-webkit-docs',
+      testMatch: /docs-(guides-width|inline-code|tables)\.spec\.ts$/,
+      use: { ...devices['iPhone 13'] },
+    },
   ],
 
   /* Run your local dev server before starting the tests */
