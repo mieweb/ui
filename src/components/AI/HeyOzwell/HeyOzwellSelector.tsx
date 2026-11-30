@@ -8,6 +8,7 @@
 
 import * as React from 'react';
 import { AudioWaveform } from 'lucide-react';
+import { usePrefersReducedMotion } from '../../../hooks/usePrefersReducedMotion';
 import { cn } from '../../../utils/cn';
 import { ComposerSelector } from '../../ChatComposer/ComposerSelector';
 import { AlertTriangleIcon, LoaderIcon, SettingsIcon } from '../../Icons';
@@ -52,6 +53,11 @@ export interface HeyOzwellSelectorProps {
   onOpenSettings?: () => void;
   /** Error detail shown under Activate while `phase` is `error`. */
   error?: string;
+  /**
+   * Live speech level, 0..1 (e.g. `useWakeWord().speech`). While `listening`, the icon pulses with
+   * it so users can see the mic hears them. Brightens instead of scaling under reduced motion.
+   */
+  level?: number;
   disabled?: boolean;
   labels?: Partial<HeyOzwellSelectorLabels>;
 }
@@ -86,11 +92,31 @@ export function HeyOzwellSelector({
   onChange,
   onOpenSettings,
   error,
+  level,
   disabled,
   labels: labelOverrides,
 }: HeyOzwellSelectorProps) {
   const labels = { ...defaultHeyOzwellSelectorLabels, ...labelOverrides };
   const active = phase !== 'off';
+  const reducedMotion = usePrefersReducedMotion();
+
+  let icon = phaseIcons[phase];
+  if (phase === 'listening' && level !== undefined) {
+    const amount = Math.min(1, Math.max(0, level));
+    icon = (
+      <span
+        data-slot="hey-ozwell-level"
+        className="inline-flex transition-[transform,opacity] duration-75"
+        style={
+          reducedMotion
+            ? { opacity: 0.55 + 0.45 * amount }
+            : { transform: `scale(${1 + 0.4 * amount})` }
+        }
+      >
+        {icon}
+      </span>
+    );
+  }
 
   return (
     <>
@@ -128,7 +154,7 @@ export function HeyOzwellSelector({
         }
         label={labels.name}
         triggerLabel={labels.name}
-        icon={phaseIcons[phase]}
+        icon={icon}
         disabled={disabled}
       />
       <span role="status" className="sr-only">
