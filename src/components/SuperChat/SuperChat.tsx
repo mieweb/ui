@@ -1153,7 +1153,7 @@ export function SuperChat({
       // anchor it to the top of the viewport.
       const target = Array.from(
         container.querySelectorAll<HTMLElement>(
-          '[data-slot="superchat-thread-branch"]'
+          '[data-slot="superchat-message"][data-message-id]'
         )
       ).find((el) => el.dataset.messageId === turnStartId);
       if (!target) return;
@@ -1288,53 +1288,39 @@ export function SuperChat({
     <MessageRow key={m.id} {...messageRowProps(m)} />
   );
 
-  // A single threaded row: indentation + a thread guide for nested replies,
-  // with the collapse control wired through MessageRow.
+  // A single threaded row, with the collapse control wired through MessageRow.
+  // Rendered without a wrapper, keyed like the flat row, so the first reply
+  // switching threading on keeps each row (and any edit in progress) mounted.
   const renderThreadNode = (node: ThreadNode) => {
     const m = node.message;
     const hasReplies = node.children.length > 0;
     return (
-      <div
+      <MessageRow
         key={m.id}
-        data-slot="superchat-thread-branch"
-        data-message-id={m.id}
-        // Capped so deep chains stay readable on narrow screens; the logical
-        // depth is unchanged and each reply names its parent for AT.
-        style={
-          node.depth > 0
-            ? { marginInlineStart: `min(${node.depth * 20}px, 30%)` }
+        {...messageRowProps(m)}
+        threaded
+        threadDepth={node.depth}
+        replyToLabel={
+          node.parent
+            ? threadText.replyTo(
+                participantById.get(node.parent.message.participantId)?.name ??
+                  labels.unknownAuthor
+              )
             : undefined
         }
-        className={cn(
-          node.depth > 0 &&
-            'border-s border-neutral-200 ps-3 dark:border-neutral-700'
-        )}
-      >
-        <MessageRow
-          {...messageRowProps(m)}
-          threaded
-          replyToLabel={
-            node.parent
-              ? threadText.replyTo(
-                  participantById.get(node.parent.message.participantId)
-                    ?.name ?? labels.unknownAuthor
-                )
-              : undefined
-          }
-          replyCount={node.descendantCount}
-          repliesLabel={
-            hasReplies ? threadText.replyCount(node.descendantCount) : undefined
-          }
-          expandRepliesLabel={
-            hasReplies
-              ? threadText.expandReplies(node.descendantCount)
-              : undefined
-          }
-          collapseRepliesLabel={threadText.collapseReplies}
-          collapsed={collapsedIds.has(m.id)}
-          onToggleReplies={hasReplies ? getToggleHandler(m.id) : undefined}
-        />
-      </div>
+        replyCount={node.descendantCount}
+        repliesLabel={
+          hasReplies ? threadText.replyCount(node.descendantCount) : undefined
+        }
+        expandRepliesLabel={
+          hasReplies
+            ? threadText.expandReplies(node.descendantCount)
+            : undefined
+        }
+        collapseRepliesLabel={threadText.collapseReplies}
+        collapsed={collapsedIds.has(m.id)}
+        onToggleReplies={hasReplies ? getToggleHandler(m.id) : undefined}
+      />
     );
   };
 
@@ -1719,25 +1705,23 @@ export function SuperChat({
               tabIndex={0}
               className="flex-1 overflow-y-auto p-4"
             >
+              {/* Both layouts put their rows in the same slot so toggling
+                  threading reconciles rows by key instead of remounting. */}
               <div ref={threadContentRef} className="space-y-4">
-                {useThreaded ? (
-                  visibleThreadNodes.map(renderThreadNode)
-                ) : (
-                  <>
-                    {(turnIndex === -1
+                {useThreaded
+                  ? visibleThreadNodes.map(renderThreadNode)
+                  : (turnIndex === -1
                       ? orderedThread
                       : orderedThread.slice(0, turnIndex)
                     ).map(renderMessageRow)}
-                    {turnIndex !== -1 && (
-                      <div
-                        data-slot="superchat-turn"
-                        className="space-y-4"
-                        style={{ minHeight: turnMinHeight }}
-                      >
-                        {orderedThread.slice(turnIndex).map(renderMessageRow)}
-                      </div>
-                    )}
-                  </>
+                {!useThreaded && turnIndex !== -1 && (
+                  <div
+                    data-slot="superchat-turn"
+                    className="space-y-4"
+                    style={{ minHeight: turnMinHeight }}
+                  >
+                    {orderedThread.slice(turnIndex).map(renderMessageRow)}
+                  </div>
                 )}
               </div>
             </div>

@@ -328,7 +328,7 @@ describe('SuperChat media view', () => {
       />
     );
     expect(
-      document.querySelector('[data-slot="superchat-thread-branch"]')
+      document.querySelector('[data-slot="superchat-message"][data-message-id]')
     ).toBeInTheDocument();
     for (const { media } of [root, reply]) {
       expect(

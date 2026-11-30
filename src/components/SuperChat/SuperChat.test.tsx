@@ -1584,6 +1584,44 @@ describe('SuperChat', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('keeps an edit in progress when the first reply turns threading on', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event');
+    const user = userEvent.setup();
+    const show = (thread: SuperChatConversation['thread']) => (
+      <div style={{ height: 400 }}>
+        <SuperChat
+          conversation={{ ...conversation, thread }}
+          currentParticipantId="u1"
+          onMessageEdited={() => {}}
+        />
+      </div>
+    );
+    const { rerender } = render(show(conversation.thread));
+    await startEditViaMenu(user);
+    const editor = screen.getByRole('textbox', { name: 'Edit message' });
+    await user.type(editor, ' draft');
+
+    rerender(
+      show([
+        ...conversation.thread,
+        {
+          id: 'm3',
+          participantId: 'a1',
+          parentId: 'm2',
+          text: 'a reply',
+          time: '2026-06-07T09:01:00Z',
+        },
+      ])
+    );
+    // Threading is now on: m2 has a reply toggle.
+    expect(
+      screen.getByRole('button', { name: /Collapse replies/i })
+    ).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Edit message' })).toBe(editor);
+    expect(editor).toHaveValue('hello @Triage draft');
+    expect(editor).toHaveFocus();
+  });
+
   it('shows an "(edited)" indicator when a message has editedAt', () => {
     const edited: SuperChatConversation = {
       ...conversation,
@@ -2734,7 +2772,7 @@ describe('SuperChat threading', () => {
       </div>
     );
     const branch = container.querySelector<HTMLElement>(
-      '[data-slot="superchat-thread-branch"][data-message-id="d29"]'
+      '[data-slot="superchat-message"][data-message-id="d29"]'
     )!;
     expect(branch.getAttribute('style')).toContain('min(580px, 30%)');
   });

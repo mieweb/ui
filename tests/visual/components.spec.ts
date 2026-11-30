@@ -1011,7 +1011,9 @@ test.describe('Visual Regression Tests - Core Components', () => {
       const thread = page.locator("[data-slot='superchat-thread']");
       await thread.waitFor({ state: 'visible' });
       // A reply indents toward the inline end of its parent.
-      const branches = page.locator("[data-slot='superchat-thread-branch']");
+      const branches = page.locator(
+        "[data-slot='superchat-message'][data-message-id]"
+      );
       const root = await branches.nth(0).boundingBox();
       const reply = await branches.nth(1).boundingBox();
       if (!root || !reply) throw new Error('Thread branches not rendered');
