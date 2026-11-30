@@ -25,6 +25,7 @@ import {
 } from '../src/components/CodeLookup/context';
 import { isRtlLocale } from '../src/hooks/useDirection';
 import { CatalogDocsPage } from './CatalogDocsPage';
+import { DocsTable } from './blocks/DocsTable';
 import { githubSourceUrl, repoRelativeStoryPath } from './github-source';
 import { withMobilePreview } from './MobilePreview';
 import { mobilePreviewMode } from './mobile-preview';
@@ -1196,7 +1197,12 @@ const preview: Preview = {
     // `canvas.withToolbar` gives every docs canvas (not just the primary story) the
     // zoom / "Open canvas in new tab" toolbar.
     // `page` renders the catalog metadata (status banner, Related, Install) declared on each Meta.
-    docs: { codePanel: true, canvas: { withToolbar: true }, page: CatalogDocsPage },
+    docs: {
+      codePanel: true,
+      canvas: { withToolbar: true },
+      page: CatalogDocsPage,
+      components: { table: DocsTable },
+    },
     layout: 'padded',
     options: {
       // Sidebar order is Tier / Family / Component with each family's Overview

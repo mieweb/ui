@@ -13,10 +13,25 @@
   max-width: 100%;
 }
 
+/* Storybook gives inline code nowrap, including long examples in prose. */
+.sbdocs-content code:not(pre *, .sb-unstyled *) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* Wide documentation should scroll locally instead of widening the page. */
 .sbdocs-content pre:not(.sb-unstyled *),
+.docs-table-scroll,
 .catalog-controls {
   overflow-x: auto;
+}
+
+/* Built-in story descriptions bypass the MDX renderer. Give their cell text room to wrap. */
+@media (max-width: 600px) {
+  .sbdocs-content :is(th, td):not(.sb-unstyled *, .catalog-controls *, .docs-table-scroll *) {
+    overflow-wrap: anywhere;
+    padding-inline: 0.375rem;
+  }
 }
 
 /* Apply theme background to the entire document */
