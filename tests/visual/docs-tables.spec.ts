@@ -36,14 +36,14 @@ for (const example of [
     await expect
       .poll(() => region.evaluate((el) => el.scrollLeft))
       .toBeGreaterThan(0);
-    await region.evaluate((el) => {
-      el.scrollLeft = el.scrollWidth;
-    });
-    const lastBox = (await last.boundingBox())!;
+    await last.scrollIntoViewIfNeeded();
     const regionBox = (await region.boundingBox())!;
-    expect(lastBox.x + lastBox.width).toBeLessThanOrEqual(
-      regionBox.x + regionBox.width + 1
-    );
+    await expect
+      .poll(async () => {
+        const lastBox = (await last.boundingBox())!;
+        return lastBox.x + lastBox.width;
+      })
+      .toBeLessThanOrEqual(regionBox.x + regionBox.width + 1);
     expect(regionBox.x + regionBox.width).toBeLessThanOrEqual(example.width);
     expect(
       await page
