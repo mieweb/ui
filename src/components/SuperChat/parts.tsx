@@ -1092,12 +1092,28 @@ export const MessageRow = React.memo(function MessageRow({
     // e.g. a readOnly/editable toggle would otherwise never be observed.
   }, [hasActions, collapseToMenu]);
 
+  // Every threaded row variant carries its own id anchor, indent and guide, so
+  // the thread can find and nest a system or reference reply like any other.
+  const reply = threaded && threadDepth > 0;
+  const threadRowProps = {
+    'data-message-id': threaded ? message.id : undefined,
+    style: reply
+      ? { marginInlineStart: `min(${threadDepth * 20}px, 30%)` }
+      : undefined,
+  };
+  const threadGuide =
+    reply && 'border-s border-neutral-200 ps-3 dark:border-neutral-700';
+
   if (message.type === 'system') {
     return (
       <div
         data-slot="superchat-system-message"
         role="status"
-        className="my-1 text-center text-xs text-neutral-500 dark:text-neutral-400"
+        {...threadRowProps}
+        className={cn(
+          'my-1 text-center text-xs text-neutral-500 dark:text-neutral-400',
+          threadGuide
+        )}
       >
         {message.text}
       </div>
@@ -1108,7 +1124,8 @@ export const MessageRow = React.memo(function MessageRow({
     return (
       <div
         data-slot="superchat-reference"
-        className={cn('flex', isSelf && 'justify-end')}
+        {...threadRowProps}
+        className={cn('flex', isSelf && 'justify-end', threadGuide)}
       >
         <RefItemCard
           reference={message.ref}
@@ -1258,7 +1275,6 @@ export const MessageRow = React.memo(function MessageRow({
   // Threaded mode left-aligns every row so indentation reads as a tree; the
   // bubble variant still reflects `isSelf`, keeping self/other colors native.
   const alignSelf = isSelf && !threaded;
-  const reply = threaded && threadDepth > 0;
   const showReplyToggle = threaded && replyCount > 0;
 
   // Edit and Copy sit beside the message's bubble, in the avatar's column on
@@ -1297,16 +1313,11 @@ export const MessageRow = React.memo(function MessageRow({
       aria-label={`${authorName}, ${formatTime(message.time)}${
         scheduled ? `, ${scheduled}` : ''
       }${replyToLabel ? `, ${replyToLabel}` : ''}`}
-      data-message-id={threaded ? message.id : undefined}
-      style={
-        reply
-          ? { marginInlineStart: `min(${threadDepth * 20}px, 30%)` }
-          : undefined
-      }
+      {...threadRowProps}
       className={cn(
         'group flex gap-2',
         alignSelf ? 'flex-row-reverse' : 'flex-row',
-        reply && 'border-s border-neutral-200 ps-3 dark:border-neutral-700'
+        threadGuide
       )}
     >
       {/* The avatar's column; the message's actions sit beside its bubble. */}

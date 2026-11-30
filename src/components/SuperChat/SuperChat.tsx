@@ -1152,9 +1152,7 @@ export function SuperChat({
       // it is the newest visible row (bottom, or top for a feed), otherwise
       // anchor it to the top of the viewport.
       const target = Array.from(
-        container.querySelectorAll<HTMLElement>(
-          '[data-slot="superchat-message"][data-message-id]'
-        )
+        container.querySelectorAll<HTMLElement>('[data-message-id]')
       ).find((el) => el.dataset.messageId === turnStartId);
       if (!target) return;
       const newestVisible =

@@ -2686,6 +2686,82 @@ describe('SuperChat threading', () => {
     ).toBeNull();
   });
 
+  it.each([
+    [
+      'system',
+      { type: 'system', text: 'incoming system reply' },
+      (el: HTMLElement) =>
+        el.closest<HTMLElement>('[data-slot="superchat-system-message"]')!,
+    ],
+    [
+      'reference',
+      {
+        type: 'ref',
+        ref: { refType: 'doc', refId: 'doc-1', title: 'incoming doc reply' },
+      },
+      (el: HTMLElement) =>
+        el.closest<HTMLElement>('[data-slot="superchat-reference"]')!,
+    ],
+  ] as const)(
+    'scrolls to an incoming %s reply from the jump control',
+    async (_kind, fields, rowOf) => {
+      const { default: userEvent } =
+        await import('@testing-library/user-event');
+      const { fireEvent } = await import('@testing-library/react');
+      const user = userEvent.setup();
+      const reply = {
+        id: 't9',
+        participantId: 'a1',
+        parentId: 't2',
+        time: '2026-06-07T09:06:00Z',
+        ...fields,
+      } as SuperChatConversation['thread'][number];
+      const show = (thread: SuperChatConversation['thread']) => (
+        <div style={{ height: 400 }}>
+          <SuperChat
+            conversation={{ ...threaded, thread }}
+            currentParticipantId="u1"
+            defaultCollapsed
+          />
+        </div>
+      );
+      const { container, rerender } = render(show(threaded.thread));
+      const thread = container.querySelector<HTMLElement>(
+        '[data-slot="superchat-thread"]'
+      )!;
+      Object.defineProperty(thread, 'scrollHeight', {
+        configurable: true,
+        value: 1000,
+      });
+      Object.defineProperty(thread, 'clientHeight', {
+        configurable: true,
+        value: 400,
+      });
+      thread.scrollTop = 600; // pinned to the bottom
+      fireEvent.scroll(thread);
+
+      rerender(show([...threaded.thread, reply]));
+      // The revealed reply sits 500px above the viewport's top.
+      const rect = vi
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockImplementation(function (this: HTMLElement) {
+          return {
+            top: this.dataset.messageId === 't9' ? -500 : 0,
+          } as globalThis.DOMRect;
+        });
+      await user.click(
+        screen.getByRole('button', { name: 'New reply — show it' })
+      );
+      const row = rowOf(
+        screen.getByText(/incoming (system|doc) reply/) as HTMLElement
+      );
+      expect(row).toHaveAttribute('data-message-id', 't9');
+      expect(row.style.marginInlineStart).toBe('min(40px, 30%)');
+      expect(thread.scrollTop).toBe(100);
+      rect.mockRestore();
+    }
+  );
+
   it('follows a batch of new roots without a "New reply" hint', async () => {
     const { fireEvent } = await import('@testing-library/react');
     const { container, rerender } = render(
