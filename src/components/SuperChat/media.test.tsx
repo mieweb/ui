@@ -313,6 +313,30 @@ describe('SuperChat media view', () => {
     expect(card).toHaveClass('max-w-full');
   });
 
+  it('renders a threaded reply’s attachment like any other message', () => {
+    const [root, reply] = oneClipPerMessage.thread;
+    render(
+      <SuperChat
+        conversation={{
+          ...oneClipPerMessage,
+          thread: [root, { ...reply, parentId: root.id }],
+        }}
+        mediaMaxSize={256}
+        renderMessageMedia={({ attachment, maxSize }) => (
+          <span>{`Host card ${attachment.id} ${maxSize}`}</span>
+        )}
+      />
+    );
+    expect(
+      document.querySelector('[data-slot="superchat-thread-branch"]')
+    ).toBeInTheDocument();
+    for (const { media } of [root, reply]) {
+      expect(
+        screen.getByText(`Host card ${media![0].id} 256px`)
+      ).toBeInTheDocument();
+    }
+  });
+
   it("gives attachments their own tiles after the text, on the author's side", () => {
     const { container, rerender } = render(
       <SuperChat conversation={conversation} currentParticipantId="alex" />

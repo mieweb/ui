@@ -112,7 +112,7 @@ export function SuperChatConversations({
   const activeId =
     activeConversationId !== undefined
       ? activeConversationId
-      : conversations.some((c) => c.id === internalActive)
+      : findConversation(conversations, internalActive)
         ? internalActive
         : conversations[0]?.id;
   const active = findConversation(conversations, activeId);

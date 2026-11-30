@@ -3819,6 +3819,30 @@ describe('SuperChatInbox', () => {
       expect(bed14).toHaveAttribute('aria-expanded', 'false');
     });
 
+    it('highlights a child given as the default, uncontrolled', async () => {
+      const { default: userEvent } =
+        await import('@testing-library/user-event');
+      const user = userEvent.setup();
+      render(
+        <SuperChatConversations
+          conversations={rooms}
+          defaultActiveConversationId="room:older"
+        />
+      );
+      const older = screen.getByRole('button', { name: 'Older 1 messages' });
+      expect(older).toHaveAttribute('aria-current', 'true');
+
+      await user.click(
+        screen.getByRole('button', { name: 'Today 1 messages' })
+      );
+      expect(
+        screen.getByRole('button', { name: 'Today 1 messages' })
+      ).toHaveAttribute('aria-current', 'true');
+      expect(
+        screen.getByRole('button', { name: /^Bed 12/ })
+      ).not.toHaveAttribute('aria-current');
+    });
+
     it('points aria-controls at the child list even when the id has spaces', () => {
       render(
         <SuperChatConversations

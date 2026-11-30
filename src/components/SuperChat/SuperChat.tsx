@@ -1259,30 +1259,33 @@ export function SuperChat({
     [orderedThread, turnStartId, order]
   );
 
+  // Shared by flat and threaded rows so threading never changes how a message
+  // itself renders.
+  const messageRowProps = (
+    m: SuperChatMessage
+  ): React.ComponentProps<typeof MessageRow> => ({
+    message: m,
+    participant: participantById.get(m.participantId),
+    isSelf: !!currentParticipantId && m.participantId === currentParticipantId,
+    renderText,
+    linkBuilder,
+    onReferenceClick,
+    editable,
+    onMessageEdited: handleMessageEdited,
+    defaultCopyFormat,
+    onOpenMedia: handleOpenMedia,
+    openMediaLabel: labels.openMedia,
+    playMediaLabel: labels.playMedia,
+    attachmentLabels: labels,
+    mediaErrorLabel: mediaFeedProps?.labels?.mediaError,
+    mediaRetryLabel: mediaFeedProps?.labels?.retry,
+    scheduledLabel,
+    renderMessageMedia,
+    mediaMaxSize: mediaBox,
+  });
+
   const renderMessageRow = (m: SuperChatMessage) => (
-    <MessageRow
-      key={m.id}
-      message={m}
-      participant={participantById.get(m.participantId)}
-      isSelf={
-        !!currentParticipantId && m.participantId === currentParticipantId
-      }
-      renderText={renderText}
-      linkBuilder={linkBuilder}
-      onReferenceClick={onReferenceClick}
-      editable={editable}
-      onMessageEdited={handleMessageEdited}
-      defaultCopyFormat={defaultCopyFormat}
-      onOpenMedia={handleOpenMedia}
-      openMediaLabel={labels.openMedia}
-      playMediaLabel={labels.playMedia}
-      attachmentLabels={labels}
-      mediaErrorLabel={mediaFeedProps?.labels?.mediaError}
-      mediaRetryLabel={mediaFeedProps?.labels?.retry}
-      scheduledLabel={scheduledLabel}
-      renderMessageMedia={renderMessageMedia}
-      mediaMaxSize={mediaBox}
-    />
+    <MessageRow key={m.id} {...messageRowProps(m)} />
   );
 
   // A single threaded row: indentation + a thread guide for nested replies,
@@ -1308,22 +1311,7 @@ export function SuperChat({
         )}
       >
         <MessageRow
-          message={m}
-          participant={participantById.get(m.participantId)}
-          isSelf={
-            !!currentParticipantId && m.participantId === currentParticipantId
-          }
-          renderText={renderText}
-          linkBuilder={linkBuilder}
-          onReferenceClick={onReferenceClick}
-          editable={editable}
-          onMessageEdited={handleMessageEdited}
-          defaultCopyFormat={defaultCopyFormat}
-          onOpenMedia={handleOpenMedia}
-          openMediaLabel={labels.openMedia}
-          playMediaLabel={labels.playMedia}
-          mediaErrorLabel={mediaFeedProps?.labels?.mediaError}
-          mediaRetryLabel={mediaFeedProps?.labels?.retry}
+          {...messageRowProps(m)}
           threaded
           replyToLabel={
             node.parent
