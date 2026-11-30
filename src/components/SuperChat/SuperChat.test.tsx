@@ -1584,6 +1584,44 @@ describe('SuperChat', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('keeps an edit in progress when the first reply turns threading on', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event');
+    const user = userEvent.setup();
+    const show = (thread: SuperChatConversation['thread']) => (
+      <div style={{ height: 400 }}>
+        <SuperChat
+          conversation={{ ...conversation, thread }}
+          currentParticipantId="u1"
+          onMessageEdited={() => {}}
+        />
+      </div>
+    );
+    const { rerender } = render(show(conversation.thread));
+    await startEditViaMenu(user);
+    const editor = screen.getByRole('textbox', { name: 'Edit message' });
+    await user.type(editor, ' draft');
+
+    rerender(
+      show([
+        ...conversation.thread,
+        {
+          id: 'm3',
+          participantId: 'a1',
+          parentId: 'm2',
+          text: 'a reply',
+          time: '2026-06-07T09:01:00Z',
+        },
+      ])
+    );
+    // Threading is now on: m2 has a reply toggle.
+    expect(
+      screen.getByRole('button', { name: /Collapse replies/i })
+    ).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Edit message' })).toBe(editor);
+    expect(editor).toHaveValue('hello @Triage draft');
+    expect(editor).toHaveFocus();
+  });
+
   it('shows an "(edited)" indicator when a message has editedAt', () => {
     const edited: SuperChatConversation = {
       ...conversation,
@@ -2255,6 +2293,654 @@ describe('SuperChat', () => {
       expect(thread.scrollTop).toBe(0);
       expect(screen.queryByLabelText('Scroll to bottom')).toBeNull();
     });
+  });
+});
+
+describe('SuperChat threading', () => {
+  const threaded: SuperChatConversation = {
+    id: 'c-thread',
+    title: 'Rounds',
+    participants: [
+      { id: 'u1', kind: 'human', name: 'Alice Reyes' },
+      { id: 'a1', kind: 'agent', name: 'Triage Agent', color: '#2563eb' },
+      { id: 'u2', kind: 'human', name: 'Sam Carter' },
+    ],
+    thread: [
+      {
+        id: 't1',
+        participantId: 'u1',
+        text: 'root',
+        time: '2026-06-07T09:00:00Z',
+      },
+      {
+        id: 't2',
+        participantId: 'a1',
+        parentId: 't1',
+        text: 'reply one',
+        time: '2026-06-07T09:00:30Z',
+      },
+      {
+        id: 't3',
+        participantId: 'u2',
+        parentId: 't2',
+        text: 'nested reply',
+        time: '2026-06-07T09:01:00Z',
+      },
+      {
+        id: 't4',
+        participantId: 'u1',
+        text: 'second root',
+        time: '2026-06-07T09:02:00Z',
+      },
+    ],
+  };
+
+  it('auto-enables threading and shows a collapse toggle on messages with replies', () => {
+    render(
+      <div style={{ height: 400 }}>
+        <SuperChat conversation={threaded} currentParticipantId="u1" />
+      </div>
+    );
+    // Roots + replies all render.
+    expect(screen.getByText('root')).toBeInTheDocument();
+    expect(screen.getByText('reply one')).toBeInTheDocument();
+    expect(screen.getByText('nested reply')).toBeInTheDocument();
+    // Collapse toggles appear on the two messages that have replies (t1, t2).
+    expect(
+      screen.getAllByRole('button', { name: /Collapse replies/i })
+    ).toHaveLength(2);
+  });
+
+  it('collapses a subtree and reveals it again via the replies pill', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event');
+    const user = userEvent.setup();
+    render(
+      <div style={{ height: 400 }}>
+        <SuperChat conversation={threaded} currentParticipantId="u1" />
+      </div>
+    );
+    // Collapse the root: both descendants (reply one, nested reply) hide.
+    const rootToggle = screen
+      .getByText('root')
+      .closest('[data-slot="superchat-message"]')!
+      .querySelector<HTMLButtonElement>(
+        '[data-slot="superchat-thread-toggle"]'
+      )!;
+    await user.click(rootToggle);
+    expect(screen.queryByText('reply one')).toBeNull();
+    expect(screen.queryByText('nested reply')).toBeNull();
+    // A "2 replies" pill offers to expand (exact name avoids the toggle's
+    // "Expand 2 replies" aria-label).
+    const pill = screen.getByRole('button', { name: '2 replies' });
+    await user.click(pill);
+    expect(screen.getByText('reply one')).toBeInTheDocument();
+    expect(screen.getByText('nested reply')).toBeInTheDocument();
+  });
+
+  it('localizes reply controls through threadLabels', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event');
+    const user = userEvent.setup();
+    render(
+      <div style={{ height: 400 }}>
+        <SuperChat
+          conversation={threaded}
+          currentParticipantId="u1"
+          threadLabels={{
+            replyCount: (n) => `${n} respuestas`,
+            expandReplies: (n) => `Mostrar ${n} respuestas`,
+            collapseReplies: 'Ocultar respuestas',
+            replyTo: (author) => `respuesta a ${author}`,
+          }}
+        />
+      </div>
+    );
+    expect(
+      screen.getByRole('article', { name: /respuesta a Alice Reyes$/ })
+    ).toHaveTextContent('reply one');
+    const toggles = screen.getAllByRole('button', {
+      name: 'Ocultar respuestas',
+    });
+    await user.click(toggles[0]);
+    expect(
+      screen.getByRole('button', { name: 'Mostrar 2 respuestas' })
+    ).toHaveAttribute('aria-expanded', 'false');
+    expect(
+      screen.getByRole('button', { name: '2 respuestas' })
+    ).toBeInTheDocument();
+  });
+
+  it('defaultCollapsed hides replies on first render', () => {
+    render(
+      <div style={{ height: 400 }}>
+        <SuperChat
+          conversation={threaded}
+          currentParticipantId="u1"
+          defaultCollapsed
+        />
+      </div>
+    );
+    expect(screen.getByText('root')).toBeInTheDocument();
+    expect(screen.getByText('second root')).toBeInTheDocument();
+    expect(screen.queryByText('reply one')).toBeNull();
+    expect(screen.queryByText('nested reply')).toBeNull();
+  });
+
+  it('threaded={false} keeps the flat thread (no collapse toggles)', () => {
+    render(
+      <div style={{ height: 400 }}>
+        <SuperChat
+          conversation={threaded}
+          currentParticipantId="u1"
+          threaded={false}
+        />
+      </div>
+    );
+    expect(screen.getByText('reply one')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Collapse replies/i })
+    ).toBeNull();
+  });
+
+  it('keeps collapse choices when the thread updates', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event');
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <div style={{ height: 400 }}>
+        <SuperChat conversation={threaded} currentParticipantId="u1" />
+      </div>
+    );
+    const rootToggle = screen
+      .getByText('root')
+      .closest('[data-slot="superchat-message"]')!
+      .querySelector<HTMLButtonElement>(
+        '[data-slot="superchat-thread-toggle"]'
+      )!;
+    await user.click(rootToggle);
+    expect(screen.queryByText('reply one')).toBeNull();
+
+    rerender(
+      <div style={{ height: 400 }}>
+        <SuperChat
+          conversation={{
+            ...threaded,
+            thread: [
+              ...threaded.thread,
+              {
+                id: 't5',
+                participantId: 'a1',
+                text: 'late arrival',
+                time: '2026-06-07T09:03:00Z',
+              },
+            ],
+          }}
+          currentParticipantId="u1"
+        />
+      </div>
+    );
+    expect(screen.getByText('late arrival')).toBeInTheDocument();
+    expect(screen.queryByText('reply one')).toBeNull();
+  });
+
+  it("reveals the local user's own reply inside a collapsed branch", () => {
+    const { rerender } = render(
+      <div style={{ height: 400 }}>
+        <SuperChat
+          conversation={threaded}
+          currentParticipantId="u1"
+          defaultCollapsed
+        />
+      </div>
+    );
+    expect(screen.queryByText('reply one')).toBeNull();
+
+    rerender(
+      <div style={{ height: 400 }}>
+        <SuperChat
+          conversation={{
+            ...threaded,
+            thread: [
+              ...threaded.thread,
+              {
+                id: 't6',
+                participantId: 'u1',
+                parentId: 't3',
+                text: 'my own reply',
+                time: '2026-06-07T09:04:00Z',
+              },
+            ],
+          }}
+          currentParticipantId="u1"
+          defaultCollapsed
+        />
+      </div>
+    );
+    expect(screen.getByText('my own reply')).toBeInTheDocument();
+    expect(screen.getByText('nested reply')).toBeInTheDocument();
+  });
+
+  it('reveals an own reply inside a collapsed branch in descending order', () => {
+    const { rerender } = render(
+      <div style={{ height: 400 }}>
+        <SuperChat
+          conversation={threaded}
+          currentParticipantId="u1"
+          order="desc"
+          defaultCollapsed
+        />
+      </div>
+    );
+    expect(screen.queryByText('nested reply')).toBeNull();
+
+    rerender(
+      <div style={{ height: 400 }}>
+        <SuperChat
+          conversation={{
+            ...threaded,
+            thread: [
+              ...threaded.thread,
+              {
+                id: 't7',
+                participantId: 'u1',
+                parentId: 't3',
+                text: 'my feed reply',
+                time: '2026-06-07T09:04:00Z',
+              },
+            ],
+          }}
+          currentParticipantId="u1"
+          order="desc"
+          defaultCollapsed
+        />
+      </div>
+    );
+    expect(screen.getByText('my feed reply')).toBeInTheDocument();
+  });
+
+  it('scrolls an own reply under an older root into view in descending order', () => {
+    const { container, rerender } = render(
+      <div style={{ height: 400 }}>
+        <SuperChat
+          conversation={threaded}
+          currentParticipantId="u1"
+          order="desc"
+        />
+      </div>
+    );
+    const thread = container.querySelector<HTMLElement>(
+      '[data-slot="superchat-thread"]'
+    )!;
+    Object.defineProperty(thread, 'scrollHeight', {
+      configurable: true,
+      value: 2000,
+    });
+    Object.defineProperty(thread, 'clientHeight', {
+      configurable: true,
+      value: 400,
+    });
+    // jsdom has no layout: place the new reply 900px down the feed.
+    const rect = vi
+      .spyOn(Element.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: Element) {
+        const top = (this as HTMLElement).dataset?.messageId === 't8' ? 900 : 0;
+        return {
+          x: 0,
+          y: top,
+          top,
+          left: 0,
+          right: 100,
+          bottom: top + 40,
+          width: 100,
+          height: 40,
+          toJSON: () => ({}),
+        } as ReturnType<Element['getBoundingClientRect']>;
+      });
+    try {
+      rerender(
+        <div style={{ height: 400 }}>
+          <SuperChat
+            conversation={{
+              ...threaded,
+              thread: [
+                ...threaded.thread,
+                {
+                  id: 't8',
+                  participantId: 'u1',
+                  parentId: 't1',
+                  text: 'late reply to the first root',
+                  time: '2026-06-07T09:05:00Z',
+                },
+              ],
+            }}
+            currentParticipantId="u1"
+            order="desc"
+          />
+        </div>
+      );
+      // Anchored to the top of the viewport instead of reset to the feed top.
+      expect(thread.scrollTop).toBe(900);
+    } finally {
+      rect.mockRestore();
+    }
+  });
+
+  it('points the jump control at an incoming reply that lands mid-thread', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event');
+    const { fireEvent } = await import('@testing-library/react');
+    const user = userEvent.setup();
+    const withReply = (collapsed: boolean) => (
+      <div style={{ height: 400 }}>
+        <SuperChat
+          conversation={{
+            ...threaded,
+            thread: [
+              ...threaded.thread,
+              {
+                id: 't9',
+                participantId: 'a1',
+                parentId: 't2',
+                text: 'incoming mid-thread reply',
+                time: '2026-06-07T09:06:00Z',
+              },
+            ],
+          }}
+          currentParticipantId="u1"
+          defaultCollapsed={collapsed}
+        />
+      </div>
+    );
+    const { container, rerender } = render(
+      <div style={{ height: 400 }}>
+        <SuperChat
+          conversation={threaded}
+          currentParticipantId="u1"
+          defaultCollapsed
+        />
+      </div>
+    );
+    const thread = container.querySelector<HTMLElement>(
+      '[data-slot="superchat-thread"]'
+    )!;
+    Object.defineProperty(thread, 'scrollHeight', {
+      configurable: true,
+      value: 1000,
+    });
+    Object.defineProperty(thread, 'clientHeight', {
+      configurable: true,
+      value: 400,
+    });
+    thread.scrollTop = 600; // pinned to the bottom
+    fireEvent.scroll(thread);
+
+    rerender(withReply(true));
+    // Nothing changed at the bottom, so the view stays put and the reply —
+    // hidden in a collapsed branch — is offered through the jump control.
+    expect(thread.scrollTop).toBe(600);
+    expect(screen.queryByText('incoming mid-thread reply')).toBeNull();
+    const jump = screen.getByRole('button', { name: 'New reply — show it' });
+    expect(jump).toHaveTextContent('New reply');
+
+    await user.click(jump);
+    expect(screen.getByText('incoming mid-thread reply')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'New reply — show it' })
+    ).toBeNull();
+  });
+
+  it.each([
+    [
+      'system',
+      { type: 'system', text: 'incoming system reply' },
+      (el: HTMLElement) =>
+        el.closest<HTMLElement>('[data-slot="superchat-system-message"]')!,
+    ],
+    [
+      'reference',
+      {
+        type: 'ref',
+        ref: { refType: 'doc', refId: 'doc-1', title: 'incoming doc reply' },
+      },
+      (el: HTMLElement) =>
+        el.closest<HTMLElement>('[data-slot="superchat-reference"]')!,
+    ],
+  ] as const)(
+    'scrolls to an incoming %s reply from the jump control',
+    async (_kind, fields, rowOf) => {
+      const { default: userEvent } =
+        await import('@testing-library/user-event');
+      const { fireEvent } = await import('@testing-library/react');
+      const user = userEvent.setup();
+      const reply = {
+        id: 't9',
+        participantId: 'a1',
+        parentId: 't2',
+        time: '2026-06-07T09:06:00Z',
+        ...fields,
+      } as SuperChatConversation['thread'][number];
+      const show = (thread: SuperChatConversation['thread']) => (
+        <div style={{ height: 400 }}>
+          <SuperChat
+            conversation={{ ...threaded, thread }}
+            currentParticipantId="u1"
+            defaultCollapsed
+          />
+        </div>
+      );
+      const { container, rerender } = render(show(threaded.thread));
+      const thread = container.querySelector<HTMLElement>(
+        '[data-slot="superchat-thread"]'
+      )!;
+      Object.defineProperty(thread, 'scrollHeight', {
+        configurable: true,
+        value: 1000,
+      });
+      Object.defineProperty(thread, 'clientHeight', {
+        configurable: true,
+        value: 400,
+      });
+      thread.scrollTop = 600; // pinned to the bottom
+      fireEvent.scroll(thread);
+
+      rerender(show([...threaded.thread, reply]));
+      // The revealed reply sits 500px above the viewport's top.
+      const rect = vi
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockImplementation(function (this: HTMLElement) {
+          return {
+            top: this.dataset.messageId === 't9' ? -500 : 0,
+          } as globalThis.DOMRect;
+        });
+      await user.click(
+        screen.getByRole('button', { name: 'New reply — show it' })
+      );
+      const row = rowOf(
+        screen.getByText(/incoming (system|doc) reply/) as HTMLElement
+      );
+      expect(row).toHaveAttribute('data-message-id', 't9');
+      expect(row.style.marginInlineStart).toBe('min(40px, 30%)');
+      expect(thread.scrollTop).toBe(100);
+      rect.mockRestore();
+    }
+  );
+
+  it('follows a batch of new roots without a "New reply" hint', async () => {
+    const { fireEvent } = await import('@testing-library/react');
+    const { container, rerender } = render(
+      <div style={{ height: 400 }}>
+        <SuperChat conversation={threaded} currentParticipantId="u1" />
+      </div>
+    );
+    const thread = container.querySelector<HTMLElement>(
+      '[data-slot="superchat-thread"]'
+    )!;
+    Object.defineProperty(thread, 'scrollHeight', {
+      configurable: true,
+      value: 1000,
+    });
+    Object.defineProperty(thread, 'clientHeight', {
+      configurable: true,
+      value: 400,
+    });
+    thread.scrollTop = 600; // pinned to the bottom
+    fireEvent.scroll(thread);
+
+    rerender(
+      <div style={{ height: 400 }}>
+        <SuperChat
+          conversation={{
+            ...threaded,
+            thread: [
+              ...threaded.thread,
+              {
+                id: 'r1',
+                participantId: 'a1',
+                text: 'first new root',
+                time: '2026-06-07T09:06:00Z',
+              },
+              {
+                id: 'r2',
+                participantId: 'a1',
+                text: 'second new root',
+                time: '2026-06-07T09:07:00Z',
+              },
+            ],
+          }}
+          currentParticipantId="u1"
+        />
+      </div>
+    );
+    expect(thread.scrollTop).toBe(thread.scrollHeight);
+    expect(
+      screen.queryByRole('button', { name: 'New reply — show it' })
+    ).toBeNull();
+  });
+
+  it('names the parent author in each reply row for assistive technology', () => {
+    render(
+      <div style={{ height: 400 }}>
+        <SuperChat conversation={threaded} currentParticipantId="u1" />
+      </div>
+    );
+    const rowOf = (text: string) =>
+      screen.getByText(text).closest('[role="article"]')!;
+    expect(rowOf('root').getAttribute('aria-label')).not.toMatch(/reply to/);
+    expect(rowOf('reply one').getAttribute('aria-label')).toMatch(
+      /, reply to Alice Reyes$/
+    );
+    expect(rowOf('nested reply').getAttribute('aria-label')).toMatch(
+      /, reply to Triage Agent$/
+    );
+  });
+
+  it('caps reply indentation for deep chains', () => {
+    const deep: SuperChatConversation = {
+      ...threaded,
+      thread: Array.from({ length: 30 }, (_, i) => ({
+        id: `d${i}`,
+        participantId: 'u1',
+        text: `depth ${i}`,
+        time: new Date(Date.UTC(2026, 5, 7, 9, i)).toISOString(),
+        ...(i > 0 ? { parentId: `d${i - 1}` } : {}),
+      })),
+    };
+    const { container } = render(
+      <div style={{ height: 400 }}>
+        <SuperChat conversation={deep} currentParticipantId="u1" />
+      </div>
+    );
+    const branch = container.querySelector<HTMLElement>(
+      '[data-slot="superchat-message"][data-message-id="d29"]'
+    )!;
+    expect(branch.getAttribute('style')).toContain('min(580px, 30%)');
+  });
+
+  it('keeps keyboard focus on the thread when expanding via the replies pill', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event');
+    const user = userEvent.setup();
+    render(
+      <div style={{ height: 400 }}>
+        <SuperChat
+          conversation={threaded}
+          currentParticipantId="u1"
+          defaultCollapsed
+        />
+      </div>
+    );
+    const rootRow = screen
+      .getByText('root')
+      .closest('[data-slot="superchat-message"]') as HTMLElement;
+    const pill = rootRow.querySelector<HTMLButtonElement>(
+      '[data-slot="superchat-thread-replies"]'
+    )!;
+    pill.focus();
+    await user.keyboard('{Enter}');
+
+    expect(screen.getByText('reply one')).toBeInTheDocument();
+    const toggle = rootRow.querySelector<HTMLButtonElement>(
+      '[data-slot="superchat-thread-toggle"]'
+    )!;
+    expect(toggle).toHaveFocus();
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('never collapses replies under system rows (they have no toggle)', () => {
+    render(
+      <div style={{ height: 400 }}>
+        <SuperChat
+          conversation={{
+            ...threaded,
+            thread: [
+              {
+                id: 's1',
+                participantId: 'u1',
+                type: 'system',
+                text: 'Shift change',
+                time: '2026-06-07T08:59:00Z',
+              },
+              {
+                id: 's2',
+                participantId: 'a1',
+                parentId: 's1',
+                text: 'handoff note',
+                time: '2026-06-07T08:59:30Z',
+              },
+            ],
+          }}
+          currentParticipantId="u1"
+          defaultCollapsed
+        />
+      </div>
+    );
+    expect(screen.getByText('handoff note')).toBeInTheDocument();
+  });
+
+  it('SuperChatInbox forwards threaded and defaultCollapsed to the active panel', () => {
+    const { container, rerender } = render(
+      <div style={{ height: 400 }}>
+        <SuperChatInbox
+          conversations={[threaded]}
+          currentParticipantId="u1"
+          defaultCollapsed
+        />
+      </div>
+    );
+    const panel = () =>
+      within(container.querySelector('[data-slot="superchat"]') as HTMLElement);
+    expect(panel().getByText('second root')).toBeInTheDocument();
+    expect(panel().queryByText('reply one')).toBeNull();
+
+    rerender(
+      <div style={{ height: 400 }}>
+        <SuperChatInbox
+          conversations={[threaded]}
+          currentParticipantId="u1"
+          threaded={false}
+        />
+      </div>
+    );
+    expect(panel().getByText('reply one')).toBeInTheDocument();
+    expect(
+      panel().queryByRole('button', { name: /Collapse replies/i })
+    ).toBeNull();
   });
 });
 
@@ -3011,6 +3697,281 @@ describe('SuperChatInbox', () => {
     expect(panel().getByText('first conversation')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Follow-up/ }));
     expect(panel().getByText('second conversation')).toBeInTheDocument();
+  });
+
+  describe('nested children (accordion)', () => {
+    const today: SuperChatConversation['thread'][number] = {
+      id: 'n1',
+      participantId: 'u1',
+      text: 'sent today',
+      time: '2026-06-07T09:00:00Z',
+    };
+    const older: SuperChatConversation['thread'][number] = {
+      id: 'n2',
+      participantId: 'u1',
+      text: 'sent long ago',
+      time: '2025-01-07T09:00:00Z',
+    };
+    const participants = [
+      { id: 'u1', kind: 'human' as const, name: 'Alice Reyes' },
+    ];
+    const rooms: SuperChatConversation[] = [
+      {
+        id: 'room',
+        title: 'Bed 12',
+        participants,
+        thread: [older, today],
+        children: [
+          { id: 'room:today', title: 'Today', participants, thread: [today] },
+          { id: 'room:older', title: 'Older', participants, thread: [older] },
+        ],
+      },
+      {
+        id: 'other',
+        title: 'Pharmacy',
+        participants,
+        thread: [{ ...today, id: 'o1', text: 'pharmacy note' }],
+      },
+    ];
+
+    function renderRooms() {
+      return render(
+        <div style={{ height: 400 }}>
+          <SuperChatInbox
+            conversations={rooms}
+            currentParticipantId="u1"
+            defaultActiveConversationId="other"
+          />
+        </div>
+      );
+    }
+
+    it('opens a header with all messages and nests its children', async () => {
+      const { default: userEvent } =
+        await import('@testing-library/user-event');
+      const user = userEvent.setup();
+      const { container } = renderRooms();
+      const header = screen.getByRole('button', { name: /^Bed 12/ });
+      expect(header).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByRole('button', { name: /^Today/ })).toBeNull();
+
+      await user.click(header);
+      expect(header).toHaveAttribute('aria-expanded', 'true');
+      expect(header).toHaveAttribute('aria-current', 'true');
+      const panel = within(
+        container.querySelector('[data-slot="superchat"]') as HTMLElement
+      );
+      expect(panel.getByText('sent today')).toBeInTheDocument();
+      expect(panel.getByText('sent long ago')).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: 'Today 1 messages' })
+      ).toBeInTheDocument();
+
+      // Clicking the active header again collapses it.
+      await user.click(header);
+      expect(header).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByRole('button', { name: /^Today/ })).toBeNull();
+    });
+
+    it('opens a child with only its messages and the parent in the title', async () => {
+      const { default: userEvent } =
+        await import('@testing-library/user-event');
+      const user = userEvent.setup();
+      const { container } = renderRooms();
+      await user.click(screen.getByRole('button', { name: /^Bed 12/ }));
+      const child = screen.getByRole('button', { name: 'Older 1 messages' });
+      await user.click(child);
+
+      expect(child).toHaveAttribute('aria-current', 'true');
+      const panelEl = container.querySelector(
+        '[data-slot="superchat"]'
+      ) as HTMLElement;
+      const panel = within(panelEl);
+      expect(panel.getByText('sent long ago')).toBeInTheDocument();
+      expect(panel.queryByText('sent today')).toBeNull();
+      expect(
+        panel.getByRole('heading', { name: 'Bed 12 · Older' })
+      ).toBeInTheDocument();
+      // The parent stays expanded but is no longer the current item.
+      const header = screen.getByRole('button', { name: /^Bed 12/ });
+      expect(header).toHaveAttribute('aria-expanded', 'true');
+      expect(header).not.toHaveAttribute('aria-current');
+    });
+
+    it('follows host-driven selection after a header click', async () => {
+      const { default: userEvent } =
+        await import('@testing-library/user-event');
+      const user = userEvent.setup();
+      const withTwoRooms: SuperChatConversation[] = [
+        ...rooms,
+        {
+          id: 'room2',
+          title: 'Bed 14',
+          participants,
+          thread: [{ ...older, id: 'r2' }],
+          children: [
+            {
+              id: 'room2:older',
+              title: 'Older',
+              participants,
+              thread: [{ ...older, id: 'r2' }],
+            },
+          ],
+        },
+      ];
+      const renderList = (activeConversationId: string) => (
+        <SuperChatConversations
+          conversations={withTwoRooms}
+          activeConversationId={activeConversationId}
+        />
+      );
+      const { rerender } = render(renderList('other'));
+      await user.click(screen.getByRole('button', { name: /^Bed 12/ }));
+      rerender(renderList('room')); // the host follows the click
+      expect(screen.getByRole('button', { name: /^Bed 12/ })).toHaveAttribute(
+        'aria-expanded',
+        'true'
+      );
+
+      // The host then moves the selection to a child of another room.
+      rerender(renderList('room2:older'));
+      expect(screen.getByRole('button', { name: /^Bed 14/ })).toHaveAttribute(
+        'aria-expanded',
+        'true'
+      );
+      expect(screen.getByRole('button', { name: /^Bed 12/ })).toHaveAttribute(
+        'aria-expanded',
+        'false'
+      );
+      expect(
+        screen.getByRole('button', { name: 'Older 1 messages' })
+      ).toHaveAttribute('aria-current', 'true');
+    });
+
+    it('keeps an active child visible even after its parent was collapsed', async () => {
+      const { default: userEvent } =
+        await import('@testing-library/user-event');
+      const user = userEvent.setup();
+      const withTwoRooms: SuperChatConversation[] = [
+        ...rooms,
+        {
+          id: 'room2',
+          title: 'Bed 14',
+          participants,
+          thread: [{ ...older, id: 'r2' }],
+        },
+      ];
+      const renderList = (activeConversationId: string) => (
+        <SuperChatConversations
+          conversations={withTwoRooms}
+          activeConversationId={activeConversationId}
+        />
+      );
+      const bed12 = () => screen.getByRole('button', { name: /^Bed 12/ });
+      const { rerender } = render(renderList('room'));
+      await user.click(bed12()); // collapse the active room
+      expect(bed12()).toHaveAttribute('aria-expanded', 'false');
+
+      // Direct: the host selects a child of the collapsed room.
+      rerender(renderList('room:older'));
+      expect(bed12()).toHaveAttribute('aria-expanded', 'true');
+      expect(
+        screen.getByRole('button', { name: 'Older 1 messages' })
+      ).toHaveAttribute('aria-current', 'true');
+
+      // Return: collapse again, select elsewhere, then come back to a child.
+      rerender(renderList('room'));
+      await user.click(bed12());
+      expect(bed12()).toHaveAttribute('aria-expanded', 'false');
+      rerender(renderList('room2'));
+      rerender(renderList('room:today'));
+      expect(bed12()).toHaveAttribute('aria-expanded', 'true');
+      expect(
+        screen.getByRole('button', { name: 'Today 1 messages' })
+      ).toHaveAttribute('aria-current', 'true');
+    });
+
+    it('keeps only one header open at a time', async () => {
+      const { default: userEvent } =
+        await import('@testing-library/user-event');
+      const user = userEvent.setup();
+      const withTwoRooms = [
+        ...rooms,
+        {
+          id: 'room2',
+          title: 'Bed 14',
+          participants,
+          thread: [{ ...older, id: 'r2' }],
+          children: [
+            {
+              id: 'room2:older',
+              title: 'Older',
+              participants,
+              thread: [{ ...older, id: 'r2' }],
+            },
+          ],
+        },
+      ];
+      render(
+        <div style={{ height: 400 }}>
+          <SuperChatInbox
+            conversations={withTwoRooms}
+            currentParticipantId="u1"
+            defaultActiveConversationId="other"
+          />
+        </div>
+      );
+      const bed12 = screen.getByRole('button', { name: /^Bed 12/ });
+      const bed14 = screen.getByRole('button', { name: /^Bed 14/ });
+      await user.click(bed12);
+      await user.click(bed14);
+      expect(bed14).toHaveAttribute('aria-expanded', 'true');
+      expect(bed12).toHaveAttribute('aria-expanded', 'false');
+
+      // Opening a plain entry closes the accordion.
+      await user.click(screen.getByRole('button', { name: /^Pharmacy/ }));
+      expect(bed14).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('highlights a child given as the default, uncontrolled', async () => {
+      const { default: userEvent } =
+        await import('@testing-library/user-event');
+      const user = userEvent.setup();
+      render(
+        <SuperChatConversations
+          conversations={rooms}
+          defaultActiveConversationId="room:older"
+        />
+      );
+      const older = screen.getByRole('button', { name: 'Older 1 messages' });
+      expect(older).toHaveAttribute('aria-current', 'true');
+
+      await user.click(
+        screen.getByRole('button', { name: 'Today 1 messages' })
+      );
+      expect(
+        screen.getByRole('button', { name: 'Today 1 messages' })
+      ).toHaveAttribute('aria-current', 'true');
+      expect(
+        screen.getByRole('button', { name: /^Bed 12/ })
+      ).not.toHaveAttribute('aria-current');
+    });
+
+    it('points aria-controls at the child list even when the id has spaces', () => {
+      render(
+        <SuperChatConversations
+          conversations={[{ ...rooms[0], id: 'bed 12' }]}
+          defaultActiveConversationId="bed 12"
+        />
+      );
+      const header = screen.getByRole('button', { name: /^Bed 12/ });
+      const controls = header.getAttribute('aria-controls')!;
+      expect(controls).not.toMatch(/\s/);
+      expect(document.getElementById(controls)).toHaveAttribute(
+        'data-slot',
+        'superchat-conversation-children'
+      );
+    });
   });
 });
 
