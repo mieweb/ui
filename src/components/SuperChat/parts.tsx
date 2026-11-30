@@ -10,6 +10,8 @@ import * as React from 'react';
 import { cva } from 'class-variance-authority';
 import {
   Check as CheckIcon,
+  ChevronDown as ChevronDownIcon,
+  ChevronRight as ChevronRightIcon,
   Clipboard as ClipboardIcon,
   Clock as ClockIcon,
   Ellipsis as EllipsisIcon,
