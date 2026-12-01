@@ -695,7 +695,21 @@ function Select(props: SelectProps) {
                   ? 'manual'
                   : undefined
               }
-              style={{ inset: 'auto', margin: 0, padding: 0, ...dropdownStyle }}
+              // Cancel the popover UA `inset: 0` per side, not with the
+              // `inset` shorthand: when the popup flips, React removes the
+              // unused `top`/`bottom` longhand, which would drop the
+              // shorthand's override and pin that edge to the viewport.
+              style={{
+                top: 'auto',
+                // rtl-ignore -- cancels the popover UA physical inset; the hook positions in viewport coordinates
+                right: 'auto',
+                bottom: 'auto',
+                // rtl-ignore -- cancels the popover UA physical inset; the hook positions in viewport coordinates
+                left: 'auto',
+                margin: 0,
+                padding: 0,
+                ...dropdownStyle,
+              }}
               className={cn(
                 'border-border bg-card text-card-foreground rounded-lg border shadow-lg',
                 'flex flex-col overflow-hidden',
