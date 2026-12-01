@@ -701,8 +701,10 @@ function Select(props: SelectProps) {
               // shorthand's override and pin that edge to the viewport.
               style={{
                 top: 'auto',
+                // rtl-ignore -- cancels the popover UA physical inset; the hook positions in viewport coordinates
                 right: 'auto',
                 bottom: 'auto',
+                // rtl-ignore -- cancels the popover UA physical inset; the hook positions in viewport coordinates
                 left: 'auto',
                 margin: 0,
                 padding: 0,
