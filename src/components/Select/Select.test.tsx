@@ -38,6 +38,33 @@ describe('Select portals', () => {
     expect(screen.getByRole('button', { name: 'Outside' })).not.toHaveFocus();
   });
 
+  it('keeps the unused edge on auto when the popup flips above the trigger', async () => {
+    const user = userEvent.setup();
+    // A trigger near the bottom of the viewport with tall content makes the
+    // popup open above it. The popover UA style has `inset: 0`, so a `top`
+    // that React removes (instead of setting to auto) pins it to the top.
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(
+        new globalThis.DOMRect(0, window.innerHeight - 50, 200, 40)
+      );
+    const heightSpy = vi
+      .spyOn(HTMLElement.prototype, 'scrollHeight', 'get')
+      .mockReturnValue(200);
+    try {
+      renderWithTheme(<Select label="Category" options={LOCATION_TYPES} />);
+      await user.click(screen.getByRole('combobox', { name: 'Category' }));
+      const dropdown = document.querySelector<HTMLElement>(
+        '[data-slot="select-dropdown"]'
+      );
+      expect(dropdown?.style.bottom).not.toBe('auto');
+      expect(dropdown?.style.top).toBe('auto');
+    } finally {
+      rectSpy.mockRestore();
+      heightSpy.mockRestore();
+    }
+  });
+
   it('keeps searchable popups inside alert dialogs', async () => {
     const user = userEvent.setup();
     renderWithTheme(
