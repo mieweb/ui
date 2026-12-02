@@ -160,6 +160,13 @@ export interface ChatComposerHandle {
    * `NewMessage.mentions`), so sending the restored text reports them again.
    */
   restoreMentions: (mentions: MentionOption[]) => void;
+  /**
+   * Take off the staged attachments (aborting and discarding uploads, as a
+   * user removal would) and forget the mentions picked through
+   * `onMentionSearch`. The text is left alone. For hosts that reuse one
+   * composer across conversations.
+   */
+  clearStaged: () => void;
   /** Focus the text input. */
   focus: () => void;
   /**
@@ -994,6 +1001,7 @@ export const ChatComposer = React.forwardRef<
     }
   };
 
+  const clearUploads = uploads.clear;
   React.useImperativeHandle(
     ref,
     () => ({
@@ -1004,10 +1012,14 @@ export const ChatComposer = React.forwardRef<
           pickedMentionsRef.current.set(option.id, option);
         }
       },
+      clearStaged: () => {
+        clearUploads();
+        pickedMentionsRef.current.clear();
+      },
       focus: focusInput,
       getTextarea: () => textareaRef.current,
     }),
-    [addFiles, focusInput, uploads.restore]
+    [addFiles, focusInput, uploads.restore, clearUploads]
   );
 
   // --------------------------------------------------------------------

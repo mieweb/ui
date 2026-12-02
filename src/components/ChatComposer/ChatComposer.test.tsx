@@ -1702,6 +1702,36 @@ describe('ChatComposer', () => {
         });
       });
 
+      it('forgets picked mentions and staged files on clearStaged', async () => {
+        const onSend = vi.fn();
+        const ref = React.createRef<ChatComposerHandle>();
+        renderWithTheme(
+          <ChatComposer
+            ref={ref}
+            onSend={onSend}
+            onMentionSearch={() => Promise.resolve(mentionOptions.slice(2))}
+          />
+        );
+        const input = getInput();
+        fireEvent.change(input, { target: { value: '@' } });
+        fireEvent.mouseDown(
+          await screen.findByRole('option', { name: /Sam Clerk/ })
+        );
+        const photo = new File(['x'], 'photo.png', { type: 'image/png' });
+        act(() => ref.current?.addFiles([photo]));
+        expect(screen.getByText('photo.png')).toBeInTheDocument();
+
+        act(() => ref.current?.clearStaged());
+
+        expect(screen.queryByText('photo.png')).toBeNull();
+        expect(input).toHaveValue('@Sam ');
+        fireEvent.keyDown(input, { key: 'Enter' });
+        expect(onSend).toHaveBeenCalledWith({
+          content: '@Sam',
+          attachments: [],
+        });
+      });
+
       it('reports a picked mention only as a whole @token', async () => {
         const onSend = vi.fn();
         renderWithTheme(

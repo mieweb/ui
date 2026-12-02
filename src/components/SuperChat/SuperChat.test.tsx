@@ -1406,6 +1406,43 @@ describe('SuperChat', () => {
       expect(screen.getByLabelText('Message')).toHaveValue('From the inbox');
       expect(onDraftChange).toHaveBeenLastCalledWith('From the inbox');
     });
+
+    it('drops staged files on a conversation switch and keeps the text', async () => {
+      const ref = React.createRef<SuperChatComposerHandle>();
+      const onMessageSent = vi.fn();
+      const other = { ...conversation, id: 'other', title: 'Other' };
+      const inbox = (activeId: string) => (
+        <SuperChatInbox
+          conversations={[conversation, other]}
+          activeConversationId={activeId}
+          currentParticipantId="u1"
+          composerRef={ref}
+          onMessageSent={onMessageSent}
+        />
+      );
+      const { rerender } = render(inbox(conversation.id));
+      const photo = new File(['data'], 'private.png', { type: 'image/png' });
+      act(() => {
+        ref.current?.addFiles([photo]);
+        ref.current?.setDraft('Look at this');
+      });
+      expect(screen.getByText('private.png')).toBeInTheDocument();
+
+      rerender(inbox(other.id));
+
+      expect(screen.queryByText('private.png')).toBeNull();
+      expect(screen.getByLabelText('Message')).toHaveValue('Look at this');
+      fireEvent.click(screen.getByLabelText('Send message'));
+      await waitFor(() =>
+        expect(onMessageSent).toHaveBeenCalledWith(
+          'Look at this',
+          expect.objectContaining({
+            conversation: expect.objectContaining({ id: 'other' }),
+            attachments: [],
+          })
+        )
+      );
+    });
   });
 
   it('opens an @-mention menu and inserts the chosen participant', async () => {

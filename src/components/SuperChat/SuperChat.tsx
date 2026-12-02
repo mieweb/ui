@@ -1189,6 +1189,15 @@ export function SuperChat({
     }),
     [appendDictation, handleDraftChange]
   );
+  // SuperChatInbox reuses this panel for every conversation, so a switch takes
+  // off the files and mentions staged for the previous one; otherwise the
+  // next send would carry them into this one. The typed text stays.
+  const stagedForRef = React.useRef(conversation.id);
+  React.useEffect(() => {
+    if (stagedForRef.current === conversation.id) return;
+    stagedForRef.current = conversation.id;
+    composerRef.current?.clearStaged();
+  }, [conversation.id]);
   // The conversations a send is pending in: SuperChatInbox reuses this panel
   // (and its composer) for every conversation, and only those are busy. Each
   // send takes its own off when it settles, so sends can overlap.
