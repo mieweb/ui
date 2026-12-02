@@ -13,16 +13,27 @@ import {
 import {
   AttachmentPreviewItem,
   DragDropZone,
-  getFileType,
   validateFile,
-  generateAttachmentId,
 } from '../Messaging/AttachmentPicker';
 import {
+  hasBusyUpload,
+  useAttachmentUploads,
+  type AttachmentUpload,
+  type AttachmentUploadState,
+  type DiscardAttachment,
+  type UploadAttachment,
+  type UploadedAttachment,
+} from './useAttachmentUploads';
+import { UploadAnnouncer } from './UploadAnnouncer';
+import {
   MentionMenu,
+  matchMentionTokens,
   useMentionAutocomplete,
   type MentionOption,
+  type MentionSearchHandler,
+  type MentionSelectHandler,
 } from '../Messaging/useMentionAutocomplete';
-import type { AttachmentType, NewMessage } from '../Messaging/types';
+import type { AttachmentState, NewMessage } from '../Messaging/types';
 import {
   referencesIn,
   type ReferenceTrigger,
@@ -45,13 +56,45 @@ import {
 // Types
 // ============================================================================
 
-/** A file staged for sending, with preview metadata. */
-interface StagedAttachment {
-  id: string;
-  file: File;
-  previewUrl?: string;
-  type: AttachmentType;
+/**
+ * What the composer says about uploads (`uploadAttachment`), each overridable
+ * through `uploadLabels`.
+ */
+export interface ChatComposerUploadLabels {
+  /** A file uploading: its tile's progress name, and what's announced. */
+  uploading: (name: string) => string;
+  /** On a tile once the last byte is in and the host is still finishing. */
+  processing: string;
+  /** Announced when a file has uploaded. */
+  uploaded: (name: string) => string;
+  /** Announced, and reported through `onError`, when a file didn't upload. */
+  failed: (name: string) => string;
+  /** The failed tile's button. */
+  retry: string;
+  /** The remove button while a file is uploading. */
+  cancel: (name: string) => string;
+  /** The remove button once a file has uploaded or failed. */
+  remove: (name: string) => string;
 }
+
+/** How each upload state shows on its tile (processing is still a busy tile). */
+const TILE_STATE = {
+  pending: 'pending',
+  uploading: 'uploading',
+  processing: 'uploading',
+  uploaded: 'uploaded',
+  failed: 'failed',
+} as const satisfies Record<AttachmentUploadState, AttachmentState>;
+
+const DEFAULT_UPLOAD_LABELS: ChatComposerUploadLabels = {
+  uploading: (name) => `Uploading ${name}`,
+  processing: 'Processing…',
+  uploaded: (name) => `${name} uploaded`,
+  failed: (name) => `${name} didn't upload`,
+  retry: 'Retry',
+  cancel: (name) => `Cancel upload of ${name}`,
+  remove: (name) => `Remove ${name}`,
+};
 
 /** An entry in the composer's `+` menu. */
 export interface ChatComposerMenuItem {
@@ -107,6 +150,23 @@ export interface ChatComposerHandle {
    * are explicit host actions; validation and `onError` still apply.
    */
   addFiles: (files: File[]) => void;
+  /**
+   * Stage files that were uploaded already (`uploadAttachment`), without
+   * uploading them again: e.g. putting a failed send's attachments back.
+   */
+  restoreAttachments: (uploads: UploadedAttachment[]) => void;
+  /**
+   * Put back mentions picked through `onMentionSearch` (a failed send's
+   * `NewMessage.mentions`), so sending the restored text reports them again.
+   */
+  restoreMentions: (mentions: MentionOption[]) => void;
+  /**
+   * Take off the staged attachments (aborting and discarding uploads, as a
+   * user removal would) and forget the mentions picked through
+   * `onMentionSearch`. The text is left alone. For hosts that reuse one
+   * composer across conversations.
+   */
+  clearStaged: () => void;
   /** Focus the text input. */
   focus: () => void;
   /**
@@ -119,7 +179,12 @@ export interface ChatComposerHandle {
 
 /** Structured context passed to `onError` so hosts can localize by reason. */
 export interface ChatComposerError {
-  reason: 'file-type' | 'file-size' | 'attachment-limit' | 'send-failed';
+  reason:
+    | 'file-type'
+    | 'file-size'
+    | 'attachment-limit'
+    | 'send-failed'
+    | 'upload-failed';
   /** The rejected file, when the error concerns a single file. */
   file?: File;
 }
@@ -205,6 +270,12 @@ export interface ChatComposerProps {
    * disabled state when the composer is `disabled`.
    */
   leadingSlot?: React.ReactNode;
+  /**
+   * Custom node directly above the card, e.g. a toolbar of capture actions
+   * pinned to the input. Same `disabled` contract as `micSlot`: pass your own
+   * disabled state when the composer is `disabled`.
+   */
+  headerSlot?: React.ReactNode;
   /** Extra entries for the `+` menu, rendered after the built-in items. */
   addMenuItems?: ChatComposerMenuItem[];
   /**
@@ -226,6 +297,32 @@ export interface ChatComposerProps {
   maxFileSize?: number | ((file: File) => number | undefined);
   /** Maximum number of staged attachments. @default 10 */
   maxAttachments?: number;
+  /**
+  /**
+   * Decide what stays staged when files arrive (picker, paste, drop or
+   * `addFiles`), e.g. "one kind of attachment at a time". Called with the new
+   * files that passed the type and size checks and the files already staged;
+   * return the files to keep. Staged files left out are removed (an upload
+   * in flight is aborted, a finished one discarded); new ones included are
+   * added after the staged ones kept. `maxAttachments` applies to the result.
+   * Omit to append every new file.
+   */
+  resolveAttachments?: (incoming: File[], staged: File[]) => File[];
+  /** Called with the staged files whenever they change. */
+  onAttachmentsChange?: (files: File[]) => void;
+  /**
+   * Upload each file as soon as it's attached, instead of handing the host
+   * `File`s at send. The tile shows its progress; removing it aborts
+   * `context.signal`; a failure shows Retry. Send stays enabled: pressed
+   * while files are uploading, it waits for them, then calls `onSend` with
+   * `message.uploads` (each file and what this resolved to). If one failed,
+   * nothing is sent and `onError` reports `'upload-failed'`.
+   */
+  uploadAttachment?: UploadAttachment<unknown>;
+  /** Undo a finished upload removed (or abandoned on unmount) before it was sent. */
+  discardAttachment?: DiscardAttachment<unknown>;
+  /** Overrides for the upload wording (`uploadAttachment`). */
+  uploadLabels?: Partial<ChatComposerUploadLabels>;
 
   /**
    * Candidates for `@mention` autocomplete. When provided (non-empty), typing
@@ -233,6 +330,21 @@ export interface ChatComposerProps {
    * Omit to disable mentions entirely (default).
    */
   mentionOptions?: MentionOption[];
+  /**
+   * Look up candidates for each `@query` instead of filtering
+   * `mentionOptions`, e.g. a server search that also finds people outside
+   * the conversation. Only the latest query's result is shown, and the query
+   * may hold an email address (`@someone@example.com`). The sent
+   * `NewMessage` then lists the picked options still in the text as
+   * `mentions`, since the host has no full list to detect them from.
+   */
+  onMentionSearch?: MentionSearchHandler;
+  /**
+   * Called when the user picks a mention, before it is inserted. Return or
+   * resolve `false` to cancel, e.g. when the host asks for a role or an
+   * invitation first and the user backs out.
+   */
+  onMentionSelect?: MentionSelectHandler;
 
   /**
    * Message being replied to. When set, a dismissible preview row renders at
@@ -332,6 +444,8 @@ export interface ChatComposerProps {
   replyingToLabel?: string;
   /** Accessible label for the reply preview's cancel button. @default 'Cancel reply' */
   cancelReplyLabel?: string;
+  /** Accessible label for a staged attachment's remove button. @default (name) => `Remove ${name}` */
+  removeAttachmentLabel?: (fileName: string) => string;
 
   /**
    * The text input. `'rich'` is a compact Markdown editor (Kerebron, loaded
@@ -426,6 +540,21 @@ const CARD_INTERACTIVE_SELECTOR = [
 // ============================================================================
 
 /**
+ * Where a send goes, fixed when Send is pressed: the `onSend` and reply
+ * target of that moment, and the draft's generation. A host that reuses the
+ * composer (SuperChatInbox switching conversations) binds `onSend` to what
+ * is on screen, so a send that waits — for uploads or the rich editor —
+ * still goes where it was written, and is dropped if the host swapped in
+ * another draft meanwhile.
+ */
+interface SendTarget {
+  send: ChatComposerProps['onSend'];
+  reply: ChatComposerProps['replyTo'];
+  generation: number;
+  sendOption?: string;
+}
+
+/**
  * Standardized chat input. At `md+` it renders as a single-row pill — `+`
  * menu, text input and actions (mic, send/stop) side by side; below `md` the
  * input stacks above the icon row. The optional agent/model selector row
@@ -451,13 +580,21 @@ export const ChatComposer = React.forwardRef<
     maxHeight = MAX_INPUT_HEIGHT,
     textareaProps,
     leadingSlot,
+    headerSlot,
     addMenuItems,
     sendOptions,
     allowAttachments = true,
     acceptedFileTypes,
     maxFileSize,
     maxAttachments = 10,
+    resolveAttachments,
+    onAttachmentsChange,
+    uploadAttachment,
+    discardAttachment,
+    uploadLabels,
     mentionOptions,
+    onMentionSearch,
+    onMentionSelect,
     replyTo = null,
     onCancelReply,
     showMic = false,
@@ -491,6 +628,7 @@ export const ChatComposer = React.forwardRef<
     dropFilesLabel = 'Drop files here',
     replyingToLabel = 'Replying to',
     cancelReplyLabel = 'Cancel reply',
+    removeAttachmentLabel,
     editor = 'plain',
     triggers,
     className,
@@ -531,9 +669,20 @@ export const ChatComposer = React.forwardRef<
   const isControlled = controlledValue !== undefined;
   const value = isControlled ? controlledValue : internalValue;
 
-  const [attachments, setAttachments] = React.useState<StagedAttachment[]>([]);
-  const attachmentsRef = React.useRef(attachments);
-  attachmentsRef.current = attachments;
+  // The staged files, each uploading as soon as it's added when the host
+  // gives `uploadAttachment` (useAttachmentUploads).
+  const uploads = useAttachmentUploads<unknown>({
+    upload: uploadAttachment,
+    discard: discardAttachment,
+  });
+  const attachments = uploads.items;
+  const labels = React.useMemo(
+    () => ({ ...DEFAULT_UPLOAD_LABELS, ...uploadLabels }),
+    [uploadLabels]
+  );
+  // A send waiting for its files to finish uploading.
+  const [awaitingUploads, setAwaitingUploads] = React.useState(false);
+  const showSending = isSending || awaitingUploads;
 
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
@@ -621,10 +770,11 @@ export const ChatComposer = React.forwardRef<
     !isSending &&
     !isStreaming;
   /** Whether `text` (with `staged` attachments) is a sendable message. */
-  const isSendable = (text: string, staged = attachments) =>
+  const isSendable = (text: string, staged: readonly unknown[] = attachments) =>
     (text.trim().length > 0 || staged.length > 0 || canSendWhenEmpty) &&
     !(maxLength !== undefined && text.length > maxLength);
-  const canSend = readyToSend && isSendable(value);
+  // Pressed while files upload, Send waits for them (see handleSend).
+  const canSend = readyToSend && !awaitingUploads && isSendable(value);
 
   // --------------------------------------------------------------------
   // Input handling
@@ -650,12 +800,34 @@ export const ChatComposer = React.forwardRef<
     [isControlled, onValueChange]
   );
 
-  // @mention autocomplete (opt-in via `mentionOptions`) — shared with
-  // MessageComposer so both composers behave identically.
+  // Options picked through `onMentionSearch`, by id: the host has no full
+  // list to detect mentions from, so the send reports the ones still typed.
+  const pickedMentionsRef = React.useRef(new Map<string, MentionOption>());
+  const handleMentionSelect = React.useCallback<MentionSelectHandler>(
+    (option) => {
+      const remember = (confirmed: boolean | void) => {
+        if (confirmed !== false && onMentionSearch) {
+          pickedMentionsRef.current.set(option.id, option);
+        }
+        return confirmed;
+      };
+      const decision = onMentionSelect?.(option);
+      return decision instanceof Promise
+        ? decision.then(remember)
+        : remember(decision);
+    },
+    [onMentionSearch, onMentionSelect]
+  );
+
+  // @mention autocomplete (opt-in via `mentionOptions` or `onMentionSearch`)
+  // — shared with MessageComposer so both composers behave identically.
   const mention = useMentionAutocomplete({
     // Off while disabled: a list left open, or a search answering late,
     // must not write into a draft the host has locked.
     options: disabled ? undefined : mentionOptions,
+    search: disabled ? undefined : onMentionSearch,
+    onSelect:
+      onMentionSearch || onMentionSelect ? handleMentionSelect : undefined,
     // The rich editor handles its own triggers.
     triggers: rich || disabled ? undefined : triggers,
     value,
@@ -705,6 +877,34 @@ export const ChatComposer = React.forwardRef<
   // Attachments
   // --------------------------------------------------------------------
 
+  // Type and size checks for one file, reporting a refusal through onError.
+  const acceptsFile = React.useCallback(
+    (file: File) => {
+      const typeCheck = validateFile(file, acceptedFileTypes, undefined);
+      if (!typeCheck.valid) {
+        onError?.(`${file.name}: ${typeCheck.error}`, {
+          reason: 'file-type',
+          file,
+        });
+        return false;
+      }
+      const sizeCheck = validateFile(
+        file,
+        undefined,
+        typeof maxFileSize === 'function' ? maxFileSize(file) : maxFileSize
+      );
+      if (!sizeCheck.valid) {
+        onError?.(`${file.name}: ${sizeCheck.error}`, {
+          reason: 'file-size',
+          file,
+        });
+        return false;
+      }
+      return true;
+    },
+    [acceptedFileTypes, maxFileSize, onError]
+  );
+
   const addFiles = React.useCallback(
     (files: File[]) => {
       // No `allowAttachments` gate here: every user-facing entry point
@@ -717,84 +917,72 @@ export const ChatComposer = React.forwardRef<
       const limitMessage =
         attachmentLimitLabel ??
         `Attachment limit reached (max ${maxAttachments})`;
-      const room = maxAttachments - attachmentsRef.current.length;
+
+      if (resolveAttachments) {
+        const accepted = files.filter(acceptsFile);
+        if (accepted.length === 0) return;
+        const staged = uploads.current();
+        let keep = Array.from(
+          new Set(
+            resolveAttachments(
+              accepted,
+              staged.map((item) => item.file)
+            )
+          )
+        );
+        if (keep.length > maxAttachments) {
+          onError?.(limitMessage, { reason: 'attachment-limit' });
+          keep = keep.slice(0, maxAttachments);
+        }
+        // Left out: removed as a user removal would (abort or discard).
+        for (const item of staged) {
+          if (!keep.includes(item.file)) uploads.remove(item.id);
+        }
+        const stagedFiles = new Set(staged.map((item) => item.file));
+        uploads.add(keep.filter((file) => !stagedFiles.has(file)));
+        return;
+      }
+
+      const room = maxAttachments - uploads.current().length;
       if (files.length > room) {
         onError?.(limitMessage, { reason: 'attachment-limit' });
         if (room <= 0) return;
       }
-      const staged: StagedAttachment[] = [];
-      for (const file of files.slice(0, Math.max(room, 0))) {
-        const typeCheck = validateFile(file, acceptedFileTypes, undefined);
-        if (!typeCheck.valid) {
-          onError?.(`${file.name}: ${typeCheck.error}`, {
-            reason: 'file-type',
-            file,
-          });
-          continue;
-        }
-        const sizeCheck = validateFile(
-          file,
-          undefined,
-          typeof maxFileSize === 'function' ? maxFileSize(file) : maxFileSize
-        );
-        if (!sizeCheck.valid) {
-          onError?.(`${file.name}: ${sizeCheck.error}`, {
-            reason: 'file-size',
-            file,
-          });
-          continue;
-        }
-        const type = getFileType(file.type);
-        staged.push({
-          id: generateAttachmentId(),
-          file,
-          type,
-          previewUrl:
-            type === 'image' || type === 'video'
-              ? URL.createObjectURL(file)
-              : undefined,
-        });
-      }
-      if (staged.length > 0) {
-        // Reserve slots synchronously: a second addFiles call in the same
-        // React batch reads attachmentsRef before re-render, so without this
-        // both calls could see the same free room and overshoot the cap.
-        attachmentsRef.current = [...attachmentsRef.current, ...staged];
-        setAttachments((current) => [...current, ...staged]);
-      }
+      const accepted = files.slice(0, Math.max(room, 0)).filter(acceptsFile);
+      // Staged synchronously (uploads.current() sees them at once), so a
+      // second addFiles call in the same React batch can't overshoot the cap.
+      uploads.add(accepted);
     },
     [
       maxAttachments,
-      acceptedFileTypes,
-      maxFileSize,
+      acceptsFile,
+      resolveAttachments,
       onError,
       attachmentLimitLabel,
+      uploads,
     ]
   );
 
-  const removeAttachment = React.useCallback((id: string) => {
-    // Same discipline as addFiles: revoke and update the ref synchronously,
-    // keep the state updater pure (StrictMode may re-invoke it).
-    const target = attachmentsRef.current.find(
-      (attachment) => attachment.id === id
-    );
-    if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
-    attachmentsRef.current = attachmentsRef.current.filter(
-      (attachment) => attachment.id !== id
-    );
-    setAttachments((current) =>
-      current.filter((attachment) => attachment.id !== id)
-    );
-  }, []);
-
-  // Revoke any outstanding preview URLs on unmount.
+  // Reported when the staged files change, not on upload progress; the
+  // initial empty list isn't a change.
+  const onAttachmentsChangeRef = React.useRef(onAttachmentsChange);
+  onAttachmentsChangeRef.current = onAttachmentsChange;
+  const reportedFilesRef = React.useRef<File[]>([]);
   React.useEffect(() => {
-    return () => {
-      for (const attachment of attachmentsRef.current) {
-        if (attachment.previewUrl) URL.revokeObjectURL(attachment.previewUrl);
-      }
-    };
-  }, []);
+    const files = attachments.map((attachment) => attachment.file);
+    const reported = reportedFilesRef.current;
+    if (
+      files.length === reported.length &&
+      files.every((file, index) => file === reported[index])
+    ) {
+      return;
+    }
+    reportedFilesRef.current = files;
+    onAttachmentsChangeRef.current?.(files);
+  }, [attachments]);
+
+  // Preview URLs are revoked, uploads aborted and unsent ones discarded by
+  // useAttachmentUploads, on removal and on unmount.
 
   const handleFileInputChange = (
     event: React.ChangeEvent<HTMLInputElement>
@@ -813,19 +1001,48 @@ export const ChatComposer = React.forwardRef<
     }
   };
 
+  const clearUploads = uploads.clear;
   React.useImperativeHandle(
     ref,
     () => ({
       addFiles,
+      restoreAttachments: uploads.restore,
+      restoreMentions: (mentions) => {
+        for (const option of mentions) {
+          pickedMentionsRef.current.set(option.id, option);
+        }
+      },
+      clearStaged: () => {
+        clearUploads();
+        pickedMentionsRef.current.clear();
+      },
       focus: focusInput,
       getTextarea: () => textareaRef.current,
     }),
-    [addFiles, focusInput]
+    [addFiles, focusInput, uploads.restore, clearUploads]
   );
 
   // --------------------------------------------------------------------
   // Sending
   // --------------------------------------------------------------------
+
+  // A send that waits for its uploads goes out with the text as it is when
+  // they finish (the user may keep typing), read here.
+  const valueRef = React.useRef(value);
+  valueRef.current = value;
+  const alive = React.useRef(true);
+  React.useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  const reportFailedUpload = (failed: AttachmentUpload) =>
+    onError?.(labels.failed(failed.file.name), {
+      reason: 'upload-failed',
+      file: failed.file,
+    });
 
   // The rich editor publishes `onChange` after an async serialization, so
   // `value` can lag the last keystroke or chip: a rich send reads the
@@ -837,14 +1054,49 @@ export const ChatComposer = React.forwardRef<
   const readyToSendRef = React.useRef(readyToSend);
   readyToSendRef.current = readyToSend;
   const handleSend = (sendOption?: string) => {
-    if (!readyToSend || readingDraftRef.current) return;
+    if (!readyToSend || awaitingUploads || readingDraftRef.current) return;
+    sendWhenUploaded({
+      send: onSend,
+      reply: replyTo,
+      generation: draftGenerationRef.current,
+      sendOption,
+    });
+  };
+
+  // Send stays pressable while files upload: wait for them, keeping the
+  // draft and tiles in place, then send — or stop, keeping the draft, if one
+  // didn't make it. Checked again after every wait and every rich read, so a
+  // file added meanwhile is waited for too.
+  const sendWhenUploaded = (target: SendTarget) => {
+    if (draftGenerationRef.current !== target.generation) return;
+    const staged = uploads.current();
+    const failed = staged.find((item) => item.state === 'failed');
+    if (failed) {
+      reportFailedUpload(failed);
+      focusInput();
+      return;
+    }
+    if (!hasBusyUpload(staged)) {
+      sendDraft(target);
+      return;
+    }
+    focusInput();
+    setAwaitingUploads(true);
+    void uploads.settle().then(() => {
+      if (!alive.current) return;
+      setAwaitingUploads(false);
+      if (!readyToSendRef.current) return;
+      sendWhenUploaded(target);
+    });
+  };
+
+  const sendDraft = (target: SendTarget) => {
     const editorHandle = rich ? richEditorRef.current : null;
     if (!editorHandle) {
-      sendText(value, sendOption);
+      sendText(valueRef.current, target);
       return;
     }
     readingDraftRef.current = true;
-    const generation = draftGenerationRef.current;
     editorHandle
       .getContent()
       .then(
@@ -856,15 +1108,21 @@ export const ChatComposer = React.forwardRef<
           // Dropped too if the host replaced the draft meanwhile: the editor
           // now holds that other draft, which is not this send's to send or
           // clear.
-          if (draftGenerationRef.current !== generation) return;
+          if (draftGenerationRef.current !== target.generation) return;
           // Publish the read draft first, so clearing it below is a change
           // the editor sees even while `value` still lagged at ''.
-          if (text !== value) flushSync(() => setValue(text));
-          // Through the `onSend` and reply target the send began with: a host
-          // that reuses the composer (SuperChatInbox switching conversations)
-          // binds `onSend` to what is on screen now, and this draft belongs
-          // where it was written.
-          sendText(text, sendOption);
+          if (text !== valueRef.current) flushSync(() => setValue(text));
+          // A file added during the read is still uploading (or has failed):
+          // back through the upload check, which waits and reads again.
+          const staged = uploads.current();
+          if (
+            hasBusyUpload(staged) ||
+            staged.some((item) => item.state === 'failed')
+          ) {
+            sendWhenUploaded(target);
+            return;
+          }
+          sendText(text, target);
         },
         () => onError?.(sendFailedLabel, { reason: 'send-failed' })
       )
@@ -873,31 +1131,46 @@ export const ChatComposer = React.forwardRef<
       });
   };
 
-  const sendText = (text: string, sendOption?: string) => {
-    // The attachments staged now, not when the send began: a rich send reads
-    // the editor first, and a file added or removed meanwhile must be sent or
-    // left out as it shows. addFiles/removeAttachment keep the ref current.
-    const staged = attachmentsRef.current;
-    if (!onSend || !isSendable(text, staged)) return;
+  const sendText = (text: string, { send, reply, sendOption }: SendTarget) => {
+    // The attachments staged now, not when the send began: a file added or
+    // removed meanwhile is sent or left out as it shows. Every tile taken off
+    // while Send waited, and no text: nothing to send.
+    if (!send || !isSendable(text, uploads.current())) return;
     const content = text.trim();
+    const staged = uploads.take();
+    // Picked through `onMentionSearch` and still in the text sent, as whole
+    // `@tokens` (not `@Samuel` for Sam, nor inside an email address).
+    const picked = onMentionSearch
+      ? Array.from(pickedMentionsRef.current.values())
+      : [];
+    const stillMentioned = new Set(
+      matchMentionTokens(
+        content,
+        picked.map((option) => ({
+          id: option.id,
+          token: option.value ?? option.label.split(' ')[0],
+        }))
+      )
+    );
+    const mentions = picked.filter((option) => stillMentioned.has(option.id));
+    pickedMentionsRef.current.clear();
     const message: NewMessage = {
       content,
       attachments: staged.map((attachment) => attachment.file),
+      // Only with uploadAttachment: what each file's upload resolved to.
+      ...(uploadAttachment
+        ? {
+            uploads: staged.map(({ file, result }) => ({ file, result })),
+          }
+        : {}),
       // Only add the key when replying — hosts may key-check the payload.
-      ...(replyTo ? { replyToId: replyTo.id } : {}),
+      ...(reply ? { replyToId: reply.id } : {}),
+      ...(mentions.length > 0 ? { mentions } : {}),
       // Read from the text actually sent, so the two always agree.
       ...(triggers?.length
         ? { references: referencesIn(content, triggers) }
         : {}),
     };
-    for (const attachment of staged) {
-      if (attachment.previewUrl) URL.revokeObjectURL(attachment.previewUrl);
-    }
-    // Clear the ref alongside the state: the unmount cleanup reads the ref,
-    // so if onSend unmounts the composer synchronously it must not see (and
-    // re-revoke) the already-revoked preview URLs.
-    attachmentsRef.current = [];
-    setAttachments([]);
     setValue('');
     // The draft is cleared optimistically; hosts own retry/restore. Both a
     // synchronous throw and a rejected promise surface through onError
@@ -906,8 +1179,8 @@ export const ChatComposer = React.forwardRef<
       // `meta` only for an option send, so plain-send payloads stay unchanged.
       const sent =
         sendOption === undefined
-          ? onSend(message)
-          : onSend(message, { sendOption });
+          ? send(message)
+          : send(message, { sendOption });
       Promise.resolve(sent).catch(() => {
         onError?.(sendFailedLabel, { reason: 'send-failed' });
       });
@@ -1049,15 +1322,57 @@ export const ChatComposer = React.forwardRef<
           data-slot="chat-composer-attachments"
           className="flex flex-wrap gap-2 px-3 pt-3"
         >
-          {attachments.map((attachment) => (
-            <AttachmentPreviewItem
-              key={attachment.id}
-              attachment={{ ...attachment, state: 'pending' }}
-              onRemove={() => removeAttachment(attachment.id)}
-              disabled={disabled}
-            />
-          ))}
+          {attachments.map((attachment) => {
+            const busy =
+              attachment.state === 'uploading' ||
+              attachment.state === 'processing';
+            const name = attachment.file.name;
+            return (
+              <AttachmentPreviewItem
+                key={attachment.id}
+                attachment={{
+                  ...attachment,
+                  state: TILE_STATE[attachment.state],
+                  // Processing is the state's, not a rounded 100%.
+                  progress:
+                    attachment.state === 'processing'
+                      ? 100
+                      : busy
+                        ? Math.min(99, Math.round(attachment.progress * 100))
+                        : undefined,
+                }}
+                // The button goes with the tile (or the retry): focus back to the
+                // input, the rich editor or the textarea.
+                onRemove={() => {
+                  uploads.remove(attachment.id);
+                  focusInput();
+                }}
+                onRetry={
+                  uploadAttachment
+                    ? () => {
+                        uploads.retry(attachment.id);
+                        focusInput();
+                      }
+                    : undefined
+                }
+                disabled={disabled}
+                progressLabel={labels.uploading(name)}
+                processingLabel={labels.processing}
+                retryLabel={labels.retry}
+                removeLabel={
+                  busy
+                    ? labels.cancel(name)
+                    : (removeAttachmentLabel?.(name) ??
+                      (uploadAttachment ? labels.remove(name) : undefined))
+                }
+              />
+            );
+          })}
         </div>
+      )}
+
+      {uploadAttachment && (
+        <UploadAnnouncer items={attachments} labels={labels} />
       )}
 
       <div className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)_auto]">
@@ -1337,8 +1652,8 @@ export const ChatComposer = React.forwardRef<
             <button
               type="button"
               data-slot="chat-composer-send-button"
-              aria-label={isSending ? sendingLabel : sendLabel}
-              aria-busy={isSending || undefined}
+              aria-label={showSending ? sendingLabel : sendLabel}
+              aria-busy={showSending || undefined}
               disabled={!canSend}
               onMouseDown={keepInputFocus}
               onClick={() => handleSend()}
@@ -1348,7 +1663,7 @@ export const ChatComposer = React.forwardRef<
                   'bg-primary-800 hover:bg-primary-700 dark:bg-primary-600 dark:hover:bg-primary-500 text-white hover:text-white dark:hover:text-white'
               )}
             >
-              {isSending ? (
+              {showSending ? (
                 <LoaderIcon
                   className="h-4 w-4 animate-spin"
                   aria-hidden="true"
@@ -1474,6 +1789,9 @@ export const ChatComposer = React.forwardRef<
         className
       )}
     >
+      {headerSlot != null && (
+        <div data-slot="chat-composer-header-slot">{headerSlot}</div>
+      )}
       {allowAttachments ? (
         <DragDropZone
           onFilesDropped={addFiles}

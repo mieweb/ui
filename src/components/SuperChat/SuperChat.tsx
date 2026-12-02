@@ -45,13 +45,13 @@ import {
 import { getConversationMediaItems, previewOfAttachments } from './media';
 import { linkifyCaption } from './captionLinks';
 import type { NewMessage } from '../Messaging/types';
+import { matchMentionTokens } from '../Messaging/useMentionAutocomplete';
 import { createMarkdownRenderer } from './render/createMarkdownRenderer';
 import {
   ParticipantAvatar,
   MessageRow,
   byTime,
   detectMentions,
-  matchMentionTokens,
   filesToComposerAttachments,
   acceptTokensFor,
   DEFAULT_ATTACHMENT_LABELS,
@@ -136,10 +136,24 @@ export interface SuperChatProps {
    * beside `+`, `layout: 'stacked'`, `maxFileSize`, `canSendWhenEmpty`, or
    * `mentionOptions: []` to turn @mentions off. With your own `mentionOptions`,
    * `onMessageSent`'s `mentions` holds the ids of the options whose token
-   * (`value`, or the first word of `label`) appears in the text. `className`
-   * is merged.
+   * (`value`, or the first word of `label`) appears in the text; with
+   * `onMentionSearch`, the ids of the options picked from its results that
+   * are still in the text. `onMentionSelect` can confirm a pick first, and
+   * `resolveAttachments` decides what stays staged. `className` is merged.
    */
   composerProps?: SuperChatComposerProps;
+  /**
+   * Imperative access to the message box: `addFiles`, `appendText`,
+   * `setDraft` and `focus`, for host controls outside it (a page-level drop
+   * zone, dictation, a screenshot tool).
+   */
+  composerRef?: React.Ref<SuperChatComposerHandle>;
+  /**
+   * Called with the draft text whenever it changes, e.g. to hold off a page
+   * reload while something is unsent. Staged files are reported through
+   * `composerProps.onAttachmentsChange`.
+   */
+  onDraftChange?: (text: string) => void;
   /**
    * File categories the composer accepts for paste, drag-and-drop, and the
    * file picker in the `+` → “Attach files” menu.
@@ -279,6 +293,22 @@ export type SuperChatComposerProps = Omit<
 >;
 
 /**
+ * Imperative access to the panel's message box (`composerRef`), for host
+ * controls outside it: a page-level drop zone, dictation, a screenshot tool,
+ * or a prompt the host fills in.
+ */
+export interface SuperChatComposerHandle {
+  /** Stage files, with the same checks as the picker. */
+  addFiles: (files: File[]) => void;
+  /** Append text to the draft, separated by a space. Never sends. */
+  appendText: (text: string) => void;
+  /** Replace the draft text. */
+  setDraft: (text: string) => void;
+  /** Focus the text input. */
+  focus: () => void;
+}
+
+/**
  * Phone-sized screens, upright (under 40rem wide) or sideways (under 30rem
  * tall): with the `overlay` media view open, the panel covers the screen
  * there, the media above the message box.
@@ -388,6 +418,8 @@ export function SuperChat({
   trustedContent,
   readOnly,
   composerProps,
+  composerRef: hostComposerRef,
+  onDraftChange,
   acceptedFileTypes,
   attachmentDataUrls = true,
   maxFileSize = 25 * 1024 * 1024,
@@ -1133,10 +1165,39 @@ export function SuperChat({
   }, []);
   const dictationProps = typeof dictation === 'object' ? dictation : undefined;
 
+  // Reports only real changes, not the initial empty draft.
+  const onDraftChangeRef = React.useRef(onDraftChange);
+  onDraftChangeRef.current = onDraftChange;
+  const reportedDraftRef = React.useRef(draft);
+  React.useEffect(() => {
+    if (reportedDraftRef.current === draft) return;
+    reportedDraftRef.current = draft;
+    onDraftChangeRef.current?.(draft);
+  }, [draft]);
+
   // Bridge the shared composer's `NewMessage` (File[] attachments) to
   // SuperChat's host callback (mentions + attachments: each one's File, and
   // its base64 `data:` URL unless `attachmentDataUrls` is off).
   const composerRef = React.useRef<ChatComposerHandle>(null);
+  React.useImperativeHandle(
+    hostComposerRef,
+    () => ({
+      addFiles: (files) => composerRef.current?.addFiles(files),
+      appendText: appendDictation,
+      setDraft: handleDraftChange,
+      focus: () => composerRef.current?.focus(),
+    }),
+    [appendDictation, handleDraftChange]
+  );
+  // SuperChatInbox reuses this panel for every conversation, so a switch takes
+  // off the files and mentions staged for the previous one; otherwise the
+  // next send would carry them into this one. The typed text stays.
+  const stagedForRef = React.useRef(conversation.id);
+  React.useEffect(() => {
+    if (stagedForRef.current === conversation.id) return;
+    stagedForRef.current = conversation.id;
+    composerRef.current?.clearStaged();
+  }, [conversation.id]);
   // The conversations a send is pending in: SuperChatInbox reuses this panel
   // (and its composer) for every conversation, and only those are busy. Each
   // send takes its own off when it settles, so sends can overlap.
@@ -1151,22 +1212,34 @@ export function SuperChat({
       setSendingIn((current) => new Set(current).add(conversationId));
       try {
         const text = message.content;
-        // A host's own `mentionOptions` decide what counts as a mention, by
-        // the token each one inserts; `[]` turns mentions off entirely.
+        // With `onMentionSearch` the composer reports the options picked from
+        // its results; otherwise a host's own `mentionOptions` decide what
+        // counts as a mention, by the token each one inserts (`[]` turns
+        // mentions off entirely), and by default the participants do.
         const hostOptions = composerProps?.mentionOptions;
-        const mentions = hostOptions
-          ? matchMentionTokens(
-              text,
-              hostOptions.map((o) => ({
-                id: o.id,
-                token: o.value ?? o.label.split(' ')[0],
-              }))
-            )
-          : detectMentions(text, conversation.participants);
-        const attachments = await filesToComposerAttachments(
+        const mentions = composerProps?.onMentionSearch
+          ? (message.mentions ?? []).map((option) => option.id)
+          : hostOptions
+            ? matchMentionTokens(
+                text,
+                hostOptions.map((o) => ({
+                  id: o.id,
+                  token: o.value ?? o.label.split(' ')[0],
+                }))
+              )
+            : detectMentions(text, conversation.participants);
+        const converted = await filesToComposerAttachments(
           message.attachments ?? [],
           { dataUrls: attachmentDataUrls }
         );
+        // Uploaded on attach (composerProps.uploadAttachment): each file
+        // carries what its upload resolved to, in the same order.
+        const attachments = message.uploads
+          ? converted.map((attachment, index) => ({
+              ...attachment,
+              result: message.uploads?.[index]?.result,
+            }))
+          : converted;
         // The declared type is `void` for backward compatibility, but a
         // returned promise (e.g. an async host callback) is awaited so its
         // rejection follows the same restore path as a synchronous throw.
@@ -1186,8 +1259,19 @@ export function SuperChat({
         // is still the one shown, and the text unless the user has typed a
         // newer draft while this send was pending.
         if (conversationRef.current.id === conversationId) {
-          if (draftEpochRef.current === epoch) setDraft(message.content);
-          composerRef.current?.addFiles(message.attachments ?? []);
+          if (draftEpochRef.current === epoch) {
+            setDraft(message.content);
+            // With the text, the people picked for it (`onMentionSearch`).
+            if (message.mentions) {
+              composerRef.current?.restoreMentions(message.mentions);
+            }
+          }
+          // Files uploaded on attach go back as uploaded, not to upload again.
+          if (message.uploads) {
+            composerRef.current?.restoreAttachments(message.uploads);
+          } else {
+            composerRef.current?.addFiles(message.attachments ?? []);
+          }
         }
         // Rethrown so the composer reports it (`onComposerError`, reason
         // 'send-failed'); it has nothing of its own to restore.
@@ -1204,6 +1288,7 @@ export function SuperChat({
       conversation,
       onMessageSent,
       composerProps?.mentionOptions,
+      composerProps?.onMentionSearch,
       readOnly,
       attachmentDataUrls,
     ]
