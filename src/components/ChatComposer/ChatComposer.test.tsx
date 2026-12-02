@@ -167,6 +167,64 @@ describe('ChatComposer', () => {
     expect(screen.queryByRole('option')).not.toBeInTheDocument();
   });
 
+  describe('an open reference list', () => {
+    const ticket = {
+      kind: 'ticket',
+      char: '#',
+      label: 'Tickets',
+      search: async () => [
+        { kind: 'ticket', id: 't-12', label: 'TH-12: Fix login' },
+      ],
+      toHref: (id: string) => `/tickets/${id}`,
+      fromHref: () => null,
+    };
+
+    async function openList() {
+      renderWithTheme(
+        <div>
+          <p>Outside</p>
+          <ChatComposer onSend={vi.fn()} triggers={[ticket]} />
+        </div>
+      );
+      fireEvent.change(getInput(), {
+        target: { value: '#', selectionStart: 1, selectionEnd: 1 },
+      });
+      return screen.findByRole('listbox', { name: 'Tickets' });
+    }
+
+    it('closes on a press outside the input and the list', async () => {
+      await openList();
+      fireEvent.pointerDown(screen.getByText('Outside'));
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    });
+
+    it('closes on a scroll gesture outside, as the chat scrolls', async () => {
+      await openList();
+      fireEvent.wheel(screen.getByText('Outside'));
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    });
+
+    it('stays open for a press in the input or a scroll in the list', async () => {
+      const list = await openList();
+      fireEvent.pointerDown(getInput());
+      fireEvent.wheel(list);
+      expect(
+        screen.getByRole('listbox', { name: 'Tickets' })
+      ).toBeInTheDocument();
+    });
+
+    it('opens again as the query is typed on', async () => {
+      await openList();
+      fireEvent.pointerDown(screen.getByText('Outside'));
+      fireEvent.change(getInput(), {
+        target: { value: '#T', selectionStart: 2, selectionEnd: 2 },
+      });
+      expect(
+        await screen.findByRole('listbox', { name: 'Tickets' })
+      ).toBeInTheDocument();
+    });
+  });
+
   describe('a # search still pending', () => {
     function deferredTicket() {
       let answer: (

@@ -28,6 +28,7 @@ import {
   type ReferenceTrigger,
 } from '../ReferenceChip/references';
 import { cn } from '../../utils/cn';
+import { useDismissOnOutside } from '../../hooks/useDismissOnOutside';
 
 /** Name of the editor node a picked reference is held in. */
 export const REFERENCE_NODE = 'reference';
@@ -687,6 +688,16 @@ export function useEditorReferences(triggers: readonly ReferenceTrigger[]): {
   React.useEffect(
     () => setHighlight(0),
     [setHighlight, range?.from, range?.query]
+  );
+
+  // A press or a scroll gesture outside the editor and the list closes it;
+  // typing in the query again opens it.
+  useDismissOnOutside(
+    range !== null,
+    (node) =>
+      !!viewRef.current?.dom.contains(node) ||
+      !!floatingRef.current?.contains(node),
+    () => setRange(null)
   );
 
   // The list is fixed to the viewport, so it follows the caret when the page

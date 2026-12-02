@@ -2,6 +2,7 @@ import * as React from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from '../../utils/cn';
 import { useAnchoredPosition } from '../../hooks/useAnchoredPosition';
+import { useDismissOnOutside } from '../../hooks/useDismissOnOutside';
 import type {
   ReferenceOption,
   ReferenceTrigger,
@@ -342,6 +343,16 @@ export function useMentionAutocomplete({
 
   const list = useSuggestionList(suggestions, menuOpen, insert);
   const { setHighlight } = list;
+
+  // A press or a scroll gesture outside the input and the list closes it;
+  // typing in the query again opens it.
+  useDismissOnOutside(
+    mention !== null,
+    (node) =>
+      !!textareaRef.current?.contains(node) ||
+      !!floatingRef.current?.contains(node),
+    () => setMention(null)
+  );
 
   const sync = React.useCallback(
     (nextValue: string, caret: number) => {
