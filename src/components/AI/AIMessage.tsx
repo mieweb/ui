@@ -227,7 +227,7 @@ function ThinkingBlock({
             identifiers wrap within the pill. */}
         <div
           dir="auto"
-          className="border-s-2 border-violet-200 ps-3 text-[13px] leading-relaxed wrap-break-word text-neutral-600 italic dark:border-violet-700 dark:text-neutral-400"
+          className="border-s-2 border-violet-200 ps-3 text-[13px] leading-relaxed break-words text-neutral-600 italic dark:border-violet-700 dark:text-neutral-400"
         >
           {text}
         </div>
