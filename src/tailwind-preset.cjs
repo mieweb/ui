@@ -25,6 +25,8 @@ module.exports = {
     'max-sm:focus:ring-0',
     'max-sm:px-2',
     'max-sm:rounded-none',
+    'max-sm:mb-1',
+    'max-sm:self-end',
     'min-w-11',
     'opacity-0',
     'order-last',

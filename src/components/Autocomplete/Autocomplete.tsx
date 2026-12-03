@@ -309,7 +309,7 @@ function Autocomplete<T>({
       e.preventDefault();
       const rtl =
         dir === 'rtl' ||
-        (!dir &&
+        (dir !== 'ltr' &&
           window.getComputedStyle(containerRef.current ?? e.currentTarget)
             .direction === 'rtl');
       const forward = e.key === (rtl ? 'ArrowLeft' : 'ArrowRight');

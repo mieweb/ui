@@ -52,6 +52,8 @@ export const miewebUISafelist = [
   'max-sm:focus:ring-0',
   'max-sm:px-2',
   'max-sm:rounded-none',
+  'max-sm:mb-1',
+  'max-sm:self-end',
   'min-w-11',
   'order-last',
   'peer-checked:bg-primary-800',

@@ -62,7 +62,7 @@ export function AutocompleteGridRow({
         <div
           id={id + '-action'}
           role="gridcell"
-          className="me-1 max-w-[40%] min-w-0 shrink-0"
+          className="me-1 max-w-[40%] min-w-0 shrink-0 max-sm:mb-1 max-sm:self-end"
         >
           <Button
             type="button"
