@@ -119,10 +119,10 @@
   height: auto;
   padding: 0.625rem 0.875rem;
   font-size: 0.875rem;
-  line-height: 1.25;
+  line-height: 1.55;
 }
 
-.entity-workbench__search [data-action='access'] {
+.entity-workbench [data-action='access'] {
   border: 1px solid
     color-mix(in srgb, var(--mieweb-warning-600) 42%, var(--directory-line));
   background: color-mix(
@@ -133,7 +133,7 @@
   color: var(--mieweb-foreground);
 }
 
-.entity-workbench__search [data-action='access']:hover {
+.entity-workbench [data-action='access']:hover {
   background: color-mix(
     in srgb,
     var(--mieweb-warning-500) 20%,
@@ -141,7 +141,7 @@
   );
 }
 
-.entity-workbench__search [data-action='access'] svg {
+.entity-workbench [data-action='access'] svg {
   color: var(--mieweb-warning-700);
 }
 
@@ -308,7 +308,7 @@
   );
 }
 
-[data-theme='dark'] .entity-workbench__search [data-action='access'] svg {
+[data-theme='dark'] .entity-workbench [data-action='access'] svg {
   color: var(--mieweb-warning-300);
 }
 
@@ -317,11 +317,21 @@
     display: flex;
     flex-direction: column;
     width: 100%;
-    min-height: 100dvh;
+    height: var(--mieweb-visual-viewport-height, 100dvh);
+    min-height: 0;
+    overflow-y: auto;
     margin: 0;
     border: 0;
     border-radius: 0;
     box-shadow: none;
+  }
+
+  /* Follow Safari's panned visual viewport in the standalone phone host.
+     Embedded previews continue to participate in the surrounding page. */
+  html[data-mobile-preview='fullscreen'] .entity-workbench {
+    position: fixed;
+    inset-inline: 0;
+    top: var(--mieweb-visual-viewport-offset-top, 0px);
   }
 
   .entity-workbench__masthead {
@@ -382,6 +392,8 @@
   .entity-workbench__search [data-slot='entity-search-controls'] {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    /* The host already ends at the visible keyboard edge. */
+    bottom: 0;
     gap: 0.45rem;
     width: 100%;
     padding: 0.6rem max(0.75rem, env(safe-area-inset-right))

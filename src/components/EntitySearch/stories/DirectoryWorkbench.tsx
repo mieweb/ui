@@ -9,6 +9,7 @@ import {
   Smartphone,
 } from 'lucide-react';
 import './workbench.css';
+import { useKeyboardInset } from '../../../hooks/useKeyboardInset';
 import { Button } from '../../Button';
 import { inputVariants } from '../../Input';
 import { EntitySearch } from '../EntitySearch';
@@ -48,6 +49,7 @@ export function DirectoryWorkbench({
   initialQuery = '',
   picker = false,
 }: Props) {
+  useKeyboardInset();
   const language = locale.startsWith('ar') ? 'ar' : 'en';
   const copy = copyForLocale(locale);
   const device = host === 'device' || host === 'connected';

@@ -128,6 +128,7 @@ export const workbenchLabels = {
     complaint: 'السياق السريري',
     age: 'العمر',
     search: 'البحث عن جهات اتصال',
+    searchPlaceholder: 'بحث',
     source: 'الدليل',
     results: 'نتائج البحث',
     loading: 'جارٍ البحث…',

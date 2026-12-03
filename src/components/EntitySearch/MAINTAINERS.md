@@ -6,7 +6,7 @@ Create a fresh permitted projection whenever the actor, source, query or access 
 
 Pass `onAdd` for destinations that allow creation. The host chooses the destination and opens its editor. Supply host-owned access controls through `actions` and reauthorize the reference returned to `onSelect` before rendering a detail view. Supply a safe error message and `onRetry` if a source failed. Partial results can coexist with that message.
 
-Pass translated `labels` and source names for localized hosts. Semantic controls, logical CSS and a scrollable list support keyboard navigation, RTL and narrow screens. The compact picker delegates its listbox, keyboard handling and optional create row to Autocomplete.
+Pass translated `labels` and source names for localized hosts. Semantic controls, logical CSS and a scrollable list support keyboard navigation, RTL and narrow screens. The compact picker delegates its listbox, keyboard handling and optional create row to Autocomplete. The fullscreen phone example uses the library’s `useKeyboardInset` hook to size its scrollable results to the visible viewport and keep actions above the software keyboard.
 
 ## Connect a web or on-device host
 

@@ -233,7 +233,8 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
         data-slot="entity-search"
         className={cn(
           'flex min-w-0 flex-col gap-2',
-          !picker && 'max-sm:min-h-[min(32rem,75dvh)]',
+          !picker &&
+            'max-sm:min-h-[min(32rem,75dvh,var(--mieweb-visual-viewport-height,100dvh))]',
           className
         )}
         {...rest}
@@ -243,7 +244,7 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
           className={cn(
             'bg-background flex flex-wrap items-end gap-2',
             !picker &&
-              'max-sm:border-border max-sm:sticky max-sm:bottom-0 max-sm:z-10 max-sm:order-last max-sm:mt-auto max-sm:grid max-sm:grid-cols-2 max-sm:border-t max-sm:py-2 max-sm:pb-[max(0.5rem,env(safe-area-inset-bottom))]',
+              'max-sm:border-border max-sm:sticky max-sm:bottom-[var(--mieweb-keyboard-inset,0px)] max-sm:z-10 max-sm:order-last max-sm:mt-auto max-sm:grid max-sm:grid-cols-2 max-sm:border-t max-sm:py-2 max-sm:pb-[max(0.5rem,env(safe-area-inset-bottom))]',
             classNames?.controls
           )}
         >

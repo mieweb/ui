@@ -28,8 +28,12 @@ async function expectThumbReach(page: Page, labels = workbenchLabels.en) {
       return {
         inLowerHalf:
           rect.top >=
-          (viewport?.offsetTop ?? 0) +
-            (viewport?.height ?? window.innerHeight) / 2,
+            (viewport?.offsetTop ?? 0) +
+              (viewport?.height ?? window.innerHeight) / 2 &&
+          rect.bottom <=
+            (viewport?.offsetTop ?? 0) +
+              (viewport?.height ?? window.innerHeight) +
+              1,
         usableTarget: rect.width >= 44 && rect.height >= 44,
       };
     });
@@ -64,6 +68,39 @@ for (const [width, height] of [
     await expect(detail).toHaveCount(0);
   });
 }
+
+test('directory follows a panned phone keyboard viewport while searching', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openStory(page, 'records-entity-search--mobile');
+  const search = page.getByRole('searchbox', { name: 'Search contacts' });
+  await search.focus();
+  await page.evaluate(() => {
+    const viewport = window.visualViewport!;
+    // Safari keeps the layout viewport tall and reports keyboard geometry here.
+    Object.defineProperties(viewport, {
+      height: { configurable: true, value: 412 },
+      offsetTop: { configurable: true, value: 35 },
+    });
+    viewport.dispatchEvent(new Event('resize'));
+    viewport.dispatchEvent(new Event('scroll'));
+  });
+  await expect
+    .poll(() =>
+      page.getByRole('main').evaluate((el) => el.getBoundingClientRect().height)
+    )
+    .toBe(412);
+  await expectThumbReach(page);
+  await expect(search).toBeFocused();
+  await search.fill('Phil');
+  await expect(page.getByRole('button', { name: /Phil Dunphy/ })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: /Darryl Philbin/ })
+  ).toBeVisible();
+  const main = await page.getByRole('main').boundingBox();
+  expect(main?.y).toBe(35);
+});
 
 test('Arabic dark EHR keeps its full Add label and thumb-reachable controls at 320px', async ({
   page,

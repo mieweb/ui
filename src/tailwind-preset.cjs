@@ -11,6 +11,12 @@ module.exports = {
   // when components are imported from node_modules (especially with Tailwind CSS 4)
   safelist: [
     // EntitySearch: source picker, row metadata and mobile action placement.
+    'bg-warning-100',
+    'dark:bg-warning-900',
+    'items-baseline',
+    'max-sm:grid',
+    'max-sm:grid-cols-2',
+    'text-warning-900',
     'dark:text-warning-100',
     'motion-safe:animate-spin',
     'pe-9',
@@ -18,8 +24,8 @@ module.exports = {
     'flex-[2_1_12rem]',
     'max-sm:border-border',
     'max-sm:border-t',
-    'max-sm:bottom-0',
-    'max-sm:min-h-[min(32rem,75dvh)]',
+    'max-sm:bottom-[var(--mieweb-keyboard-inset,0px)]',
+    'max-sm:min-h-[min(32rem,75dvh,var(--mieweb-visual-viewport-height,100dvh))]',
     'max-sm:mt-auto',
     'max-sm:order-last',
     'max-sm:pb-[max(0.5rem,env(safe-area-inset-bottom))]',

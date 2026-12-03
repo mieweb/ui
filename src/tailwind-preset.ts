@@ -40,6 +40,9 @@
  */
 export const miewebUISafelist = [
   // EntitySearch: source picker, row metadata and mobile action placement.
+  'items-baseline',
+  'max-sm:grid',
+  'max-sm:grid-cols-2',
   'dark:text-warning-100',
   'motion-safe:animate-spin',
   'pe-9',
@@ -47,8 +50,8 @@ export const miewebUISafelist = [
   'flex-[2_1_12rem]',
   'max-sm:border-border',
   'max-sm:border-t',
-  'max-sm:bottom-0',
-  'max-sm:min-h-[min(32rem,75dvh)]',
+  'max-sm:bottom-[var(--mieweb-keyboard-inset,0px)]',
+  'max-sm:min-h-[min(32rem,75dvh,var(--mieweb-visual-viewport-height,100dvh))]',
   'max-sm:mt-auto',
   'max-sm:order-last',
   'max-sm:pb-[max(0.5rem,env(safe-area-inset-bottom))]',
