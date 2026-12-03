@@ -4,10 +4,10 @@ import { Button } from '../../Button';
 import { inputVariants } from '../../Input';
 import { EntitySearch } from '../EntitySearch';
 import type {
-  DirectoryCapabilities,
-  DirectorySession,
-  DirectorySource,
-} from '../demo/directoryClient';
+  EntitySearchCapabilities,
+  EntitySearchSession,
+  EntitySearchRemoteSource,
+} from '../entitySearchClient';
 import { ContactDetail } from './ContactDetail';
 import { AddContactPrompt, BreakGlassPrompt } from './DirectoryDialogs';
 import {
@@ -56,8 +56,8 @@ export function DirectoryWorkbench({
   const [pending, setPending] = React.useState(false);
   const [actionError, setActionError] = React.useState(false);
   const [capabilities, setCapabilities] =
-    React.useState<DirectoryCapabilities>();
-  const [session, setSession] = React.useState<DirectorySession>();
+    React.useState<EntitySearchCapabilities>();
+  const [session, setSession] = React.useState<EntitySearchSession>();
   const [revision, setRevision] = React.useState(0);
   const [foreground, setForeground] = React.useState(true);
   const authorityEpoch = React.useRef(0);
@@ -125,9 +125,10 @@ export function DirectoryWorkbench({
     ...(connected ? [{ id: 'protected', label: copy.protected }] : []),
     { id: 'saved', label: copy.saved },
   ];
-  const remotes = React.useMemo((): DirectorySource[] => {
+  const remotes = React.useMemo((): EntitySearchRemoteSource[] => {
     if (!foreground || !connected) return [];
-    const available: DirectorySource[] = host === 'ehr' ? ['corporate'] : [];
+    const available: EntitySearchRemoteSource[] =
+      host === 'ehr' ? ['corporate'] : [];
     if (closeStatus === 'ready') available.push('protected');
     if (source === 'all') return available;
     if (source === 'saved')

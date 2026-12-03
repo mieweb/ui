@@ -1,9 +1,9 @@
 import { setupServer } from 'msw/node';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  createDirectoryClient,
-  type DirectorySession,
-} from './directoryClient';
+  createEntitySearchClient,
+  type EntitySearchSession,
+} from '../entitySearchClient';
 import { createDirectoryHandlers } from './directoryHandlers';
 
 // The external mode expects a dedicated, seeded US clinician login with
@@ -14,8 +14,8 @@ const token = provider ? process.env.ENTITY_SEARCH_TEST_TOKEN : undefined;
 const mock = provider
   ? undefined
   : setupServer(...createDirectoryHandlers({ baseUrl: root }));
-const directory = createDirectoryClient('protected', root, token);
-const corporate = createDirectoryClient('corporate', root, token);
+const directory = createEntitySearchClient('protected', root, token);
+const corporate = createEntitySearchClient('corporate', root, token);
 
 beforeAll(() => mock?.listen({ onUnhandledRequest: 'error' }));
 afterAll(() => mock?.close());
@@ -42,7 +42,7 @@ describe('reference provider conformance', () => {
     if (!sessionPolicy)
       throw new Error('Fixture requires partition discovery-only access');
     expect(await directory.search('Patel')).toEqual([]);
-    let session: DirectorySession | undefined;
+    let session: EntitySearchSession | undefined;
     try {
       session = await directory.startSession(
         'Synthetic care coordination',

@@ -7,3 +7,24 @@ Create a fresh permitted projection whenever the actor, source, query or access 
 Pass `onAdd` for destinations that allow creation. The host chooses the destination and opens its editor. Supply host-owned access controls through `actions` and reauthorize the reference returned to `onSelect` before rendering a detail view. Supply a safe error message and `onRetry` if a source failed. Partial results can coexist with that message.
 
 Pass translated `labels` and source names for localized hosts. Semantic controls, logical CSS and a scrollable list support keyboard navigation, RTL and narrow screens. The compact picker delegates its listbox, keyboard handling and optional create row to Autocomplete.
+
+## Connect a web or on-device host
+
+Use the same HTTP client for the EHR and the device’s protected source. Configure the deployment’s API root and supply a bearer token from the host’s authenticated session when the provider requires one. The client appends the source segment to the root. A webview can continue to supply its local address-book rows from its device adapter.
+
+```tsx
+import { createEntitySearchClient } from '@mieweb/ui/components/EntitySearch';
+
+const protectedDirectory = createEntitySearchClient(
+  'protected',
+  'https://ehr.example.org/api/entity-search',
+  accessToken
+);
+
+const items = await protectedDirectory.search(query, undefined, abortSignal);
+// Pass items unchanged to EntitySearch and resolve its onSelect callback.
+const onSelect = (row: (typeof items)[number]) =>
+  protectedDirectory.read(row.ref);
+```
+
+Call `read` when a user selects a returned row. For paged lists, `searchPage` returns `items` and an optional `nextCursor`. `search` collects all pages and rejects a cyclic continuation with `EntitySearchProtocolError`. An unsuccessful HTTP response throws `EntitySearchRequestError` with the provider’s status. The host owns session confirmation, expiry, cancellation and clearing affected views. The Storybook handlers load fictional records during development. [HTTP contract](../../../docs/masked-entity-search/openapi.yaml)

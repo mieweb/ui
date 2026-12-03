@@ -8,7 +8,7 @@ import {
   ModalHeader,
   ModalTitle,
 } from '../../Modal';
-import type { SessionPolicy } from '../demo/directoryClient';
+import type { EntitySearchSessionPolicy } from '../entitySearchClient';
 import type { WorkbenchCopy } from './workbenchLabels';
 
 export function BreakGlassPrompt({
@@ -19,7 +19,7 @@ export function BreakGlassPrompt({
   onConfirm,
   onClose,
 }: {
-  policy: SessionPolicy;
+  policy: EntitySearchSessionPolicy;
   copy: WorkbenchCopy;
   pending: boolean;
   error: boolean;

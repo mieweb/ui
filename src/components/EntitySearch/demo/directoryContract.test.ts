@@ -1,7 +1,9 @@
+import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import fixtures from '../../../../docs/masked-entity-search/directory-fixtures.json';
-import { createDirectoryClient, sessionHeader } from './directoryClient';
+import { createEntitySearchClient, EntitySearchProtocolError } from '..';
+import { sessionHeader } from '../entitySearchClient';
 import {
   createDirectoryHandlers,
   createDirectoryMock,
@@ -10,8 +12,8 @@ import {
 
 const baseUrl = 'https://directory.example.test/api/entity-search';
 const server = setupServer();
-const corporate = createDirectoryClient('corporate', baseUrl);
-const protectedDirectory = createDirectoryClient('protected', baseUrl);
+const corporate = createEntitySearchClient('corporate', baseUrl);
+const protectedDirectory = createEntitySearchClient('protected', baseUrl);
 const reason = 'Synthetic care coordination';
 let now = 0;
 
@@ -33,6 +35,30 @@ beforeEach(() => {
 afterAll(() => server.close());
 
 describe('directory HTTP contract', () => {
+  it.each([
+    ['repeated', ['a', 'a']],
+    ['cycling', ['a', 'b', 'a']],
+  ] as const)(
+    'rejects a %s pagination cursor before fetching it twice',
+    async (_case, cursors) => {
+      let requests = 0;
+      server.use(
+        http.post(`${baseUrl}/protected/search`, () => {
+          const nextCursor = cursors[requests++];
+          // A broken implementation would finish successfully on this final empty page.
+          return HttpResponse.json({
+            items: [],
+            ...(nextCursor && { nextCursor }),
+          });
+        })
+      );
+      await expect(protectedDirectory.search('patient')).rejects.toBeInstanceOf(
+        EntitySearchProtocolError
+      );
+      expect(requests).toBe(cursors.length);
+    }
+  );
+
   it.each(fixtures.scenarios)(
     'replays $id using the original fixture results',
     async (scenario) => {

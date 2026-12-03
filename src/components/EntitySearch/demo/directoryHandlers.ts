@@ -1,6 +1,6 @@
 import { http, HttpResponse } from 'msw';
-import type { DirectorySource } from './directoryClient';
-import { directoryBaseUrl, sessionHeader } from './directoryClient';
+import type { EntitySearchRemoteSource } from '../entitySearchClient';
+import { directoryBaseUrl, sessionHeader } from '../entitySearchClient';
 import {
   createFixtureDirectory,
   DirectoryProblem,
@@ -36,7 +36,7 @@ async function readBody(request: globalThis.Request) {
 }
 
 type Params = {
-  source: DirectorySource;
+  source: EntitySearchRemoteSource;
   ref: string;
   selector?: string;
   request: globalThis.Request;

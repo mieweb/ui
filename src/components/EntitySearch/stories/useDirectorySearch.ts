@@ -1,28 +1,28 @@
 import { useEffect, useState } from 'react';
 import {
-  createDirectoryClient,
-  DirectoryRequestError,
-  type DirectoryRow,
-  type DirectorySource,
-} from '../demo/directoryClient';
+  createEntitySearchClient,
+  EntitySearchRequestError,
+  type EntitySearchRow,
+  type EntitySearchRemoteSource,
+} from '..';
 import type { EntitySearchItem } from '../EntitySearch';
 import { sameRecord } from './localDirectory';
 
 export const clients = {
-  corporate: createDirectoryClient('corporate'),
-  protected: createDirectoryClient('protected'),
+  corporate: createEntitySearchClient('corporate'),
+  protected: createEntitySearchClient('protected'),
 };
 
 export type RecordRef = Pick<EntitySearchItem, 'source' | 'ref'>;
 
 type RemoteResult = {
   requestKey: string;
-  items: DirectoryRow[];
-  failed: DirectorySource[];
+  items: EntitySearchRow[];
+  failed: EntitySearchRemoteSource[];
 };
 
 export function useDirectorySearch(
-  sources: DirectorySource[],
+  sources: EntitySearchRemoteSource[],
   query: string,
   savedOnly: boolean,
   bookmarks: RecordRef[],
@@ -42,7 +42,7 @@ export function useDirectorySearch(
   useEffect(() => {
     if (sources.length === 0) return;
     const controller = new AbortController();
-    const readSource = async (source: DirectorySource) => {
+    const readSource = async (source: EntitySearchRemoteSource) => {
       const selector = source === 'protected' ? sessionId : undefined;
       try {
         const items = await clients[source].search(
@@ -59,7 +59,7 @@ export function useDirectorySearch(
         if (
           !controller.signal.aborted &&
           selector &&
-          error instanceof DirectoryRequestError &&
+          error instanceof EntitySearchRequestError &&
           error.status === 403
         ) {
           invalidateSession();

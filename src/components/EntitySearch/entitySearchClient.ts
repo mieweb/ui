@@ -1,23 +1,23 @@
-import type { EntitySearchItem } from '../EntitySearch';
+import type { EntitySearchItem } from './EntitySearch';
 
-export type DirectorySource = 'corporate' | 'protected';
-export interface SessionPolicy {
+export type EntitySearchRemoteSource = 'corporate' | 'protected';
+export interface EntitySearchSessionPolicy {
   discoveryScope: 'myPartitions' | 'enterprise' | 'normal';
   mayRevealIdentity: boolean;
 }
-export interface DirectorySession {
+export interface EntitySearchSession {
   id: string;
   expiresAt: string;
-  sessionPolicy: SessionPolicy;
+  sessionPolicy: EntitySearchSessionPolicy;
 }
-export interface DirectoryCapabilities {
+export interface EntitySearchCapabilities {
   supportsNormalReveal: boolean;
-  sessionPolicy: SessionPolicy | null;
+  sessionPolicy: EntitySearchSessionPolicy | null;
 }
-export interface DirectoryRow extends EntitySearchItem {
+export interface EntitySearchRow extends EntitySearchItem {
   expiresAt?: string;
 }
-export interface DirectoryDetail extends DirectoryRow {
+export interface EntitySearchDetail extends EntitySearchRow {
   notes?: string[];
   phone?: string;
   email?: string;
@@ -26,22 +26,38 @@ export interface DirectoryDetail extends DirectoryRow {
   complaint?: string;
   canReveal: boolean;
 }
-export interface DirectoryPage {
-  items: DirectoryRow[];
+export interface EntitySearchPage {
+  items: EntitySearchRow[];
   nextCursor?: string;
 }
+export interface EntitySearchPageOptions {
+  cursor?: string;
+  pageSize?: number;
+  session?: string;
+  signal?: AbortSignal;
+}
+
+export type EntitySearchClient = ReturnType<typeof createEntitySearchClient>;
+
+/** A provider returned a response that cannot be followed by the client. */
+export class EntitySearchProtocolError extends Error {
+  override name = 'EntitySearchProtocolError';
+}
+
 export const directoryBaseUrl = '/api/entity-search';
 export const sessionHeader = 'X-Break-Glass-Session';
 
-export class DirectoryRequestError extends Error {
+export class EntitySearchRequestError extends Error {
+  override name = 'EntitySearchRequestError';
+
   constructor(public readonly status: number) {
     super(`Directory request failed (${status})`);
   }
 }
 
 /** One instance per source. Authentication belongs to the host's HTTP context. */
-export function createDirectoryClient(
-  source: DirectorySource,
+export function createEntitySearchClient(
+  source: EntitySearchRemoteSource,
   baseUrl = directoryBaseUrl,
   bearerToken?: string
 ) {
@@ -72,22 +88,14 @@ export function createDirectoryClient(
       cache: 'no-store',
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-    if (!response.ok) throw new DirectoryRequestError(response.status);
+    if (!response.ok) throw new EntitySearchRequestError(response.status);
     if (response.status === 204) return undefined as T;
     return response.json() as Promise<T>;
   }
   const entity = (ref: string) => `/entities/${encodeURIComponent(ref)}`;
-  function searchPage(
-    query: string,
-    options: {
-      cursor?: string;
-      pageSize?: number;
-      session?: string;
-      signal?: AbortSignal;
-    } = {}
-  ) {
+  function searchPage(query: string, options: EntitySearchPageOptions = {}) {
     const { cursor, pageSize, session, signal } = options;
-    return request<DirectoryPage>('/search', {
+    return request<EntitySearchPage>('/search', {
       method: 'POST',
       body: { q: query, cursor, pageSize },
       session,
@@ -96,32 +104,44 @@ export function createDirectoryClient(
   }
   return {
     capabilities: (signal?: AbortSignal) =>
-      request<DirectoryCapabilities>('/capabilities', { signal }),
+      request<EntitySearchCapabilities>('/capabilities', { signal }),
     searchPage,
     async search(query: string, session?: string, signal?: AbortSignal) {
-      const rows: DirectoryRow[] = [];
+      const rows: EntitySearchRow[] = [];
+      const seenCursors = new Set<string>();
       let cursor: string | undefined;
       do {
         const page = await searchPage(query, { cursor, session, signal });
         rows.push(...page.items);
         cursor = page.nextCursor;
+        if (cursor) {
+          if (seenCursors.has(cursor)) {
+            throw new EntitySearchProtocolError(
+              'Directory returned a repeated search cursor'
+            );
+          }
+          seenCursors.add(cursor);
+        }
       } while (cursor);
       return rows;
     },
     read: (ref: string, session?: string, signal?: AbortSignal) =>
-      request<DirectoryDetail>(entity(ref), { session, signal }),
+      request<EntitySearchDetail>(entity(ref), { session, signal }),
     reveal: (ref: string, session?: string) =>
-      request<DirectoryDetail>(`${entity(ref)}/reveal`, {
+      request<EntitySearchDetail>(`${entity(ref)}/reveal`, {
         method: 'POST',
         session,
       }),
     remask: (ref: string, session?: string) =>
-      request<DirectoryDetail>(`${entity(ref)}/reveal`, {
+      request<EntitySearchDetail>(`${entity(ref)}/reveal`, {
         method: 'DELETE',
         session,
       }),
-    startSession: (justification: string, confirmedPolicy: SessionPolicy) =>
-      request<DirectorySession>('/break-glass-sessions', {
+    startSession: (
+      justification: string,
+      confirmedPolicy: EntitySearchSessionPolicy
+    ) =>
+      request<EntitySearchSession>('/break-glass-sessions', {
         method: 'POST',
         body: { justification, confirmedPolicy },
       }),

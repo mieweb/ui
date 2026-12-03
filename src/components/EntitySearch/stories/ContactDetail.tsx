@@ -7,7 +7,10 @@ import {
   ModalHeader,
   ModalTitle,
 } from '../../Modal';
-import type { DirectoryDetail, DirectorySource } from '../demo/directoryClient';
+import type {
+  EntitySearchDetail,
+  EntitySearchRemoteSource,
+} from '../entitySearchClient';
 import { clients, type RecordRef } from './useDirectorySearch';
 import type { LocalRecord } from './localDirectory';
 import type { WorkbenchCopy } from './workbenchLabels';
@@ -21,7 +24,7 @@ interface Props {
   onToggleSaved: () => void;
   onClose: () => void;
   onAccessChange: () => void;
-  onReveal: (ref: string, sessionId?: string) => Promise<DirectoryDetail>;
+  onReveal: (ref: string, sessionId?: string) => Promise<EntitySearchDetail>;
   onBreakGlass?: () => void;
 }
 
@@ -37,14 +40,14 @@ export function ContactDetail({
   onReveal,
   onBreakGlass,
 }: Props) {
-  const [loaded, setLoaded] = React.useState<DirectoryDetail>();
+  const [loaded, setLoaded] = React.useState<EntitySearchDetail>();
   const [error, setError] = React.useState(false);
   const [pending, setPending] = React.useState(false);
   const [revision, setRevision] = React.useState(0);
   const isLocal = record.source === 'local';
   const client = isLocal
     ? undefined
-    : clients[record.source as DirectorySource];
+    : clients[record.source as EntitySearchRemoteSource];
   const live = React.useRef(false);
   const detail = isLocal ? local : loaded;
 

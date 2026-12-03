@@ -1,13 +1,13 @@
 import fixtures from '../../../../docs/masked-entity-search/directory-fixtures.json';
 import type {
-  DirectoryCapabilities,
-  DirectoryDetail,
-  DirectoryPage,
-  DirectoryRow,
-  DirectorySession,
-  DirectorySource,
-  SessionPolicy,
-} from './directoryClient';
+  EntitySearchCapabilities,
+  EntitySearchDetail,
+  EntitySearchPage,
+  EntitySearchRow,
+  EntitySearchSession,
+  EntitySearchRemoteSource,
+  EntitySearchSessionPolicy,
+} from '../entitySearchClient';
 
 type DiscoveryScope = 'enterprise' | 'partitions' | 'relationship';
 type Role = 'clinician' | 'coordinator' | 'auditor';
@@ -24,12 +24,12 @@ export interface DirectoryMockOptions {
 type Contact = (typeof fixtures.contacts)[number];
 interface Entry {
   ref: string;
-  source: DirectorySource;
+  source: EntitySearchRemoteSource;
   name: string;
   contact?: Contact;
 }
 interface Cursor {
-  source: DirectorySource;
+  source: EntitySearchRemoteSource;
   query: string;
   selector?: string;
   offset: number;
@@ -39,7 +39,7 @@ export interface AuditEntry {
   action: 'start' | 'end' | 'expiry' | 'search' | 'read' | 'reveal' | 'remask';
   at: number;
   actor: string;
-  source: DirectorySource;
+  source: EntitySearchRemoteSource;
   sessionId?: string;
   refs?: string[];
 }
@@ -74,7 +74,11 @@ export function createFixtureDirectory(options: DirectoryMockOptions = {}) {
     options.principal ?? fixtures.demoPrincipal
   );
   const entries = new Map<string, Entry>();
-  function register(source: DirectorySource, name: string, contact?: Contact) {
+  function register(
+    source: EntitySearchRemoteSource,
+    name: string,
+    contact?: Contact
+  ) {
     const ref = newRef();
     entries.set(ref, { ref, source, name, contact });
   }
@@ -93,12 +97,12 @@ export function createFixtureDirectory(options: DirectoryMockOptions = {}) {
   const grants = new Map<string, number>();
   const cursors = new Map<string, Cursor>();
   const ended = new Set<string>();
-  let session: DirectorySession | undefined;
+  let session: EntitySearchSession | undefined;
 
   const audit: AuditEntry[] = [];
   function record(
     action: AuditEntry['action'],
-    source: DirectorySource,
+    source: EntitySearchRemoteSource,
     sessionId?: string,
     refs?: string[]
   ) {
@@ -131,7 +135,7 @@ export function createFixtureDirectory(options: DirectoryMockOptions = {}) {
       }
     }
   }
-  function checkSelector(source: DirectorySource, selector?: string) {
+  function checkSelector(source: EntitySearchRemoteSource, selector?: string) {
     expire();
     if (
       selector !== undefined &&
@@ -167,14 +171,18 @@ export function createFixtureDirectory(options: DirectoryMockOptions = {}) {
       covered(entry, selector)
     );
   }
-  function getEntry(source: DirectorySource, ref: string, selector?: string) {
+  function getEntry(
+    source: EntitySearchRemoteSource,
+    ref: string,
+    selector?: string
+  ) {
     checkSelector(source, selector);
     const entry = entries.get(ref);
     if (!entry || entry.source !== source || !discover(entry, selector))
       throw new DirectoryProblem(404);
     return entry;
   }
-  function detail(entry: Entry, selector?: string): DirectoryDetail {
+  function detail(entry: Entry, selector?: string): EntitySearchDetail {
     const c = entry.contact;
     const isProtected = entry.source === 'protected';
     const eligible = isProtected && relationship(c);
@@ -225,12 +233,12 @@ export function createFixtureDirectory(options: DirectoryMockOptions = {}) {
   }
 
   function search(
-    source: DirectorySource,
+    source: EntitySearchRemoteSource,
     query: string,
     pageSize: number,
     cursor?: string,
     selector?: string
-  ): DirectoryPage {
+  ): EntitySearchPage {
     checkSelector(source, selector);
     let offset = 0;
     if (cursor !== undefined) {
@@ -247,7 +255,7 @@ export function createFixtureDirectory(options: DirectoryMockOptions = {}) {
       offset = page.offset;
     }
     const terms = normalize(query).trim().split(/\s+/u).filter(Boolean);
-    const items: DirectoryRow[] = [];
+    const items: EntitySearchRow[] = [];
     for (const entry of entries.values()) {
       if (entry.source !== source || !discover(entry, selector)) continue;
       const view = detail(entry, selector);
@@ -279,7 +287,7 @@ export function createFixtureDirectory(options: DirectoryMockOptions = {}) {
       items.push({ ref, source, kind, state, label, context, expiresAt });
     }
     const next = offset + pageSize;
-    const result: DirectoryPage = { items: items.slice(offset, next) };
+    const result: EntitySearchPage = { items: items.slice(offset, next) };
     if (next < items.length) {
       result.nextCursor = newRef();
       cursors.set(result.nextCursor, {
@@ -298,7 +306,9 @@ export function createFixtureDirectory(options: DirectoryMockOptions = {}) {
     );
     return result;
   }
-  function capabilities(source: DirectorySource): DirectoryCapabilities {
+  function capabilities(
+    source: EntitySearchRemoteSource
+  ): EntitySearchCapabilities {
     const supported =
       source === 'protected' &&
       (policy.breakGlassDiscovery !== 'disabled' || policy.breakGlassDetails);
@@ -321,12 +331,12 @@ export function createFixtureDirectory(options: DirectoryMockOptions = {}) {
     capabilities,
     search,
     readAudit: () => globalThis.structuredClone(audit),
-    read(source: DirectorySource, ref: string, selector?: string) {
+    read(source: EntitySearchRemoteSource, ref: string, selector?: string) {
       const view = detail(getEntry(source, ref, selector), selector);
       record('read', source, selector, [ref]);
       return view;
     },
-    reveal(source: DirectorySource, ref: string, selector?: string) {
+    reveal(source: EntitySearchRemoteSource, ref: string, selector?: string) {
       const entry = getEntry(source, ref, selector);
       if (source !== 'protected' || !relationship(entry.contact))
         throw new DirectoryProblem(403);
@@ -337,7 +347,7 @@ export function createFixtureDirectory(options: DirectoryMockOptions = {}) {
       }
       return detail(entry, selector);
     },
-    remask(source: DirectorySource, ref: string, selector?: string) {
+    remask(source: EntitySearchRemoteSource, ref: string, selector?: string) {
       const entry = getEntry(source, ref, selector);
       if (source !== 'protected') throw new DirectoryProblem(403);
       if (grants.delete(ref)) {
@@ -347,9 +357,9 @@ export function createFixtureDirectory(options: DirectoryMockOptions = {}) {
       return detail(entry, selector);
     },
     start(
-      source: DirectorySource,
+      source: EntitySearchRemoteSource,
       reason: string,
-      confirmed: Partial<SessionPolicy>
+      confirmed: Partial<EntitySearchSessionPolicy>
     ) {
       expire();
       const offered = capabilities(source).sessionPolicy;
@@ -373,7 +383,7 @@ export function createFixtureDirectory(options: DirectoryMockOptions = {}) {
       }
       return { session, created };
     },
-    end(source: DirectorySource, id: string) {
+    end(source: EntitySearchRemoteSource, id: string) {
       expire();
       if (source !== 'protected') throw new DirectoryProblem(404);
       if (ended.has(id)) return;

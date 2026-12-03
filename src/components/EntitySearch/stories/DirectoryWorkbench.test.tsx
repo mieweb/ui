@@ -8,12 +8,12 @@ import {
 } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { DirectoryWorkbench } from './DirectoryWorkbench';
-import type { DirectoryPage } from '../demo/directoryClient';
+import type { EntitySearchPage } from '../entitySearchClient';
 
 afterEach(() => vi.unstubAllGlobals());
 
 it('discards an elevated result delivered after the user ended the session', async () => {
-  let finishPage: ((page: DirectoryPage) => void) | undefined;
+  let finishPage: ((page: EntitySearchPage) => void) | undefined;
   const policy = { discoveryScope: 'myPartitions', mayRevealIdentity: false };
   const requests = vi.fn(async (url: string, init: globalThis.RequestInit) => {
     if (url.endsWith('/capabilities')) {
@@ -38,7 +38,7 @@ it('discards an elevated result delivered after the user ended the session', asy
     if (url.endsWith('/protected/search')) {
       if (new globalThis.Headers(init.headers).has('X-Break-Glass-Session')) {
         // Deliberately ignore AbortSignal to emulate an already-resolved response in transit.
-        const page = await new Promise<DirectoryPage>((resolve) => {
+        const page = await new Promise<EntitySearchPage>((resolve) => {
           finishPage = resolve;
         });
         return Response.json(page);
