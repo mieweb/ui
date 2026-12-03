@@ -42,6 +42,8 @@ export interface EntitySearchSource {
   label: string;
 }
 
+const emptySources: readonly EntitySearchSource[] = [];
+
 export interface EntitySearchLabels {
   search: string;
   placeholder?: string;
@@ -84,10 +86,29 @@ export interface EntitySearchProps extends Omit<
   items: EntitySearchItem[];
   query: string;
   onQueryChange: (query: string) => void;
-  sources: readonly EntitySearchSource[];
-  source: string;
-  onSourceChange: (source: string) => void;
+  /** Optional source names for result badges and, with onSourceChange, a directory chooser. */
+  sources?: readonly EntitySearchSource[];
+  source?: string;
+  onSourceChange?: (source: string) => void;
+  /** Picker defaults to one non-whitespace character. Set to zero to browse on focus. */
+  minQueryLength?: number;
+  /** Native field labeling and validation. Keep a submitted reference separate from the query. */
+  inputProps?: Pick<
+    React.InputHTMLAttributes<HTMLInputElement>,
+    | 'id'
+    | 'aria-label'
+    | 'aria-labelledby'
+    | 'aria-describedby'
+    | 'aria-errormessage'
+    | 'aria-invalid'
+    | 'aria-required'
+    | 'required'
+    | 'disabled'
+    | 'onBlur'
+    | 'onFocus'
+  >;
   onSelect: (item: EntitySearchItem) => void;
+  /** In picker mode a committed selection suppresses suggestions until the host clears it on edit. */
   selected?: Pick<EntitySearchItem, 'source' | 'ref'>;
   loading?: boolean;
   /** May accompany successful rows when only some sources responded. */
@@ -113,8 +134,10 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
       items,
       query,
       onQueryChange,
-      sources,
-      source,
+      sources = emptySources,
+      source = sources[0]?.id ?? '',
+      minQueryLength = 1,
+      inputProps,
       onSourceChange,
       onSelect,
       selected,
@@ -128,12 +151,29 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
       classNames,
       className,
       lang,
+      dir,
       ...rest
     },
     ref
   ) {
     const text = { ...defaultEntitySearchLabels, ...labels };
     const picker = mode === 'picker';
+    const {
+      required,
+      disabled,
+      'aria-label': ariaLabel,
+      ...nativeProps
+    } = inputProps ?? {};
+    // A host label associated via htmlFor must take precedence over the fallback name.
+    const fieldLabel = ariaLabel ?? (nativeProps.id ? undefined : text.search);
+    const pickerEligible = !selected && query.trim().length >= minQueryLength;
+    const popupError = error && !onRetry && items.length === 0;
+    let pickerFeedback: React.ReactNode;
+    if (pickerEligible) {
+      if (loading) pickerFeedback = <span role="status">{text.loading}</span>;
+      else if (popupError) pickerFeedback = <span role="alert">{error}</span>;
+      else if (!error) pickerFeedback = <span role="status">{text.empty}</span>;
+    }
     const formatPerson = React.useMemo(
       () => createPersonFormatter(lang, 'medium'),
       [lang]
@@ -264,8 +304,9 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
       <section
         ref={ref}
         lang={lang}
+        dir={dir}
         data-mode={mode}
-        aria-label={text.search}
+        aria-label={picker ? undefined : text.search}
         data-slot="entity-search"
         className={cn(
           'flex min-w-0 flex-col gap-2',
@@ -286,83 +327,100 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
           labels={text}
           className={classNames?.controls}
         >
-          {picker ? (
-            <Autocomplete
-              items={items}
-              getItemKey={itemKey}
-              renderItem={rowContent}
-              value={query}
-              onValueChange={onQueryChange}
-              onSelect={onSelect}
-              clearOnSelect={false}
-              minQueryLength={0}
-              aria-label={text.search}
-              placeholder={text.placeholder ?? text.search}
-              inputClassName="min-h-11 ps-10 max-sm:rounded-none max-sm:border-0 max-sm:bg-transparent max-sm:px-2 max-sm:focus:ring-0"
-              inputProps={{ dir: 'auto', spellCheck: false }}
-              createLabel={onAdd ? () => text.add : undefined}
-              onCreate={onAdd}
-            />
-          ) : (
-            <Input
-              type="search"
-              dir="auto"
-              aria-label={text.search}
-              placeholder={text.placeholder ?? text.search}
-              value={query}
-              onChange={(event) => onQueryChange(event.currentTarget.value)}
-              autoComplete="off"
-              spellCheck={false}
-              className="min-h-11 ps-10 max-sm:rounded-none max-sm:border-0 max-sm:bg-transparent max-sm:px-2 max-sm:focus:ring-0"
-            />
-          )}
-        </EntitySearchToolbar>
-        <div
-          data-slot="entity-search-summary"
-          data-empty={(!items.length && !error && !picker) || undefined}
-          className={cn(
-            'flex min-w-0 items-center gap-2',
-            !picker && items.length > 0 && 'justify-between',
-            !picker &&
-              !items.length &&
-              !error &&
-              'bg-muted min-h-32 flex-col justify-center rounded-lg text-center'
-          )}
-        >
-          {!picker &&
-            !items.length &&
-            !error &&
-            (loading ? (
-              <LoaderCircle
-                aria-hidden
-                className="text-muted-foreground size-5 motion-safe:animate-spin"
+          {(inputClassName) =>
+            picker ? (
+              <Autocomplete
+                items={pickerEligible && !loading ? items : []}
+                getItemKey={itemKey}
+                renderItem={rowContent}
+                value={query}
+                onValueChange={onQueryChange}
+                onSelect={onSelect}
+                clearOnSelect={false}
+                dismissOnEnter
+                minQueryLength={minQueryLength}
+                emptyMessage={pickerFeedback}
+                listLabel={text.results}
+                aria-label={fieldLabel}
+                required={required}
+                disabled={disabled}
+                lang={lang}
+                dir={dir}
+                placeholder={text.placeholder ?? text.search}
+                inputClassName={inputClassName}
+                inputProps={{ dir: 'auto', spellCheck: false, ...nativeProps }}
+                createLabel={onAdd ? () => text.add : undefined}
+                onCreate={
+                  pickerEligible && !loading && !error ? onAdd : undefined
+                }
               />
             ) : (
-              <SearchX aria-hidden className="text-muted-foreground size-5" />
-            ))}
-          {!picker && items.length > 0 && (
-            <h2 className="font-semibold">{text.results}</h2>
-          )}
-          {activeScope && (
-            <Badge
-              size="sm"
-              variant="secondary"
-              data-slot="entity-search-active-source"
-              className="min-w-0 break-words sm:hidden"
-            >
-              {activeScope}
-            </Badge>
-          )}
-          <p
-            role="status"
-            aria-atomic="true"
-            data-slot="entity-search-status"
-            className={cn('text-muted-foreground text-sm', classNames?.status)}
+              <Input
+                {...nativeProps}
+                required={required}
+                disabled={disabled}
+                type="search"
+                dir="auto"
+                aria-label={fieldLabel}
+                placeholder={text.placeholder ?? text.search}
+                value={query}
+                onChange={(event) => onQueryChange(event.currentTarget.value)}
+                autoComplete="off"
+                spellCheck={false}
+                className={inputClassName}
+              />
+            )
+          }
+        </EntitySearchToolbar>
+        {!picker && (
+          <div
+            data-slot="entity-search-summary"
+            data-empty={(!items.length && !error) || undefined}
+            className={cn(
+              'flex min-w-0 items-center gap-2',
+              items.length > 0 && 'justify-between',
+              !items.length &&
+                !error &&
+                'bg-muted min-h-32 flex-col justify-center rounded-lg text-center'
+            )}
           >
-            {status}
-          </p>
-        </div>
-        {error && (
+            {!items.length &&
+              !error &&
+              (loading ? (
+                <LoaderCircle
+                  aria-hidden
+                  className="text-muted-foreground size-5 motion-safe:animate-spin"
+                />
+              ) : (
+                <SearchX aria-hidden className="text-muted-foreground size-5" />
+              ))}
+            {items.length > 0 && (
+              <h2 className="font-semibold">{text.results}</h2>
+            )}
+            {activeScope && (
+              <Badge
+                size="sm"
+                variant="secondary"
+                data-slot="entity-search-active-source"
+                className="min-w-0 break-words sm:hidden"
+              >
+                {activeScope}
+              </Badge>
+            )}
+            <p
+              role="status"
+              aria-atomic="true"
+              data-slot="entity-search-status"
+              className={cn(
+                'text-muted-foreground text-sm',
+                classNames?.status
+              )}
+            >
+              {status}
+            </p>
+          </div>
+        )}
+        {error && (!picker || (pickerEligible && !loading && !popupError)) && (
           <div
             data-slot="entity-search-error"
             className="flex flex-wrap items-center gap-2"

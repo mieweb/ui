@@ -44,12 +44,14 @@ function hasActions(children: React.ReactNode): boolean {
 
 type Props = Pick<
   EntitySearchProps,
-  'sources' | 'source' | 'onSourceChange' | 'onAdd' | 'query' | 'actions'
+  'onSourceChange' | 'onAdd' | 'query' | 'actions'
 > & {
+  sources: NonNullable<EntitySearchProps['sources']>;
+  source: string;
   labels: EntitySearchLabels;
   picker: boolean;
   className?: string;
-  children: React.ReactNode;
+  children: (inputClassName: string) => React.ReactNode;
 };
 
 export function EntitySearchToolbar({
@@ -71,10 +73,16 @@ export function EntitySearchToolbar({
     serverWidth
   );
   const compact = width === 'compact';
+  const hasSource =
+    Boolean(onSourceChange) && sources.length > (compact || picker ? 1 : 0);
   const useRadios =
-    !picker && width === 'wide' && sources.length >= 2 && sources.length <= 6;
-  const hasSource = compact ? sources.length > 1 : sources.length > 0;
+    hasSource &&
+    !picker &&
+    width === 'wide' &&
+    sources.length >= 2 &&
+    sources.length <= 6;
   const hasOptions = hasSource || hasActions(actions);
+  const unifiedField = compact && (!picker || hasOptions || Boolean(onAdd));
   const [open, setOpen] = React.useState(false);
   const expanded = compact && hasOptions && open;
   const panelId = React.useId();
@@ -130,7 +138,7 @@ export function EntitySearchToolbar({
           value={source}
           onChange={(event) => {
             if (expanded) closeOptions();
-            onSourceChange(event.currentTarget.value);
+            onSourceChange?.(event.currentTarget.value);
           }}
           className={cn(inputVariants(), 'min-h-11 appearance-none ps-10 pe-9')}
         >
@@ -167,7 +175,7 @@ export function EntitySearchToolbar({
       }}
       className={cn(
         'bg-background flex flex-wrap items-end gap-2',
-        compact && 'flex-col-reverse items-stretch',
+        unifiedField && 'flex-col-reverse items-stretch',
         compact &&
           !picker &&
           'border-border sticky z-10 order-last mt-auto border-t py-2',
@@ -186,7 +194,7 @@ export function EntitySearchToolbar({
       <div
         data-slot="entity-search-bar"
         className={
-          compact
+          unifiedField
             ? 'border-input bg-background focus-within:border-ring flex w-full min-w-0 items-center rounded-full border px-1 shadow-sm'
             : 'contents'
         }
@@ -194,7 +202,7 @@ export function EntitySearchToolbar({
         <div
           data-slot="entity-search-query"
           className={
-            compact
+            unifiedField
               ? 'flex min-w-0 flex-1 items-center'
               : 'relative min-w-0 flex-[2_1_12rem]'
           }
@@ -203,12 +211,18 @@ export function EntitySearchToolbar({
             aria-hidden
             className={cn(
               'text-muted-foreground pointer-events-none size-4 shrink-0',
-              compact
+              unifiedField
                 ? 'ms-3'
                 : 'absolute start-3 top-1/2 z-10 -translate-y-1/2'
             )}
           />
-          <div className="min-w-0 flex-1">{children}</div>
+          <div className="min-w-0 flex-1">
+            {children(
+              unifiedField
+                ? 'min-h-11 ps-10 max-sm:rounded-none max-sm:border-0 max-sm:bg-transparent max-sm:px-2 max-sm:focus:ring-0'
+                : 'min-h-11 ps-10'
+            )}
+          </div>
         </div>
         {addAvailable && (
           <Button
@@ -308,7 +322,7 @@ export function EntitySearchToolbar({
                   name={sourceId}
                   value={entry.id}
                   checked={source === entry.id}
-                  onChange={() => onSourceChange(entry.id)}
+                  onChange={() => onSourceChange?.(entry.id)}
                   className="peer absolute inset-0 h-full w-full cursor-pointer opacity-0"
                 />
                 <span className="border-border text-muted-foreground peer-checked:border-primary-800 peer-checked:bg-primary-800 peer-focus-visible:ring-ring inline-flex min-h-11 max-w-full items-center rounded-full border px-4 py-1 text-sm font-semibold break-words peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-offset-2">

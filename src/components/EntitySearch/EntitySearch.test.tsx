@@ -398,3 +398,81 @@ describe('EntitySearch', () => {
     expect(screen.getByRole('combobox', { name: 'دليل' })).toBeInTheDocument();
   });
 });
+
+describe('embedded chart picker', () => {
+  const field: EntitySearchProps = {
+    mode: 'picker',
+    query: '',
+    items: [protectedRow],
+    onQueryChange: vi.fn(),
+    onSelect: vi.fn(),
+    inputProps: { id: 'chart', required: true, 'aria-describedby': 'hint' },
+  };
+
+  it('uses a native form label and stays quiet until enough characters are typed', () => {
+    const wrapper = (options: Partial<EntitySearchProps>) => (
+      <form>
+        <label htmlFor="chart">Patient chart</label>
+        <span id="hint">Choose a record</span>
+        <EntitySearch {...field} {...options} />
+      </form>
+    );
+    const { rerender } = render(wrapper({}));
+    const input = screen.getByRole('combobox', { name: 'Patient chart' });
+    expect(input).toBeRequired();
+    expect(input).toHaveAccessibleDescription('Choose a record');
+    fireEvent.focus(input);
+    for (const query of ['', '   ', 'x']) {
+      rerender(wrapper({ query, minQueryLength: 2, loading: true }));
+      fireEvent.keyDown(input, { key: 'ArrowDown' });
+      expect(screen.queryByRole('listbox')).toBeNull();
+      expect(screen.queryByRole('status')).toBeNull();
+    }
+    const sources = [{ id: 'protected', label: 'Private' }];
+    rerender(wrapper({ minQueryLength: 0, sources, onSourceChange: vi.fn() }));
+    fireEvent.focus(input);
+    expect(screen.getAllByRole('combobox')).toHaveLength(1);
+    expect(
+      screen.getByRole('option', { name: /Ale••• P.*Private/ })
+    ).toBeVisible();
+    rerender(wrapper({ inputProps: { id: 'chart', disabled: true } }));
+    expect(input).toBeDisabled();
+    expect(screen.queryByRole('option')).toBeNull();
+  });
+
+  it('withholds pending rows, shows failure and empty feedback, and quiets a committed selection', () => {
+    const { rerender } = render(
+      <EntitySearch {...field} query="Patel" loading />
+    );
+    const input = screen.getByRole('combobox');
+    fireEvent.focus(input);
+    expect(screen.getByRole('status')).toHaveTextContent('Searching…');
+    expect(screen.queryByRole('option')).toBeNull();
+    rerender(
+      <EntitySearch {...field} query="Patel" items={[]} error="Offline" />
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent('Offline');
+    rerender(<EntitySearch {...field} query="Patel" items={[]} />);
+    expect(screen.getByRole('status')).toHaveTextContent('No matches');
+    rerender(<EntitySearch {...field} query="Patel" />);
+    expect(screen.getByRole('option', { name: /Ale••• P/ })).toBeVisible();
+    rerender(
+      <EntitySearch
+        {...field}
+        query={protectedRow.label}
+        selected={protectedRow}
+      />
+    );
+    fireEvent.blur(input);
+    fireEvent.focus(input);
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    expect(input).toHaveValue(protectedRow.label);
+    expect(input).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.queryByRole('option')).toBeNull();
+    fireEvent.change(input, { target: { value: 'Phil' } });
+    expect(field.onQueryChange).toHaveBeenCalledWith('Phil');
+    rerender(<EntitySearch {...field} query="Phil" items={[local]} />);
+    expect(screen.getByRole('option', { name: /Phil Dunphy/ })).toBeVisible();
+  });
+});
