@@ -19,6 +19,7 @@ import { Avatar } from '../Avatar';
 import { Badge } from '../Badge';
 import { Button } from '../Button';
 import { Input, inputVariants } from '../Input';
+import { createPersonFormatter } from './personDemographics';
 
 /** A view the host is authorized to display. References are local to a source. */
 export interface EntitySearchItem {
@@ -54,6 +55,8 @@ export interface EntitySearchLabels {
   loading: string;
   empty: string;
   masked: string;
+  age?: string;
+  birthDate?: string;
   count: (count: number) => string;
 }
 
@@ -66,6 +69,8 @@ export const defaultEntitySearchLabels: EntitySearchLabels = {
   loading: 'Searching…',
   empty: 'No matches',
   masked: 'Protected identity',
+  age: 'Age',
+  birthDate: 'Date of birth',
   count: (count) => (count === 1 ? '1 result' : `${count} results`),
 };
 
@@ -123,12 +128,17 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
       labels,
       classNames,
       className,
+      lang,
       ...rest
     },
     ref
   ) {
     const text = { ...defaultEntitySearchLabels, ...labels };
     const picker = mode === 'picker';
+    const formatPerson = React.useMemo(
+      () => createPersonFormatter(lang, 'medium'),
+      [lang]
+    );
     const sourceId = React.useId();
     const displayNames = React.useMemo(
       () => new Map(sources.map((entry) => [entry.id, entry.label])),
@@ -144,6 +154,7 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
 
     function rowContent(item: EntitySearchItem) {
       if (renderItem) return renderItem(item);
+      const { age, birthDate } = formatPerson(item);
       const masked = item.state === 'masked';
       const organization = item.kind === 'organization';
       const sourceLabel = displayNames.get(item.source);
@@ -208,6 +219,24 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
                 </>
               )}
             </span>
+            {(age || birthDate) && (
+              <span
+                data-slot="entity-search-demographics"
+                className="text-muted-foreground col-span-2 flex flex-wrap gap-x-3 text-sm"
+              >
+                {age && (
+                  <span>
+                    {text.age} <bdi>{age}</bdi>
+                  </span>
+                )}
+                {birthDate && (
+                  <span>
+                    {text.birthDate}{' '}
+                    <time dateTime={item.birthDate}>{birthDate}</time>
+                  </span>
+                )}
+              </span>
+            )}
           </span>
           {sourceLabel && (
             <Badge
@@ -232,6 +261,7 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
     return (
       <section
         ref={ref}
+        lang={lang}
         data-mode={mode}
         aria-label={text.search}
         data-slot="entity-search"

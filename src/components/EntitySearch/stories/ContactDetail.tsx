@@ -25,6 +25,7 @@ import type {
   EntitySearchDetail,
   EntitySearchRemoteSource,
 } from '../entitySearchClient';
+import { createPersonFormatter } from '../personDemographics';
 import { clients, type RecordRef } from './useDirectorySearch';
 import type { LocalRecord } from './localDirectory';
 import type { WorkbenchCopy } from './workbenchLabels';
@@ -133,12 +134,24 @@ export function ContactDetail({
     }
   }
   const titleId = React.useId();
+  const formatPerson = React.useMemo(
+    () => createPersonFormatter(locale, 'long'),
+    [locale]
+  );
+  const { age, birthDate } = formatPerson(detail);
   const visible = detail?.state === 'visible';
   const directory = isLocal
     ? localDirectory
     : (record.source as EntitySearchRemoteSource);
   const SourceIcon = sourceIcons[directory];
   const groups = [
+    {
+      label: copy.personalDetails,
+      fields: [
+        [copy.age, age],
+        [copy.birthDate, birthDate],
+      ],
+    },
     {
       label: copy.methods,
       fields: [
@@ -151,7 +164,6 @@ export function ContactDetail({
       fields: [
         [copy.appointment, loaded?.appointment],
         [copy.complaint, loaded?.complaint],
-        [copy.age, loaded?.age],
       ],
     },
   ];
@@ -176,7 +188,12 @@ export function ContactDetail({
       }}
       aria-labelledby={titleId}
     >
-      <ModalBody className="entity-dialog__scroll">
+      <ModalBody
+        role="region"
+        aria-label={copy.details}
+        tabIndex={0}
+        className="entity-dialog__scroll focus-visible:outline-ring focus-visible:outline-2 focus-visible:-outline-offset-2"
+      >
         <ModalHeader className="entity-contact-detail__profile">
           {detail && (
             <Avatar

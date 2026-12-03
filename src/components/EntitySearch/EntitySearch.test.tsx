@@ -74,6 +74,82 @@ describe('EntitySearch', () => {
     expect(visible).toHaveAccessibleName(/Phil Dunphy.*Family.*Local/);
   });
 
+  it('shows permitted age independently and a civil birth date only on visible people', () => {
+    const input = props();
+    const person = { ...local, age: 0, birthDate: '2000-02-29' };
+    const { rerender } = render(
+      <EntitySearch {...input} lang="en-US" items={[person]} />
+    );
+    const result = () => screen.getByRole('button', { name: /Phil Dunphy/ });
+    expect(result()).toHaveAccessibleName(/Age 0.*Date of birth Feb 29, 2000/);
+    expect(result().querySelector('time')).toHaveAttribute(
+      'datetime',
+      '2000-02-29'
+    );
+    rerender(
+      <EntitySearch {...input} items={[{ ...person, state: 'masked' }]} />
+    );
+    expect(result()).toHaveAccessibleName(/Age 0/);
+    expect(result()).not.toHaveTextContent('Date of birth');
+    expect(result().querySelector('time')).toBeNull();
+    for (const kind of ['organization', undefined] as const) {
+      rerender(<EntitySearch {...input} items={[{ ...person, kind }]} />);
+      expect(result()).not.toHaveTextContent(/Age|Date of birth/);
+    }
+  });
+
+  it('omits partial or invalid civil dates and never infers a missing value', () => {
+    const input = props();
+    const { rerender } = render(<EntitySearch {...input} items={[local]} />);
+    const result = () => screen.getByRole('button', { name: /Phil Dunphy/ });
+    for (const birthDate of [
+      undefined,
+      '2000',
+      '2000-02',
+      '1900-02-29',
+      '2005-02-30',
+      '0000-01-01',
+      '2000-02-29T00:00:00Z',
+    ]) {
+      rerender(
+        <EntitySearch {...input} items={[{ ...local, age: 37, birthDate }]} />
+      );
+      expect(result()).toHaveTextContent('Age 37');
+      expect(result().querySelector('time')).toBeNull();
+    }
+    rerender(
+      <EntitySearch
+        {...input}
+        items={[{ ...local, birthDate: '2000-02-29' }]}
+      />
+    );
+    expect(result().querySelector('time')).toBeInTheDocument();
+    expect(result()).not.toHaveTextContent('Age');
+  });
+
+  it('localizes age and birth date in the compact Arabic picker', () => {
+    render(
+      <EntitySearch
+        {...props()}
+        mode="picker"
+        lang="ar-EG"
+        dir="rtl"
+        labels={{ age: 'العمر', birthDate: 'تاريخ الميلاد' }}
+        items={[{ ...local, age: 12, birthDate: '2000-02-29' }]}
+      />
+    );
+    fireEvent.focus(screen.getByRole('combobox', { name: 'Search contacts' }));
+    const option = screen.getByRole('option', { name: /Phil Dunphy/ });
+    expect(option).toHaveAccessibleName(/العمر ١٢.*تاريخ الميلاد/);
+    expect(option.querySelector('time')).toHaveTextContent(
+      new Intl.DateTimeFormat('ar-EG', {
+        dateStyle: 'medium',
+        calendar: 'gregory',
+        timeZone: 'UTC',
+      }).format(new Date(Date.UTC(2000, 1, 29)))
+    );
+  });
+
   it('isolates the direction of each permitted label, context and search query', () => {
     const row = { ...protectedRow, context: 'Monday 09:00' };
     const input = { ...props(), dir: 'rtl', items: [row] };

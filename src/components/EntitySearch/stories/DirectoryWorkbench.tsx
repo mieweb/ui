@@ -305,6 +305,7 @@ export function DirectoryWorkbench({
       )}
 
       <EntitySearch
+        lang={locale}
         ref={searchRef}
         className="entity-workbench__search"
         source={source}
@@ -333,6 +334,8 @@ export function DirectoryWorkbench({
           loading: copy.loading,
           empty: copy.empty,
           masked: copy.masked,
+          age: copy.age,
+          birthDate: copy.birthDate,
           add: copy.add,
           ...(language === 'ar'
             ? {

@@ -95,6 +95,8 @@ it('revokes ordinary Unmask after leaving the detail and withholds protected row
     kind: 'person',
     state: granted ? 'visible' : 'masked',
     label: granted ? 'Avery Reed' : 'Ave••• R.',
+    age: 0,
+    birthDate: '2024-02-29',
     canReveal: !granted,
     ...(granted
       ? { expiresAt: new Date(Date.now() + 300000).toISOString() }
@@ -123,10 +125,21 @@ it('revokes ordinary Unmask after leaving the detail and withholds protected row
   try {
     render(<DirectoryWorkbench host="connected" initialQuery="Reed" />);
     fireEvent.click(await screen.findByRole('button', { name: /Ave••• R\./ }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Unmask' }));
+    const maskedDetail = within(
+      await screen.findByRole('dialog', { name: 'Ave••• R.' })
+    );
+    expect(maskedDetail.getByText('Age')).toBeVisible();
+    expect(maskedDetail.getByText('0')).toBeVisible();
+    expect(maskedDetail.queryByText('Date of birth')).toBeNull();
+    fireEvent.click(maskedDetail.getByRole('button', { name: 'Unmask' }));
     const detail = within(
       await screen.findByRole('dialog', { name: 'Avery Reed' })
     );
+    expect(
+      detail.getByRole('region', { name: 'Contact details' })
+    ).toHaveAttribute('tabindex', '0');
+    expect(detail.getByText('Date of birth')).toBeVisible();
+    expect(detail.getByText('February 29, 2024')).toBeVisible();
     fireEvent.click(detail.getByRole('button', { name: 'Back to results' }));
     await screen.findByRole('button', { name: /Avery Reed/ });
     visibility.mockReturnValue('hidden');
