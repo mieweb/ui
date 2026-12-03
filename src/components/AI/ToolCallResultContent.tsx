@@ -103,10 +103,6 @@ export function isStructuredTwin(result: ToolCallResult): boolean {
   }
 }
 
-/**
- * True when the structured content is only the result text wrapped in one
- * field, e.g. `{ result: "<same text>" }`; the text alone says it all.
- */
 /** True when `text` already carries the summary, which hosts may shorten with "…". */
 export function containsSummary(text: string | null, summary: string): boolean {
   if (!text) return false;
@@ -114,15 +110,22 @@ export function containsSummary(text: string | null, summary: string): boolean {
   return core !== '' && text.includes(core);
 }
 
+/**
+ * True when the structured content is only the result text wrapped in one
+ * unlabeled field, e.g. `{ result: "<same text>" }`; the text alone says it
+ * all. A field with a host label carries meaning (units, what it is) and stays.
+ */
 export function isWrappedText(result: ToolCallResult): boolean {
   const { structured, data } = result;
   if (!isPlainObject(structured) || typeof data !== 'string') return false;
-  const values = Object.values(structured);
+  const entries = Object.entries(structured);
+  if (entries.length !== 1) return false;
+  const [key, value] = entries[0];
   return (
-    values.length === 1 &&
-    typeof values[0] === 'string' &&
-    values[0].trim() !== '' &&
-    values[0].trim() === data.trim()
+    ownLabel(result.fieldLabels, key) === undefined &&
+    typeof value === 'string' &&
+    value.trim() !== '' &&
+    value.trim() === data.trim()
   );
 }
 

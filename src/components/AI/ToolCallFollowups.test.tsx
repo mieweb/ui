@@ -20,6 +20,21 @@ const expand = () =>
   fireEvent.click(screen.getByRole('button', { name: /create_container/ }));
 
 describe('MCPToolCallGroup result de-duplication', () => {
+  it('keeps a wrapped field the host labeled', () => {
+    renderWithTheme(
+      <ToolCallDisplay
+        toolCall={call({
+          result: {
+            type: 'json',
+            data: '100',
+            structured: { amount: '100' },
+            fieldLabels: { amount: 'Amount charged (USD)' },
+          },
+        })}
+      />
+    );
+    expect(screen.getByText('Amount charged (USD)')).toBeInTheDocument();
+  });
   it('shows text wrapped in a single structured field only once', () => {
     const answer = 'React is a JavaScript library for building interfaces.';
     renderWithTheme(
