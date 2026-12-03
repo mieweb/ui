@@ -271,12 +271,17 @@ type Story = StoryObj<typeof SuperChat>;
 // shows the expected host wiring: append the sent message to the conversation's
 // thread, and simulate a reply from any @-mentioned agent.
 
+type SentMessageMeta = Parameters<
+  NonNullable<React.ComponentProps<typeof SuperChat>['onMessageSent']>
+>[1];
+
 function InteractivePanel(
   props: Omit<React.ComponentProps<typeof SuperChat>, 'conversation'> & {
     initial: SuperChatConversation;
+    sentMessageLabel?: (meta: SentMessageMeta) => string | undefined;
   }
 ) {
-  const { initial, ...rest } = props;
+  const { initial, sentMessageLabel, ...rest } = props;
   const [convo, setConvo] = React.useState(initial);
 
   const appendMessage = (message: SuperChatConversation['thread'][number]) => {
@@ -330,6 +335,8 @@ function InteractivePanel(
           id: `m-${Date.now()}`,
           participantId: props.currentParticipantId ?? 'u1',
           text: body,
+          mentions: meta.mentions,
+          label: sentMessageLabel?.(meta),
           time: new Date().toISOString(),
           // The ScheduledMessages story's "Send later…" holds it for an hour.
           ...(meta.sendOption === 'later'
@@ -738,6 +745,17 @@ const personIcon = (reference: { kind: string; id: string }) => {
   ) : null;
 };
 
+function mentionSummary({ mentions, mentionRecords }: SentMessageMeta) {
+  if (!mentionRecords.length) return;
+  const recipients = mentions.map(
+    (id) => Object.values(people).find((person) => person.id === id)?.name ?? id
+  );
+  return [
+    `**Mentions** ${mentionRecords.map((record) => record.label).join(', ')}`,
+    `**Recipients** ${recipients.join(', ') || 'None'}`,
+  ].join('  \n');
+}
+
 /**
  * `createReferencesPlugin` draws the links a trigger claims as chips — the
  * same `ReferenceTrigger`s RichEditor inserts them with — and leaves other
@@ -748,13 +766,11 @@ export const References: Story = {
     docs: {
       description: {
         story: [
-          'Type `@` to search the sample people by name or `#` to search tickets by key or title.',
-          'Pick a record to insert its full label and link, then send the message to see its chip.',
+          'Type `@` to mention a person by name or `#` to mention a ticket by key or title.',
+          'People in the conversation and the sample directory share one picker. Selecting Ann Lee addresses her and links her profile.',
           '',
-          'The composer and `createReferencesPlugin` use the same `triggers`. Setting',
-          '`composerProps.mentionOptions` to `[]` gives the people directory the entire `@` list.',
-          'The plugin renders matching Markdown links as [`ReferenceChip`](?path=/docs/editors-referencechip--docs).',
-          '“the wiki” remains an ordinary link.',
+          'After sending, the message shows the records reported in `meta.mentionRecords` and the recipients identified by `meta.mentions`.',
+          'The composer and `createReferencesPlugin` share the same triggers to save and render each linked mention as a [`ReferenceChip`](?path=/docs/editors-referencechip--docs).',
         ].join('\n'),
       },
     },
@@ -763,10 +779,10 @@ export const References: Story = {
     <InteractivePanel
       initial={referencesConversation}
       currentParticipantId={people.ann.id}
+      sentMessageLabel={mentionSummary}
       composerProps={{
         placeholder: 'Type @ for people or # for tickets…',
         triggers: sampleTriggers,
-        mentionOptions: [],
       }}
       renderPlugins={[
         createReferencesPlugin({

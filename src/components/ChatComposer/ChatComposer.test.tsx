@@ -39,9 +39,16 @@ describe('ChatComposer', () => {
     });
     fireEvent.keyDown(input, { key: 'Enter' });
 
-    expect(onSend.mock.calls[0][0].references).toEqual([
-      { kind: 'person', id: 'u-ann', label: '@Ann Lee', href: '/people/u-ann' },
-    ]);
+    const ann = {
+      kind: 'person',
+      id: 'u-ann',
+      label: '@Ann Lee',
+      href: '/people/u-ann',
+    };
+    expect(onSend.mock.calls[0][0]).toMatchObject({
+      mentions: [ann],
+      references: [ann],
+    });
   });
 
   it('inserts a # trigger pick in the textarea as a Markdown link', async () => {
@@ -122,14 +129,16 @@ describe('ChatComposer', () => {
     fireEvent.mouseDown(await screen.findByRole('option'));
     fireEvent.keyDown(input, { key: 'Enter' });
 
-    expect(onSend.mock.calls[0][0].references).toEqual([
-      {
-        kind: 'ticket',
-        id: 'issue) & <x>',
-        label: 'Fix *beta* `now` $5',
-        href: '/tickets/issue) & <x>',
-      },
-    ]);
+    const issue = {
+      kind: 'ticket',
+      id: 'issue) & <x>',
+      label: 'Fix *beta* `now` $5',
+      href: '/tickets/issue) & <x>',
+    };
+    expect(onSend.mock.calls[0][0]).toMatchObject({
+      mentions: [issue],
+      references: [issue],
+    });
   });
 
   it("never shows one trigger's results for another's query", async () => {
@@ -290,61 +299,110 @@ describe('ChatComposer', () => {
   });
 
   describe('an @ trigger beside mentionOptions', () => {
-    // A host may hand the same objects to both.
-    const shared = [
-      { id: 'u-ann', kind: 'person', label: 'Ann Lee', value: 'ann' },
+    const participants = [
+      { id: 'u-ann', label: 'Ann Lee' },
+      { id: 'u-anna', label: 'Anna Wu', value: 'anna' },
     ];
+    const ann = { id: 'u-ann', kind: 'person', label: '@Ann Lee' };
     const person = {
       kind: 'person',
       char: '@',
       label: 'People',
-      search: async () => shared,
+      search: async () => [ann],
       toHref: (id: string) => `/people/${id}`,
-      fromHref: () => null,
+      fromHref: (href: string) => href.match(/^\/people\/(.+)/)?.[1] ?? null,
     };
-    async function openList() {
+    async function openList(
+      props: Partial<React.ComponentProps<typeof ChatComposer>> = {}
+    ) {
       renderWithTheme(
         <ChatComposer
           onSend={vi.fn()}
-          mentionOptions={shared}
+          mentionOptions={participants}
           triggers={[person]}
+          {...props}
         />
       );
       const input = getInput();
       fireEvent.change(input, {
         target: { value: '@an', selectionStart: 3, selectionEnd: 3 },
       });
-      await vi.waitFor(() =>
-        expect(screen.getAllByRole('option')).toHaveLength(2)
-      );
+      await screen.findByRole('option', { name: '@Ann Lee' });
       return input;
     }
 
-    it('lists one person from both with distinct keys', async () => {
-      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-      try {
-        await openList();
-        expect(
-          error.mock.calls.some((call) => String(call[0]).includes('same key'))
-        ).toBe(false);
-      } finally {
-        error.mockRestore();
-      }
+    it('offers one linked mention for an ID supplied by both sources', async () => {
+      const onSend = vi.fn();
+      const input = await openList({ onSend });
+      expect(screen.getAllByRole('option')).toHaveLength(2);
+      fireEvent.mouseDown(screen.getByRole('option', { name: '@Ann Lee' }));
+      expect(input).toHaveValue('[@Ann Lee](/people/u-ann) ');
+      fireEvent.change(input, {
+        target: { value: '[@Ann Lee](/people/u-ann) and @Ann Lee' },
+      });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      const linked = { ...ann, href: '/people/u-ann' };
+      expect(onSend.mock.calls[0][0]).toMatchObject({
+        mentions: [linked],
+        references: [linked],
+      });
     });
 
-    it('inserts the listed entry as a mention, the result as a link', async () => {
-      const input = await openList();
-      fireEvent.mouseDown(screen.getAllByRole('option')[0]);
-      expect(input).toHaveValue('@ann ');
-
-      fireEvent.change(input, {
-        target: { value: '@an', selectionStart: 3, selectionEnd: 3 },
+    it('keeps an unlinked participant’s explicit handle and reports their ID', async () => {
+      const onSend = vi.fn();
+      const input = await openList({ onSend });
+      fireEvent.mouseDown(screen.getByRole('option', { name: 'Anna Wu' }));
+      expect(input).toHaveValue('@anna ');
+      fireEvent.keyDown(input, { key: 'Enter' });
+      expect(onSend.mock.calls[0][0]).toMatchObject({
+        mentions: [participants[1]],
+        references: [],
       });
-      await vi.waitFor(() =>
-        expect(screen.getAllByRole('option')).toHaveLength(2)
+    });
+
+    it('can still pick a directory mention if its record lookup fails', async () => {
+      const onSend = vi.fn();
+      let failLookup = () => {};
+      const lookup = vi.fn(
+        () =>
+          new Promise<ReferenceOption[]>((_, reject) => {
+            failLookup = () => reject(new Error('Lookup unavailable'));
+          })
       );
-      fireEvent.mouseDown(screen.getAllByRole('option')[1]);
-      expect(input).toHaveValue('[Ann Lee](/people/u-ann) ');
+      renderWithTheme(
+        <ChatComposer
+          onSend={onSend}
+          onMentionSearch={async () => participants}
+          triggers={[{ ...person, search: lookup }]}
+        />
+      );
+      const input = getInput();
+      fireEvent.change(input, { target: { value: '@an' } });
+      await act(async () => {});
+      expect(screen.queryByRole('option', { name: 'Ann Lee' })).toBeNull();
+      await act(async () => failLookup());
+      fireEvent.mouseDown(
+        await screen.findByRole('option', { name: 'Ann Lee' })
+      );
+      expect(lookup).toHaveBeenCalledWith('an');
+      expect(input).toHaveValue('@Ann Lee ');
+      fireEvent.keyDown(input, { key: 'Enter' });
+      expect(onSend.mock.calls[0][0]).toMatchObject({
+        mentions: [participants[0]],
+        references: [],
+      });
+    });
+
+    it('lets the host cancel the linked mention before inserting it', async () => {
+      const onMentionSelect = vi.fn(async () => false);
+      const input = await openList({ onMentionSelect });
+      await act(async () =>
+        fireEvent.mouseDown(screen.getByRole('option', { name: '@Ann Lee' }))
+      );
+      expect(onMentionSelect).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'u-ann' })
+      );
+      expect(input).toHaveValue('@an');
     });
 
     it('leaves Enter and the arrows to an IME while it composes', async () => {

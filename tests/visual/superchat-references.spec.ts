@@ -35,7 +35,7 @@ const chip = (page: Page, label: string) =>
   page.locator("[data-slot='reference-chip']", { hasText: label });
 
 test.describe('Visual Regression Tests - SuperChat references', () => {
-  test('picks a full person name and a ticket and sends both as reference chips', async ({
+  test('sends each linked mention once and addresses both people', async ({
     page,
   }) => {
     await gotoStory(page, STORY);
@@ -53,6 +53,11 @@ test.describe('Visual Regression Tests - SuperChat references', () => {
     const personDraft = 'Please review [@Ann Lee](/people/u-ann) ';
     await expect(input).toHaveValue(personDraft);
 
+    await input.pressSequentially('with @Mart');
+    await people.getByRole('option', { name: '@Sofía Martínez' }).click();
+    const peopleDraft = `${personDraft}with [@Sofía Martínez](/people/u-sofia) `;
+    await expect(input).toHaveValue(peopleDraft);
+
     await input.pressSequentially('#');
     const tickets = page.getByRole('listbox', { name: 'Tickets' });
     const keys = ['TH-12', 'TH-15', 'TH-21'];
@@ -68,7 +73,7 @@ test.describe('Visual Regression Tests - SuperChat references', () => {
     await expect(tickets.getByRole('option', { name: /TH-12/ })).toBeVisible();
     await input.press('Enter');
     await expect(input).toHaveValue(
-      `${personDraft}[${ticketLabel}](/tickets/t-12) `
+      `${peopleDraft}[${ticketLabel}](/tickets/t-12) `
     );
 
     await page
@@ -81,9 +86,17 @@ test.describe('Visual Regression Tests - SuperChat references', () => {
     const personChip = sent.getByRole('link', { name: '@Ann Lee' });
     await expect(personChip).toHaveAttribute('data-reference-kind', 'person');
     await expect(personChip).toHaveAttribute('href', '/people/u-ann');
+    await expect(
+      sent.getByRole('link', { name: '@Sofía Martínez' })
+    ).toHaveAttribute('href', '/people/u-sofia');
     const ticketChip = sent.getByRole('link', { name: ticketLabel });
     await expect(ticketChip).toHaveAttribute('data-reference-kind', 'ticket');
     await expect(ticketChip).toHaveAttribute('href', '/tickets/t-12');
+    await expect(
+      sent.locator('[data-slot="superchat-message-label"]')
+    ).toHaveText(
+      /Mentions\s+@Ann Lee, @Sofía Martínez, TH-12: Fix login on phones\s*Recipients\s+Ann Lee, Sofía Martínez$/
+    );
   });
 
   for (const [name, globals] of variants) {

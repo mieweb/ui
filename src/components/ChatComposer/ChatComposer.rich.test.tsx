@@ -132,6 +132,7 @@ describe('ChatComposer rich input', () => {
       await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
       expect(onSend.mock.calls[0][0]).toMatchObject({
         content: 'Ask [@Ann](/people/u-ann)',
+        mentions: [{ kind: 'person', id: 'u-ann', href: '/people/u-ann' }],
         references: [{ kind: 'person', id: 'u-ann', label: '@Ann' }],
       });
       // The sent draft is cleared from the editor, not left behind.

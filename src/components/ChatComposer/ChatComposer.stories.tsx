@@ -130,7 +130,7 @@ Host integration escape hatches: \`textareaProps\` spreads extra props onto the 
 
 ### Inline references and the rich input
 
-\`triggers\` (one \`ReferenceTrigger\` per kind — \`@\` people, \`#\` tickets; the contract is on [ReferenceChip](?path=/docs/editors-referencechip--docs)) let the writer name records while typing. In the default textarea a pick is inserted as a Markdown link (\`[@Ann Lee](/people/u-ann)\`); with \`editor="rich"\` (**experimental**) the textarea becomes a compact [RichEditor](?path=/docs/editors-richeditor--docs) and a pick is an atomic chip. Either way \`onSend\` gets the Markdown in \`content\` and the records it names in \`references\` (\`referencesIn\` over the sent text).
+\`triggers\` extend the mention picker with records such as \`@\` people and \`#\` tickets. A selection inserts a Markdown link (\`[@Ann Lee](/people/u-ann)\`) in the default textarea or a chip with \`editor="rich"\` (**experimental**). \`onSend\` receives the Markdown and the mentioned records. The \`references\` field contains the record links recognized by the triggers. See the [trigger contract](?path=/docs/editors-referencechip--docs).
 
 \`editor="rich"\` needs RichEditor's setup in the host, as the [RichEditor docs](?path=/docs/editors-richeditor--docs) describe: the \`@kerebron/*\` peers (and the Kerebron patches listed there), \`@mieweb/ui/kerebron.css\` beside \`@mieweb/ui/styles.css\`, and \`@kerebron/wasm\`'s \`assets/\` served at \`/kerebron-wasm\`. Without the CSS the editor is unstyled; without the WASM it does not start. The editor is lazy-loaded, so a composer without \`editor="rich"\` never downloads Kerebron. Not yet in rich mode: \`mentionOptions\`, paste-to-attach and the placeholder.
 
@@ -195,7 +195,7 @@ const composerRef = useRef<ChatComposerHandle>(null);
         {
           type: 'composes with',
           target: 'editors-referencechip',
-          why: 'triggers take ReferenceChip’s ReferenceTrigger contract; picks become Markdown links (chips in the rich input) and onSend gets them as references, which ReferenceChip then shows in the sent message.',
+          why: 'ChatComposer uses ReferenceTrigger to insert linked mentions and reports them in onSend. ReferenceChip renders each mentioned record as a link.',
         },
         {
           type: 'alternative to',
@@ -355,7 +355,7 @@ function RichReferencesDemo() {
         >
           <p className="font-mono text-xs break-all">{sent.content}</p>
           <p className="mt-2 flex flex-wrap gap-1">
-            {sent.references?.map((r) => (
+            {sent.mentions?.map((r) => (
               <ReferenceChip
                 key={`${r.kind}:${r.id}`}
                 kind={r.kind}
@@ -407,7 +407,7 @@ export const RichReferences: Story = {
     docs: {
       description: {
         story:
-          'Experimental. `editor="rich"` loads a compact RichEditor (Kerebron) on first use; `triggers` (`@` people, `#` tickets) insert references as atomic chips. Enter sends unless the list is open (then it picks); Shift+Enter is a new line. `onSend` receives the Markdown in `content` and the references in `references`. Not yet in rich mode: `mentionOptions`, paste-to-attach and the placeholder.',
+          'Experimental. The rich editor inserts linked mentions as atomic chips. Type `@` for people or `#` for tickets. Enter picks an open suggestion or sends the message. Shift+Enter inserts a new line. The example renders the records from `message.mentions` alongside the saved Markdown.',
       },
     },
   },
