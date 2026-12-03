@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { checkA11y, injectAxe } from 'axe-playwright';
-import { setKeyboardViewport } from './helpers';
+import { setKeyboardViewport, waitForStoryPlay } from './helpers';
 import { enterpriseHealthBrand } from '../../src/brands/enterprise-health';
 import { workbenchLabels } from '../../src/components/EntitySearch/stories/workbenchLabels';
 
@@ -12,21 +12,6 @@ function openStory(page: Page, id: string, globals?: string) {
   });
   if (globals) query.set('globals', globals);
   return page.goto(`/iframe.html?${query}`, { waitUntil: 'domcontentloaded' });
-}
-
-async function waitForStoryPlay(page: Page, storyId: string) {
-  // Storybook records this event after the story's own interactions finish.
-  const playStatus = await page.waitForFunction((id) => {
-    const preview = window as Window & {
-      __STORYBOOK_ADDONS_CHANNEL__?: {
-        last(event: string): { storyId: string; status: string }[] | undefined;
-      };
-    };
-    const finished =
-      preview.__STORYBOOK_ADDONS_CHANNEL__?.last('storyFinished')?.[0];
-    return finished?.storyId === id && finished.status;
-  }, storyId);
-  expect(await playStatus.jsonValue()).toBe('success');
 }
 
 async function openOptions(page: Page, labels = workbenchLabels.en) {

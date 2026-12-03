@@ -1,13 +1,7 @@
-import {
-  expect,
-  test,
-  type Locator,
-  type Page,
-  type Response as PlaywrightResponse,
-} from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { checkA11y, injectAxe } from 'axe-playwright';
 import type { EntitySearchPage } from '../../src/components/EntitySearch';
-import { setKeyboardViewport } from './helpers';
+import { setKeyboardViewport, waitForStoryPlay } from './helpers';
 import { workbenchLabels } from '../../src/components/EntitySearch/stories/workbenchLabels';
 
 type PickerStory = 'playground' | 'chart-field-in-a-form';
@@ -90,6 +84,7 @@ test('a blank chart field stays quiet and keyboard selection leaves the form uns
     'id',
     (await chart.getAttribute('aria-controls'))!
   );
+  await waitForStoryPlay(page, 'records-entity-search--chart-field-in-a-form');
   await injectAxe(page);
   await checkA11y(page, 'form, [role="grid"]');
   await chart.press('ArrowDown');
@@ -730,9 +725,13 @@ for (const story of pickerStories) {
   });
 }
 
-async function paginateProtectedResults(page: Page) {
-  // Keep the real provider and its opaque cursors, but request just two rows per page.
-  await page.evaluate(() => {
+async function paginateProtectedResults(page: Page, observedQuery: string) {
+  type TestWindow = Window & { observedChartPages: EntitySearchPage[] };
+  // Let the real provider issue every cursor. Capture its pages before the picker receives
+  // them so reading the finished search is independent of browser-network event ordering.
+  await page.evaluate((observedQuery) => {
+    const pages: EntitySearchPage[] = [];
+    (window as TestWindow).observedChartPages = pages;
     const fetch = window.fetch.bind(window);
     window.fetch = async (input, init) => {
       const request = new Request(input, init);
@@ -742,11 +741,15 @@ async function paginateProtectedResults(page: Page) {
       )
         return fetch(input, init);
       const query = await request.clone().json();
-      return fetch(request, {
+      const response = await fetch(request, {
         body: JSON.stringify({ ...query, pageSize: 2 }),
       });
+      if (response.ok && query.q === observedQuery)
+        pages.push(await response.clone().json());
+      return response;
     };
-  });
+  }, observedQuery);
+  return () => page.evaluate(() => (window as TestWindow).observedChartPages);
 }
 
 for (const story of pickerStories) {
@@ -759,7 +762,7 @@ for (const story of pickerStories) {
       await openPicker(page, story);
       const { chart, more, group, field } = pickerBar(page);
       await expect(chart).toBeVisible();
-      await paginateProtectedResults(page);
+      const readPatientPages = await paginateProtectedResults(page, 'patient');
       const form = page.getByRole('form', { name: 'Encounter details' });
       const inForm = story === 'chart-field-in-a-form';
       if (inForm)
@@ -810,19 +813,9 @@ for (const story of pickerStories) {
       await expect(bulk).toBeDisabled();
       await more.click();
 
-      const pages: Promise<EntitySearchPage>[] = [];
-      const collectPage = (response: PlaywrightResponse) => {
-        if (
-          response.url().endsWith('/protected/search') &&
-          response.request().postDataJSON().q === 'patient'
-        )
-          pages.push(response.json());
-      };
-      page.on('response', collectPage);
       await chart.fill('patient');
       await expect(resultRow(page, /Ril••• C\./)).toBeVisible();
-      page.off('response', collectPage);
-      const loaded = await Promise.all(pages);
+      const loaded = await readPatientPages();
       expect(loaded.length).toBeGreaterThan(1);
       const eligible = loaded.flatMap(({ items }) =>
         items
@@ -1091,6 +1084,7 @@ test.describe('touch and keyboard access to protected suggestions', () => {
           }
         )
         .toBe(true);
+      await waitForStoryPlay(page, 'records-entity-search--' + story);
       await injectAxe(page);
       await checkA11y(page, '[role="grid"]');
 
