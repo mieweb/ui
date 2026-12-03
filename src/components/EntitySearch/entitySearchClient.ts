@@ -23,7 +23,6 @@ export interface EntitySearchDetail extends EntitySearchRow {
   notes?: string[];
   phone?: string;
   email?: string;
-  age?: number;
   appointment?: string;
   complaint?: string;
   canReveal: boolean;

@@ -25,13 +25,36 @@ describe('reference provider conformance', () => {
     const horner = await directory.search('Horner');
     expect(horner.map(({ label }) => label)).toEqual(['Dou••• H.']);
     expect(horner[0].ref).not.toBe('protected-001');
+    expect(horner[0].age).toBe(48);
+    expect(horner[0]).not.toHaveProperty('birthDate');
     const [row] = (await corporate.search('Dunder Mifflin')).filter(
       (result) => result.kind === 'organization'
     );
     expect(row.label).toBe('Dunder Mifflin');
+    expect(row).not.toHaveProperty('age');
+    expect(row).not.toHaveProperty('birthDate');
     await expect(directory.read(row.ref)).rejects.toMatchObject({
       status: 404,
     });
+  });
+  it('returns full calendar birth date with permitted identity and removes it after remask', async () => {
+    const [row] = await directory.search('Horner');
+    try {
+      const revealed = await directory.reveal(row.ref);
+      expect(revealed).toMatchObject({
+        state: 'visible',
+        age: 48,
+        birthDate: '1978-03-14',
+      });
+      expect((await directory.search('Horner'))[0].birthDate).toBe(
+        revealed.birthDate
+      );
+      expect(await directory.search(revealed.birthDate!)).toEqual([]);
+    } finally {
+      await directory.remask(row.ref);
+    }
+    expect(await directory.read(row.ref)).not.toHaveProperty('birthDate');
+    expect(await directory.search('Horner')).toEqual([row]);
   });
   it('enforces the recorded Patel lifecycle, masks the wire view and rejects the ended selector', async () => {
     const { sessionPolicy } = await directory.capabilities();
@@ -53,8 +76,10 @@ describe('reference provider conformance', () => {
       expect(row).toMatchObject({
         label: 'Ale••• P.',
         state: 'masked',
+        age: 36,
         source: 'protected',
       });
+      expect(row).not.toHaveProperty('birthDate');
       expect(row).not.toHaveProperty('photoUrl');
       expect(row).not.toHaveProperty('secondary');
       expect(JSON.stringify(row)).not.toMatch(
@@ -65,12 +90,13 @@ describe('reference provider conformance', () => {
         label: row.label,
         ref: row.ref,
         state: 'masked',
+        age: 36,
         canReveal: false,
       });
       for (const field of [
         'phone',
         'email',
-        'age',
+        'birthDate',
         'complaint',
         'appointment',
         'photo',
@@ -79,6 +105,7 @@ describe('reference provider conformance', () => {
         'notes',
       ])
         expect(detail).not.toHaveProperty(field);
+      expect(await directory.search('1990-08-21', session.id)).toEqual([]);
       expect(await directory.search('Patel')).toEqual([]);
       await expect(directory.reveal(row.ref, session.id)).rejects.toMatchObject(
         { status: 403 }

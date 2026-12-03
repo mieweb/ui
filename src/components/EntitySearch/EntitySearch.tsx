@@ -33,6 +33,10 @@ export interface EntitySearchItem {
   secondary?: string;
   /** Portrait supplied by the source for a visible row. */
   photoUrl?: string;
+  /** Permitted age in completed years for a person, including zero. */
+  age?: number;
+  /** A visible person's permitted full civil date, in YYYY-MM-DD form. */
+  birthDate?: string;
 }
 
 export interface EntitySearchSource {

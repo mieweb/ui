@@ -109,10 +109,18 @@ describe('directory HTTP contract', () => {
         kind: 'person',
         state: 'masked',
         label: 'Ale••• P.',
+        age: 36,
         expiresAt: session.expiresAt,
       },
     ]);
     const ref = items[0].ref;
+    expect(await protectedDirectory.read(ref, session.id)).toEqual({
+      ...items[0],
+      canReveal: false,
+    });
+    expect(await protectedDirectory.search('1990-08-21', session.id)).toEqual(
+      []
+    );
     await expect(
       protectedDirectory.reveal(ref, session.id)
     ).rejects.toMatchObject({ status: 403 });
@@ -140,21 +148,102 @@ describe('directory HTTP contract', () => {
       state: 'masked',
       appointment: 'Monday 09:00',
     });
+    expect(row.age).toBe(48);
+    expect(contact.age).toBe(48);
+    expect(row).not.toHaveProperty('birthDate');
+    expect(contact).not.toHaveProperty('birthDate');
     expect(contact).not.toHaveProperty('phone');
     expect(await protectedDirectory.search('doug.horner@example.com')).toEqual(
       []
     );
     const visible = await protectedDirectory.reveal(row.ref);
+    expect(visible.birthDate).toBe('1978-03-14');
+    expect(await protectedDirectory.search('Horner')).toEqual([
+      expect.objectContaining({
+        ref: row.ref,
+        age: 48,
+        birthDate: visible.birthDate,
+      }),
+    ]);
+    expect(await protectedDirectory.search('1978-03-14')).toEqual([]);
     now += 60_000;
     expect(await protectedDirectory.reveal(row.ref)).toEqual(visible);
     expect(
       await protectedDirectory.search('doug.horner@example.com')
     ).toHaveLength(1);
-    expect(await protectedDirectory.remask(row.ref)).toMatchObject({
-      state: 'masked',
-    });
+    expect(await protectedDirectory.remask(row.ref)).toEqual(contact);
+    expect(await protectedDirectory.read(row.ref)).toEqual(contact);
+    expect(await protectedDirectory.search('Horner')).toEqual([row]);
     expect(await protectedDirectory.search('doug.horner@example.com')).toEqual(
       []
+    );
+  });
+
+  it.each(['end', 'expiry'] as const)(
+    'withdraws birth date from both projections after session %s',
+    async (closure) => {
+      configure({
+        policy: {
+          discovery: 'enterprise',
+          breakGlassDiscovery: 'partitions',
+          breakGlassDetails: true,
+        },
+      });
+      const [ordinary] = await protectedDirectory.search('Patel');
+      const masked = {
+        ref: ordinary.ref,
+        source: 'protected',
+        kind: 'person',
+        state: 'masked',
+        label: 'Ale••• P.',
+        age: 36,
+      };
+      expect(ordinary).toEqual(masked);
+      const session = await start();
+      const [visible] = await protectedDirectory.search('Patel', session.id);
+      expect(visible).toMatchObject({
+        ref: ordinary.ref,
+        state: 'visible',
+        age: 36,
+        birthDate: '1990-08-21',
+      });
+      expect(
+        await protectedDirectory.read(ordinary.ref, session.id)
+      ).toMatchObject({ age: 36, birthDate: '1990-08-21' });
+      expect(await protectedDirectory.search('1990-08-21', session.id)).toEqual(
+        []
+      );
+      if (closure === 'expiry') now += 5 * 60_000;
+      else await protectedDirectory.endSession(session.id);
+      await expect(
+        protectedDirectory.read(ordinary.ref, session.id)
+      ).rejects.toMatchObject({ status: 403 });
+      expect(await protectedDirectory.search('Patel')).toEqual([masked]);
+      expect(await protectedDirectory.read(ordinary.ref)).toEqual({
+        ...masked,
+        canReveal: false,
+      });
+      expect(await protectedDirectory.search('1990-08-21')).toEqual([]);
+    }
+  );
+
+  it('permits a coordinator to read birth date only on a revealed identity', async () => {
+    configure({
+      principal: { ...fixtures.demoPrincipal, role: 'coordinator' },
+    });
+    const [row] = await protectedDirectory.search('Horner');
+    expect(row).not.toHaveProperty('age');
+    expect(row).not.toHaveProperty('birthDate');
+    const detail = await protectedDirectory.reveal(row.ref);
+    expect(detail.birthDate).toBe('1978-03-14');
+    expect(detail).not.toHaveProperty('age');
+    const [visible] = await protectedDirectory.search('Horner');
+    expect(visible.birthDate).toBe(detail.birthDate);
+    expect(visible).not.toHaveProperty('age');
+    now += 5 * 60_000;
+    expect(await protectedDirectory.search('Horner')).toEqual([row]);
+    expect(await protectedDirectory.read(row.ref)).not.toHaveProperty(
+      'birthDate'
     );
   });
 
@@ -279,12 +368,15 @@ describe('directory HTTP contract', () => {
     const [row] = await protectedDirectory.search('Patel', session.id);
     const detail = await protectedDirectory.read(row.ref, session.id);
     expect(detail.label).toBe('Alex Patel');
+    for (const view of [row, detail]) {
+      expect(view).not.toHaveProperty('birthDate');
+      expect(view).not.toHaveProperty('age');
+    }
     expect((await fetch(detail.photoUrl!)).status).toBe(200);
     for (const field of [
       'secondary',
       'phone',
       'email',
-      'age',
       'complaint',
       'appointment',
     ])

@@ -99,7 +99,8 @@ paths:
                         kind: person
                         state: masked
                         label: 'Ale••• P.'
-                        expiresAt: '2030-01-15T12:05:00Z'
+                        age: 36
+                        expiresAt: '2026-11-23T12:05:00Z'
         '400': { $ref: '#/components/responses/InvalidRequest' }
         '403': { $ref: '#/components/responses/AccessDenied' }
         '404': { $ref: '#/components/responses/Unavailable' }
@@ -325,7 +326,7 @@ components:
         sessionPolicy: { $ref: '#/components/schemas/SessionPolicy' }
       example:
         id: '5d739384-b131-4dbc-adc2-06e3b00b6195'
-        expiresAt: '2030-01-15T12:05:00Z'
+        expiresAt: '2026-11-23T12:05:00Z'
         sessionPolicy:
           { discoveryScope: myPartitions, mayRevealIdentity: false }
     View:
@@ -337,6 +338,15 @@ components:
         kind: { type: string, enum: [person, organization] }
         state: { type: string, enum: [masked, visible] }
         label: { type: string }
+        age:
+          type: integer
+          minimum: 0
+          description: Completed years, including zero. The fixture clinician can see age for a discoverable protected person, including a masked match. The fixture uses a fixed November 2026 age snapshot.
+        birthDate:
+          type: string
+          format: date
+          pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+          description: Full calendar date supplied by the provider for an identity-visible person with demographic access. The fixture permits clinicians and coordinators and excludes this field from all search matching.
         context:
           type: string
           description: Permitted row context, such as a corporate role or a clinician's appointment.
@@ -351,6 +361,15 @@ components:
           type: string
           format: date-time
           description: Earliest deadline for temporary access contributing to this view.
+      allOf:
+        - if: { properties: { state: { const: masked } } }
+          then: { not: { required: [birthDate] } }
+        - if: { properties: { kind: { const: organization } } }
+          then:
+            not:
+              anyOf:
+                - { required: [age] }
+                - { required: [birthDate] }
     Row:
       allOf:
         - $ref: '#/components/schemas/View'
@@ -371,7 +390,6 @@ components:
           description: Notes this caller can read, omitted when none are available.
         phone: { type: string }
         email: { type: string }
-        age: { type: integer }
         appointment: { type: string }
         complaint: { type: string }
     Problem:

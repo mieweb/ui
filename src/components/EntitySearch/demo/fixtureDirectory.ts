@@ -258,7 +258,12 @@ export function createFixtureDirectory(options: DirectoryMockOptions = {}) {
       ...(clinical && c?.appointment
         ? { context: c.appointment, appointment: c.appointment }
         : {}),
-      ...(clinical && c?.age !== undefined ? { age: c.age } : {}),
+      ...(isProtected && principal.role === 'clinician' && c?.age !== undefined
+        ? { age: c.age }
+        : {}),
+      ...(isProtected && visible && principal.role !== 'auditor' && c?.birthDate
+        ? { birthDate: c.birthDate }
+        : {}),
       ...(clinical && c?.complaint ? { complaint: c.complaint } : {}),
       ...(!isProtected && c ? { context: c.role, company: c.company } : {}),
       ...(contactMethods && c
@@ -330,6 +335,8 @@ export function createFixtureDirectory(options: DirectoryMockOptions = {}) {
         context,
         secondary,
         photoUrl,
+        age,
+        birthDate,
         expiresAt,
       } = view;
       items.push({
@@ -341,6 +348,8 @@ export function createFixtureDirectory(options: DirectoryMockOptions = {}) {
         context,
         secondary,
         photoUrl,
+        age,
+        birthDate,
         expiresAt,
       });
     }
