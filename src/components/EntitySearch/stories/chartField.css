@@ -1,0 +1,140 @@
+.chart-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.6rem 1rem;
+}
+
+.chart-field > * {
+  grid-column: 1 / -1;
+}
+
+.chart-field__label {
+  grid-area: 1 / 1;
+}
+
+.chart-field__label p {
+  margin-block-start: 0.25rem;
+  line-height: 1.4;
+}
+
+.chart-field__access {
+  grid-area: 1 / 2;
+}
+
+.chart-field__access-actions {
+  display: flex;
+  align-items: stretch;
+  gap: 0.5rem;
+}
+
+.chart-field__access-actions button {
+  height: auto;
+  min-height: 2.75rem;
+  padding-inline: 0.8rem;
+}
+
+.chart-field__access-actions [data-slot='button-label'] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.chart-field__popup-boundary {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+.chart-field__projection,
+.chart-field__session {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid var(--mieweb-border);
+  border-radius: 0.625rem;
+  background: var(--mieweb-card);
+}
+
+.chart-field__facts div {
+  display: inline;
+}
+
+.chart-field__facts dt,
+.chart-field__facts dd {
+  display: inline;
+}
+
+.chart-field__facts dt {
+  color: var(--mieweb-muted-foreground);
+}
+
+.chart-field__facts dd {
+  font-weight: 500;
+}
+
+.chart-field__session {
+  align-items: baseline;
+  background: color-mix(
+    in srgb,
+    var(--mieweb-warning-500) 9%,
+    var(--mieweb-card)
+  );
+  font-size: 0.8125rem;
+}
+
+.chart-field__session svg {
+  flex: none;
+  align-self: flex-start;
+  margin-block-start: 0.125rem;
+}
+
+@media (max-width: 639px) {
+  .chart-field {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .chart-lookup,
+  .encounter-chart-form {
+    padding-block-end: calc(6rem + env(safe-area-inset-bottom));
+  }
+
+  /* The first row is the usable area for the portaled list. The second is
+     measured by its contents, including wrapped translations and safe areas. */
+  .chart-field__access {
+    position: fixed;
+    z-index: 20;
+    inset-inline: 0;
+    top: var(--mieweb-visual-viewport-offset-top, 0px);
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    height: var(--mieweb-visual-viewport-height, 100dvh);
+    pointer-events: none;
+  }
+
+  .chart-field__popup-boundary {
+    position: static;
+  }
+
+  .chart-field__access-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding: 0.625rem max(0.75rem, env(safe-area-inset-right))
+      max(0.625rem, env(safe-area-inset-bottom))
+      max(0.75rem, env(safe-area-inset-left));
+    border-block-start: 1px solid var(--mieweb-border);
+    background: var(--mieweb-card);
+    box-shadow: 0 -2px 12px rgb(0 0 0 / 6%);
+    pointer-events: auto;
+  }
+
+  .chart-field__dialog [data-slot='modal-root'] > .fixed {
+    top: var(--mieweb-visual-viewport-offset-top, 0px);
+    bottom: auto;
+    height: var(--mieweb-visual-viewport-height, 100dvh);
+  }
+
+  .chart-field__dialog .entity-dialog[data-slot='modal'] {
+    max-height: calc(var(--mieweb-visual-viewport-height, 100dvh) - 0.5rem);
+  }
+}

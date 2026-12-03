@@ -13,7 +13,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it('expires the committed chart reference and temporary label without disturbing the encounter reason', async () => {
+it('re-reads an expired selection at ordinary access while preserving the committed reference and encounter reason', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   const row = {
     ref: 'r_fixture',
@@ -23,11 +23,30 @@ it('expires the committed chart reference and temporary label without disturbing
     label: 'Demo Patient',
     expiresAt: new Date(Date.now() + 300_000).toISOString(),
   };
-  const requests = vi.fn(async (url: string) =>
-    Response.json({
+  const masked = {
+    ref: row.ref,
+    source: row.source,
+    kind: row.kind,
+    label: 'Dem••• P.',
+    state: 'masked',
+    canReveal: false,
+  };
+  const requests = vi.fn(async (url: string) => {
+    if (url.endsWith('/capabilities'))
+      return Response.json({
+        sessionPolicy: null,
+        supportsNormalReveal: false,
+      });
+    if (url.endsWith('/entities/' + row.ref))
+      return Response.json(
+        Date.now() < Date.parse(row.expiresAt)
+          ? { ...row, canReveal: false }
+          : masked
+      );
+    return Response.json({
       items: url.endsWith('/protected/search') ? [row] : [],
-    })
-  );
+    });
+  });
   vi.stubGlobal('fetch', requests);
   render(<EncounterChartForm locale="en" />);
   const field = screen.getByRole('combobox', { name: 'Chart' });
@@ -53,11 +72,13 @@ it('expires the committed chart reference and temporary label without disturbing
   await act(async () => {
     await vi.advanceTimersByTimeAsync(300_001);
   });
-  await waitFor(() => expect(field).toHaveValue(''));
+  await waitFor(() => expect(field).toHaveValue(masked.label));
   expect(Object.fromEntries(new FormData(form))).toEqual({
+    'chart.source': 'protected',
+    'chart.ref': row.ref,
     reason: 'Annual visit',
   });
-  expect(screen.queryByText('Encounter saved.')).not.toBeInTheDocument();
+  expect(screen.getByText('Encounter saved.')).toBeInTheDocument();
 
   // An exact repeat of the original query cannot reuse its expired projection.
   let resolveRead!: () => void;

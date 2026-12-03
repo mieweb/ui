@@ -1,16 +1,111 @@
 import * as React from 'react';
-import { ClipboardList, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import {
+  ClipboardList,
+  LockKeyhole,
+  ShieldAlert,
+  ShieldOff,
+  UnlockKeyhole,
+  X,
+} from 'lucide-react';
+import { useKeyboardInset } from '../../../hooks/useKeyboardInset';
+import { Avatar } from '../../Avatar';
 import { Button } from '../../Button';
 import { RequiredMark } from '../../Input';
 import { TextAreaPlain } from '../../TextAreaPlain';
-import { EntitySearch, type EntitySearchItem } from '../EntitySearch';
-import type { EntitySearchRemoteSource } from '../entitySearchClient';
-import { sameRecord } from './localDirectory';
-import { useDirectorySearch, type RecordRef } from './useDirectorySearch';
-import { copyForLocale } from './workbenchLabels';
+import { EntitySearch } from '../EntitySearch';
+import type { EntitySearchDetail } from '../entitySearchClient';
+import { createPersonFormatter } from '../personDemographics';
+import { BreakGlassPrompt } from './DirectoryDialogs';
+import { useChartPicker } from './useChartPicker';
+import type { RecordRef } from './useDirectorySearch';
+import { copyForLocale, type WorkbenchCopy } from './workbenchLabels';
+import './chartField.css';
 
-const directories: EntitySearchRemoteSource[] = ['corporate', 'protected'];
-const noDirectories: EntitySearchRemoteSource[] = [];
+function AccessExpiry({
+  at,
+  locale,
+  copy,
+}: {
+  at: string;
+  locale: string;
+  copy: WorkbenchCopy;
+}) {
+  return (
+    <span>
+      {copy.expires}{' '}
+      <time dateTime={at}>
+        {new Date(at).toLocaleTimeString(locale, {
+          hour: 'numeric',
+          minute: '2-digit',
+        })}
+      </time>
+    </span>
+  );
+}
+
+function SelectedChart({
+  detail,
+  locale,
+  copy,
+  showExpiry,
+}: {
+  detail: EntitySearchDetail;
+  locale: string;
+  copy: WorkbenchCopy;
+  showExpiry: boolean;
+}) {
+  const visible = detail.state === 'visible';
+  const { age, birthDate } = createPersonFormatter(locale, 'long')(detail);
+  return (
+    <section
+      className="chart-field__projection"
+      aria-label={copy.selectedChart}
+      aria-live="polite"
+      aria-atomic="true"
+    >
+      <Avatar
+        size="lg"
+        aria-hidden={!visible || !detail.photoUrl || undefined}
+        alt={visible ? detail.label : ''}
+        src={visible ? detail.photoUrl : undefined}
+        name={visible ? detail.label : undefined}
+        fallback={visible ? undefined : <LockKeyhole className="size-5" />}
+        className={
+          visible ? 'shrink-0' : 'bg-warning-100 text-warning-900 shrink-0'
+        }
+      />
+      <div className="chart-field__demographics grid min-w-0 gap-1 text-sm">
+        <p className="text-foreground font-medium">
+          {copy.protected}
+          {!visible && ' · ' + copy.masked}
+        </p>
+        {(age || birthDate) && (
+          <dl className="chart-field__facts flex flex-wrap gap-x-4 gap-y-1">
+            {age && (
+              <div>
+                <dt>{copy.age}</dt> <dd>{age}</dd>
+              </div>
+            )}
+            {birthDate && (
+              <div>
+                <dt>{copy.birthDate}</dt>{' '}
+                <dd>
+                  <time dateTime={detail.birthDate}>{birthDate}</time>
+                </dd>
+              </div>
+            )}
+          </dl>
+        )}
+        {showExpiry && detail.expiresAt && (
+          <p className="text-muted-foreground text-xs">
+            <AccessExpiry copy={copy} at={detail.expiresAt} locale={locale} />
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}
 
 interface ChartFieldProps {
   locale: string;
@@ -29,69 +124,71 @@ function ChartField({
   onChange,
 }: ChartFieldProps) {
   const copy = copyForLocale(locale);
-  const [query, setQuery] = React.useState('');
-  const [selected, setSelected] = React.useState<
-    RecordRef & { expiresAt?: string }
-  >();
-  const [revision, setRevision] = React.useState(0);
-  const refresh = React.useCallback(() => setRevision((n) => n + 1), []);
-  const searching = !selected && query.trim().length > 0;
-  const remote = useDirectorySearch(
-    searching ? directories : noDirectories,
-    query.trim(),
-    { revision, refresh }
-  );
-  const edit = React.useCallback(
-    (value: string) => {
-      setSelected(undefined);
-      setQuery(value);
-      onChange?.();
-    },
-    [onChange]
-  );
+  useKeyboardInset();
+  const picker = useChartPicker(onChange);
+  const { selected, detail, session, remote } = picker;
+  const accessButton = React.useRef<HTMLButtonElement>(null);
+  const boundary = React.useRef<HTMLDivElement>(null);
+  const previousPrompt = React.useRef(false);
+  const direction = locale.startsWith('ar') ? 'rtl' : 'ltr';
+  const canUnmask =
+    detail?.source === 'protected' &&
+    detail.state === 'masked' &&
+    detail.canReveal;
+  function describeUnmask() {
+    if (!selected)
+      return picker.query.trim() ? copy.chooseToUnmask : copy.chartExamples;
+    if (picker.detailLoading) return copy.read;
+    if (detail?.state === 'masked' && !canUnmask) return copy.maskedOnly;
+    if (detail?.state === 'visible' && !picker.canRemask)
+      return copy.alreadyVisible;
+  }
+  const unmaskHint = describeUnmask();
 
   React.useEffect(() => {
-    if (!selected?.expiresAt) return;
-    const timer = window.setTimeout(
-      () => edit(''),
-      Math.max(0, Date.parse(selected.expiresAt) - Date.now())
-    );
-    return () => window.clearTimeout(timer);
-  }, [selected, edit]);
-
-  function accept(item: EntitySearchItem) {
-    const row = remote.items.find((candidate) => sameRecord(candidate, item));
-    if (!row || (row.expiresAt && Date.parse(row.expiresAt) <= Date.now()))
-      return;
-    setSelected({ source: row.source, ref: row.ref, expiresAt: row.expiresAt });
-    setQuery(row.label);
-    onChange?.();
-  }
+    const justClosed = previousPrompt.current && !picker.promptOpen;
+    previousPrompt.current = picker.promptOpen;
+    if (!justClosed || document.visibilityState === 'hidden') return;
+    // The modal restores its opener on unmount. A successful grant resumes the search.
+    const frame = requestAnimationFrame(() => {
+      const next = session ? document.getElementById(id) : accessButton.current;
+      next?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [id, picker.promptOpen, session]);
 
   return (
-    <div className="chart-field grid gap-1.5">
-      <label
-        id={id + '-label'}
-        htmlFor={id}
-        className="text-foreground text-sm font-medium"
-      >
-        {copy.chart}
-        {required && <RequiredMark />}
-      </label>
-      <div className="chart-field__controls flex items-start gap-2">
+    <div className="chart-field">
+      <div className="chart-field__label">
+        <label
+          id={id + '-label'}
+          htmlFor={id}
+          className="text-foreground text-sm font-medium"
+        >
+          {copy.chart}
+          {required && <RequiredMark />}
+        </label>
+        {unmaskHint && (
+          <p id={id + '-access-hint'} className="text-muted-foreground text-xs">
+            {unmaskHint}
+          </p>
+        )}
+      </div>
+      <div className="chart-field__controls flex min-w-0 items-start gap-2">
         <EntitySearch
           mode="picker"
           lang={locale}
-          dir={locale.startsWith('ar') ? 'rtl' : 'ltr'}
+          dir={direction}
+          popupBoundaryRef={boundary}
           className="min-w-0 flex-1"
           items={remote.items}
-          sources={directories.map((source) => ({
-            id: source,
-            label: copy[source],
-          }))}
-          query={query}
-          onQueryChange={edit}
-          onSelect={accept}
+          sources={[
+            { id: 'corporate', label: copy.corporate },
+            { id: 'protected', label: copy.protected },
+          ]}
+          query={picker.query}
+          onQueryChange={picker.edit}
+          onSelect={picker.accept}
           selected={selected}
           loading={remote.loading}
           error={
@@ -101,7 +198,7 @@ function ChartField({
                 remote.failed.map((source) => copy[source]).join(', ')
               : undefined
           }
-          onRetry={refresh}
+          onRetry={picker.refresh}
           inputProps={{
             id,
             required,
@@ -129,7 +226,7 @@ function ChartField({
             className="min-h-11"
             leftIcon={<X aria-hidden="true" size={16} />}
             onClick={() => {
-              edit('');
+              picker.edit('');
               document.getElementById(id)?.focus();
             }}
           >
@@ -137,15 +234,136 @@ function ChartField({
           </Button>
         )}
       </div>
+      <div className="chart-field__access">
+        <div
+          ref={boundary}
+          aria-hidden="true"
+          className="chart-field__popup-boundary"
+        />
+        <div className="chart-field__access-actions">
+          <Button
+            type="button"
+            variant={canUnmask ? 'primary' : 'outline'}
+            disabled={picker.pending || (!canUnmask && !picker.canRemask)}
+            aria-describedby={unmaskHint ? id + '-access-hint' : undefined}
+            leftIcon={
+              picker.canRemask ? (
+                <LockKeyhole aria-hidden="true" size={16} />
+              ) : (
+                <UnlockKeyhole aria-hidden="true" size={16} />
+              )
+            }
+            onClick={picker.canRemask ? picker.remask : picker.reveal}
+          >
+            {picker.canRemask ? copy.remask : copy.unmask}
+          </Button>
+          <Button
+            type="button"
+            ref={accessButton}
+            variant="outline"
+            data-action="access"
+            aria-haspopup={session ? undefined : 'dialog'}
+            disabled={picker.pending || (!session && !picker.policy)}
+            aria-describedby={
+              picker.policy === null ? id + '-access-policy' : undefined
+            }
+            leftIcon={
+              session ? (
+                <ShieldOff aria-hidden="true" size={16} />
+              ) : (
+                <ShieldAlert aria-hidden="true" size={16} />
+              )
+            }
+            onClick={session ? picker.end : picker.openPrompt}
+          >
+            {session ? copy.end : copy.start}
+          </Button>
+        </div>
+      </div>
+      {picker.policy === null && (
+        <p className="text-muted-foreground text-sm" id={id + '-access-policy'}>
+          {copy.noBreakGlass}
+        </p>
+      )}
+      {session && (
+        <p
+          role="status"
+          aria-label={copy.start}
+          className="chart-field__session"
+        >
+          <ShieldAlert aria-hidden="true" size={16} />
+          <span>
+            <strong>{copy.scope}</strong>
+            {' · '}
+            {copy[session.sessionPolicy.discoveryScope]}
+            {' · '}
+            {session.sessionPolicy.mayRevealIdentity
+              ? copy.revealEnabled
+              : copy.discoverOnly}{' '}
+            <AccessExpiry at={session.expiresAt} locale={locale} copy={copy} />
+          </span>
+        </p>
+      )}
+      {detail?.source === 'protected' && (
+        <SelectedChart
+          detail={detail}
+          locale={locale}
+          copy={copy}
+          showExpiry={detail.expiresAt !== session?.expiresAt}
+        />
+      )}
+      {picker.accessError && !picker.promptOpen && (
+        <div className="chart-field__error flex flex-wrap items-center gap-3">
+          <p role="alert" className="text-destructive text-sm">
+            {copy.rejected}
+          </p>
+          <Button
+            className="min-h-11"
+            variant="outline"
+            type="button"
+            onClick={picker.retryAccess}
+          >
+            {copy.retry}
+          </Button>
+        </div>
+      )}
+      {picker.promptOpen &&
+        picker.policy &&
+        createPortal(
+          <div
+            lang={locale}
+            dir={direction}
+            className="chart-field__dialog"
+            onSubmit={(event) => event.stopPropagation()}
+          >
+            <BreakGlassPrompt
+              policy={picker.policy}
+              pending={picker.pending}
+              error={picker.accessError}
+              copy={copy}
+              onConfirm={picker.start}
+              onClose={picker.cancelPrompt}
+            />
+          </div>,
+          document.body
+        )}
       {invalid && (
         <p id={id + '-error'} className="text-destructive text-sm" role="alert">
           {copy.chooseChart}
         </p>
       )}
-      {required && selected && (
+      {required && picker.formReference && (
         <>
-          <input type="hidden" name="chart.source" value={selected.source} />
-          <input type="hidden" name="chart.ref" value={selected.ref} />
+          <input
+            type="hidden"
+            name="chart.source"
+            value={picker.formReference.source}
+          />
+          <input
+            type="hidden"
+            name="chart.ref"
+            value={picker.formReference.ref}
+          />
         </>
       )}
     </div>
