@@ -1,0 +1,93 @@
+.entity-workbench {
+  width: 100%;
+  max-width: 64rem;
+  margin-inline: auto;
+  color: var(--color-foreground);
+  background: var(--color-background);
+}
+
+.entity-workbench__heading {
+  margin: 0;
+  padding-block: 0.6rem 1rem;
+  border-bottom: 1px solid var(--color-border);
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+
+.entity-workbench__permission {
+  max-width: 25rem;
+}
+
+.entity-workbench__search [data-slot='entity-search-controls'] {
+  align-items: end;
+  padding-block: 0.75rem;
+}
+
+.entity-workbench__search [data-slot='entity-search-results'] {
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+}
+
+.entity-workbench__search [data-slot='entity-search-item'] {
+  padding-block: 0.65rem;
+}
+
+.entity-workbench__search [data-slot='entity-search-item'] svg {
+  box-sizing: content-box;
+  padding: 0.45rem;
+  border-radius: 0.5rem;
+  color: var(--color-primary);
+  background: var(--color-muted);
+}
+
+@media (max-width: 639px) {
+  .entity-workbench {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-height: 100dvh;
+    padding: 0.75rem max(0.75rem, env(safe-area-inset-right)) 0
+      max(0.75rem, env(safe-area-inset-left));
+  }
+
+  .entity-workbench__heading {
+    padding-block: 0.25rem 0.65rem;
+  }
+
+  .entity-workbench__search {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .entity-workbench__search [data-slot='entity-search-results'] {
+    flex: 1 1 0;
+    min-height: 3rem;
+    max-height: none;
+  }
+
+  .entity-workbench__search [data-slot='entity-search-controls'] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    padding-block-end: max(0.75rem, env(safe-area-inset-bottom));
+  }
+
+  .entity-workbench__search [data-slot='entity-search-controls'] > button {
+    height: auto;
+    padding-inline: 0.5rem;
+  }
+
+  .entity-workbench__search
+    [data-slot='entity-search-controls']
+    [data-slot='button-label'] {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .entity-workbench__search [data-slot='entity-search-controls'] > button,
+  .entity-workbench__permission select {
+    min-height: 44px;
+  }
+}

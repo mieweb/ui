@@ -1,0 +1,145 @@
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { DirectoryWorkbench } from './DirectoryWorkbench';
+import type { DirectoryPage } from '../demo/directoryClient';
+
+afterEach(() => vi.unstubAllGlobals());
+
+it('discards an elevated result delivered after the user ended the session', async () => {
+  let finishPage: ((page: DirectoryPage) => void) | undefined;
+  const policy = { discoveryScope: 'myPartitions', mayRevealIdentity: false };
+  const requests = vi.fn(async (url: string, init: globalThis.RequestInit) => {
+    if (url.endsWith('/capabilities')) {
+      return Response.json({
+        supportsNormalReveal: true,
+        sessionPolicy: policy,
+      });
+    }
+    if (url.endsWith('/break-glass-sessions') && init.method === 'POST') {
+      return Response.json({
+        id: 's_one',
+        sessionPolicy: policy,
+        expiresAt: new Date(Date.now() + 300000).toISOString(),
+      });
+    }
+    if (
+      url.endsWith('/break-glass-sessions/s_one') &&
+      init.method === 'DELETE'
+    ) {
+      return new Response(null, { status: 204 });
+    }
+    if (url.endsWith('/protected/search')) {
+      if (new globalThis.Headers(init.headers).has('X-Break-Glass-Session')) {
+        // Deliberately ignore AbortSignal to emulate an already-resolved response in transit.
+        const page = await new Promise<DirectoryPage>((resolve) => {
+          finishPage = resolve;
+        });
+        return Response.json(page);
+      }
+      return Response.json({ items: [] });
+    }
+    throw new Error('Unexpected directory request');
+  });
+  vi.stubGlobal('fetch', requests);
+  render(<DirectoryWorkbench host="connected" initialQuery="Patel" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Break Glass' }));
+  const dialog = within(
+    await screen.findByRole('dialog', { name: 'Break Glass' })
+  );
+  fireEvent.change(dialog.getByRole('textbox', { name: 'Reason for access' }), {
+    target: { value: 'Synthetic care coordination' },
+  });
+  fireEvent.click(dialog.getByRole('button', { name: 'Confirm Break Glass' }));
+  await waitFor(() => expect(finishPage).toBeTypeOf('function'));
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'End Break Glass' })
+  );
+  await screen.findByText('No matching contacts');
+  await act(async () => {
+    finishPage!({
+      items: [
+        {
+          ref: 'r_one',
+          source: 'protected',
+          kind: 'person',
+          state: 'masked',
+          label: 'Ale••• P.',
+        },
+      ],
+    });
+  });
+  expect(screen.queryByRole('button', { name: /Ale••• P\./ })).toBeNull();
+  expect(
+    screen.getByRole('searchbox', { name: 'Search contacts' })
+  ).toHaveValue('Patel');
+  expect(
+    requests.mock.calls.some(
+      ([url, init]) => url.endsWith('/s_one') && init.method === 'DELETE'
+    )
+  ).toBe(true);
+});
+
+it('revokes ordinary Unmask after leaving the detail and withholds protected rows until a failed revocation can be retried', async () => {
+  let granted = false;
+  let firstClose = true;
+  const row = () => ({
+    ref: 'r_related',
+    source: 'protected',
+    kind: 'person',
+    state: granted ? 'visible' : 'masked',
+    label: granted ? 'Avery Reed' : 'Ave••• R.',
+    canReveal: !granted,
+    ...(granted
+      ? { expiresAt: new Date(Date.now() + 300000).toISOString() }
+      : {}),
+  });
+  const requests = vi.fn(async (url: string, init: globalThis.RequestInit) => {
+    if (url.endsWith('/capabilities'))
+      return Response.json({ supportsNormalReveal: true, sessionPolicy: null });
+    if (url.endsWith('/search')) return Response.json({ items: [row()] });
+    if (url.endsWith('/reveal') && init.method === 'POST') {
+      granted = true;
+      return Response.json(row());
+    }
+    if (url.endsWith('/reveal') && init.method === 'DELETE') {
+      if (firstClose) {
+        firstClose = false;
+        return new Response(null, { status: 503 });
+      }
+      granted = false;
+      return Response.json(row());
+    }
+    return Response.json(row());
+  });
+  vi.stubGlobal('fetch', requests);
+  const visibility = vi.spyOn(document, 'visibilityState', 'get');
+  try {
+    render(<DirectoryWorkbench host="connected" initialQuery="Reed" />);
+    fireEvent.click(await screen.findByRole('button', { name: /Ave••• R\./ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Unmask' }));
+    const detail = within(
+      await screen.findByRole('dialog', { name: 'Avery Reed' })
+    );
+    fireEvent.click(detail.getByRole('button', { name: 'Back to results' }));
+    await screen.findByRole('button', { name: /Avery Reed/ });
+    visibility.mockReturnValue('hidden');
+    fireEvent(document, new Event('visibilitychange'));
+    await screen.findByText('The directory could not complete this action.');
+    visibility.mockReturnValue('visible');
+    fireEvent(document, new Event('visibilitychange'));
+    expect(screen.queryByRole('button', { name: /Avery Reed/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await screen.findByRole('button', { name: /Ave••• R\./ });
+    expect(granted).toBe(false);
+    expect(screen.queryByRole('button', { name: /Avery Reed/ })).toBeNull();
+  } finally {
+    visibility.mockRestore();
+  }
+});

@@ -1,0 +1,92 @@
+import directory from '../../../../docs/masked-entity-search/directory-fixtures.json';
+import type { EntitySearchItem } from '../EntitySearch';
+
+export type DirectoryHost = 'ehr' | 'personal' | 'device' | 'connected';
+export type DevicePermission =
+  | 'prompt'
+  | 'full'
+  | 'rachel'
+  | 'rachel-monica'
+  | 'denied';
+
+export interface LocalRecord extends EntitySearchItem {
+  phone?: string;
+  email?: string;
+  terms: string[];
+}
+
+// Device contacts use the prototype's source-scoped key and never enter a remote request.
+const friends = new Set([
+  'personal-rachel',
+  'personal-monica',
+  'personal-joey',
+]);
+
+export function localRecords(
+  host: DirectoryHost,
+  permission: DevicePermission
+): LocalRecord[] {
+  const device = host === 'device' || host === 'connected';
+  return directory.contacts
+    .filter((contact) => {
+      if (contact.realm !== 'personal') return false;
+      if (host === 'ehr') return true;
+      if (!friends.has(contact.id)) return false;
+      if (!device || permission === 'full') return true;
+      if (permission === 'rachel' || permission === 'rachel-monica') {
+        return (
+          contact.id === 'personal-rachel' ||
+          (permission === 'rachel-monica' && contact.id === 'personal-monica')
+        );
+      }
+      return false;
+    })
+    .map((contact) => ({
+      ref: device ? `device:${contact.id}` : contact.id,
+      source: 'local',
+      kind: 'person',
+      state: 'visible',
+      label: contact.name,
+      context: device ? undefined : contact.role,
+      phone: contact.phone,
+      email: contact.email,
+      terms: [
+        contact.name,
+        contact.phone,
+        contact.email,
+        ...(device
+          ? []
+          : [contact.role, ...contact.memories.map((note) => note.value)]),
+      ],
+    }));
+}
+
+// Match the prototype's accent-insensitive lookup across fields the local provider may read.
+export function searchLocal(
+  records: LocalRecord[],
+  query: string
+): EntitySearchItem[] {
+  const normalize = (value: string) =>
+    value.normalize('NFKD').replace(/\p{M}/gu, '').toLocaleLowerCase();
+  const terms = normalize(query).trim().split(/\s+/u).filter(Boolean);
+  return records
+    .filter((record) => {
+      const text = normalize(record.terms.join(' '));
+      return terms.every((term) => text.includes(term));
+    })
+    .map(({ ref, source, kind, state, label, context }) => ({
+      ref,
+      source,
+      kind,
+      state,
+      label,
+      context,
+    }));
+}
+
+export function sameRecord(
+  a: Pick<EntitySearchItem, 'source' | 'ref'>,
+  b: Pick<EntitySearchItem, 'source' | 'ref'>
+) {
+  return a.source === b.source && a.ref === b.ref;
+}
