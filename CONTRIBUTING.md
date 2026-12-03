@@ -635,11 +635,11 @@ guidance and broken links without requiring a new component or composition story
 
 ### Requesting Copilot Review
 
-Our [repository instructions](.github/copilot-instructions.md) direct Copilot code
-review to the requirements above. On the GitHub PR, request **Copilot** under
-**Reviewers**, alongside a human maintainer. After addressing feedback, request a
-re-review; new pushes are not automatically reviewed unless that option is enabled.
-See [Using GitHub Copilot code review](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/request-a-code-review/use-code-review).
+Our [repository instructions](AGENTS.md) direct agents, including Copilot
+PR review on GitHub.com, to the requirements above. On the GitHub PR, request
+**Copilot** under **Reviewers**, alongside a human maintainer. After addressing
+feedback, request another review or enable automatic review of new pushes.
+See [Using GitHub Copilot code review](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/use-code-review).
 
 Repository administrators can configure
 [automatic reviews and Review new pushes](https://docs.github.com/en/copilot/how-tos/copilot-on-github/set-up-copilot/configure-automatic-review).
