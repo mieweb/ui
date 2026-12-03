@@ -2324,6 +2324,30 @@ describe('SuperChat', () => {
       expect(screen.getByText('The answer')).toBeInTheDocument();
     });
 
+    it('collapses thinking when a file-only answer arrives', () => {
+      render(
+        <SuperChat
+          conversation={withContent(
+            [{ type: 'thinking', text: 'Drafting the report' }],
+            {
+              status: 'streaming',
+              files: [
+                { id: 'f1', name: 'report.pdf', url: 'https://x/report.pdf' },
+              ],
+            }
+          )}
+          currentParticipantId="u1"
+        />
+      );
+      const pill = within(
+        document.querySelector(
+          '[data-slot="ai-message-thinking"]'
+        ) as HTMLElement
+      ).getByRole('button');
+      expect(pill).toHaveAttribute('aria-expanded', 'false');
+      expect(pill).not.toHaveTextContent('Thinking');
+    });
+
     it('shows finished thinking collapsed', () => {
       render(
         <SuperChat

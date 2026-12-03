@@ -753,7 +753,10 @@ function MessageContentBlocks({
       lastRendered = i;
     }
   });
-  const answerStarted = !!message.text || (message.media?.length ?? 0) > 0;
+  const answerStarted =
+    !!message.text ||
+    (message.media?.length ?? 0) > 0 ||
+    (message.files?.length ?? 0) > 0;
 
   const nodes: React.ReactNode[] = [];
   let run: MCPToolCall[] = [];
