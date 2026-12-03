@@ -168,6 +168,11 @@ paths:
         keeps its original deadline. Each detail response omits fields the caller
         cannot read. For example, the auditor can reveal identity while phone,
         email and clinical facts stay withheld.
+        To implement Unmask all, collect the distinct references offering
+        ordinaryAction "reveal" across the current search pages. Call this
+        operation for each reference, keeping its original source and session
+        context. Each request is authorized independently. Search again to
+        obtain the fields permitted in the updated results.
       responses:
         '200': { $ref: '#/components/responses/Detail' }
         '403': { $ref: '#/components/responses/AccessDenied' }
