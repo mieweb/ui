@@ -6,7 +6,7 @@ import {
   LockKeyhole,
   MapPin,
   ShieldCheck,
-  ShieldPlus,
+  ShieldAlert,
   Smartphone,
   UnlockKeyhole,
   type LucideIcon,
@@ -169,7 +169,7 @@ export function ContactDetail({
   return (
     <Modal
       open
-      size="xl"
+      size={directory === 'protected' ? '3xl' : 'xl'}
       className="entity-dialog entity-contact-detail"
       onOpenChange={(open) => {
         if (!open) onClose();
@@ -325,7 +325,8 @@ export function ContactDetail({
         {onBreakGlass && (
           <Button
             variant="outline"
-            leftIcon={<ShieldPlus aria-hidden="true" />}
+            data-action="access"
+            leftIcon={<ShieldAlert aria-hidden="true" />}
             onClick={onBreakGlass}
           >
             {copy.start}

@@ -229,6 +229,14 @@
   transform: scaleX(-1);
 }
 
+@media (min-width: 640px) {
+  .entity-contact-detail .entity-dialog__footer:has(> button:nth-child(4)) {
+    display: grid;
+    align-items: stretch;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 639px) {
   .entity-dialog[data-slot='modal'] {
     align-self: flex-end;

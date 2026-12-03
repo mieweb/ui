@@ -5,6 +5,7 @@ import { directoryMockLoader } from './demo/browserMock';
 import {
   checkOrdinaryReveal,
   checkScopedSessionDetails,
+  openAuthorizedChart,
 } from './stories/accessInteractions';
 import { DirectoryWorkbench } from './stories/DirectoryWorkbench';
 import { copyForLocale } from './stories/workbenchLabels';
@@ -146,5 +147,12 @@ export const CorporateContact: Story = {
     });
     const card = within(canvasElement.ownerDocument.body).getByRole('dialog');
     await within(card).findByText('Dunder Mifflin', { exact: true });
+  },
+};
+
+export const AuthorizedChart: Story = {
+  ...workbench('ehr'),
+  play: async ({ canvasElement, globals }) => {
+    await openAuthorizedChart(canvasElement, globals.locale);
   },
 };

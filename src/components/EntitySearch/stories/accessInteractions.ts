@@ -45,11 +45,11 @@ export async function confirmBreakGlass(
   await canvas.findByRole('button', { name: copy.end });
 }
 
-export async function checkOrdinaryReveal(
+export async function openAuthorizedChart(
   canvasElement: HTMLElement,
   locale: unknown
 ) {
-  const { copy, canvas, page, searchProtected, restore } = directoryControls(
+  const { copy, canvas, page, searchProtected } = directoryControls(
     canvasElement,
     locale
   );
@@ -71,6 +71,18 @@ export async function checkOrdinaryReveal(
     const photo = visibleCard.querySelector('img');
     expect(photo?.naturalWidth).toBeGreaterThan(0);
   });
+  return visibleCard;
+}
+
+export async function checkOrdinaryReveal(
+  canvasElement: HTMLElement,
+  locale: unknown
+) {
+  const { page, canvas, copy, restore } = directoryControls(
+    canvasElement,
+    locale
+  );
+  const revealed = within(await openAuthorizedChart(canvasElement, locale));
   await userEvent.click(revealed.getByRole('button', { name: copy.remask }));
   const remaskedCard = await page.findByRole('dialog', { name: 'Dou••• H.' });
   await expect(remaskedCard.querySelector('img')).toBeNull();
