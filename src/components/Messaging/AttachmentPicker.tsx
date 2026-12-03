@@ -589,13 +589,14 @@ function DragDropZone({
             'flex items-center justify-center',
             'bg-primary-50/90 dark:bg-primary-900/90',
             'border-primary-500 border-2 border-dashed',
-            'rounded-lg'
+            'rounded-2xl'
           )}
         >
-          <div className="text-center">
+          {/* A row, not a stack: the zone can be a one-line composer pill. */}
+          <div className="flex min-w-0 items-center gap-2 px-3">
             <svg
               aria-hidden="true"
-              className="text-primary-800 mx-auto h-12 w-12"
+              className="text-primary-800 h-6 w-6 shrink-0"
               fill="none"
               viewBox="0 0 24 24"
               stroke="currentColor"
@@ -607,7 +608,7 @@ function DragDropZone({
                 d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"
               />
             </svg>
-            <p className="text-primary-700 dark:text-primary-300 mt-2 text-sm font-medium">
+            <p className="text-primary-700 dark:text-primary-300 min-w-0 truncate text-sm font-medium">
               {overlayLabel}
             </p>
           </div>
