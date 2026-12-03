@@ -886,6 +886,11 @@ function ApprovalButtons({
             )}
             disabled={acting}
             onKeyDown={(event) => {
+              if (event.key === 'Escape' && menuOpen) {
+                event.stopPropagation();
+                setMenuOpen(false);
+                return;
+              }
               if (['ArrowDown', 'Enter', ' '].includes(event.key)) {
                 focusFirstRef.current = true;
               }

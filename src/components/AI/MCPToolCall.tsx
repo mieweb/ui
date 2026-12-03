@@ -548,7 +548,7 @@ function ToolResultDisplay({
         )}
       {wrappedText && (
         // The structured copy is hidden as a duplicate, so the text shows here.
-        <p className="text-sm whitespace-pre-wrap text-neutral-700 dark:text-neutral-300">
+        <p className="text-sm break-words whitespace-pre-wrap text-neutral-700 dark:text-neutral-300">
           <bdi dir="auto">{wrappedText}</bdi>
         </p>
       )}

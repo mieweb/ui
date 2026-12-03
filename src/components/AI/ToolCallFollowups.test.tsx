@@ -210,6 +210,30 @@ describe('MCPToolCallGroup allow-all-tools option', () => {
     );
   });
 
+  it('Escape on the chevron after a pointer open closes only the menu', async () => {
+    renderWithTheme(
+      <MCPToolCallGroup
+        toolCalls={[call({ status: 'awaiting-approval' })]}
+        onApprove={() => {}}
+      />
+    );
+    const chevron = screen.getByRole('button', {
+      name: 'More approval options',
+    });
+    fireEvent.click(chevron);
+    await screen.findAllByRole('menuitem');
+    chevron.focus();
+    const outerEscape = vi.fn();
+    document.addEventListener('keydown', outerEscape);
+    fireEvent.keyDown(chevron, { key: 'Escape' });
+    document.removeEventListener('keydown', outerEscape);
+    expect(outerEscape).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(screen.queryAllByRole('menuitem')).toHaveLength(0)
+    );
+    expect(chevron).toHaveFocus();
+  });
+
   it('supports keyboard use of the approval menu', async () => {
     renderWithTheme(
       <MCPToolCallGroup
