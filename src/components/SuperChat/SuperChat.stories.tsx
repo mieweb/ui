@@ -15,7 +15,8 @@ import {
 } from './plugins';
 import {
   PersonIcon,
-  samplePeople,
+  sampleReferenceDatabase,
+  sampleReferenceLink,
   sampleTriggers,
 } from '../ReferenceChip/storyData';
 import type { SuperChatConversation } from './index';
@@ -708,39 +709,50 @@ export const MarkdownShowcase: Story = {
 // References (people and tickets named in a message)
 // ============================================================================
 
+const { people, tickets } = sampleReferenceDatabase;
 const referencesConversation: SuperChatConversation = {
   id: 'references',
   title: 'Daily plan',
   unread: 0,
   participants: [
-    { id: 'u1', kind: 'human', name: 'Ann Lee', color: '#0e7490' },
-    { id: 'u2', kind: 'human', name: 'Raj Patel', color: '#9333ea' },
+    {
+      id: people.ann.id,
+      kind: 'human',
+      name: people.ann.name,
+      color: '#0e7490',
+    },
+    {
+      id: people.raj.id,
+      kind: 'human',
+      name: people.raj.name,
+      color: '#9333ea',
+    },
   ],
   thread: [
     {
       id: 'r1',
-      participantId: 'u2',
+      participantId: people.raj.id,
       text: [
         'Today I’ll take:',
         '',
-        '- [ ] [TH-12: Fix login on phones](/tickets/t-12)',
-        '- [ ] [TH-15: Quarterly fire-safety check](/tickets/t-15)',
+        `- [ ] ${sampleReferenceLink(tickets.login)}`,
+        `- [ ] ${sampleReferenceLink(tickets.safety)}`,
         '',
-        '[@Ann Lee](/people/u-ann) can you review TH-12 after lunch? Notes are in [the wiki](https://example.com/wiki).',
+        `${sampleReferenceLink(people.ann)} can you review ${tickets.login.key} after lunch? ${sampleReferenceLink(people.annMarie)} put the notes in [the wiki](https://example.com/wiki).`,
       ].join('\n'),
       time: '2026-06-07T09:01:00Z',
     },
     {
       id: 'r2',
-      participantId: 'u1',
-      text: 'Sure — I’ll pair with [@Sofía Martínez](/people/u-sofia) on [TH-21: Update the catalog page with this year’s paper prices](/tickets/t-21) first.',
+      participantId: people.ann.id,
+      text: `Sure, ${sampleReferenceLink(people.raj)}. I’ll pair with ${sampleReferenceLink(people.sofia)} on ${sampleReferenceLink(tickets.catalog)} first.`,
       time: '2026-06-07T09:03:00Z',
     },
   ],
 };
 
 const personIcon = (reference: { kind: string; id: string }) => {
-  const person = samplePeople.find((p) => p.id === reference.id);
+  const person = Object.values(people).find((p) => p.id === reference.id);
   return reference.kind === 'person' && person ? (
     <PersonIcon name={person.name} />
   ) : null;
@@ -756,18 +768,13 @@ export const References: Story = {
     docs: {
       description: {
         story: [
-          'Messages name people and tickets as plain Markdown links;',
-          '`createReferencesPlugin({ triggers, onOpen, icon })` draws each link a',
-          'trigger claims as a [`ReferenceChip`](?path=/docs/editors-referencechip--docs).',
-          '“the wiki” is an ordinary link and stays one. Without the plugin the same',
-          'text shows working links. The plugin belongs in `renderPlugins`; to show a',
-          'reference outside a message, render `ReferenceChip` directly.',
+          'Type `@` to search the sample people by name or `#` to search tickets by key or title.',
+          'Pick a record to insert its full label and link, then send the message to see its chip.',
           '',
-          'This only draws sent messages; the message box picks references through',
-          'the existing `@mention` list, extended with triggers (ChatComposer',
-          '`triggers`), so the composer here still types plain text. `@mention`',
-          '(`mentionOptions`) keeps addressing participants (`mentions`); a',
-          'reference links to a record.',
+          'The composer and `createReferencesPlugin` use the same `triggers`. Setting',
+          '`composerProps.mentionOptions` to `[]` gives the people directory the entire `@` list.',
+          'The plugin renders matching Markdown links as [`ReferenceChip`](?path=/docs/editors-referencechip--docs).',
+          '“the wiki” remains an ordinary link.',
         ].join('\n'),
       },
     },
@@ -775,7 +782,12 @@ export const References: Story = {
   render: () => (
     <InteractivePanel
       initial={referencesConversation}
-      currentParticipantId="u1"
+      currentParticipantId={people.ann.id}
+      composerProps={{
+        placeholder: 'Type @ for people or # for tickets…',
+        triggers: sampleTriggers,
+        mentionOptions: [],
+      }}
       renderPlugins={[
         createReferencesPlugin({
           triggers: sampleTriggers,
