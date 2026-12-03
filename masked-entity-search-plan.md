@@ -29,14 +29,16 @@ Serve `storybook-static-ehr/` or `storybook-static-device/` on HTTPS to use the 
 
 ### Storybook screenshots
 
-The EHR searches Protected for `patient` under ordinary relationship-based access. The connected phone combines three permitted device contacts with masked results from that same protected directory. Both screenshots use the shared component.
+The connected phone shows portraits and phone numbers for Rachel, Monica and Joey alongside the masked rows from Protected. Select Monica to open her contact card. Search and directory selection share the bottom action area with Add and Break Glass. The Safari simulator capture shows the controls above the open keyboard. [iPhone keyboard layout](docs/masked-entity-search/web-ehr-safari-keyboard.png)
 
 <p>
-  <a href="docs/masked-entity-search/web-ehr-directory.png"><img src="docs/masked-entity-search/web-ehr-directory.png" width="500" alt="EHR directory with a patient search, nine protected results and a Break Glass action." /></a>
-  <a href="docs/masked-entity-search/connected-device-directory.png"><img src="docs/masked-entity-search/connected-device-directory.png" width="190" alt="Connected phone with Rachel, Monica and Joey above masked protected charts. Search, directory selection, Add and Break Glass are along the bottom." /></a>
+  <a href="docs/masked-entity-search/connected-device-directory.png"><img src="docs/masked-entity-search/connected-device-directory.png" width="220" alt="Connected phone displaying three Friends portraits and numbers above masked protected matches, with both actions visible at the bottom." /></a>
+  <a href="docs/masked-entity-search/connected-device-card.png"><img src="docs/masked-entity-search/connected-device-card.png" width="220" alt="Monica Geller’s contact sheet with her portrait, phone number, email and save action." /></a>
 </p>
 
-The confirmation shows which population the exception covers and whether identity stays masked. The narrow-screen example shows those same controls in Arabic. [Break Glass confirmation](docs/masked-entity-search/web-ehr-break-glass.png) · [Arabic EHR in dark mode](docs/masked-entity-search/web-ehr-rtl.png)
+The EHR uses the same rows and opens a profile containing the fields the current source permits. Darryl’s corporate card shows his employer and role. An ordinary reveal of Doug Horner’s fictional chart shows the authorized clinical details and portrait until the grant ends. [EHR directory](docs/masked-entity-search/web-ehr-contacts.png) · [Corporate contact card](docs/masked-entity-search/web-ehr-contact-card.png) · [Authorized patient chart](docs/masked-entity-search/web-ehr-authorized-chart.png)
+
+The Protected search for `patient` shows masked labels with permitted appointment times. Its Break Glass prompt states the affected population and whether identity stays masked. [Protected results](docs/masked-entity-search/web-ehr-directory.png) · [Break Glass prompt](docs/masked-entity-search/web-ehr-break-glass.png) · [Arabic EHR in dark mode](docs/masked-entity-search/web-ehr-rtl.png) · [Portrait credits](src/components/EntitySearch/demo/portraits/README.md)
 
 ## Sample directory for Storybook
 
