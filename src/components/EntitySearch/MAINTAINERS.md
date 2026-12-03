@@ -1,6 +1,6 @@
 # EntitySearch
 
-Hosts supply an ordered list of currently permitted views, a controlled query and a selection callback. A directory can also offer a source selector and access actions. Use the directory for browsing and the picker for selecting an entity in a form. Both preserve the host’s ordering and use the source and opaque reference together to identify a row. A source may match the user’s query against a surname while returning only a masked label.
+Hosts supply an ordered list of currently permitted views, a controlled query and a selection callback. Hosts can offer a source selector and access actions in the directory or next to a chart field. Use the directory for browsing and the picker for selecting an entity in a form. Both preserve the host’s ordering and use the source and opaque reference together to identify a row. A source may match the user’s query against a surname while returning only a masked label.
 
 Create a fresh permitted projection whenever the actor, source, query or access session changes. Replace expired views and discard obsolete requests in the host. Each row carries its permitted label, context, kind, display state and source. Visible rows can also include a `photoUrl` and one `secondary` detail, such as an authorized phone number. Masked views omit both fields. Read the record again to populate its detail card. For a protected portrait, the provider rechecks the original grant when serving the image and sends `Cache-Control: no-store`. Remove the image and any temporary object URL when access ends. Put only displayable data in custom renderers and accessible text.
 
@@ -42,7 +42,14 @@ import { EntitySearch } from '@mieweb/ui/components/EntitySearch';
 </>
 ```
 
-Start the lookup when the user enters a search term. Discard older responses when the term changes. A selection lets the form refer to a masked chart under its permitted label. Any later action on that chart still needs authorization from its source. [Standalone lookup](http://localhost:6007/?path=/story/records-entity-search--playground) · [Encounter form](http://localhost:6007/?path=/story/records-entity-search--chart-field-in-a-form)
+Start the lookup when the user enters a search term. Discard older responses when the term changes. When a user selects a protected match, call the provider’s `read` operation with its source-scoped reference. A masked selection is a valid form value.
+
+The standalone and encounter examples keep the two access controls visible above the field on desktop and in a bottom action bar on phones. A picker host with a fixed action bar can pass `popupBoundaryRef` to identify the space available for suggestions. The examples size that space above the buttons and the software keyboard.
+
+- **Unmask** acts on the selected chart. Enable it when the detail response grants `canReveal`. Replace the displayed label, portrait and demographics with the projection returned by `reveal`. **Mask again** revokes that grant. Keep the encounter’s selected reference if the chart is still discoverable.
+- **Break Glass** uses the source’s capabilities and can start with an empty query or zero matches. Show the offered scope, collect a reason and confirm before starting a session. Refresh the retained query with the session ID. End or expiry removes temporary views and rechecks the selected reference under ordinary access. Clear a selection that the provider can no longer disclose.
+
+The encounter reason and the justification for Break Glass are separate fields. Only the former belongs to the saved encounter. The shared implementation demonstrates these operations with the fixture HTTP client. [Chart field source](./stories/ChartField.tsx) · [Standalone lookup](http://localhost:6007/?path=/story/records-entity-search--playground) · [Encounter form](http://localhost:6007/?path=/story/records-entity-search--chart-field-in-a-form)
 
 ## Connect a web or on-device host
 
