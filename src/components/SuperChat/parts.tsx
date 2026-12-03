@@ -1078,9 +1078,10 @@ export const MessageRow = React.memo(function MessageRow({
 
   // A copy affordance appears on every message that has a body (not while it
   // is being edited).
+  // Reasoning is never copied, so a message holding only that has nothing to copy.
   const canCopy =
     !isEditing &&
-    (!!message.content?.length ||
+    (!!message.content?.some((block) => block.type !== 'thinking') ||
       (typeof message.text === 'string' && message.text.length > 0));
 
   const showEditAction = canEdit && !isEditing;

@@ -2441,6 +2441,23 @@ describe('SuperChat', () => {
       ).toBeInTheDocument();
     }
 
+    it('offers no copy for a message that is only reasoning', () => {
+      render(
+        <SuperChat
+          conversation={withContent([
+            { type: 'thinking', text: 'Private reasoning' },
+          ])}
+          currentParticipantId="u1"
+        />
+      );
+      const agentMessage = document
+        .querySelector('[data-slot="ai-message-thinking"]')!
+        .closest('[data-slot="superchat-message"]') as HTMLElement;
+      expect(
+        within(agentMessage).queryByRole('button', { name: 'Copy message' })
+      ).toBeNull();
+    });
+
     it('leaves reasoning out of a Markdown copy', async () => {
       const { text } = await copyAs('Copy as Markdown', 'Public answer');
       expect(text).toBe('Public answer');
