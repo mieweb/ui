@@ -53,6 +53,23 @@ describe('EntitySearch', () => {
     expect(screen.getByRole('status')).toHaveTextContent('2 results');
   });
 
+  it('isolates the direction of each permitted label, context and search query', () => {
+    const row = { ...protectedRow, context: 'Monday 09:00' };
+    const input = { ...props(), dir: 'rtl', items: [row] };
+    const { rerender } = render(<EntitySearch {...input} />);
+    const result = screen.getByRole('button', { name: /Ale••• P\./ });
+    for (const text of [row.label, row.context]) {
+      const field = within(result).getByText(text);
+      expect(field.tagName).toBe('BDI');
+      expect(field).toHaveAttribute('dir', 'auto');
+    }
+    expect(screen.getByRole('searchbox')).toHaveAttribute('dir', 'auto');
+    rerender(<EntitySearch {...input} mode="picker" />);
+    expect(
+      screen.getByRole('combobox', { name: 'Search contacts' })
+    ).toHaveAttribute('dir', 'auto');
+  });
+
   it('preserves the controlled query when switching the source or selecting', () => {
     const input = props();
     render(<EntitySearch {...input} />);

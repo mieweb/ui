@@ -80,6 +80,7 @@ A **data-agnostic combobox**: a text input (\`role="combobox"\`) with a filterab
 - The options are a short, known list the user should see at once — \`Select\` (labelled combobox over a listbox, \`multiple\`, error/helper text).
 - The items are actions — \`Dropdown\`.
 - The value must stay visible in the field after selection and be validated as a form value — \`Select\`, or an \`Input\` with your own state (Autocomplete clears the query by default and has no \`error\` prop).
+- A host searches several contact directories or returns masked matches with scoped access controls. Use [EntitySearch](?path=/docs/records-entity-search--docs).
 - The user searches commands app-wide — \`CommandPalette\`.
 - You need offline medical-code search — \`CodeLookup\` (its own engine, not built on this component).
 

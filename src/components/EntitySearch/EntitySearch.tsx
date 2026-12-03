@@ -138,12 +138,14 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
             />
           )}
           <span className="min-w-0 flex-1 break-words">
-            <span className="block font-medium">{item.label}</span>
+            <bdi dir="auto" className="block font-medium">
+              {item.label}
+            </bdi>
             {masked && <span className="sr-only">{text.masked}</span>}
             {item.context && (
-              <span className="text-muted-foreground block text-sm">
+              <bdi dir="auto" className="text-muted-foreground block text-sm">
                 {item.context}
-              </span>
+              </bdi>
             )}
           </span>
           {displayNames.has(item.source) && (
@@ -189,13 +191,14 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
                 minQueryLength={0}
                 label={text.search}
                 inputClassName="min-h-11"
-                inputProps={{ spellCheck: false }}
+                inputProps={{ dir: 'auto', spellCheck: false }}
                 createLabel={onAdd ? () => text.add : undefined}
                 onCreate={onAdd}
               />
             ) : (
               <Input
                 type="search"
+                dir="auto"
                 label={text.search}
                 value={query}
                 onChange={(event) => onQueryChange(event.currentTarget.value)}

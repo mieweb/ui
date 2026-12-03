@@ -10,6 +10,21 @@ module.exports = {
   // Safelist classes used by @mieweb/ui components that may not be detected
   // when components are imported from node_modules (especially with Tailwind CSS 4)
   safelist: [
+    // EntitySearch: source picker, row metadata and mobile action placement.
+    'flex-[1_1_8rem]',
+    'flex-[2_1_12rem]',
+    'max-sm:border-border',
+    'max-sm:border-t',
+    'max-sm:bottom-0',
+    'max-sm:min-h-[min(32rem,75dvh)]',
+    'max-sm:mt-auto',
+    'max-sm:order-last',
+    'max-sm:pb-[max(0.5rem,env(safe-area-inset-bottom))]',
+    'max-sm:py-2',
+    'max-sm:sticky',
+    'max-sm:z-10',
+    'max-w-[40%]',
+    'size-4',
     // ToolCallDisplay: labeled inputs and structured result fields.
     'grid-cols-[minmax(0,auto)_minmax(0,1fr)]',
     // EncounterVisit: report layout, expanding narratives, and coordinated vitals.
