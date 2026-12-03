@@ -53,7 +53,7 @@ const meta: Meta<typeof RichMediaCaptureEditor> = {
 
 **[RichEditor](?path=/docs/editors-richeditor--docs) with a docked capture ribbon.** The ribbon offers **Capture image** (camera / photo picker), **Capture screen** (a still screenshot via \`getDisplayMedia\`), **Attach file** and **Scan document** (the native iOS/Android document camera through a Capacitor/Cordova plugin, or a \`scanDocument\` adapter) — and every capture lands **in the document as an image/video node at the cursor**, through \`RichEditorHandle.insertFiles\` and the editor's \`mediaUpload\` pipeline. Hosts append their own actions via \`extraCaptures\`; captures a runtime cannot perform (screen capture in WebViews, document scan on the plain web) are hidden, each action's \`available\` flag. All other props are \`RichEditorProps\`, forwarded as-is; the ref is a \`RichEditorHandle\`.
 
-Promoted from the [Composer Action Ribbon (POC)](?path=/docs/chat-chatcomposer-action-ribbon-poc--docs) (mieweb/ui#733, epic mieweb/ui#728). **The component name is a working name pending stakeholder sign-off.**
+The ribbon shares capture controls with [ChatComposer](?path=/docs/chat-chatcomposer--docs), but targets a persistent rich document (mieweb/ui#733). **The component name is a working name pending stakeholder sign-off.**
 
 Ships from the **\`@mieweb/ui/kerebron\`** entry with the same peer/WASM setup as [RichEditor](?path=/docs/editors-richeditor--docs).
 
@@ -64,7 +64,7 @@ Ships from the **\`@mieweb/ui/kerebron\`** entry with the same peer/WASM setup a
 
 ### Don't use it when
 
-- You are attaching files to a **chat message**, not inserting them into a document — [ChatComposer](?path=/docs/chat-chatcomposer--docs) (its \`+\` menu and \`addFiles\` already do this).
+- You are attaching files to a **chat message**, not inserting them into a document: use [ChatComposer](?path=/docs/chat-chatcomposer--docs) with \`captureRibbon\`.
 - The field is a **comment-sized HTML surface**, not a Markdown document — [TextAreaRich (Kerebron)](?path=/docs/editors-textarearich-kerebron--docs) docks this same ribbon via its \`mediaCapture\` opt-in.
 - You need the plain editor — [RichEditor](?path=/docs/editors-richeditor--docs), or call its \`insertFiles\` handle method from your own UI.
 - You need **recordings or dictation**: the markdown schema has no audio node and live voice-to-text is a different model — both tracked under mieweb/ui#728, out of scope here.
@@ -116,6 +116,11 @@ Text notes have a full keyboard path: Tab to the canvas, press Enter with the te
     },
     catalog: {
       relationships: [
+        {
+          type: 'alternative to',
+          target: 'chat-chatcomposer',
+          why: 'RichMediaCaptureEditor inserts media into Markdown at the cursor. ChatComposer captureRibbon stages message attachments without inserting them into the text.',
+        },
         {
           type: 'uses',
           target: 'editors-richeditor',

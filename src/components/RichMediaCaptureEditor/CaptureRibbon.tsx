@@ -2,9 +2,8 @@
 
 /**
  * Docked toolbar of capture actions, grouped `Record: … Capture: …`.
- * Extracted from the ChatComposer Action Ribbon POC (mieweb/ui#733); markup
- * and classes are unchanged so the POC renders pixel-identically. Strings go
- * through `useMessages`, so hosts translate via `MessagesProvider`.
+ * Shared by chat and document editors. Strings go through `useMessages`,
+ * so hosts translate via `MessagesProvider`.
  */
 import * as React from 'react';
 import { PinOff } from 'lucide-react';

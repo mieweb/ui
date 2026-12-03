@@ -203,23 +203,29 @@ test.describe('Visual Regression Tests - Core Components', () => {
     await expect(page).toHaveScreenshot('chat-composer-with-record-button.png');
   });
 
-  // Capture ribbon POC (#637): docked Record/Capture ribbon above the input.
+  // The docked ribbon is inside the card above the input.
   for (const [name, options, viewport] of [
     ['', {}, null],
     ['-dark', { globals: 'theme:dark' }, null],
     ['-rtl', { globals: 'direction:rtl' }, null],
-    ['-mobile', {}, { width: 390, height: 844 }],
+    ['-mobile', {}, { width: 320, height: 844 }],
   ] as const) {
     test(`ChatComposer capture ribbon - Docked${name}`, async ({ page }) => {
       if (viewport) await page.setViewportSize(viewport);
-      await gotoStory(
-        page,
-        'chat-chatcomposer-action-ribbon-poc--native-with-document',
-        { ...options }
-      );
+      await gotoStory(page, 'chat-chatcomposer--capture-document', {
+        ...options,
+      });
       if (name === '-rtl') await expectDocumentDirection(page, 'rtl');
       const ribbon = page.locator("[data-slot='chat-composer-capture-ribbon']");
       await expect(ribbon).toBeVisible();
+      await expect(
+        page.locator('[data-slot="chat-composer-card"]').locator(ribbon)
+      ).toBeVisible();
+      const input = await page.getByRole('textbox').boundingBox();
+      const ribbonBounds = await ribbon.boundingBox();
+      expect(ribbonBounds!.y + ribbonBounds!.height).toBeLessThanOrEqual(
+        input!.y
+      );
       // Record leads Capture in reading order: physically right of it under
       // RTL, left of it otherwise.
       const [record, capture] = await Promise.all([
@@ -288,33 +294,96 @@ test.describe('Visual Regression Tests - Core Components', () => {
   test('ChatComposer capture ribbon - Dock and undock from the + menu', async ({
     page,
   }) => {
-    await gotoStory(page, 'chat-chatcomposer-action-ribbon-poc--menu-only');
+    await gotoStory(page, 'chat-chatcomposer--capture-menu');
     const ribbon = page.locator("[data-slot='chat-composer-capture-ribbon']");
     await expect(ribbon).toHaveCount(0);
 
-    await page.locator("[data-slot='chat-composer-add-button']").click();
+    const add = page.locator("[data-slot='chat-composer-add-button']");
+    await add.click();
+    await add.press('ArrowUp');
+    await expect(
+      page.getByRole('menuitem', { name: 'Dock capture ribbon' })
+    ).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toBeHidden();
+    await expect(add).toBeFocused();
+    await add.focus();
+    await add.press('ArrowDown');
+    await expect(page.getByRole('menuitem').first()).toBeFocused();
     const dockToggle = page.getByRole('menuitem', {
       name: 'Dock capture ribbon',
     });
-    await dockToggle.click();
+    await page.keyboard.press('End');
+    await expect(dockToggle).toBeFocused();
+    await page.keyboard.press('Enter');
     await expect(ribbon).toBeVisible();
+    await expect(ribbon.getByRole('button').first()).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(ribbon.getByRole('button').nth(1)).toBeFocused();
 
     await ribbon.getByRole('button', { name: 'Undock capture ribbon' }).click();
     await expect(ribbon).toHaveCount(0);
+    await expect(add).toBeFocused();
   });
 
   test('ChatComposer capture ribbon - Scan document attaches a page', async ({
     page,
   }) => {
-    await gotoStory(
-      page,
-      'chat-chatcomposer-action-ribbon-poc--native-with-document'
-    );
+    await gotoStory(page, 'chat-chatcomposer--capture-document');
     await page.getByRole('button', { name: 'Scan document' }).click();
-    await expect(page.getByRole('status')).toHaveText('Scanned 1 page(s)');
+    await expect(page.getByText('Capture files attached: 1')).toBeVisible();
     await expect(
       page.locator("[data-slot='chat-composer-attachments']")
     ).toBeVisible();
+  });
+
+  test('SuperChat Playground inherits the default capture menu', async ({
+    page,
+  }) => {
+    await gotoStory(page, 'superchat-superchat-panel--playground');
+    const composer = page.locator('[data-slot="chat-composer-card"]');
+    const ribbon = composer.getByRole('toolbar', {
+      name: 'Record and capture',
+    });
+    await expect(ribbon).toHaveCount(0);
+    await composer.getByRole('button', { name: 'Add to message' }).click();
+    await expect(
+      page.getByRole('menuitem', { name: 'Attach files' })
+    ).toBeVisible();
+    await expect(
+      page.getByRole('menuitem', { name: 'Capture image' })
+    ).toBeVisible();
+    await page.getByRole('menuitem', { name: 'Dock capture ribbon' }).click();
+    await expect(ribbon).toBeVisible();
+  });
+
+  test('ChatComposer capture ribbon - Translated touch layout in Enterprise Health', async ({
+    browser,
+  }) => {
+    const page = await browser.newPage({
+      viewport: { width: 320, height: 760 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    try {
+      await gotoStory(page, 'chat-chatcomposer--capture-translated', {
+        globals: 'brand:enterprise-health;theme:dark',
+      });
+      const ribbon = page.getByRole('toolbar', { name: 'Record and capture' });
+      await expect(
+        ribbon.getByText('Medien und Dokumente erfassen:')
+      ).toBeVisible();
+      await expect(
+        ribbon.getByRole('button', { name: 'Dateien zur Nachricht hinzufügen' })
+      ).toBeVisible();
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - innerWidth
+        )
+      ).toBeLessThanOrEqual(1);
+    } finally {
+      await page.close();
+    }
   });
 
   // Clicking right after mount can land before ProseMirror is interactive,

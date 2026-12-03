@@ -1,0 +1,331 @@
+import * as React from 'react';
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { renderWithTheme } from '../../test/test-utils';
+import { ChatComposer, type ChatComposerHandle } from './ChatComposer';
+
+const scan = () => new File(['mock scan'], 'page.jpg', { type: 'image/jpeg' });
+const dockedDocument = {
+  defaultMode: 'docked',
+  actions: ['document'],
+} as const;
+const ribbon = () =>
+  screen.getByRole('toolbar', { name: 'Record and capture' });
+const addButton = (container: HTMLElement) =>
+  container.querySelector<HTMLButtonElement>(
+    '[data-slot="chat-composer-add-button"]'
+  )!;
+
+class TestRecorder {
+  state: 'inactive' | 'recording' = 'inactive';
+  mimeType = 'audio/webm';
+  ondataavailable?: (event: { data: Blob }) => void;
+  onstop?: () => void;
+
+  start() {
+    this.state = 'recording';
+  }
+
+  stop() {
+    this.state = 'inactive';
+    queueMicrotask(() => {
+      this.ondataavailable?.({ data: new Blob(['recording']) });
+      this.onstop?.();
+    });
+  }
+}
+
+function mockMedia() {
+  const stop = vi.fn();
+  const stream = { getTracks: () => [{ stop }], getVideoTracks: () => [] };
+  const getUserMedia = vi.fn(async () => stream);
+  const getDisplayMedia = vi.fn(async () => stream);
+  vi.stubGlobal('MediaRecorder', TestRecorder);
+  vi.stubGlobal('navigator', {
+    mediaDevices: { getUserMedia, getDisplayMedia },
+  });
+  return { stop, stream, getUserMedia, getDisplayMedia };
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('ChatComposer capture ribbon', () => {
+  it('preserves file picking, host slots, and imperative staging when capture is off', async () => {
+    const ref = React.createRef<ChatComposerHandle>();
+    const choice = vi.fn();
+    const { container } = renderWithTheme(
+      <ChatComposer
+        ref={ref}
+        onSend={vi.fn()}
+        captureRibbon={false}
+        headerSlot={<span>Host header</span>}
+        micSlot={<button type="button">Host microphone</button>}
+        addMenuItems={[
+          { id: 'template', label: 'Choose template', onSelect: choice },
+        ]}
+      />
+    );
+    fireEvent.click(addButton(container));
+    expect(
+      await screen.findByRole('menuitem', { name: 'Attach files' })
+    ).toBeVisible();
+    expect(
+      screen.queryByRole('menuitem', { name: 'Dock capture ribbon' })
+    ).toBeNull();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Choose template' }));
+    expect(choice).toHaveBeenCalledOnce();
+    expect(screen.getByText('Host header')).toBeVisible();
+    expect(
+      screen.getByRole('button', { name: 'Host microphone' })
+    ).toBeVisible();
+    act(() => {
+      expect(ref.current?.addFiles([scan()])).toBeUndefined();
+    });
+    expect(screen.getByText('page.jpg')).toBeVisible();
+  });
+
+  it('omits unsupported actions without leaving an empty dock or + menu', () => {
+    const { container } = renderWithTheme(
+      <ChatComposer
+        onSend={vi.fn()}
+        captureRibbon={{
+          defaultMode: 'docked',
+          actions: ['record-audio', 'record-screen', 'screenshot', 'document'],
+          scanDocument: null,
+        }}
+      />
+    );
+    expect(screen.queryByRole('toolbar')).toBeNull();
+    expect(addButton(container)).toBeNull();
+  });
+
+  it('reuses the composer file picker, honoring accept and a custom label', async () => {
+    const { container } = renderWithTheme(
+      <ChatComposer
+        onSend={vi.fn()}
+        acceptedFileTypes={['application/pdf']}
+        attachFilesLabel="Select PDF"
+        captureRibbon={{ defaultMode: 'docked', actions: ['file'] }}
+      />
+    );
+    const inputs = Array.from(
+      container.querySelectorAll<HTMLInputElement>('input[type="file"]')
+    );
+    const pdfInput = inputs.find(
+      (input) => input.accept === 'application/pdf'
+    )!;
+    expect(inputs.filter((input) => input.accept !== 'image/*')).toEqual([
+      pdfInput,
+    ]);
+    const click = vi.spyOn(pdfInput, 'click');
+    fireEvent.click(
+      within(ribbon()).getByRole('button', { name: 'Select PDF' })
+    );
+    expect(click).toHaveBeenCalledOnce();
+    fireEvent.change(pdfInput, {
+      target: {
+        files: [new File(['pdf'], 'report.pdf', { type: 'application/pdf' })],
+      },
+    });
+    expect(await screen.findByText('report.pdf')).toBeVisible();
+  });
+
+  it('stages and uploads a menu scan, then sends it through the ordinary send path', async () => {
+    const file = scan();
+    const onSend = vi.fn();
+    const uploadAttachment = vi.fn(async () => ({ id: 'page' }));
+    const { container } = renderWithTheme(
+      <ChatComposer
+        onSend={onSend}
+        uploadAttachment={uploadAttachment}
+        captureRibbon={{
+          actions: ['document'],
+          scanDocument: async () => [file],
+        }}
+      />
+    );
+    fireEvent.click(addButton(container));
+    fireEvent.click(
+      await screen.findByRole('menuitem', { name: 'Scan document' })
+    );
+    expect(await screen.findByText('Capture files attached: 1')).toBeVisible();
+    expect(uploadAttachment).toHaveBeenCalledWith(
+      file,
+      expect.objectContaining({ signal: expect.anything() })
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+    await waitFor(() =>
+      expect(onSend.mock.calls[0]?.[0]).toMatchObject({ attachments: [file] })
+    );
+  });
+
+  it('reports validation rejection rather than announcing a completed attachment', async () => {
+    const onError = vi.fn();
+    renderWithTheme(
+      <ChatComposer
+        onSend={vi.fn()}
+        onError={onError}
+        acceptedFileTypes={['pdf']}
+        captureRibbon={{
+          ...dockedDocument,
+          scanDocument: async () => [scan()],
+        }}
+      />
+    );
+    fireEvent.click(
+      within(ribbon()).getByRole('button', { name: 'Scan document' })
+    );
+    expect(await screen.findByText('No capture files attached')).toBeVisible();
+    expect(onError).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ reason: 'file-type' })
+    );
+    expect(screen.queryByText('page.jpg')).toBeNull();
+  });
+
+  it('auto-detects the native document action and honors an explicit opt-out', async () => {
+    const scanDocument = vi.fn(async () => ({
+      scannedImages: ['data:image/jpeg;base64,cGFnZQ=='],
+    }));
+    vi.stubGlobal('Capacitor', {
+      isNativePlatform: () => true,
+      Plugins: { DocumentScanner: { scanDocument } },
+    });
+    const { rerender } = renderWithTheme(
+      <ChatComposer onSend={vi.fn()} captureRibbon={dockedDocument} />
+    );
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Scan document' })
+    );
+    expect(await screen.findByText('Capture files attached: 1')).toBeVisible();
+    expect(scanDocument).toHaveBeenCalledWith({ responseType: 'base64' });
+    rerender(
+      <ChatComposer
+        onSend={vi.fn()}
+        captureRibbon={{ ...dockedDocument, scanDocument: null }}
+      />
+    );
+    expect(screen.queryByRole('button', { name: 'Scan document' })).toBeNull();
+  });
+
+  it('can stop a recording from the menu after undocking and stages the clip', async () => {
+    const { stop } = mockMedia();
+    const { container } = renderWithTheme(
+      <ChatComposer
+        onSend={vi.fn()}
+        captureRibbon={{ defaultMode: 'docked', actions: ['record-audio'] }}
+      />
+    );
+    fireEvent.click(
+      within(ribbon()).getByRole('button', { name: 'Record audio' })
+    );
+    await screen.findByRole('button', { name: /stop audio recording/i });
+    fireEvent.click(
+      within(ribbon()).getByRole('button', { name: 'Undock capture ribbon' })
+    );
+    expect(addButton(container)).toHaveFocus();
+    fireEvent.click(addButton(container));
+    fireEvent.click(
+      await screen.findByRole('menuitem', { name: /stop audio recording/i })
+    );
+    expect(await screen.findByText('Capture files attached: 1')).toBeVisible();
+    expect(screen.getByText(/^audio-\d+\.webm$/)).toBeVisible();
+    expect(stop).toHaveBeenCalledOnce();
+  });
+
+  it('releases a microphone granted after clearStaged without staging a recording', async () => {
+    const { getUserMedia, stream, stop } = mockMedia();
+    let grant!: (media: typeof stream) => void;
+    getUserMedia.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          grant = resolve;
+        })
+    );
+    const ref = React.createRef<ChatComposerHandle>();
+    renderWithTheme(
+      <ChatComposer
+        ref={ref}
+        onSend={vi.fn()}
+        captureRibbon={{ defaultMode: 'docked', actions: ['record-audio'] }}
+      />
+    );
+    fireEvent.click(
+      within(ribbon()).getByRole('button', { name: 'Record audio' })
+    );
+    act(() => ref.current?.clearStaged());
+    await act(async () => grant(stream));
+    expect(stop).toHaveBeenCalledOnce();
+    expect(
+      screen.queryByRole('button', { name: /stop audio recording/i })
+    ).toBeNull();
+    expect(screen.queryByText(/^audio-\d+\.webm$/)).toBeNull();
+  });
+
+  it('does not open a display picker when confirmation declines either screen action', async () => {
+    const { getDisplayMedia } = mockMedia();
+    const confirmScreenCapture = vi.fn(() => false);
+    renderWithTheme(
+      <ChatComposer
+        onSend={vi.fn()}
+        captureRibbon={{
+          defaultMode: 'docked',
+          actions: ['record-screen', 'screenshot'],
+          confirmScreenCapture,
+        }}
+      />
+    );
+    await act(async () => {
+      fireEvent.click(
+        within(ribbon()).getByRole('button', { name: 'Record screen' })
+      );
+      fireEvent.click(
+        within(ribbon()).getByRole('button', { name: 'Capture screen' })
+      );
+    });
+    expect(confirmScreenCapture).toHaveBeenCalledTimes(2);
+    expect(getDisplayMedia).not.toHaveBeenCalled();
+  });
+
+  it.each(['clear', 'disable', 'opt out', 'unmount'] as const)(
+    'discards late native results after %s',
+    async (transition) => {
+      const ref = React.createRef<ChatComposerHandle>();
+      let finish!: (files: File[]) => void;
+      const scanDocument = () =>
+        new Promise<File[]>((resolve) => {
+          finish = resolve;
+        });
+      const captureRibbon = { ...dockedDocument, scanDocument };
+      const uploadAttachment = vi.fn(async () => ({ id: 'page' }));
+      const composer = (disabled?: boolean, optedOut?: boolean) => (
+        <ChatComposer
+          ref={ref}
+          onSend={vi.fn()}
+          disabled={disabled}
+          uploadAttachment={uploadAttachment}
+          captureRibbon={optedOut ? false : captureRibbon}
+        />
+      );
+      const { rerender, unmount } = renderWithTheme(composer());
+      fireEvent.click(
+        within(ribbon()).getByRole('button', { name: 'Scan document' })
+      );
+      if (transition === 'clear') act(() => ref.current?.clearStaged());
+      else if (transition === 'unmount') unmount();
+      else {
+        rerender(composer(transition === 'disable', transition === 'opt out'));
+        rerender(composer());
+      }
+      await act(async () => finish([scan()]));
+      expect(uploadAttachment).not.toHaveBeenCalled();
+      expect(screen.queryByText('page.jpg')).toBeNull();
+    }
+  );
+});

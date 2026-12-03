@@ -77,6 +77,21 @@ staging to work. Validation and structured `onError` reporting still apply.
 Don't re-add an `allowAttachments` check inside `addFiles`; gate new
 user-facing entry points at the entry point instead.
 
+## Built-in capture ribbon
+
+Capture actions start in `+` by default; `captureRibbon={false}` keeps the file
+picker and host actions without the ribbon. The menu and dock are two views of the same capture
+actions, using one recording state and the normal file staging path. Moving
+between views must not stop a take. The File action opens the composer's
+accepted-types picker; do not introduce a second general picker.
+
+`clearStaged()` (including a SuperChat conversation switch), disabling the
+composer, removing any selected action, or unmounting invalidates outstanding
+capture results. A native plugin or browser chooser may still return after
+invalidation: ignore that result and release any acquired media tracks.
+Announce the number of files actually staged after attachment validation and
+host rules, not the number supplied by the device.
+
 ## Menus are controlled
 
 The `+` menu and the selector-row menus use controlled `open`/`onOpenChange`

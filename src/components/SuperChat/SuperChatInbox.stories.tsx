@@ -20,6 +20,8 @@ import type { SuperChatComposerHandle, SuperChatConversation } from './index';
 import { richConversation, secondConversation, registry } from './storyData';
 import { Button } from '../Button';
 import { ButtonGroup } from '../ButtonGroup';
+import { DictationButton } from '../DictationButton';
+import type { ProviderModelValue } from '../AI/ComposerModelSelector';
 import {
   Modal,
   ModalBody,
@@ -242,6 +244,11 @@ useEffect(() => { api.listConversations().then(setConversations); }, []); // hos
       entry: '@mieweb/ui/components/SuperChat',
       peers: ['react-markdown', 'remark-gfm', 'rehype-sanitize'],
       relationships: [
+        {
+          type: 'composes with',
+          target: 'chat-chatcomposer',
+          why: 'Pass composerProps.captureRibbon for built-in message captures, or keep host-owned composer slots for custom actions. See With Capture Ribbon.',
+        },
         {
           type: 'composes with',
           target: 'media-mediafeed',
@@ -616,6 +623,72 @@ export const CustomComposer: Story = {
       }}
     />
   ),
+};
+
+function CaptureRibbonInbox(args: React.ComponentProps<typeof SuperChatInbox>) {
+  const [value, setValue] = React.useState('');
+  const [model, setModel] = React.useState<ProviderModelValue | null>({
+    provider: 'openai',
+    model: 'gpt-5-mini',
+  });
+  return (
+    <InteractiveInbox
+      {...args}
+      className="w-full"
+      initial={[richConversation, secondConversation]}
+      composerProps={{
+        captureRibbon: { defaultMode: 'docked' },
+        value,
+        onValueChange: setValue,
+        micSlot: (
+          <DictationButton
+            showPulse={false}
+            transcribe={async () => 'Please review the attached screenshot.'}
+            onText={(text) =>
+              setValue((draft) => (draft ? `${draft} ${text}` : text))
+            }
+          />
+        ),
+        showModelSelector: true,
+        modelSelectorProps: {
+          models: [
+            {
+              provider: 'openai',
+              providerLabel: 'OpenAI',
+              model: 'gpt-5-mini',
+              label: 'GPT-5 mini',
+            },
+            {
+              provider: 'openai',
+              providerLabel: 'OpenAI',
+              model: 'gpt-5',
+              label: 'GPT-5',
+            },
+          ],
+          value: model,
+          onChange: setModel,
+        },
+      }}
+    />
+  );
+}
+
+export const WithCaptureRibbon: Story = {
+  args: {
+    currentParticipantId: 'u1',
+    showSidebar: true,
+    defaultActiveConversationId: 'c1',
+  },
+  decorators: [fullHeightChat],
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'The inbox passes captureRibbon to ChatComposer. Record audio attaches a clip; the separate dictation mic uses a mock transcript and edits the draft. Model choice remains in the selector row.',
+      },
+    },
+  },
+  render: (args) => <CaptureRibbonInbox {...args} />,
 };
 
 // A directory the host searches on each `@query` (a server call in an app),
