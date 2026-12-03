@@ -6,6 +6,16 @@ A chart or contact is a record for an **entity**. It can represent a person or a
 
 For example, searching **Rowan** could return a selectable “Protected person” and a visible “Rowan Workshop.” When policy also protects the workshop's identity, the same component can show “Protected organization.” If the caller cannot discover either chart, it contributes no row, count, suggestion, sort position, or duplicate hint.
 
+## Prototype screenshots
+
+These iOS Simulator captures use synthetic contacts. The `patient` search shows multiple masked results. In a separate search for `Patel`, the tester enters a reason and confirms Break Glass. The session makes one matching contact discoverable while its identity stays masked.
+
+<p>
+  <a href="docs/masked-entity-search/masked-search-results.png"><img src="docs/masked-entity-search/masked-search-results.png" width="220" alt="Protected search for patient returns 12 results. Visible rows have lock icons and partial names." /></a>
+  <a href="docs/masked-entity-search/break-glass-confirmation.png"><img src="docs/masked-entity-search/break-glass-confirmation.png" width="220" alt="Break Glass for search with a synthetic reason entered and Cancel and Confirm Break Glass buttons." /></a>
+  <a href="docs/masked-entity-search/break-glass-search-result.png"><img src="docs/masked-entity-search/break-glass-search-result.png" width="220" alt="Search for Patel returns one masked row. The status says exceptional search was granted and contact details remain protected." /></a>
+</p>
+
 ## What crosses the component boundary
 
 Follow MIE UI’s controlled collection pattern. The host supplies the query, ordered result rows, loading/error state, available actions, and active session. Each row has an opaque, source-scoped reference, a display state, and a permitted label. Include entity kind and context only when they may be disclosed. Apply the caller’s rights even when a directory connector uses a more privileged service account. Preserve source roles and identifiers inside the adapter. Two sources can describe the same human in different roles, and a company can have its own chart independent of its employees.
