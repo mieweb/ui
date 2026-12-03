@@ -453,3 +453,214 @@ it('rejects unadvertised row commands and discards a late suggestion reveal afte
   expect(result.current.query).toBe('Other');
   expect(result.current.formReference).toBeUndefined();
 });
+
+const bulkMatch = (ref: string) => ({
+  ref,
+  source: 'protected',
+  state: 'masked' as const,
+  label: ref.slice(0, 3) + '•••',
+  ordinaryAction: 'reveal' as const,
+});
+const bulkGrant = (ref: string) => ({
+  ref,
+  source: 'protected',
+  state: 'visible' as const,
+  label: 'Chart ' + ref,
+  canReveal: false,
+  ordinaryAction: 'remask' as const,
+  expiresAt: deadline(),
+});
+
+it('withholds expired search rows on receipt and refreshes once at a future grant deadline', async () => {
+  const { result, unmount } = await setup();
+  vi.useFakeTimers();
+  try {
+    const now = Date.now();
+    const ends = now + 60000;
+    const current = {
+      ...bulkGrant('current'),
+      birthDate: '1978-03-14',
+      photoUrl: '/temporary-portrait',
+      expiresAt: new Date(ends).toISOString(),
+    };
+    const expired = {
+      ...current,
+      ref: 'expired',
+      expiresAt: new Date(now - 1).toISOString(),
+    };
+    const invalid = {
+      ...current,
+      ref: 'invalid',
+      expiresAt: 'invalid deadline',
+    };
+    const maskedAgain = bulkMatch(current.ref);
+    const search = vi
+      .mocked(clients.protected.search)
+      .mockImplementation(async () => [
+        expired,
+        invalid,
+        Date.now() < ends ? current : maskedAgain,
+      ]);
+    await act(async () => result.current.edit('patient'));
+    expect(result.current.remote.items).toEqual([current]);
+    await act(async () => vi.advanceTimersByTimeAsync(59999));
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(result.current.remote.items).toEqual([current]);
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(search).toHaveBeenCalledTimes(2);
+    expect(result.current.remote.items).toEqual([maskedAgain]);
+    await act(async () => vi.advanceTimersByTimeAsync(60000));
+    expect(search).toHaveBeenCalledTimes(2);
+  } finally {
+    unmount();
+    vi.useRealTimers();
+  }
+});
+
+it('snapshots only distinct eligible ordinary matches and retries only unconfirmed refs still eligible', async () => {
+  const { result } = await setup();
+  const candidate = bulkMatch('first');
+  const denied = bulkMatch('denied');
+  const unknown = bulkMatch('unknown');
+  const already = bulkGrant('previous');
+  const eligibleLater = bulkMatch('new');
+  const corporate = { ...candidate, source: 'corporate' };
+  const locked = { ...denied, ref: 'outside', ordinaryAction: undefined };
+  vi.mocked(clients.corporate.search).mockResolvedValue([corporate]);
+  const search = vi
+    .mocked(clients.protected.search)
+    .mockResolvedValue([
+      candidate,
+      denied,
+      unknown,
+      candidate,
+      already,
+      locked,
+      { ...candidate, ref: 'expired', expiresAt: new Date(0).toISOString() },
+    ]);
+  const first = bulkGrant(candidate.ref);
+  const uncertain = bulkGrant(unknown.ref);
+  const reveal = vi
+    .spyOn(clients.protected, 'reveal')
+    .mockResolvedValueOnce(first)
+    .mockRejectedValueOnce(new EntitySearchRequestError(403))
+    .mockRejectedValueOnce(new Error('Response lost'));
+  act(() => result.current.edit('patient'));
+  await waitFor(() => expect(result.current.bulkEligible).toBe(3));
+  // The server installed the uncertain grant before its response was lost.
+  search.mockResolvedValue([
+    first,
+    denied,
+    uncertain,
+    already,
+    locked,
+    eligibleLater,
+  ]);
+  await act(async () => result.current.unmaskAll());
+  expect(reveal.mock.calls).toEqual([
+    [candidate.ref, undefined],
+    [denied.ref, undefined],
+    [unknown.ref, undefined],
+  ]);
+  expect(result.current.bulkOutcome).toMatchObject({
+    total: 3,
+    failed: [denied.ref, unknown.ref],
+  });
+  expect(result.current.retryEligible).toBe(1);
+  expect(result.current.query).toBe('patient');
+  expect(result.current.selected).toBeUndefined();
+  expect(result.current.formReference).toBeUndefined();
+  expect(result.current.items).toContain(already);
+  reveal.mockResolvedValueOnce(bulkGrant(denied.ref));
+  search.mockResolvedValue([
+    first,
+    bulkGrant(denied.ref),
+    uncertain,
+    already,
+    locked,
+    eligibleLater,
+  ]);
+  await act(async () => result.current.unmaskAll(true));
+  expect(reveal.mock.calls.slice(3)).toEqual([[denied.ref, undefined]]);
+  expect(result.current.bulkOutcome).toMatchObject({
+    total: 3,
+    failed: [unknown.ref],
+  });
+  expect(result.current.retryEligible).toBe(0);
+  expect(result.current.bulkEligible).toBe(1);
+});
+
+it('stops a batch on edit and revokes only the outstanding ordinary request', async () => {
+  const { result } = await setup();
+  const rows = ['first', 'second', 'third'].map(bulkMatch);
+  vi.mocked(clients.protected.search).mockImplementation(async (query) =>
+    query === 'patient' ? rows : []
+  );
+  const late = deferred<EntitySearchDetail>();
+  const reveal = vi
+    .spyOn(clients.protected, 'reveal')
+    .mockResolvedValueOnce(bulkGrant('first'))
+    .mockReturnValueOnce(late.promise);
+  const revoke = vi
+    .spyOn(clients.protected, 'remask')
+    .mockResolvedValue(masked);
+  act(() => result.current.edit('patient'));
+  await waitFor(() => expect(result.current.bulkEligible).toBe(3));
+  act(() => {
+    void result.current.unmaskAll();
+  });
+  await waitFor(() => expect(reveal).toHaveBeenCalledTimes(2));
+  act(() => result.current.edit('other'));
+  expect(result.current.bulkRunning).toBe(false);
+  await act(async () => late.resolve(bulkGrant('second')));
+  await waitFor(() => expect(revoke).toHaveBeenCalledTimes(1));
+  expect(revoke).toHaveBeenCalledWith('second', undefined);
+  expect(reveal).toHaveBeenCalledTimes(2);
+  expect(result.current.query).toBe('other');
+  expect(result.current.bulkOutcome).toBeUndefined();
+});
+
+it('stops before the next reference when a session expires between batch requests', async () => {
+  const { result, start, endSession } = await setup();
+  const time = Date.now();
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(time);
+  const rows = ['first', 'second'].map(bulkMatch);
+  vi.mocked(clients.protected.search).mockResolvedValue(rows);
+  await start();
+  const sessionDeadline = Date.parse(result.current.session!.expiresAt);
+  const reveal = vi
+    .spyOn(clients.protected, 'reveal')
+    .mockImplementation(async (ref) => {
+      clock.mockReturnValue(sessionDeadline + 1);
+      return bulkGrant(ref);
+    });
+  act(() => result.current.edit('patient'));
+  await waitFor(() => expect(result.current.bulkEligible).toBe(2));
+  await act(async () => result.current.unmaskAll());
+  expect(reveal.mock.calls).toEqual([['first', 's_picker']]);
+  expect(endSession).toHaveBeenCalledWith('s_picker');
+  expect(result.current.session).toBeUndefined();
+  expect(result.current.bulkOutcome).toBeUndefined();
+});
+
+it('ends a batch when a per-record denial is followed by a rejected session selector', async () => {
+  const { result, start } = await setup();
+  const rows = ['first', 'second'].map(bulkMatch);
+  const search = vi.mocked(clients.protected.search).mockResolvedValue(rows);
+  await start();
+  const reveal = vi
+    .spyOn(clients.protected, 'reveal')
+    .mockRejectedValue(new EntitySearchRequestError(403));
+  act(() => result.current.edit('patient'));
+  await waitFor(() => expect(result.current.bulkEligible).toBe(2));
+  search.mockImplementation(async (_query, selector) => {
+    if (selector) throw new EntitySearchRequestError(403);
+    return [];
+  });
+  vi.spyOn(clients.protected, 'remask').mockResolvedValue(masked);
+  await act(async () => result.current.unmaskAll());
+  expect(reveal.mock.calls).toEqual([['first', 's_picker']]);
+  expect(result.current.session).toBeUndefined();
+  expect(result.current.bulkOutcome).toBeUndefined();
+  expect(result.current.retryEligible).toBe(0);
+});

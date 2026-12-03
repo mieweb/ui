@@ -21,6 +21,13 @@ type RemoteResult = {
   failed: EntitySearchRemoteSource[];
 };
 
+function unexpiredRows(rows: EntitySearchRow[]) {
+  const now = Date.now();
+  return rows.filter(
+    (row) => row.expiresAt === undefined || Date.parse(row.expiresAt) > now
+  );
+}
+
 export function useDirectorySearch(
   sources: EntitySearchRemoteSource[],
   query: string,
@@ -87,10 +94,12 @@ export function useDirectorySearch(
       if (controller.signal.aborted) return;
       setResult({
         requestKey,
-        items: pages.flatMap((page, index) =>
-          sources[index] === 'protected' && search.protectedRows
-            ? search.protectedRows
-            : page.items
+        items: unexpiredRows(
+          pages.flatMap((page, index) =>
+            sources[index] === 'protected' && search.protectedRows
+              ? search.protectedRows
+              : page.items
+          )
         ),
         failed: pages.flatMap((page) =>
           page.failed && !(page.failed === 'protected' && search.protectedRows)
@@ -142,10 +151,12 @@ export function useDirectorySearch(
       return {
         ...previous,
         failed: previous.failed.filter((source) => source !== 'protected'),
-        items: sources.flatMap((source) =>
-          source === 'protected'
-            ? permitted
-            : previous.items.filter((row) => row.source === source)
+        items: unexpiredRows(
+          sources.flatMap((source) =>
+            source === 'protected'
+              ? permitted
+              : previous.items.filter((row) => row.source === source)
+          )
         ),
       };
     });
