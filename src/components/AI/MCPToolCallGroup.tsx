@@ -75,13 +75,13 @@ export interface MCPToolCallGroupLabels {
   showInput?: string;
   /** Disclosure for a failed call's full error. */
   showError: string;
-  /** Opens the menu of approval options. */
-  allow?: string;
-  /** Accessible name of the menu button beside Allow. */
-  moreAllowOptions?: string;
-  /** Approve this call only. */
+  /** Accessible name of the menu button beside "Allow once". */
+  moreApprovalOptions?: string;
+  /** Main approval button: approve this call only. */
   allowOnce: string;
-  /** Approve this call and stop asking for it. */
+  /** Tooltip on the main approval button, spelling out its scope. */
+  allowOnceHint?: string;
+  /** Menu option: stop asking for this tool for the rest of this chat. */
   allowAlways: string;
   /** Refuse the call. */
   deny: string;
@@ -93,7 +93,7 @@ export interface MCPToolCallGroupLabels {
   expiredNotice?: string;
   /** Header badge for calls that may or may not have run. */
   notConfirmed?: (count: number) => string;
-  /** Approve every tool for the rest of this chat. */
+  /** Menu option: stop asking for any tool for the rest of this chat. */
   allowAll?: string;
   /** Accessible name of the copy button next to raw output. */
   copy?: string;
@@ -163,17 +163,18 @@ export const defaultMCPToolCallGroupLabels: ResolvedLabels = {
   showResult: 'Show result',
   showInput: 'Show input',
   showError: 'Show error',
-  allow: 'Allow',
-  moreAllowOptions: 'More allow options',
+  moreApprovalOptions: 'More approval options',
   allowOnce: 'Allow once',
-  allowAlways: 'Always allow',
+  allowOnceHint:
+    'Allow this tool call once. Future calls will still ask for approval.',
+  allowAlways: 'Allow this tool for this chat',
   deny: 'Deny',
   uncertainNotice:
     'Could not confirm completion. The action may have taken effect, so check before retrying.',
   deniedNotice: "You denied this call, so it didn't run.",
   expiredNotice: "No decision was made in time, so this call didn't run.",
   notConfirmed: (count) => `${count} not confirmed`,
-  allowAll: 'Allow all tools in this chat',
+  allowAll: 'Allow all tools for this chat',
   copy: 'Copy',
   copied: 'Copied',
   arguments: 'Inputs',
@@ -752,58 +753,14 @@ function ToolCallRow({
             }}
           >
             {(onApprove || onApproveAll) && (
-              <div role="group" className="inline-flex">
-                {onApprove && (
-                  <Button
-                    size="sm"
-                    className="rounded-e-none"
-                    title={labels.allowOnce}
-                    onClick={() =>
-                      void act(() => onApprove(toolCall, { always: false }))
-                    }
-                    disabled={acting}
-                    isLoading={acting}
-                  >
-                    {labels.allow}
-                  </Button>
-                )}
-                <Dropdown
-                  placement="bottom-start"
-                  disabled={acting}
-                  trigger={
-                    <Button
-                      size="sm"
-                      aria-label={labels.moreAllowOptions}
-                      className={cn(
-                        'px-2',
-                        onApprove && 'rounded-s-none border-s border-s-white/40'
-                      )}
-                      disabled={acting}
-                    >
-                      <ChevronDown aria-hidden="true" className="h-3.5 w-3.5" />
-                    </Button>
-                  }
-                >
-                  {onApprove && (
-                    <DropdownItem
-                      disabled={acting}
-                      onClick={() =>
-                        void act(() => onApprove(toolCall, { always: true }))
-                      }
-                    >
-                      {labels.allowAlways}
-                    </DropdownItem>
-                  )}
-                  {onApproveAll && (
-                    <DropdownItem
-                      disabled={acting}
-                      onClick={() => void act(() => onApproveAll(toolCall))}
-                    >
-                      {labels.allowAll}
-                    </DropdownItem>
-                  )}
-                </Dropdown>
-              </div>
+              <ApprovalButtons
+                toolCall={toolCall}
+                labels={labels}
+                acting={acting}
+                act={act}
+                onApprove={onApprove}
+                onApproveAll={onApproveAll}
+              />
             )}
             {onDeny && (
               <Button
@@ -823,6 +780,144 @@ function ToolCallRow({
 }
 
 // ============================================================================
+// Approval buttons
+// ============================================================================
+
+interface ApprovalButtonsProps {
+  toolCall: MCPToolCall;
+  labels: ResolvedLabels;
+  acting: boolean;
+  act: (action: () => void | Promise<void>) => Promise<void>;
+  onApprove?: MCPToolCallGroupProps['onApprove'];
+  onApproveAll?: MCPToolCallGroupProps['onApproveAll'];
+}
+
+/**
+ * "Allow once" joined to a chevron that opens the broader, chat-scoped
+ * options. The menu follows the WAI-ARIA menu-button pattern: opening it by
+ * keyboard focuses the first option, arrows move between options, and Escape
+ * returns focus to the chevron.
+ */
+function ApprovalButtons({
+  toolCall,
+  labels,
+  acting,
+  act,
+  onApprove,
+  onApproveAll,
+}: ApprovalButtonsProps) {
+  const [menuOpen, setMenuOpen] = React.useState(false);
+  const chevronRef = React.useRef<HTMLButtonElement>(null);
+  const focusFirstRef = React.useRef(false);
+  const menuItems = () => {
+    const id = chevronRef.current?.getAttribute('aria-controls');
+    const menu = id ? document.getElementById(id) : null;
+    return Array.from(
+      menu?.querySelectorAll<HTMLElement>(
+        '[role="menuitem"]:not([disabled])'
+      ) ?? []
+    );
+  };
+
+  React.useEffect(() => {
+    if (!menuOpen || !focusFirstRef.current) return;
+    focusFirstRef.current = false;
+    const frame = requestAnimationFrame(() => menuItems()[0]?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [menuOpen]);
+
+  const onMenuOpenChange = (open: boolean) => {
+    const focusWasInMenu = menuItems().includes(
+      document.activeElement as HTMLElement
+    );
+    setMenuOpen(open);
+    if (!open && focusWasInMenu) chevronRef.current?.focus();
+  };
+
+  const onMenuKeyDown = (event: React.KeyboardEvent) => {
+    const items = menuItems();
+    if (items.length === 0) return;
+    const index = items.indexOf(document.activeElement as HTMLElement);
+    const next = {
+      ArrowDown: (index + 1) % items.length,
+      ArrowUp: (index - 1 + items.length) % items.length,
+      Home: 0,
+      End: items.length - 1,
+    }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    items[next].focus();
+  };
+
+  return (
+    <div role="group" className="inline-flex">
+      {onApprove && (
+        <Button
+          size="sm"
+          className="rounded-e-none"
+          title={labels.allowOnceHint}
+          onClick={() => void act(() => onApprove(toolCall, { always: false }))}
+          disabled={acting}
+          isLoading={acting}
+        >
+          {labels.allowOnce}
+        </Button>
+      )}
+      <Dropdown
+        placement="bottom-start"
+        disabled={acting}
+        open={menuOpen}
+        onOpenChange={onMenuOpenChange}
+        trigger={
+          <Button
+            ref={chevronRef}
+            size="sm"
+            aria-label={labels.moreApprovalOptions}
+            className={cn(
+              'px-2',
+              onApprove && 'rounded-s-none border-s border-s-white/40'
+            )}
+            disabled={acting}
+            onKeyDown={(event) => {
+              if (['ArrowDown', 'Enter', ' '].includes(event.key)) {
+                focusFirstRef.current = true;
+              }
+              if (event.key === 'ArrowDown' && !menuOpen) {
+                event.preventDefault();
+                setMenuOpen(true);
+              }
+            }}
+          >
+            <ChevronDown aria-hidden="true" className="h-3.5 w-3.5" />
+          </Button>
+        }
+      >
+        <div role="none" onKeyDown={onMenuKeyDown}>
+          {onApprove && (
+            <DropdownItem
+              disabled={acting}
+              onClick={() =>
+                void act(() => onApprove(toolCall, { always: true }))
+              }
+            >
+              {labels.allowAlways}
+            </DropdownItem>
+          )}
+          {onApproveAll && (
+            <DropdownItem
+              disabled={acting}
+              onClick={() => void act(() => onApproveAll(toolCall))}
+            >
+              {labels.allowAll}
+            </DropdownItem>
+          )}
+        </div>
+      </Dropdown>
+    </div>
+  );
+}
+
+// ============================================================================
 // Group
 // ============================================================================
 
@@ -830,9 +925,10 @@ export interface MCPToolCallGroupProps {
   /** The calls in this run, in the order they were made. */
   toolCalls: MCPToolCall[];
   /**
-   * Approve a call that is `awaiting-approval`. `always` is true for "Always
-   * allow". The row shows a busy state until the returned promise settles;
-   * report failures yourself (a toast, for example).
+   * Approve a call that is `awaiting-approval`. `always` is false for the main
+   * "Allow once" button and true for "Allow this tool for this chat". The row
+   * shows a busy state until the returned promise settles; report failures
+   * yourself (a toast, for example). The host enforces what was granted.
    */
   onApprove?: (
     toolCall: MCPToolCall,
@@ -840,7 +936,11 @@ export interface MCPToolCallGroupProps {
   ) => void | Promise<void>;
   /** Deny a call that is `awaiting-approval`. */
   onDeny?: (toolCall: MCPToolCall) => void | Promise<void>;
-  /** Approve this call and every other tool for the rest of the chat. */
+  /**
+   * "Allow all tools for this chat": approve this call and stop asking for
+   * any tool for the rest of the chat. Shown in the chevron menu only when
+   * given; the host decides and enforces what "all tools" covers.
+   */
   onApproveAll?: (toolCall: MCPToolCall) => void | Promise<void>;
   /** Intercept clicks on a result's `link` and `resources`. */
   onLinkClick?: (link: MCPResourceLink) => void;

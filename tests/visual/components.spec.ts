@@ -1068,7 +1068,7 @@ test.describe('Visual Regression Tests - Core Components', () => {
         page.getByText('ENOENT: no such file or directory, open notes.txt')
       ).toBeVisible();
       await expect(
-        page.getByRole('button', { name: 'Allow', exact: true })
+        page.getByRole('button', { name: 'Allow once', exact: true })
       ).toBeVisible();
 
       // The status badge sits at the row's inline end: physically right of
@@ -1187,7 +1187,7 @@ test.describe('Visual Regression Tests - Core Components', () => {
       const rows = page.locator("[data-slot='ai-tool-call-row']");
       await expect(rows).toHaveCount(3);
       await expect(
-        page.getByRole('button', { name: 'Allow', exact: true })
+        page.getByRole('button', { name: 'Allow once', exact: true })
       ).toBeVisible();
 
       const longName = 'Read src/components/AI/MCPToolCallGroup.tsx';
@@ -1270,7 +1270,7 @@ test.describe('Visual Regression Tests - Core Components', () => {
       await expect(page.getByText('Provider notes:')).toBeVisible();
       await expect(page.getByText('Host name', { exact: true })).toBeVisible();
       await expect(
-        page.getByRole('button', { name: 'Allow', exact: true })
+        page.getByRole('button', { name: 'Allow once', exact: true })
       ).toBeVisible();
       if (viewport) {
         const scrollWidth = await page.evaluate(

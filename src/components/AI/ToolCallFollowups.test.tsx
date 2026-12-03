@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { renderWithTheme } from '../../test/test-utils';
 import { ToolCallDisplay } from './MCPToolCall';
 import { MCPToolCallGroup } from './MCPToolCallGroup';
@@ -127,7 +127,7 @@ describe('review follow-ups', () => {
       />
     );
     expect(
-      screen.getByRole('button', { name: 'More allow options' })
+      screen.getByRole('button', { name: 'More approval options' })
     ).toBeInTheDocument();
   });
 
@@ -161,7 +161,7 @@ describe('MCPToolCallGroup allow-all-tools option', () => {
     renderWithTheme(
       <MCPToolCallGroup toolCalls={[pending]} onApprove={onApprove} />
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Allow' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Allow once' }));
     expect(onApprove).toHaveBeenCalledWith(pending, { always: false });
   });
   it('hands the call to onApproveAll, not onApprove', () => {
@@ -174,9 +174,11 @@ describe('MCPToolCallGroup allow-all-tools option', () => {
         onApproveAll={onApproveAll}
       />
     );
-    fireEvent.click(screen.getByRole('button', { name: 'More allow options' }));
     fireEvent.click(
-      screen.getByRole('menuitem', { name: 'Allow all tools in this chat' })
+      screen.getByRole('button', { name: 'More approval options' })
+    );
+    fireEvent.click(
+      screen.getByRole('menuitem', { name: 'Allow all tools for this chat' })
     );
     expect(onApproveAll).toHaveBeenCalledTimes(1);
     expect(onApprove).not.toHaveBeenCalled();
@@ -189,8 +191,50 @@ describe('MCPToolCallGroup allow-all-tools option', () => {
         onApprove={() => {}}
       />
     );
-    fireEvent.click(screen.getByRole('button', { name: 'More allow options' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'More approval options' })
+    );
     expect(screen.queryByRole('menuitem', { name: /Allow all/ })).toBeNull();
+  });
+
+  it('spells out the one-time scope on the main button', () => {
+    renderWithTheme(
+      <MCPToolCallGroup
+        toolCalls={[call({ status: 'awaiting-approval' })]}
+        onApprove={() => {}}
+      />
+    );
+    expect(screen.getByRole('button', { name: 'Allow once' })).toHaveAttribute(
+      'title',
+      'Allow this tool call once. Future calls will still ask for approval.'
+    );
+  });
+
+  it('supports keyboard use of the approval menu', async () => {
+    renderWithTheme(
+      <MCPToolCallGroup
+        toolCalls={[call({ status: 'awaiting-approval' })]}
+        onApprove={() => {}}
+        onApproveAll={() => {}}
+      />
+    );
+    const chevron = screen.getByRole('button', {
+      name: 'More approval options',
+    });
+    chevron.focus();
+    fireEvent.keyDown(chevron, { key: 'ArrowDown' });
+    const [tool, all] = await screen.findAllByRole('menuitem');
+    await waitFor(() => expect(tool).toHaveFocus());
+
+    fireEvent.keyDown(tool, { key: 'ArrowDown' });
+    expect(all).toHaveFocus();
+    fireEvent.keyDown(all, { key: 'ArrowDown' });
+    expect(tool).toHaveFocus();
+    fireEvent.keyDown(tool, { key: 'End' });
+    expect(all).toHaveFocus();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(chevron).toHaveFocus();
   });
 });
 

@@ -146,7 +146,7 @@ describe('MCPToolCallGroup', () => {
         <button type="button">Elsewhere</button>
       </>
     );
-    act(() => screen.getByRole('button', { name: 'Allow' }).focus());
+    act(() => screen.getByRole('button', { name: 'Allow once' }).focus());
 
     rerender(
       <>
@@ -275,7 +275,9 @@ describe('MCPToolCallGroup', () => {
     fireEvent.click(header());
 
     expect(header()).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.getByRole('button', { name: 'Allow' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Allow once' })
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Deny' })).toBeInTheDocument();
   });
 
@@ -291,8 +293,12 @@ describe('MCPToolCallGroup', () => {
       />
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'More allow options' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Always allow' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'More approval options' })
+    );
+    fireEvent.click(
+      screen.getByRole('menuitem', { name: 'Allow this tool for this chat' })
+    );
     expect(onApprove).toHaveBeenCalledWith(pending, { always: true });
 
     // The row stays busy until the callback settles.
@@ -323,7 +329,7 @@ describe('MCPToolCallGroup', () => {
       <MCPToolCallGroup toolCalls={[call('a', 'awaiting-approval')]} />
     );
 
-    expect(screen.queryByRole('button', { name: 'Allow' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull();
   });
 
   it('honours a manual expand until the group changes again', () => {
