@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   EntitySearch,
   type EntitySearchItem,
@@ -36,6 +36,28 @@ function props(): EntitySearchProps {
     onSelect: vi.fn(),
   };
 }
+
+function simulateViewport(initialWidth: number) {
+  let width = initialWidth;
+  const events = new globalThis.EventTarget();
+  const base = window.matchMedia.bind(window);
+  vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
+    ...base(query),
+    matches:
+      query === '(max-width: 639px)'
+        ? width < 640
+        : query === '(min-width: 1024px)' && width >= 1024,
+    addEventListener: events.addEventListener.bind(events),
+    removeEventListener: events.removeEventListener.bind(events),
+  }));
+  return (nextWidth: number) =>
+    act(() => {
+      width = nextWidth;
+      events.dispatchEvent(new Event('change'));
+    });
+}
+
+afterEach(() => vi.restoreAllMocks());
 
 describe('EntitySearch', () => {
   it('respects supplied order, masked labels and source-scoped selection', () => {
@@ -216,6 +238,130 @@ describe('EntitySearch', () => {
     rerender(<EntitySearch {...input} items={[]} onAdd={onAdd} />);
     fireEvent.click(screen.getByRole('button', { name: 'Add contact' }));
     expect(onAdd).toHaveBeenCalledWith('Patel');
+  });
+
+  it('opens one compact options group and sends the existing query to one-tap Add', () => {
+    simulateViewport(390);
+    const input = props();
+    const add = vi.fn();
+    const command = vi.fn();
+    render(
+      <EntitySearch
+        {...input}
+        onAdd={add}
+        actions={<button onClick={command}>Break Glass</button>}
+      />
+    );
+    const more = screen.getByRole('button', { name: 'More options' });
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('combobox', { name: 'Directory' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add contact' }));
+    expect(add).toHaveBeenCalledExactlyOnceWith('Patel');
+    fireEvent.click(more);
+    const panel = within(screen.getByRole('group', { name: 'More options' }));
+    expect(more).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.change(panel.getByRole('combobox', { name: 'Directory' }), {
+      target: { value: 'protected' },
+    });
+    expect(input.onSourceChange).toHaveBeenCalledExactlyOnceWith('protected');
+    expect(more).toHaveFocus();
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(more);
+    fireEvent.click(screen.getByRole('button', { name: 'Break Glass' }));
+    expect(command).toHaveBeenCalledOnce();
+    expect(more).toHaveFocus();
+    expect(screen.queryByRole('group', { name: 'More options' })).toBeNull();
+    fireEvent.click(more);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('keeps host selections open and omits More when there is nothing to configure', () => {
+    simulateViewport(320);
+    const input = {
+      ...props(),
+      sources: [{ id: 'local', label: 'Local' }],
+      source: 'local',
+    };
+    const { rerender } = render(
+      <EntitySearch {...input} items={[]} actions={<>{false}</>} />
+    );
+    expect(screen.queryByRole('button', { name: 'More options' })).toBeNull();
+    expect(
+      screen.getByText('Local', {
+        selector: '[data-slot="entity-search-active-source"]',
+      })
+    ).toBeVisible();
+    const permission = (
+      <select aria-label="Contacts permission" defaultValue="limited">
+        <option value="limited">Limited</option>
+        <option value="all">Full</option>
+      </select>
+    );
+    rerender(
+      <EntitySearch
+        {...input}
+        actions={permission}
+        labels={{ moreOptions: 'خيارات إضافية' }}
+      />
+    );
+    const more = screen.getByRole('button', { name: 'خيارات إضافية' });
+    fireEvent.click(more);
+    const select = screen.getByRole('combobox', {
+      name: 'Contacts permission',
+    });
+    fireEvent.change(select, { target: { value: 'all' } });
+    expect(more).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(more);
+    fireEvent.click(more);
+    expect(
+      screen.getByRole('combobox', { name: 'Contacts permission' })
+    ).toHaveValue('all');
+    fireEvent.mouseDown(document.body);
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('changes the source presentation as the viewport, mode and number of sources change', () => {
+    const resize = simulateViewport(390);
+    const input = props();
+    const { rerender } = render(<EntitySearch {...input} />);
+    const search = screen.getByRole('searchbox', { name: 'Search contacts' });
+    fireEvent.click(screen.getByRole('button', { name: 'More options' }));
+    resize(1200);
+    const group = within(screen.getByRole('radiogroup', { name: 'Directory' }));
+    expect(group.getByRole('radio', { name: 'All' })).toBeChecked();
+    fireEvent.click(group.getByRole('radio', { name: 'Protected' }));
+    expect(input.onSourceChange).toHaveBeenCalledExactlyOnceWith('protected');
+    expect(search).toHaveValue('Patel');
+    resize(390);
+    expect(
+      screen.getByRole('button', { name: 'More options' })
+    ).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+    resize(768);
+    expect(
+      screen.getByRole('combobox', { name: 'Directory' })
+    ).toBeInTheDocument();
+    resize(1200);
+    rerender(
+      <EntitySearch
+        {...input}
+        sources={Array.from({ length: 7 }, (_, n) => ({
+          id: String(n),
+          label: String(n),
+        }))}
+      />
+    );
+    expect(
+      screen.getByRole('combobox', { name: 'Directory' })
+    ).toBeInTheDocument();
+    rerender(<EntitySearch {...input} mode="picker" />);
+    expect(
+      screen.getByRole('combobox', { name: 'Directory' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('combobox', { name: 'Search contacts' })
+    ).toHaveValue('Patel');
   });
 
   it('passes a masked surname match through the picker and supports keyboard selection', () => {

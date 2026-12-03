@@ -1,0 +1,324 @@
+import * as React from 'react';
+import {
+  ChevronDown,
+  Ellipsis,
+  ListFilter,
+  Search,
+  UserRoundPlus,
+} from 'lucide-react';
+import { useClickOutside } from '../../hooks/useClickOutside';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
+import { cn } from '../../utils/cn';
+import { Button } from '../Button';
+import { inputVariants } from '../Input';
+import type { EntitySearchLabels, EntitySearchProps } from './EntitySearch';
+
+const compactWidth = '(max-width: 639px)';
+const wideWidth = '(min-width: 1024px)';
+
+function subscribeToWidth(notify: () => void) {
+  const widths = [compactWidth, wideWidth].map((query) =>
+    window.matchMedia(query)
+  );
+  for (const width of widths) width.addEventListener('change', notify);
+  return () => {
+    for (const width of widths) width.removeEventListener('change', notify);
+  };
+}
+
+function getWidth() {
+  if (window.matchMedia(compactWidth).matches) return 'compact';
+  return window.matchMedia(wideWidth).matches ? 'wide' : 'standard';
+}
+
+const serverWidth = () => 'standard' as const;
+
+function hasActions(children: React.ReactNode): boolean {
+  return React.Children.toArray(children).some((child) =>
+    React.isValidElement<{ children?: React.ReactNode }>(child) &&
+    child.type === React.Fragment
+      ? hasActions(child.props.children)
+      : true
+  );
+}
+
+type Props = Pick<
+  EntitySearchProps,
+  'sources' | 'source' | 'onSourceChange' | 'onAdd' | 'query' | 'actions'
+> & {
+  labels: EntitySearchLabels;
+  picker: boolean;
+  className?: string;
+  children: React.ReactNode;
+};
+
+export function EntitySearchToolbar({
+  sources,
+  source,
+  onSourceChange,
+  onAdd,
+  query,
+  actions,
+  labels,
+  picker,
+  className,
+  children,
+}: Props) {
+  // Hydrate the same standard toolbar rendered on the server before selecting a layout.
+  const width = React.useSyncExternalStore(
+    subscribeToWidth,
+    getWidth,
+    serverWidth
+  );
+  const compact = width === 'compact';
+  const useRadios =
+    !picker && width === 'wide' && sources.length >= 2 && sources.length <= 6;
+  const hasSource = compact ? sources.length > 1 : sources.length > 0;
+  const hasOptions = hasSource || hasActions(actions);
+  const [open, setOpen] = React.useState(false);
+  const expanded = compact && hasOptions && open;
+  const panelId = React.useId();
+  const sourceId = React.useId();
+  const trigger = React.useRef<HTMLButtonElement>(null);
+  const options = React.useRef<HTMLDivElement>(null);
+  const optionsFocused = React.useRef(false);
+  const previousWidth = React.useRef(width);
+  const more = labels.moreOptions ?? 'More options';
+
+  function closeOptions() {
+    setOpen(false);
+    trigger.current?.focus({ preventScroll: true });
+  }
+  useEscapeKey(closeOptions, expanded, options);
+  const dismissRefs = React.useMemo(() => [trigger, options], []);
+  useClickOutside(dismissRefs, () => setOpen(false), expanded);
+  React.useEffect(() => {
+    if (!hasOptions || !compact) setOpen(false);
+    if (previousWidth.current !== width && optionsFocused.current) {
+      const focus = compact
+        ? trigger.current
+        : options.current?.querySelector<HTMLElement>(
+            'input:checked, select, button'
+          );
+      focus?.focus({ preventScroll: true });
+    }
+    previousWidth.current = width;
+  }, [width, compact, hasOptions]);
+
+  const sourceSelect = hasSource && !useRadios && (
+    <div
+      data-slot="entity-search-source"
+      className="relative min-w-0 flex-[1_1_8rem]"
+    >
+      <label
+        htmlFor={sourceId}
+        className={
+          compact
+            ? 'text-muted-foreground mb-1 block text-xs font-semibold'
+            : 'sr-only'
+        }
+      >
+        {labels.source}
+      </label>
+      <div className="relative">
+        <ListFilter
+          aria-hidden
+          className="text-muted-foreground pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2"
+        />
+        <select
+          id={sourceId}
+          value={source}
+          onChange={(event) => {
+            if (expanded) closeOptions();
+            onSourceChange(event.currentTarget.value);
+          }}
+          className={cn(inputVariants(), 'min-h-11 appearance-none ps-10 pe-9')}
+        >
+          {sources.map((entry) => (
+            <option key={entry.id} value={entry.id}>
+              {entry.label}
+            </option>
+          ))}
+        </select>
+        <ChevronDown
+          aria-hidden
+          className="text-muted-foreground pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2"
+        />
+      </div>
+    </div>
+  );
+  const addAvailable = onAdd && (compact || !picker);
+  return (
+    <div
+      data-slot="entity-search-controls"
+      onFocusCapture={(event) => {
+        optionsFocused.current =
+          Boolean(trigger.current?.contains(event.target)) ||
+          Boolean(options.current?.contains(event.target));
+      }}
+      onBlurCapture={(event) => {
+        if (
+          event.relatedTarget &&
+          !event.currentTarget.contains(event.relatedTarget)
+        ) {
+          optionsFocused.current = false;
+          if (expanded) setOpen(false);
+        }
+      }}
+      className={cn(
+        'bg-background flex flex-wrap items-end gap-2',
+        compact && 'flex-col-reverse items-stretch',
+        compact &&
+          !picker &&
+          'border-border sticky z-10 order-last mt-auto border-t py-2',
+        className
+      )}
+      style={
+        compact && !picker
+          ? {
+              bottom:
+                'var(--entity-search-dock-bottom, var(--mieweb-keyboard-inset, 0px))',
+              paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))',
+            }
+          : undefined
+      }
+    >
+      <div
+        data-slot="entity-search-bar"
+        className={
+          compact
+            ? 'border-input bg-background focus-within:border-ring flex w-full min-w-0 items-center rounded-full border px-1 shadow-sm'
+            : 'contents'
+        }
+      >
+        <div
+          data-slot="entity-search-query"
+          className={
+            compact
+              ? 'flex min-w-0 flex-1 items-center'
+              : 'relative min-w-0 flex-[2_1_12rem]'
+          }
+        >
+          <Search
+            aria-hidden
+            className={cn(
+              'text-muted-foreground pointer-events-none size-4 shrink-0',
+              compact
+                ? 'ms-3'
+                : 'absolute start-3 top-1/2 z-10 -translate-y-1/2'
+            )}
+          />
+          <div className="min-w-0 flex-1">{children}</div>
+        </div>
+        {addAvailable && (
+          <Button
+            type="button"
+            data-action="add"
+            aria-label={labels.add}
+            title={compact ? labels.add : undefined}
+            variant={compact ? 'ghost' : 'primary'}
+            size={compact ? 'icon' : 'md'}
+            className={
+              compact
+                ? 'text-primary-800 dark:text-primary-200 size-11 min-h-11 min-w-11 shrink-0 rounded-full'
+                : 'h-auto min-h-11 px-3 py-2 text-sm [&_[data-slot=button-label]]:whitespace-normal'
+            }
+            leftIcon={
+              !compact ? (
+                <UserRoundPlus aria-hidden className="size-4" />
+              ) : undefined
+            }
+            onClick={(event) => {
+              setOpen(false);
+              event.currentTarget.focus({ preventScroll: true });
+              onAdd(query);
+            }}
+          >
+            {compact ? <UserRoundPlus aria-hidden size={19} /> : labels.add}
+          </Button>
+        )}
+        {compact && hasOptions && (
+          <Button
+            type="button"
+            ref={trigger}
+            variant="ghost"
+            size="icon"
+            data-action="more"
+            aria-label={more}
+            title={more}
+            aria-expanded={expanded}
+            aria-controls={panelId}
+            className={cn(
+              'text-foreground size-11 min-h-11 min-w-11 shrink-0 rounded-full',
+              expanded && 'bg-muted'
+            )}
+            onClick={(event) => {
+              event.currentTarget.focus({ preventScroll: true });
+              setOpen(!expanded);
+            }}
+          >
+            <Ellipsis aria-hidden size={20} />
+          </Button>
+        )}
+      </div>
+      <div
+        ref={options}
+        id={panelId}
+        role={compact && hasOptions ? 'group' : undefined}
+        aria-label={compact && hasOptions ? more : undefined}
+        hidden={compact && !expanded}
+        data-slot="entity-search-options"
+        className={
+          compact
+            ? expanded
+              ? 'border-border bg-background flex max-h-[45dvh] flex-wrap items-end gap-2 overflow-y-auto rounded-xl border p-2 shadow-md [&_button]:min-h-11 [&_select]:min-h-11'
+              : 'hidden'
+            : 'contents'
+        }
+        onClickCapture={(event) => {
+          const target = event.target;
+          if (
+            !expanded ||
+            !(target instanceof Element) ||
+            !event.currentTarget.contains(target)
+          )
+            return;
+          // A host command may immediately open a dialog. Its return target must survive closing this disclosure.
+          if (
+            target.closest(
+              'button:not([aria-haspopup]), a[href], [role="button"]:not([aria-haspopup])'
+            )
+          )
+            closeOptions();
+        }}
+      >
+        {sourceSelect}
+        {actions}
+        {useRadios && (
+          <div
+            role="radiogroup"
+            aria-label={labels.source}
+            data-slot="entity-search-sources"
+            className="flex w-full min-w-0 basis-full flex-wrap gap-1"
+          >
+            {sources.map((entry) => (
+              <label key={entry.id} className="relative max-w-full min-w-0">
+                <input
+                  type="radio"
+                  name={sourceId}
+                  value={entry.id}
+                  checked={source === entry.id}
+                  onChange={() => onSourceChange(entry.id)}
+                  className="peer absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                />
+                <span className="border-border text-muted-foreground peer-checked:border-primary-800 peer-checked:bg-primary-800 peer-focus-visible:ring-ring inline-flex min-h-11 max-w-full items-center rounded-full border px-4 py-1 text-sm font-semibold break-words peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-offset-2">
+                  {entry.label}
+                </span>
+              </label>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

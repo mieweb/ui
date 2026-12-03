@@ -4,21 +4,18 @@ import * as React from 'react';
 import {
   AlertCircle,
   Building2,
-  ChevronDown,
   ChevronRight,
-  ListFilter,
   LoaderCircle,
   LockKeyhole,
-  Search,
   SearchX,
-  UserRoundPlus,
 } from 'lucide-react';
 import { cn } from '../../utils/cn';
 import { Autocomplete } from '../Autocomplete';
 import { Avatar } from '../Avatar';
 import { Badge } from '../Badge';
 import { Button } from '../Button';
-import { Input, inputVariants } from '../Input';
+import { Input } from '../Input';
+import { EntitySearchToolbar } from './EntitySearchToolbar';
 import { createPersonFormatter } from './personDemographics';
 
 /** A view the host is authorized to display. References are local to a source. */
@@ -49,6 +46,7 @@ export interface EntitySearchLabels {
   search: string;
   placeholder?: string;
   source: string;
+  moreOptions?: string;
   results: string;
   add: string;
   retry: string;
@@ -63,6 +61,7 @@ export interface EntitySearchLabels {
 export const defaultEntitySearchLabels: EntitySearchLabels = {
   search: 'Search contacts',
   source: 'Directory',
+  moreOptions: 'More options',
   results: 'Search results',
   add: 'Add contact',
   retry: 'Try again',
@@ -139,11 +138,14 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
       () => createPersonFormatter(lang, 'medium'),
       [lang]
     );
-    const sourceId = React.useId();
     const displayNames = React.useMemo(
       () => new Map(sources.map((entry) => [entry.id, entry.label])),
       [sources]
     );
+    const activeScope =
+      sources.length === 1 || source !== sources[0]?.id
+        ? displayNames.get(source)
+        : undefined;
     const status = loading
       ? text.loading
       : items.length
@@ -273,101 +275,48 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
         )}
         {...rest}
       >
-        <div
-          data-slot="entity-search-controls"
-          className={cn(
-            'bg-background flex flex-wrap items-end gap-2',
-            !picker &&
-              'max-sm:border-border max-sm:sticky max-sm:bottom-[var(--mieweb-keyboard-inset,0px)] max-sm:z-10 max-sm:order-last max-sm:mt-auto max-sm:grid max-sm:grid-cols-2 max-sm:border-t max-sm:py-2 max-sm:pb-[max(0.5rem,env(safe-area-inset-bottom))]',
-            classNames?.controls
-          )}
+        <EntitySearchToolbar
+          picker={picker}
+          sources={sources}
+          source={source}
+          onSourceChange={onSourceChange}
+          onAdd={onAdd}
+          query={query}
+          actions={actions}
+          labels={text}
+          className={classNames?.controls}
         >
-          <div
-            data-slot="entity-search-query"
-            className="relative min-w-0 flex-[2_1_12rem]"
-          >
-            <Search
-              aria-hidden
-              className="text-muted-foreground pointer-events-none absolute start-3 top-1/2 z-10 size-4 -translate-y-1/2"
+          {picker ? (
+            <Autocomplete
+              items={items}
+              getItemKey={itemKey}
+              renderItem={rowContent}
+              value={query}
+              onValueChange={onQueryChange}
+              onSelect={onSelect}
+              clearOnSelect={false}
+              minQueryLength={0}
+              aria-label={text.search}
+              placeholder={text.placeholder ?? text.search}
+              inputClassName="min-h-11 ps-10 max-sm:rounded-none max-sm:border-0 max-sm:bg-transparent max-sm:px-2 max-sm:focus:ring-0"
+              inputProps={{ dir: 'auto', spellCheck: false }}
+              createLabel={onAdd ? () => text.add : undefined}
+              onCreate={onAdd}
             />
-            {picker ? (
-              <Autocomplete
-                items={items}
-                getItemKey={itemKey}
-                renderItem={rowContent}
-                value={query}
-                onValueChange={onQueryChange}
-                onSelect={onSelect}
-                clearOnSelect={false}
-                minQueryLength={0}
-                aria-label={text.search}
-                placeholder={text.placeholder ?? text.search}
-                inputClassName="min-h-11 ps-10"
-                inputProps={{ dir: 'auto', spellCheck: false }}
-                createLabel={onAdd ? () => text.add : undefined}
-                onCreate={onAdd}
-              />
-            ) : (
-              <Input
-                type="search"
-                dir="auto"
-                aria-label={text.search}
-                placeholder={text.placeholder ?? text.search}
-                value={query}
-                onChange={(event) => onQueryChange(event.currentTarget.value)}
-                autoComplete="off"
-                spellCheck={false}
-                className="min-h-11 ps-10"
-              />
-            )}
-          </div>
-          {sources.length > 0 && (
-            <div
-              data-slot="entity-search-source"
-              className="relative min-w-0 flex-[1_1_8rem]"
-            >
-              <label htmlFor={sourceId} className="sr-only">
-                {text.source}
-              </label>
-              <ListFilter
-                aria-hidden
-                className="text-muted-foreground pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2"
-              />
-              <select
-                id={sourceId}
-                value={source}
-                onChange={(event) => onSourceChange(event.currentTarget.value)}
-                className={cn(
-                  inputVariants(),
-                  'min-h-11 appearance-none ps-10 pe-9'
-                )}
-              >
-                {sources.map((entry) => (
-                  <option key={entry.id} value={entry.id}>
-                    {entry.label}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown
-                aria-hidden
-                className="text-muted-foreground pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2"
-              />
-            </div>
+          ) : (
+            <Input
+              type="search"
+              dir="auto"
+              aria-label={text.search}
+              placeholder={text.placeholder ?? text.search}
+              value={query}
+              onChange={(event) => onQueryChange(event.currentTarget.value)}
+              autoComplete="off"
+              spellCheck={false}
+              className="min-h-11 ps-10 max-sm:rounded-none max-sm:border-0 max-sm:bg-transparent max-sm:px-2 max-sm:focus:ring-0"
+            />
           )}
-          {!picker && onAdd && (
-            <Button
-              type="button"
-              variant="primary"
-              data-action="add"
-              className="h-auto min-h-11 px-3 py-2 text-sm [&_[data-slot=button-label]]:whitespace-normal"
-              leftIcon={<UserRoundPlus aria-hidden className="size-4" />}
-              onClick={() => onAdd(query)}
-            >
-              {text.add}
-            </Button>
-          )}
-          {actions}
-        </div>
+        </EntitySearchToolbar>
         <div
           data-slot="entity-search-summary"
           data-empty={(!items.length && !error && !picker) || undefined}
@@ -393,6 +342,16 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
             ))}
           {!picker && items.length > 0 && (
             <h2 className="font-semibold">{text.results}</h2>
+          )}
+          {activeScope && (
+            <Badge
+              size="sm"
+              variant="secondary"
+              data-slot="entity-search-active-source"
+              className="min-w-0 break-words sm:hidden"
+            >
+              {activeScope}
+            </Badge>
           )}
           <p
             role="status"
