@@ -66,49 +66,55 @@ function SelectedChart({
       aria-live="polite"
       aria-atomic="true"
     >
-      <Avatar
-        size="lg"
-        aria-hidden={!visible || !detail.photoUrl || undefined}
-        alt={visible ? detail.label : ''}
-        src={visible ? detail.photoUrl : undefined}
-        name={visible ? detail.label : undefined}
-        fallback={visible ? undefined : <LockKeyhole className="size-5" />}
-        className={
-          visible ? 'shrink-0' : 'bg-warning-100 text-warning-900 shrink-0'
-        }
-      />
-      <div className="chart-field__demographics grid min-w-0 gap-1 text-sm">
-        <p className="text-foreground font-medium">
-          {copy.protected}
-          {!visible && ' · ' + copy.masked}
-        </p>
-        {(age || birthDate) && (
-          <dl className="chart-field__facts flex flex-wrap gap-x-4 gap-y-1">
-            {age && (
-              <div>
-                <dt>{copy.age}</dt> <dd>{age}</dd>
-              </div>
-            )}
-            {birthDate && (
+      <div className="chart-field__profile">
+        <Avatar
+          size="lg"
+          aria-hidden={!visible || !detail.photoUrl || undefined}
+          alt={visible ? detail.label : ''}
+          src={visible ? detail.photoUrl : undefined}
+          name={visible ? detail.label : undefined}
+          fallback={visible ? undefined : <LockKeyhole className="size-5" />}
+          className={
+            visible ? 'shrink-0' : 'bg-warning-100 text-warning-900 shrink-0'
+          }
+        />
+        <div className="chart-field__demographics grid min-w-0 gap-1 text-sm">
+          <p className="text-foreground font-medium">
+            {copy.protected}
+            {!visible && ' · ' + copy.masked}
+          </p>
+          {birthDate && (
+            <dl>
               <div>
                 <dt>{copy.birthDate}</dt>{' '}
                 <dd>
                   <time dateTime={detail.birthDate}>{birthDate}</time>
                 </dd>
               </div>
-            )}
-          </dl>
-        )}
-        {!visible && !detail.canReveal && (
-          <p className="text-muted-foreground text-xs">{copy.maskedOnly}</p>
-        )}
-        {showExpiry && detail.expiresAt && (
-          <p className="text-muted-foreground text-xs">
-            <AccessExpiry copy={copy} at={detail.expiresAt} locale={locale} />
-          </p>
-        )}
+            </dl>
+          )}
+          {!visible && !detail.canReveal && (
+            <p className="text-muted-foreground text-xs">{copy.maskedOnly}</p>
+          )}
+          {showExpiry && detail.expiresAt && (
+            <p className="text-muted-foreground text-xs">
+              <AccessExpiry copy={copy} at={detail.expiresAt} locale={locale} />
+            </p>
+          )}
+        </div>
       </div>
-      {action}
+      {(age || action) && (
+        <div className="chart-field__age-access">
+          {age && (
+            <dl>
+              <div>
+                <dt>{copy.age}</dt> <dd>{age}</dd>
+              </div>
+            </dl>
+          )}
+          {action}
+        </div>
+      )}
     </section>
   );
 }
