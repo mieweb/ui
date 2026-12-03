@@ -92,6 +92,8 @@ export interface EntitySearchProps extends Omit<
   onSourceChange?: (source: string) => void;
   /** Picker defaults to one non-whitespace character. Set to zero to browse on focus. */
   minQueryLength?: number;
+  /** Visible region available to an anchored picker popup (e.g. above a phone action bar). */
+  popupBoundaryRef?: React.RefObject<HTMLElement | null>;
   /** Native field labeling and validation. Keep a submitted reference separate from the query. */
   inputProps?: Pick<
     React.InputHTMLAttributes<HTMLInputElement>,
@@ -137,6 +139,7 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
       sources = emptySources,
       source = sources[0]?.id ?? '',
       minQueryLength = 1,
+      popupBoundaryRef,
       inputProps,
       onSourceChange,
       onSelect,
@@ -341,6 +344,7 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
                 minQueryLength={minQueryLength}
                 emptyMessage={pickerFeedback}
                 listLabel={text.results}
+                popupBoundaryRef={popupBoundaryRef}
                 aria-label={fieldLabel}
                 required={required}
                 disabled={disabled}
