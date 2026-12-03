@@ -17,6 +17,8 @@ module.exports = {
     'flex-col-reverse',
     'focus-within:border-ring',
     'focus:ring-0',
+    'last:border-b-0',
+    'ring-2',
     'max-h-[45dvh]',
     'max-sm:bg-transparent',
     'max-sm:border-0',

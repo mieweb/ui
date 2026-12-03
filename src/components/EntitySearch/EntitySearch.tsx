@@ -10,7 +10,7 @@ import {
   SearchX,
 } from 'lucide-react';
 import { cn } from '../../utils/cn';
-import { Autocomplete } from '../Autocomplete';
+import { Autocomplete, type AutocompleteProps } from '../Autocomplete';
 import { Avatar } from '../Avatar';
 import { Badge } from '../Badge';
 import { Button } from '../Button';
@@ -123,6 +123,8 @@ export interface EntitySearchProps extends Omit<
   /** Host controls such as starting or ending a Break Glass session. */
   actions?: React.ReactNode;
   renderItem?: (item: EntitySearchItem) => React.ReactNode;
+  /** Picker-only secondary command. Supplying this opts into a grid popup with a separate action cell. */
+  getItemAction?: AutocompleteProps<EntitySearchItem>['getItemAction'];
   labels?: Partial<EntitySearchLabels>;
   classNames?: Partial<Record<EntitySearchSlot, string>>;
 }
@@ -153,6 +155,7 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
       onAdd,
       actions,
       renderItem,
+      getItemAction,
       labels,
       classNames,
       className,
@@ -208,6 +211,20 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
       const masked = item.state === 'masked';
       const organization = item.kind === 'organization';
       const sourceLabel = displayNames.get(item.source);
+      const actionGrid = picker && !!getItemAction;
+      const badge = sourceLabel && (
+        <Badge
+          size="sm"
+          variant={masked ? 'warning' : 'secondary'}
+          data-slot="entity-search-source-badge"
+          className={cn(
+            'text-end break-words',
+            actionGrid ? 'max-w-full' : 'max-w-[40%]'
+          )}
+        >
+          {sourceLabel}
+        </Badge>
+      );
       return (
         <div
           data-slot="entity-search-row"
@@ -287,17 +304,9 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
                 )}
               </span>
             )}
+            {actionGrid && badge}
           </span>
-          {sourceLabel && (
-            <Badge
-              size="sm"
-              variant={masked ? 'warning' : 'secondary'}
-              data-slot="entity-search-source-badge"
-              className="max-w-[40%] text-end break-words"
-            >
-              {sourceLabel}
-            </Badge>
-          )}
+          {!actionGrid && badge}
           {!picker && (
             <ChevronRight
               aria-hidden
@@ -346,6 +355,7 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
                 items={pickerEligible && !loading ? items : []}
                 getItemKey={itemKey}
                 renderItem={rowContent}
+                getItemAction={getItemAction}
                 value={query}
                 onValueChange={onQueryChange}
                 onSelect={onSelect}

@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { createPortal } from 'react-dom';
+import { AutocompleteGridRow } from './AutocompleteGridRow';
 import { type VariantProps } from 'class-variance-authority';
 import { cn } from '../../utils/cn';
 import { useClickOutside } from '../../hooks/useClickOutside';
@@ -10,6 +11,15 @@ import {
   RequiredMark,
   type RequiredMarkVariant,
 } from '../Input';
+
+/** An independent command for one suggestion. Its label is visible and translatable. */
+export interface AutocompleteItemAction {
+  label: string;
+  ariaLabel?: string;
+  icon?: React.ReactNode;
+  disabled?: boolean;
+  onClick: () => void;
+}
 
 export interface AutocompleteProps<T> extends Pick<
   VariantProps<typeof inputVariants>,
@@ -23,6 +33,8 @@ export interface AutocompleteProps<T> extends Pick<
   getItemKey: (item: T) => string;
   /** Renders the visible content of a result row. */
   renderItem: (item: T) => React.ReactNode;
+  /** Render an interactive grid popup. Return undefined for suggestions with no secondary action. */
+  getItemAction?: (item: T) => AutocompleteItemAction | undefined;
   /**
    * Predicate used to filter `items` by the current query. When omitted, all
    * `items` are shown as-is (the caller is responsible for filtering).
@@ -102,8 +114,8 @@ export interface AutocompleteProps<T> extends Pick<
 }
 
 type Row<T> =
-  | { kind: 'item'; item: T; key: string }
-  | { kind: 'create'; key: string };
+  | { kind: 'item'; item: T; key: string; action?: AutocompleteItemAction }
+  | { kind: 'create'; key: string; action?: undefined };
 
 /**
  * A data-agnostic, presentational combobox. It renders a search input with a
@@ -127,6 +139,7 @@ function Autocomplete<T>({
   onSelect,
   getItemKey,
   renderItem,
+  getItemAction,
   filter,
   value: controlledValue,
   defaultValue = '',
@@ -161,7 +174,11 @@ function Autocomplete<T>({
   const query = isControlled ? controlledValue : uncontrolledValue;
 
   const [open, setOpen] = React.useState(false);
-  const [activeKey, setActiveKey] = React.useState<string | null>(null);
+  const [active, setActive] = React.useState<{
+    key: string;
+    action: boolean;
+  } | null>(null);
+  const grid = !!getItemAction;
 
   const containerRef = React.useRef<HTMLDivElement>(null);
   const listId = React.useId();
@@ -186,14 +203,18 @@ function Autocomplete<T>({
       kind: 'item',
       item,
       key: `item-${getItemKey(item)}`,
+      action: getItemAction?.(item),
     }));
     if (showCreate) {
       itemRows.push({ kind: 'create', key: '__create__' });
     }
     return itemRows;
-  }, [filteredItems, showCreate, getItemKey]);
+  }, [filteredItems, showCreate, getItemKey, getItemAction]);
 
-  const activeIndex = rows.findIndex((row) => row.key === activeKey);
+  const activeIndex = rows.findIndex(
+    (row) => row.key === active?.key && (!active.action || row.action)
+  );
+  const activeRow = rows[activeIndex];
   const hasContent =
     rows.length > 0 || (meetsMinLength && emptyMessage != null);
   const isOpen = !disabled && open && meetsMinLength && hasContent;
@@ -228,7 +249,7 @@ function Autocomplete<T>({
   );
 
   React.useEffect(() => {
-    if (!isOpen || activeIndex < 0) setActiveKey(null);
+    if (!isOpen || activeIndex < 0) setActive(null);
   }, [isOpen, activeIndex]);
 
   const commitRow = (row: Row<T>) => {
@@ -238,19 +259,32 @@ function Autocomplete<T>({
       onCreate?.(query);
     }
     setOpen(false);
-    setActiveKey(null);
+    setActive(null);
     if (clearOnSelect) setQuery('');
+  };
+
+  const invokeAction = (row: Row<T>) => {
+    if (!row.action || row.action.disabled) return;
+    setActive({ key: row.key, action: true });
+    containerRef.current
+      ?.querySelector<HTMLInputElement>('[role="combobox"]')
+      ?.focus({ preventScroll: true });
+    row.action.onClick();
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setQuery(e.target.value);
     setOpen(true);
-    setActiveKey(null);
+    setActive(null);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     onKeyDown?.(e);
     if (e.defaultPrevented || e.nativeEvent.isComposing) return;
+    if (grid && (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey)) {
+      setActive(null);
+      return;
+    }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       if (!meetsMinLength || !hasContent) return;
       e.preventDefault();
@@ -262,11 +296,43 @@ function Autocomplete<T>({
           : activeIndex <= 0
             ? rows.length - 1
             : activeIndex - 1;
-      setActiveKey(rows[next].key);
+      setActive({
+        key: rows[next].key,
+        action: !!(active?.action && rows[next].action),
+      });
+    } else if (
+      grid &&
+      isOpen &&
+      activeRow &&
+      (e.key === 'ArrowRight' || e.key === 'ArrowLeft')
+    ) {
+      e.preventDefault();
+      const rtl =
+        dir === 'rtl' ||
+        (!dir &&
+          window.getComputedStyle(containerRef.current ?? e.currentTarget)
+            .direction === 'rtl');
+      const forward = e.key === (rtl ? 'ArrowLeft' : 'ArrowRight');
+      if (
+        (forward && !active?.action && activeRow.action) ||
+        (!forward && active?.action)
+      ) {
+        setActive({ key: activeRow.key, action: forward });
+      } else {
+        const next =
+          rows[(activeIndex + (forward ? 1 : rows.length - 1)) % rows.length];
+        setActive({ key: next.key, action: !forward && !!next.action });
+      }
+    } else if (grid && (e.key === 'Home' || e.key === 'End')) {
+      setActive(null);
+    } else if (grid && isOpen && active?.action && activeRow && e.key === ' ') {
+      e.preventDefault();
+      invokeAction(activeRow);
     } else if (e.key === 'Enter' && isOpen) {
       if (activeIndex >= 0) {
         e.preventDefault();
-        commitRow(rows[activeIndex]);
+        if (active?.action) invokeAction(activeRow);
+        else commitRow(activeRow);
       } else if (dismissOnEnter) {
         e.preventDefault();
         setOpen(false);
@@ -280,16 +346,19 @@ function Autocomplete<T>({
     }
   };
 
+  const optionId = (key: string) =>
+    `${listId}-opt-${grid ? encodeURIComponent(key) : key}`;
   const activeId =
-    isOpen && activeIndex >= 0 && activeIndex < rows.length
-      ? `${listId}-opt-${rows[activeIndex].key}`
+    isOpen && activeRow
+      ? optionId(activeRow.key) +
+        (grid ? (active?.action ? '-action' : '-value') : '')
       : undefined;
 
   React.useEffect(() => {
     if (activeId) {
       document.getElementById(activeId)?.scrollIntoView?.({ block: 'nearest' });
     }
-  }, [activeId]);
+  }, [activeId, activeRow?.action?.label]);
 
   return (
     <div
@@ -320,6 +389,7 @@ function Autocomplete<T>({
         aria-expanded={listOpen}
         aria-controls={listOpen ? listId : undefined}
         aria-autocomplete="list"
+        aria-haspopup={grid ? 'grid' : undefined}
         aria-activedescendant={activeId}
         aria-label={ariaLabel}
         autoComplete="off"
@@ -333,7 +403,8 @@ function Autocomplete<T>({
         onChange={handleChange}
         onKeyDown={handleKeyDown}
         onBlur={(event) => {
-          setOpen(false);
+          if (!grid || !floatingRef.current?.contains(event.relatedTarget))
+            setOpen(false);
           onBlur?.(event);
         }}
         onFocus={(event) => {
@@ -367,7 +438,8 @@ function Autocomplete<T>({
             ref={floatingRef}
             style={style}
             id={listId}
-            role={listOpen ? 'listbox' : undefined}
+            role={listOpen ? (grid ? 'grid' : 'listbox') : undefined}
+            aria-colcount={listOpen && grid ? 2 : undefined}
             aria-label={
               listOpen ? (listLabel ?? ariaLabel ?? label) : undefined
             }
@@ -390,11 +462,33 @@ function Autocomplete<T>({
                 )
               : rows.map((row, index) => {
                   const isActive = index === activeIndex;
-                  const optionId = `${listId}-opt-${row.key}`;
+                  const id = optionId(row.key);
+                  const content =
+                    row.kind === 'create'
+                      ? createLabel!(query)
+                      : renderItem(row.item);
+                  if (grid) {
+                    return (
+                      <AutocompleteGridRow
+                        key={row.key}
+                        id={id}
+                        active={isActive}
+                        actionActive={isActive && !!active?.action}
+                        action={row.action}
+                        onHighlight={(action) =>
+                          setActive({ key: row.key, action })
+                        }
+                        onSelect={() => commitRow(row)}
+                        onAction={() => invokeAction(row)}
+                      >
+                        {content}
+                      </AutocompleteGridRow>
+                    );
+                  }
                   return (
                     <button
                       key={row.key}
-                      id={optionId}
+                      id={id}
                       type="button"
                       role="option"
                       tabIndex={-1}
@@ -404,7 +498,9 @@ function Autocomplete<T>({
                           ? 'autocomplete-create'
                           : 'autocomplete-option'
                       }
-                      onMouseEnter={() => setActiveKey(row.key)}
+                      onMouseEnter={() =>
+                        setActive({ key: row.key, action: false })
+                      }
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => commitRow(row)}
                       className={cn(
@@ -418,9 +514,7 @@ function Autocomplete<T>({
                           'text-primary-800 flex items-center gap-2 font-medium'
                       )}
                     >
-                      {row.kind === 'create'
-                        ? createLabel!(query)
-                        : renderItem(row.item)}
+                      {content}
                     </button>
                   );
                 })}

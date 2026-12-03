@@ -472,6 +472,45 @@ describe('embedded chart picker', () => {
     }
   );
 
+  it('exposes only the offered suggestion command and keeps its click separate from chart selection', () => {
+    const input = props();
+    const reveal = vi.fn();
+    render(
+      <EntitySearch
+        {...input}
+        mode="picker"
+        pickerAppearance="pill"
+        getItemAction={(item) =>
+          item.state === 'masked'
+            ? {
+                label: 'Unmask',
+                ariaLabel: 'Unmask protected identity',
+                onClick: reveal,
+              }
+            : undefined
+        }
+      />
+    );
+    const query = screen.getByRole('combobox', { name: 'Search contacts' });
+    act(() => query.focus());
+    const grid = screen.getByRole('grid', { name: 'Search results' });
+    const row = within(grid).getByRole('row', { name: /Ale••• P/ });
+    const action = within(row).getByRole('button', {
+      name: 'Unmask protected identity',
+    });
+    fireEvent.click(action);
+    expect(reveal).toHaveBeenCalledOnce();
+    expect(input.onSelect).not.toHaveBeenCalled();
+    expect(input.onQueryChange).not.toHaveBeenCalled();
+    expect(query).toHaveValue('Patel');
+    expect(query).toHaveFocus();
+    expect(grid).toBeVisible();
+    expect(within(grid).getAllByRole('row')[1]).not.toHaveTextContent('Unmask');
+    fireEvent.click(within(row).getByRole('button', { name: /Ale••• P/ }));
+    expect(input.onSelect).toHaveBeenCalledExactlyOnceWith(protectedRow);
+    expect(screen.queryByRole('grid')).toBeNull();
+  });
+
   it('keeps an unconfigured pill readable without drawing inactive actions', () => {
     render(<EntitySearch {...field} pickerAppearance="pill" />);
     fireEvent.focus(screen.getByRole('combobox'));
