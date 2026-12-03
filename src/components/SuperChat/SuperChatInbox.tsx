@@ -84,6 +84,11 @@ export interface SuperChatInboxProps {
   /** Called with the draft text whenever it changes (see {@link SuperChatProps.onDraftChange}). */
   onDraftChange?: (text: string) => void;
   /**
+   * Group consecutive tool calls with approval controls in the active panel
+   * (see {@link SuperChatProps.toolCallGroup}).
+   */
+  toolCallGroup?: SuperChatProps['toolCallGroup'];
+  /**
    * File categories the composer accepts for paste, drag-and-drop, and the
    * file picker in the `+` → “Attach files” menu.
    * Defaults to `['image', 'video', 'audio', 'pdf']`.
@@ -203,6 +208,7 @@ export function SuperChatInbox({
   composerProps,
   composerRef,
   onDraftChange,
+  toolCallGroup,
   acceptedFileTypes,
   attachmentDataUrls,
   maxFileSize,
@@ -378,6 +384,7 @@ export function SuperChatInbox({
           composerProps={composerProps}
           composerRef={composerRef}
           onDraftChange={onDraftChange}
+          toolCallGroup={toolCallGroup}
           acceptedFileTypes={acceptedFileTypes}
           attachmentDataUrls={attachmentDataUrls}
           maxFileSize={maxFileSize}
