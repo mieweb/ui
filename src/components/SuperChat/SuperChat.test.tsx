@@ -2369,14 +2369,23 @@ describe('SuperChat', () => {
       expect(pill).toHaveAttribute('aria-expanded', 'false');
     });
 
-    it('leaves reasoning out of a Markdown copy', async () => {
+    /** Copies the reasoning-plus-answer message in `format`; returns what
+     * reached the clipboard. */
+    async function copyAs(format: string, answer: string) {
       const { default: userEvent } =
         await import('@testing-library/user-event');
       const user = userEvent.setup();
-      const writeText = vi.fn(async () => {});
+      const writeText = vi.fn(async (_text: string) => {});
+      const write = vi.fn(async (_items: unknown[]) => {});
+      vi.stubGlobal(
+        'ClipboardItem',
+        class {
+          constructor(readonly items: Record<string, Blob>) {}
+        }
+      );
       vi.stubGlobal('navigator', {
         ...globalThis.navigator,
-        clipboard: { writeText, write: vi.fn(async () => {}) },
+        clipboard: { writeText, write },
       });
       try {
         render(
@@ -2384,7 +2393,7 @@ describe('SuperChat', () => {
             <SuperChat
               conversation={withContent([
                 { type: 'thinking', text: 'Private reasoning' },
-                { type: 'text', text: 'Public answer' },
+                { type: 'text', text: answer },
               ])}
               currentParticipantId="u1"
             />
@@ -2395,12 +2404,62 @@ describe('SuperChat', () => {
         });
         await user.click(copyButtons[copyButtons.length - 1]);
         await user.click(
-          screen.getByRole('menuitem', { name: 'Copy as Markdown' })
+          // The rich item's name carries its description after the label.
+          screen.getByRole('menuitem', { name: new RegExp(`^${format}`) })
         );
-        expect(writeText).toHaveBeenCalledWith('Public answer');
+        await waitFor(() =>
+          expect(writeText.mock.calls.length + write.mock.calls.length).toBe(1)
+        );
+        const item = write.mock.calls[0]?.[0][0] as
+          | { items: Record<string, Blob> }
+          | undefined;
+        const html = item?.items['text/html'];
+        return {
+          text: writeText.mock.calls[0]?.[0],
+          // jsdom's Blob has no text(), so read it the old way.
+          html:
+            html &&
+            (await new Promise<string>((resolve) => {
+              const reader = new window.FileReader();
+              reader.onload = () => resolve(reader.result as string);
+              reader.readAsText(html);
+            })),
+        };
       } finally {
         vi.unstubAllGlobals();
       }
+    }
+
+    /** The live (rendered) reasoning block is untouched by a copy. */
+    function expectLiveReasoningIntact() {
+      const thinking = document.querySelector(
+        '[data-slot="ai-message-thinking"]'
+      ) as HTMLElement;
+      expect(thinking).not.toBeNull();
+      expect(
+        within(thinking).getByRole('button', { name: /Thought/ })
+      ).toBeInTheDocument();
+    }
+
+    it('leaves reasoning out of a Markdown copy', async () => {
+      const { text } = await copyAs('Copy as Markdown', 'Public answer');
+      expect(text).toBe('Public answer');
+    });
+
+    it('leaves reasoning and its label out of a rich-text copy', async () => {
+      const { html } = await copyAs('Copy as rich text', 'Public **answer**');
+      expect(html).toContain('<strong>answer</strong>');
+      expect(html).not.toContain('Private reasoning');
+      expect(html).not.toContain('Thought');
+      expectLiveReasoningIntact();
+    });
+
+    it('leaves reasoning and its label out of a plain-text copy', async () => {
+      const { text } = await copyAs('Copy as plain text', 'Public **answer**');
+      expect(text).toContain('Public answer');
+      expect(text).not.toContain('Private reasoning');
+      expect(text).not.toContain('Thought');
+      expectLiveReasoningIntact();
     });
   });
 
