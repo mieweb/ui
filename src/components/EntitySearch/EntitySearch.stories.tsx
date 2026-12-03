@@ -7,6 +7,10 @@ import {
   checkScopedSessionDetails,
   openAuthorizedChart,
 } from './stories/accessInteractions';
+import {
+  EncounterChartForm,
+  StandaloneChartLookup,
+} from './stories/ChartField';
 import { DirectoryWorkbench } from './stories/DirectoryWorkbench';
 import { copyForLocale } from './stories/workbenchLabels';
 import { directoryToolbar } from './stories/toolbarInteractions';
@@ -51,12 +55,11 @@ The Storybook host simulates directory HTTP requests in the browser. Protected s
 };
 export default meta;
 type Story = StoryObj<typeof EntitySearch>;
-const workbench = (host: 'ehr' | 'connected', picker = false): Story => ({
+const workbench = (host: 'ehr' | 'connected'): Story => ({
   loaders: [directoryMockLoader()],
   render: (_args, context) => (
     <DirectoryWorkbench
       host={host}
-      picker={picker}
       locale={String(context.globals.locale ?? 'en')}
     />
   ),
@@ -72,7 +75,32 @@ export const WebEHR: Story = {
     ).toBeVisible();
   },
 };
-export const Playground: Story = workbench('ehr', true);
+const exampleSearches =
+  'Search **Darryl** for the corporate chart of Darryl Philbin, or **Horner** for a protected chart with a masked name and a permitted age.';
+export const Playground: Story = {
+  name: 'Standalone chart lookup',
+  loaders: [directoryMockLoader()],
+  render: (_args, context) => (
+    <StandaloneChartLookup locale={String(context.globals.locale ?? 'en')} />
+  ),
+  parameters: { docs: { description: { story: exampleSearches } } },
+};
+export const ChartFieldInAForm: Story = {
+  name: 'Chart field in a form',
+  loaders: [directoryMockLoader()],
+  render: (_args, context) => (
+    <EncounterChartForm locale={String(context.globals.locale ?? 'en')} />
+  ),
+  parameters: {
+    docs: {
+      description: {
+        story:
+          exampleSearches +
+          ' Select a chart, enter an encounter reason, and save. This demo keeps the encounter in memory. The chart value contains only its directory and opaque reference.',
+      },
+    },
+  },
+};
 export const DiscoveryOnlySession: Story = {
   ...workbench('ehr'),
   play: ({ canvasElement, globals }) =>

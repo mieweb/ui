@@ -24,12 +24,19 @@ type RemoteResult = {
 export function useDirectorySearch(
   sources: EntitySearchRemoteSource[],
   query: string,
-  savedOnly: boolean,
-  bookmarks: RecordRef[],
-  sessionId: string | undefined,
-  revision: number,
-  refresh: () => void,
-  invalidateSession: () => void
+  {
+    bookmarks,
+    sessionId,
+    revision,
+    refresh,
+    invalidateSession,
+  }: {
+    bookmarks?: RecordRef[];
+    sessionId?: string;
+    revision: number;
+    refresh: () => void;
+    invalidateSession?: () => void;
+  }
 ) {
   const [result, setResult] = useState<RemoteResult>();
   const requestKey = JSON.stringify([
@@ -37,9 +44,11 @@ export function useDirectorySearch(
     query,
     sessionId,
     revision,
-    savedOnly && bookmarks,
+    bookmarks,
   ]);
   useEffect(() => {
+    // Repeating a previous query must obtain a fresh authorization projection.
+    setResult(undefined);
     if (sources.length === 0) return;
     const controller = new AbortController();
     const readSource = async (source: EntitySearchRemoteSource) => {
@@ -51,7 +60,7 @@ export function useDirectorySearch(
           controller.signal
         );
         return {
-          items: savedOnly
+          items: bookmarks
             ? items.filter((row) => bookmarks.some((b) => sameRecord(b, row)))
             : items,
         };
@@ -62,7 +71,7 @@ export function useDirectorySearch(
           error instanceof EntitySearchRequestError &&
           error.status === 403
         ) {
-          invalidateSession();
+          invalidateSession?.();
         }
         return { items: [], failed: source };
       }
@@ -76,15 +85,7 @@ export function useDirectorySearch(
       });
     });
     return () => controller.abort();
-  }, [
-    requestKey,
-    query,
-    sources,
-    sessionId,
-    savedOnly,
-    bookmarks,
-    invalidateSession,
-  ]);
+  }, [requestKey, query, sources, sessionId, bookmarks, invalidateSession]);
 
   const current =
     sources.length > 0 && result?.requestKey === requestKey

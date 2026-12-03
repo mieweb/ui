@@ -426,8 +426,4 @@
   .entity-workbench__permission-control {
     max-width: none;
   }
-
-  .entity-workbench__search[data-mode='picker'] {
-    flex: 0;
-  }
 }

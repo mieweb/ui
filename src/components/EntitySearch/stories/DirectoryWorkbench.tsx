@@ -41,7 +41,6 @@ interface Props {
   locale?: string;
   initialQuery?: string;
   initialPermission?: DevicePermission;
-  picker?: boolean;
 }
 
 export function DirectoryWorkbench({
@@ -49,7 +48,6 @@ export function DirectoryWorkbench({
   locale = 'en',
   initialQuery = '',
   initialPermission,
-  picker = false,
 }: Props) {
   useKeyboardInset();
   const language = locale.startsWith('ar') ? 'ar' : 'en';
@@ -153,16 +151,13 @@ export function DirectoryWorkbench({
     sessionRef.current = undefined;
     expire();
   }, [sessionRef, expire]);
-  const remote = useDirectorySearch(
-    remotes,
-    query,
-    source === 'saved',
-    bookmarks,
-    session?.id,
+  const remote = useDirectorySearch(remotes, query, {
+    bookmarks: source === 'saved' ? bookmarks : undefined,
+    sessionId: session?.id,
     revision,
     refresh,
-    invalidSelector
-  );
+    invalidateSession: invalidSelector,
+  });
   const includeLocal =
     source === 'all' || source === 'local' || source === 'saved';
   const localMatches = includeLocal
@@ -334,7 +329,6 @@ export function DirectoryWorkbench({
         onQueryChange={setQuery}
         onSourceChange={changeSource}
         items={results}
-        mode={picker ? 'picker' : 'directory'}
         selected={selected}
         loading={remote.loading || closeStatus === 'closing'}
         error={warning}
