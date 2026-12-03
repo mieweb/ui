@@ -1,4 +1,4 @@
-import { confirmBreakGlass } from './accessInteractions';
+import { checkDemographics, confirmBreakGlass } from './accessInteractions';
 import { copyForLocale } from './workbenchLabels';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 
@@ -18,8 +18,20 @@ export async function checkProtectedDiscovery(
   await userEvent.type(search, 'Patel');
   await canvas.findByText(copy.empty);
   await confirmBreakGlass(canvasElement, copy);
-  await canvas.findByRole('button', { name: /Ale••• P\./ });
+  const row = await canvas.findByRole('button', { name: /Ale••• P\./ });
+  const patel = { age: 36, birthDate: '1990-08-21' };
+  await checkDemographics(row, locale, patel, 'masked');
   await expect(canvas.queryByText('Alex Patel')).not.toBeInTheDocument();
+  await userEvent.click(row);
+  const card = await within(canvasElement.ownerDocument.body).findByRole(
+    'dialog',
+    { name: 'Ale••• P.' }
+  );
+  await checkDemographics(card, locale, patel, 'masked');
+  await expect(
+    within(card).queryByRole('button', { name: copy.unmask })
+  ).not.toBeInTheDocument();
+  await userEvent.click(within(card).getByRole('button', { name: copy.close }));
   await userEvent.click(canvas.getByRole('button', { name: copy.end }));
   await canvas.findByText(copy.empty);
   await expect(search).toHaveValue('Patel');

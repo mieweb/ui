@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, within } from 'storybook/test';
 import { directoryMockLoader } from './demo/browserMock';
+import { checkOrdinaryReveal } from './stories/accessInteractions';
 import { DirectoryWorkbench } from './stories/DirectoryWorkbench';
 import { copyForLocale } from './stories/workbenchLabels';
 import {
@@ -62,6 +63,7 @@ export const ConnectedDevice: Story = {
       'full'
     );
     await canvas.findByRole('button', { name: /Rachel Green/ });
+    await checkOrdinaryReveal(canvasElement, globals.locale, 'results');
     await checkProtectedDiscovery(canvasElement, globals.locale);
     await userEvent.selectOptions(
       canvas.getByRole('combobox', { name: copy.source }),

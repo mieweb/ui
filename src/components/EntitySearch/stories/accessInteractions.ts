@@ -2,6 +2,37 @@ import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { copyForLocale } from './workbenchLabels';
 
 type Copy = ReturnType<typeof copyForLocale>;
+
+// Check both the readable civil date and machine-readable attributes after a projection changes.
+export async function checkDemographics(
+  element: HTMLElement,
+  locale: unknown,
+  { age, birthDate }: { age: number; birthDate: string },
+  state: 'masked' | 'visible'
+) {
+  const language = String(locale ?? 'en');
+  const copy = copyForLocale(language);
+  const years = new Intl.NumberFormat(language).format(age);
+  const date = new Intl.DateTimeFormat(language, {
+    dateStyle: element.getAttribute('role') === 'dialog' ? 'long' : 'medium',
+    calendar: 'gregory',
+    timeZone: 'UTC',
+  }).format(new Date(birthDate + 'T00:00:00Z'));
+  await expect(element).toHaveTextContent(
+    new RegExp(copy.age + '\\s*' + years)
+  );
+  if (state === 'visible') {
+    await expect(element).toHaveTextContent(copy.birthDate);
+    await expect(element).toHaveTextContent(date);
+  } else {
+    await expect(element).not.toHaveTextContent(copy.birthDate);
+    await expect(element.outerHTML).not.toContain(date);
+    await expect(element.outerHTML).not.toContain(birthDate);
+  }
+}
+
+const horner = { age: 48, birthDate: '1978-03-14' };
+
 function directoryControls(canvasElement: HTMLElement, locale: unknown) {
   const copy = copyForLocale(locale);
   const canvas = within(canvasElement);
@@ -54,10 +85,11 @@ export async function openAuthorizedChart(
     locale
   );
   await searchProtected('Horner');
-  await userEvent.click(
-    await canvas.findByRole('button', { name: /Dou••• H\./ })
-  );
+  const maskedRow = await canvas.findByRole('button', { name: /Dou••• H\./ });
+  await checkDemographics(maskedRow, locale, horner, 'masked');
+  await userEvent.click(maskedRow);
   const maskedCard = await page.findByRole('dialog', { name: 'Dou••• H.' });
+  await checkDemographics(maskedCard, locale, horner, 'masked');
   await expect(maskedCard.querySelector('img')).toBeNull();
   const masked = within(maskedCard);
   await expect(
@@ -67,6 +99,9 @@ export async function openAuthorizedChart(
   const visibleCard = await page.findByRole('dialog', { name: 'Doug Horner' });
   const revealed = within(visibleCard);
   await revealed.findByText('doug.horner@example.com');
+  await checkDemographics(visibleCard, locale, horner, 'visible');
+  const visibleRow = await canvas.findByRole('button', { name: /Doug Horner/ });
+  await checkDemographics(visibleRow, locale, horner, 'visible');
   await waitFor(() => {
     const photo = visibleCard.querySelector('img');
     expect(photo?.naturalWidth).toBeGreaterThan(0);
@@ -76,26 +111,33 @@ export async function openAuthorizedChart(
 
 export async function checkOrdinaryReveal(
   canvasElement: HTMLElement,
-  locale: unknown
+  locale: unknown,
+  finish: 'masked-card' | 'results' = 'masked-card'
 ) {
-  const { page, canvas, copy, restore } = directoryControls(
-    canvasElement,
-    locale
-  );
+  const { page, canvas, copy } = directoryControls(canvasElement, locale);
   const revealed = within(await openAuthorizedChart(canvasElement, locale));
   await userEvent.click(revealed.getByRole('button', { name: copy.remask }));
   const remaskedCard = await page.findByRole('dialog', { name: 'Dou••• H.' });
+  await checkDemographics(remaskedCard, locale, horner, 'masked');
   await expect(remaskedCard.querySelector('img')).toBeNull();
   const remasked = within(remaskedCard);
   await expect(
     remasked.queryByText('doug.horner@example.com')
   ).not.toBeInTheDocument();
   await userEvent.click(remasked.getByRole('button', { name: copy.close }));
-  await canvas.findByRole('button', { name: /Dou••• H\./ });
+  const row = await canvas.findByRole('button', { name: /Dou••• H\./ });
+  await checkDemographics(row, locale, horner, 'masked');
   await expect(
     canvas.queryByRole('button', { name: copy.end })
   ).not.toBeInTheDocument();
-  await restore();
+  if (finish === 'masked-card') {
+    await userEvent.click(row);
+    const card = await page.findByRole('dialog', { name: 'Dou••• H.' });
+    await checkDemographics(card, locale, horner, 'masked');
+    await expect(
+      within(card).getByRole('button', { name: copy.unmask })
+    ).toBeEnabled();
+  }
 }
 
 export async function checkScopedSessionDetails(

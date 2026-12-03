@@ -13,6 +13,21 @@ function openStory(page: Page, id: string, globals?: string) {
   return page.goto(`/iframe.html?${query}`);
 }
 
+async function waitForStoryPlay(page: Page, storyId: string) {
+  // Storybook records this event after the story's own interactions finish.
+  const playStatus = await page.waitForFunction((id) => {
+    const preview = window as Window & {
+      __STORYBOOK_ADDONS_CHANNEL__?: {
+        last(event: string): { storyId: string; status: string }[] | undefined;
+      };
+    };
+    const finished =
+      preview.__STORYBOOK_ADDONS_CHANNEL__?.last('storyFinished')?.[0];
+    return finished?.storyId === id && finished.status;
+  }, storyId);
+  expect(await playStatus.jsonValue()).toBe('success');
+}
+
 async function expectThumbReach(page: Page, labels = workbenchLabels.en) {
   const controls = [
     page.getByRole('searchbox', { name: labels.search }),
@@ -152,24 +167,43 @@ test('Arabic dark EHR keeps its full Add label and thumb-reachable controls at 3
   ).toBeVisible();
 });
 
+test('an open protected chart replaces the exact birth date with age when its reveal expires', async ({
+  page,
+}) => {
+  await page.clock.install();
+  const story = 'records-entity-search--ordinary-reveal';
+  await openStory(page, story);
+  await waitForStoryPlay(page, story);
+  const maskedCard = page.getByRole('dialog', { name: 'Dou••• H.' });
+  await expect(maskedCard).toContainText(/Age\s*48/);
+  await maskedCard.getByRole('button', { name: 'Unmask' }).click();
+  const visibleCard = page.getByRole('dialog', { name: 'Doug Horner' });
+  await expect(
+    visibleCard.getByText('March 14, 1978', { exact: true })
+  ).toBeVisible();
+  const results = page.getByRole('list', { name: 'Search results' });
+  await expect(
+    results.getByRole('button', { name: /Doug Horner/ })
+  ).toContainText('Mar 14, 1978');
+
+  await page.clock.fastForward(5 * 60_000 + 1);
+  await expect(maskedCard).toContainText(/Age\s*48/);
+  await expect(
+    results.getByRole('button', { name: /Dou••• H\./ })
+  ).toContainText(/Age\s*48/);
+  // Verify the date is gone from text, accessible labels, and machine-readable date attributes.
+  const host = page.getByRole('main');
+  await expect(host).not.toContainText(/Date of birth|1978/);
+  expect(await host.innerHTML()).not.toContain('1978-03-14');
+});
+
 test('connected phone keeps local queries on device and receives only the permitted protected row', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const storyId = 'records-entity-search-device--connected-device';
   await openStory(page, storyId);
-  // Storybook records this event after the story's own interactions finish.
-  const playStatus = await page.waitForFunction((id) => {
-    const preview = window as Window & {
-      __STORYBOOK_ADDONS_CHANNEL__?: {
-        last(event: string): { storyId: string; status: string }[] | undefined;
-      };
-    };
-    const finished =
-      preview.__STORYBOOK_ADDONS_CHANNEL__?.last('storyFinished')?.[0];
-    return finished?.storyId === id && finished.status;
-  }, storyId);
-  expect(await playStatus.jsonValue()).toBe('success');
+  await waitForStoryPlay(page, storyId);
   const source = page.getByRole('combobox', { name: 'Directory', exact: true });
   const search = page.getByRole('searchbox', { name: 'Search contacts' });
   await expect(source).toHaveValue('all');
@@ -223,6 +257,7 @@ test('connected phone keeps local queries on device and receives only the permit
         kind: 'person',
         state: 'masked',
         label: 'Ale••• P.',
+        age: 36,
         expiresAt: expect.any(String),
       },
     ],
