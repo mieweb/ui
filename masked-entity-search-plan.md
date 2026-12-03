@@ -27,6 +27,17 @@ Use Node 24 and the pnpm version declared in `package.json`. Run `pnpm install` 
 
 Serve `storybook-static-ehr/` or `storybook-static-device/` on HTTPS to use the browser’s service worker on another device. The underlying React module also runs in a host application's web view. The phone Storybook simulates the device address book in memory.
 
+### Storybook screenshots
+
+The EHR searches Protected for `patient` under ordinary relationship-based access. The connected phone combines three permitted device contacts with masked results from that same protected directory. Both screenshots use the shared component.
+
+<p>
+  <a href="docs/masked-entity-search/web-ehr-directory.png"><img src="docs/masked-entity-search/web-ehr-directory.png" width="500" alt="EHR directory with a patient search, nine protected results and a Break Glass action." /></a>
+  <a href="docs/masked-entity-search/connected-device-directory.png"><img src="docs/masked-entity-search/connected-device-directory.png" width="190" alt="Connected phone with Rachel, Monica and Joey above masked protected charts. Search, directory selection, Add and Break Glass are along the bottom." /></a>
+</p>
+
+The confirmation shows which population the exception covers and whether identity stays masked. The narrow-screen example shows those same controls in Arabic. [Break Glass confirmation](docs/masked-entity-search/web-ehr-break-glass.png) · [Arabic EHR in dark mode](docs/masked-entity-search/web-ehr-rtl.png)
+
 ## Sample directory for Storybook
 
 Start with the [bundled directory fixtures](docs/masked-entity-search/directory-fixtures.json). The file captures the prototype’s fictional Local, Corporate and Protected contacts with their original IDs, order and populated fields. It includes manager links, notes, clinical context, policy flags, partition memberships, document permissions and their English and Arabic text. The access examples identify the same patients used by the prototype’s tests. The recorded search scenarios give implementers expected results to compare with their adapter.
@@ -163,6 +174,7 @@ Work through the phases in order. Start with the supplied directory and put its 
 
 - [x] Preserve mixed-direction record names in translated rows. Safelist component utilities in both Tailwind 3 presets and verify the component’s sizing and colors in a consumer build.
 - [ ] Include the catalog’s `Empty`, `Loading`, `Error` and `Mobile` stories beside the workbench. Add Storybook `play` tests that use accessible roles/names and verify keyboard selection, focus return, status announcements, masked accessible names, dialog focus containment and dismissal. Run the repo’s axe checks and include the portaled dialog in the accessibility scan.
+- [x] Verify the single-system workflows in both Storybook builds. Cover a local-only query with zero directory requests, the masked HTTP result during exceptional discovery, and loss of both the row and its temporary authorization on End. Check the open dialog with axe, and verify thumb reach at 320px and 390px before and after scrolling. Exercise the connected-device flow in Safari on the iOS simulator. [Browser regression tests](tests/visual/entity-search.spec.ts)
 - [ ] Test the complete workflow on desktop and at 320px and 390px phone widths in LTR and RTL, with enlarged text, a long list and the keyboard viewport reduced. Keep frequent actions in the lower half of the usable phone viewport, respecting safe areas, with targets at least 44 × 44 CSS pixels before and after scrolling. Run the existing large-directory typing scenario with generated local rows in a separate performance story. Reach the final row and return from detail without losing position. Keep generated rows out of the shared directory fixtures.
 - [ ] Use the repository’s Node 24 and declared pnpm version. From a checkout with submodules initialized, run `pnpm install`, then `pnpm build:esheet` to generate the linked declarations before `pnpm typecheck`, `pnpm lint`, `pnpm format`, `pnpm test`, `pnpm rtl:scan`, `pnpm catalog:check` and `pnpm build`. With `pnpm storybook` serving port 6006, run `pnpm test:storybook`. Stop the development server to free port 6006, then run `pnpm build-storybook` and `pnpm test:visual` against the static build. Build the separate phone target and run its local and connected stories against that output as well. [Contributor commands](CONTRIBUTING.md#everyday-commands) · [Test guide](TESTING.md)
 - [x] Export the component, HTTP client and their public types from the package and component entry point. Keep fixture records, mock handlers and demo policy in development files. Verify the ESM, CommonJS and TypeScript consumer imports. [Host integration guide](src/components/EntitySearch/MAINTAINERS.md) · [Server profile](docs/masked-entity-search/openapi.yaml)
