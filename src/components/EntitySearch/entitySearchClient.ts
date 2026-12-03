@@ -18,6 +18,8 @@ export interface EntitySearchRow extends EntitySearchItem {
   expiresAt?: string;
 }
 export interface EntitySearchDetail extends EntitySearchRow {
+  role?: string;
+  company?: string;
   notes?: string[];
   phone?: string;
   email?: string;

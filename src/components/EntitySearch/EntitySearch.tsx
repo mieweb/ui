@@ -14,7 +14,12 @@ export interface EntitySearchItem {
   kind?: 'person' | 'organization';
   state: 'masked' | 'visible';
   label: string;
+  /** Display context that the source permits at the current access level. */
   context?: string;
+  /** Additional identity details for visible rows only. */
+  secondary?: string;
+  /** Portrait supplied by the source for a visible row. */
+  photoUrl?: string;
 }
 
 export interface EntitySearchSource {

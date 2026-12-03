@@ -107,6 +107,24 @@ export function createDirectoryMock(options: DirectoryMockOptions = {}) {
       })
     ),
     http.get(
+      `${root}/photos/:ref`,
+      route(({ source, ref, selector }) => {
+        const data = directory.readPhoto(source, ref, selector);
+        const bytes = Uint8Array.from(
+          globalThis.atob(data.slice(data.indexOf(',') + 1)),
+          (c) => c.charCodeAt(0)
+        );
+        return new HttpResponse(bytes, {
+          headers: {
+            ...headers,
+            'Content-Type': 'image/jpeg',
+            'X-Content-Type-Options': 'nosniff',
+            'Referrer-Policy': 'no-referrer',
+          },
+        });
+      })
+    ),
+    http.get(
       `${root}/entities/:ref`,
       route(({ source, ref, selector }) =>
         HttpResponse.json(directory.read(source, ref, selector), { headers })

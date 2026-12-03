@@ -1,5 +1,7 @@
 import directory from '../../../../docs/masked-entity-search/directory-fixtures.json';
+import { portraitForFixture } from '../demo/portraitAssets';
 import type { EntitySearchItem } from '../EntitySearch';
+import type { EntitySearchDetail } from '../entitySearchClient';
 
 export type DirectoryHost = 'ehr' | 'personal' | 'device' | 'connected';
 export type DevicePermission =
@@ -9,9 +11,10 @@ export type DevicePermission =
   | 'rachel-monica'
   | 'denied';
 
-export interface LocalRecord extends EntitySearchItem {
-  phone?: string;
-  email?: string;
+export interface LocalRecord
+  extends
+    EntitySearchItem,
+    Pick<EntitySearchDetail, 'phone' | 'email' | 'role' | 'company' | 'notes'> {
   terms: string[];
 }
 
@@ -48,6 +51,13 @@ export function localRecords(
       state: 'visible',
       label: contact.name,
       context: device ? undefined : contact.role,
+      photoUrl: portraitForFixture(contact.id),
+      secondary: contact.phone || contact.email,
+      role: device ? undefined : contact.role,
+      notes:
+        !device && contact.memories.length
+          ? contact.memories.map((note) => note.value)
+          : undefined,
       phone: contact.phone,
       email: contact.email,
       terms: [
@@ -74,14 +84,18 @@ export function searchLocal(
       const text = normalize(record.terms.join(' '));
       return terms.every((term) => text.includes(term));
     })
-    .map(({ ref, source, kind, state, label, context }) => ({
-      ref,
-      source,
-      kind,
-      state,
-      label,
-      context,
-    }));
+    .map(
+      ({ ref, source, kind, state, label, context, secondary, photoUrl }) => ({
+        ref,
+        source,
+        kind,
+        state,
+        label,
+        context,
+        secondary,
+        photoUrl,
+      })
+    );
 }
 
 export function sameRecord(

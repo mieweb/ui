@@ -2,7 +2,7 @@
 
 Hosts supply an ordered list of currently permitted views, a controlled query, the selected source and action callbacks. Use the directory for browsing and the picker for selecting an entity in a form. Both preserve the host’s ordering and use the source and opaque reference together to identify a row. A source may match the user’s query against a surname while returning only a masked label.
 
-Create a fresh permitted projection whenever the actor, source, query or access session changes. Replace expired views and discard obsolete requests in the host. The component displays only the label, optional context, permitted kind, masked state and source label. Put only displayable data in custom renderers and accessible text.
+Create a fresh permitted projection whenever the actor, source, query or access session changes. Replace expired views and discard obsolete requests in the host. Each row carries its permitted label, context, kind, display state and source. Visible rows can also include a `photoUrl` and one `secondary` detail, such as an authorized phone number. Masked views omit both fields. Read the record again to populate its detail card. For a protected portrait, the provider rechecks the original grant when serving the image and sends `Cache-Control: no-store`. Remove the image and any temporary object URL when access ends. Put only displayable data in custom renderers and accessible text.
 
 Pass `onAdd` for destinations that allow creation. The host chooses the destination and opens its editor. Supply host-owned access controls through `actions` and reauthorize the reference returned to `onSelect` before rendering a detail view. Supply a safe error message and `onRetry` if a source failed. Partial results can coexist with that message.
 

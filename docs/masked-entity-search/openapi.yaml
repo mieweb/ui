@@ -118,6 +118,42 @@ paths:
         '403': { $ref: '#/components/responses/AccessDenied' }
         '404': { $ref: '#/components/responses/Unavailable' }
 
+  /protected/photos/{grant}:
+    parameters:
+      - name: grant
+        in: path
+        required: true
+        description: Opaque photo reference issued for the current actor and access grant.
+        schema: { type: string }
+      - $ref: '#/components/parameters/SessionSelector'
+    get:
+      operationId: readProtectedPhoto
+      summary: Reauthorize the current caller and stream one permitted portrait
+      description: |
+        An authorized identity view may include this URL. Each image request
+        verifies the authenticated caller and the originating ordinary grant or
+        session, including its scope and deadline. Discovery-only access by
+        itself never releases a photo. Remasking revokes ordinary photo URLs;
+        ending a session or reaching its deadline revokes its URLs even if a
+        later grant permits the same person. The URL contains no entity reference,
+        fixture ID, identity, bearer credential or session selector. The server
+        streams image bytes with no redirect to a public asset. Return an
+        absolute URL on the configured directory origin for cross-origin hosts.
+        A browser image can use the host's authenticated cookie context without
+        a selector header. A bearer-only host should fetch the image using its
+        authenticated transport on the configured directory origin and discard
+        its local image when the access view changes.
+      responses:
+        '200':
+          description: Portrait for the authorized view.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        '403': { $ref: '#/components/responses/AccessDenied' }
+        '404': { $ref: '#/components/responses/Unavailable' }
+
   /{source}/entities/{ref}/reveal:
     parameters:
       - $ref: '#/components/parameters/Source'
@@ -301,7 +337,16 @@ components:
         kind: { type: string, enum: [person, organization] }
         state: { type: string, enum: [masked, visible] }
         label: { type: string }
-        context: { type: string }
+        context:
+          type: string
+          description: Permitted row context, such as a corporate role or a clinician's appointment.
+        secondary:
+          type: string
+          description: Additional permitted display text. The fixture uses the visible phone number with email as a fallback.
+        photoUrl:
+          type: string
+          format: uri-reference
+          description: Displayable portrait URL, omitted when unavailable or masked. A protected identity uses a revocable, actor-bound URL issued by its directory.
         expiresAt:
           type: string
           format: date-time
@@ -318,6 +363,8 @@ components:
       unevaluatedProperties: false
       properties:
         canReveal: { type: boolean }
+        role: { type: string }
+        company: { type: string }
         notes:
           type: array
           items: { type: string }

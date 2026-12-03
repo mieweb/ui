@@ -1,4 +1,7 @@
 import fixtures from '../../../../docs/masked-entity-search/directory-fixtures.json';
+import { directoryBaseUrl } from '../entitySearchClient';
+import { portraitForFixture } from './portraitAssets';
+import { protectedPortraitForFixture } from './protectedPortraits';
 import type {
   EntitySearchCapabilities,
   EntitySearchDetail,
@@ -36,7 +39,15 @@ interface Cursor {
   pageSize: number;
 }
 export interface AuditEntry {
-  action: 'start' | 'end' | 'expiry' | 'search' | 'read' | 'reveal' | 'remask';
+  action:
+    | 'start'
+    | 'end'
+    | 'expiry'
+    | 'search'
+    | 'read'
+    | 'reveal'
+    | 'remask'
+    | 'photo';
   at: number;
   actor: string;
   source: EntitySearchRemoteSource;
@@ -95,6 +106,8 @@ export function createFixtureDirectory(options: DirectoryMockOptions = {}) {
   }
 
   const grants = new Map<string, number>();
+  const photoGrants = new Map<string, { ref: string; sessionId?: string }>();
+  const photoRoot = `${(options.baseUrl ?? directoryBaseUrl).replace(/\/$/, '')}/protected/photos`;
   const cursors = new Map<string, Cursor>();
   const ended = new Set<string>();
   let session: EntitySearchSession | undefined;
@@ -122,17 +135,23 @@ export function createFixtureDirectory(options: DirectoryMockOptions = {}) {
     }
     session = undefined;
     grants.clear();
+    photoGrants.clear();
     cursors.clear();
+  }
+  function revokeOrdinaryGrant(ref: string) {
+    if (!grants.delete(ref)) return false;
+    for (const [token, grant] of photoGrants) {
+      if (grant.ref === ref && !grant.sessionId) photoGrants.delete(token);
+    }
+    cursors.clear();
+    return true;
   }
   function expire() {
     const time = now();
     if (session && Date.parse(session.expiresAt) <= time)
       closeSession('expiry');
     for (const [ref, expiresAt] of grants) {
-      if (expiresAt <= time) {
-        grants.delete(ref);
-        cursors.clear();
-      }
+      if (expiresAt <= time) revokeOrdinaryGrant(ref);
     }
   }
   function checkSelector(source: EntitySearchRemoteSource, selector?: string) {
@@ -182,6 +201,18 @@ export function createFixtureDirectory(options: DirectoryMockOptions = {}) {
       throw new DirectoryProblem(404);
     return entry;
   }
+  function photoUrl(entry: Entry, sessionId?: string) {
+    const c = entry.contact;
+    if (!c?.photo) return undefined;
+    if (entry.source === 'corporate') return portraitForFixture(c.id);
+    for (const [token, grant] of photoGrants) {
+      if (grant.ref === entry.ref && grant.sessionId === sessionId)
+        return `${photoRoot}/${token}`;
+    }
+    const token = newRef();
+    photoGrants.set(token, { ref: entry.ref, sessionId });
+    return `${photoRoot}/${token}`;
+  }
   function detail(entry: Entry, selector?: string): EntitySearchDetail {
     const c = entry.contact;
     const isProtected = entry.source === 'protected';
@@ -218,13 +249,21 @@ export function createFixtureDirectory(options: DirectoryMockOptions = {}) {
       state: visible ? 'visible' : 'masked',
       label: visible ? entry.name : maskName(entry.name),
       canReveal: eligible && !visible,
+      ...(visible && c
+        ? {
+            role: c.role,
+            photoUrl: photoUrl(entry, sessionDetails ? selector : undefined),
+          }
+        : {}),
       ...(clinical && c?.appointment
         ? { context: c.appointment, appointment: c.appointment }
         : {}),
       ...(clinical && c?.age !== undefined ? { age: c.age } : {}),
       ...(clinical && c?.complaint ? { complaint: c.complaint } : {}),
-      ...(!isProtected && c ? { context: c.role } : {}),
-      ...(contactMethods && c ? { phone: c.phone, email: c.email } : {}),
+      ...(!isProtected && c ? { context: c.role, company: c.company } : {}),
+      ...(contactMethods && c
+        ? { phone: c.phone, email: c.email, secondary: c.phone || c.email }
+        : {}),
       ...(permittedNotes?.length ? { notes: permittedNotes } : {}),
       ...(deadlines.length
         ? { expiresAt: new Date(Math.min(...deadlines)).toISOString() }
@@ -283,8 +322,27 @@ export function createFixtureDirectory(options: DirectoryMockOptions = {}) {
         fields.filter((field) => field !== undefined).join(' ')
       );
       if (!terms.every((term) => searchable.includes(term))) continue;
-      const { ref, kind, state, label, context, expiresAt } = view;
-      items.push({ ref, source, kind, state, label, context, expiresAt });
+      const {
+        ref,
+        kind,
+        state,
+        label,
+        context,
+        secondary,
+        photoUrl,
+        expiresAt,
+      } = view;
+      items.push({
+        ref,
+        source,
+        kind,
+        state,
+        label,
+        context,
+        secondary,
+        photoUrl,
+        expiresAt,
+      });
     }
     const next = offset + pageSize;
     const result: EntitySearchPage = { items: items.slice(offset, next) };
@@ -331,6 +389,28 @@ export function createFixtureDirectory(options: DirectoryMockOptions = {}) {
     capabilities,
     search,
     readAudit: () => globalThis.structuredClone(audit),
+    readPhoto(
+      source: EntitySearchRemoteSource,
+      token: string,
+      selector?: string
+    ) {
+      checkSelector(source, selector);
+      const grant = photoGrants.get(token);
+      if (source !== 'protected' || !grant) throw new DirectoryProblem(404);
+      if (selector !== undefined && selector !== grant.sessionId)
+        throw new DirectoryProblem(403);
+      const entry = getEntry(source, grant.ref, grant.sessionId);
+      const permitted = grant.sessionId
+        ? covered(entry, grant.sessionId) && policy.breakGlassDetails
+        : grants.has(entry.ref);
+      const data =
+        permitted &&
+        entry.contact &&
+        protectedPortraitForFixture(entry.contact.id);
+      if (!data) throw new DirectoryProblem(404);
+      record('photo', source, grant.sessionId, [entry.ref]);
+      return data;
+    },
     read(source: EntitySearchRemoteSource, ref: string, selector?: string) {
       const view = detail(getEntry(source, ref, selector), selector);
       record('read', source, selector, [ref]);
@@ -350,8 +430,7 @@ export function createFixtureDirectory(options: DirectoryMockOptions = {}) {
     remask(source: EntitySearchRemoteSource, ref: string, selector?: string) {
       const entry = getEntry(source, ref, selector);
       if (source !== 'protected') throw new DirectoryProblem(403);
-      if (grants.delete(ref)) {
-        cursors.clear();
+      if (revokeOrdinaryGrant(ref)) {
         record('remask', source, selector, [ref]);
       }
       return detail(entry, selector);

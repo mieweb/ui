@@ -1,9 +1,12 @@
+import { Buffer } from 'node:buffer';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import fixtures from '../../../../docs/masked-entity-search/directory-fixtures.json';
 import { createEntitySearchClient, EntitySearchProtocolError } from '..';
 import { sessionHeader } from '../entitySearchClient';
+import { localRecords, searchLocal } from '../stories/localDirectory';
+import { protectedPortraitForFixture } from './protectedPortraits';
 import {
   createDirectoryHandlers,
   createDirectoryMock,
@@ -155,6 +158,110 @@ describe('directory HTTP contract', () => {
     );
   });
 
+  it('returns published portraits and secondary text from the existing local and corporate fixtures', async () => {
+    const [rachel] = searchLocal(localRecords('device', 'rachel'), 'Green');
+    const [michael] = await corporate.search('Michael Scott');
+    for (const [row, id] of [
+      [rachel, 'personal-rachel'],
+      [michael, 'company-michael'],
+    ] as const) {
+      const fixture = fixtures.contacts.find((c) => c.id === id)!;
+      expect(row.photoUrl).toEqual(expect.any(String));
+      expect(row.secondary).toEqual(fixture.phone);
+    }
+    expect(await corporate.read(michael.ref)).toMatchObject({
+      role: 'Regional Manager',
+      company: 'Dunder Mifflin',
+      photoUrl: michael.photoUrl,
+      notes: ['Prefers a quick call before meetings.'],
+    });
+    expect(searchLocal(localRecords('device', 'denied'), '')).toEqual([]);
+  });
+
+  it('serves ordinary authorized photo bytes and invalidates the URL across remask, regrant and expiry', async () => {
+    const mock = createDirectoryMock({ baseUrl, now: () => now });
+    server.resetHandlers(...mock.handlers);
+    const [row] = await protectedDirectory.search('Horner');
+    expect(row).not.toHaveProperty('photoUrl');
+    expect(row).not.toHaveProperty('secondary');
+    const contact = fixtures.contacts.find(({ id }) => id === 'protected-001')!;
+    const detail = await protectedDirectory.reveal(row.ref);
+    expect(detail.secondary).toBe(contact.phone);
+    expect(detail.photoUrl).toEqual(expect.any(String));
+    const url = detail.photoUrl!;
+    expect(url).not.toContain(row.ref);
+    expect(url).not.toMatch(/Horner|protected-001|portraits/i);
+    expect((await protectedDirectory.search('Horner'))[0].photoUrl).toBe(url);
+    const response = await fetch(url);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Content-Type')).toBe('image/jpeg');
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    const bytes = Buffer.from(await response.arrayBuffer());
+    expect([...bytes.subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
+    expect(`data:image/jpeg;base64,${bytes.toString('base64')}`).toBe(
+      protectedPortraitForFixture(contact.id)
+    );
+    expect(mock.readAudit().at(-1)).toMatchObject({
+      action: 'photo',
+      refs: [row.ref],
+    });
+
+    for (const unauthorized of [
+      url.replace('/protected/', '/corporate/'),
+      `${baseUrl}/protected/photos/${row.ref}`,
+      `${baseUrl}/protected/photos/${contact.id}`,
+    ]) {
+      expect((await fetch(unauthorized)).status).toBe(404);
+    }
+    await protectedDirectory.remask(row.ref);
+    const revoked = await fetch(url);
+    expect(revoked.status).toBe(404);
+    expect(revoked.headers.get('Cache-Control')).toBe('no-store');
+    const renewed = (await protectedDirectory.reveal(row.ref)).photoUrl!;
+    expect(renewed).not.toBe(url);
+    expect((await fetch(url)).status).toBe(404);
+    now += 5 * 60_000;
+    expect((await fetch(renewed)).status).toBe(404);
+  });
+
+  it('binds a session photo to its particular directory login, scope and deadline', async () => {
+    const options: DirectoryMockOptions = {
+      policy: {
+        discovery: 'relationship',
+        breakGlassDiscovery: 'partitions',
+        breakGlassDetails: true,
+      },
+    };
+    configure(options);
+    const session = await start();
+    const [patel] = await protectedDirectory.search('Patel', session.id);
+    const url = patel.photoUrl!;
+    expect(url).not.toContain(session.id);
+    expect((await fetch(url)).status).toBe(200);
+    expect(await protectedDirectory.search('Wilson', session.id)).toEqual([]);
+    await protectedDirectory.endSession(session.id);
+    expect((await fetch(url)).status).toBe(404);
+    const next = await start();
+    const renewed = (await protectedDirectory.read(patel.ref, next.id))
+      .photoUrl!;
+    expect(renewed).not.toBe(url);
+    expect((await fetch(url)).status).toBe(404);
+    now += 5 * 60_000;
+    expect((await fetch(renewed)).status).toBe(404);
+    const final = await start();
+    const current = (await protectedDirectory.read(patel.ref, final.id))
+      .photoUrl!;
+    configure({
+      ...options,
+      principal: {
+        id: 'other-clinician',
+        role: 'clinician',
+        partitionIds: ['country-us'],
+      },
+    });
+    expect((await fetch(current)).status).toBe(404);
+  });
+
   it('enforces role-specific contact fields even when the entire source is discoverable', async () => {
     configure({
       principal: {
@@ -172,7 +279,15 @@ describe('directory HTTP contract', () => {
     const [row] = await protectedDirectory.search('Patel', session.id);
     const detail = await protectedDirectory.read(row.ref, session.id);
     expect(detail.label).toBe('Alex Patel');
-    for (const field of ['phone', 'email', 'age', 'complaint', 'appointment'])
+    expect((await fetch(detail.photoUrl!)).status).toBe(200);
+    for (const field of [
+      'secondary',
+      'phone',
+      'email',
+      'age',
+      'complaint',
+      'appointment',
+    ])
       expect(detail).not.toHaveProperty(field);
     expect(
       await protectedDirectory.search('alex.patel@example.com', session.id)

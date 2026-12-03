@@ -55,6 +55,8 @@ describe('reference provider conformance', () => {
         state: 'masked',
         source: 'protected',
       });
+      expect(row).not.toHaveProperty('photoUrl');
+      expect(row).not.toHaveProperty('secondary');
       expect(JSON.stringify(row)).not.toMatch(
         /Patel|protected-010|portraits|example\.com/i
       );
@@ -72,6 +74,8 @@ describe('reference provider conformance', () => {
         'complaint',
         'appointment',
         'photo',
+        'photoUrl',
+        'secondary',
         'notes',
       ])
         expect(detail).not.toHaveProperty(field);
