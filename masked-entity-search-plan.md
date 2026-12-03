@@ -36,13 +36,13 @@ The connected phone shows portraits and phone numbers for Rachel, Monica and Joe
   <a href="docs/masked-entity-search/connected-device-card.png"><img src="docs/masked-entity-search/connected-device-card.png" width="220" alt="Monica Geller’s contact sheet with her portrait, phone number, email and save action." /></a>
 </p>
 
-The EHR uses the same rows and opens a profile containing the fields the current source permits. Darryl’s corporate card shows his employer and role. An ordinary reveal of Doug Horner’s fictional chart shows the authorized clinical details and portrait until the grant ends. [EHR directory](docs/masked-entity-search/web-ehr-contacts.png) · [Corporate contact card](docs/masked-entity-search/web-ehr-contact-card.png) · [Authorized patient chart](docs/masked-entity-search/web-ehr-authorized-chart.png)
+The EHR uses the same rows and opens a profile containing the fields the current source permits. Darryl’s corporate card shows his employer and role. Doug’s masked chart shows age 48. Select **Unmask** to see his date of birth, March 14, 1978, alongside the permitted clinical details and portrait. Select **Mask again** to hide the date and keep age visible. [EHR directory](docs/masked-entity-search/web-ehr-contacts.png) · [Corporate contact card](docs/masked-entity-search/web-ehr-contact-card.png) · [Masked patient chart](docs/masked-entity-search/web-ehr-masked-chart.png) · [Authorized patient chart](docs/masked-entity-search/web-ehr-authorized-chart.png)
 
-The Protected search for `patient` shows masked labels with permitted appointment times. Its Break Glass prompt states the affected population and whether identity stays masked. [Protected results](docs/masked-entity-search/web-ehr-directory.png) · [Break Glass prompt](docs/masked-entity-search/web-ehr-break-glass.png) · [Arabic EHR in dark mode](docs/masked-entity-search/web-ehr-rtl.png) · [Portrait credits](src/components/EntitySearch/demo/portraits/README.md)
+The clinician’s Protected search for `patient` shows masked labels, age in completed years and permitted appointment times. Its Break Glass prompt states the affected population and whether identity stays masked. [Protected results](docs/masked-entity-search/web-ehr-directory.png) · [Break Glass prompt](docs/masked-entity-search/web-ehr-break-glass.png) · [Arabic EHR in dark mode](docs/masked-entity-search/web-ehr-rtl.png) · [Portrait credits](src/components/EntitySearch/demo/portraits/README.md)
 
 ## Sample directory for Storybook
 
-Start with the [bundled directory fixtures](docs/masked-entity-search/directory-fixtures.json). The file captures the prototype’s fictional Local, Corporate and Protected contacts with their original IDs, order and populated fields. It includes manager links, notes, clinical context, policy flags, partition memberships, document permissions and their English and Arabic text. The access examples identify the same patients used by the prototype’s tests. The recorded search scenarios give implementers expected results to compare with their adapter.
+Start with the [bundled directory fixtures](docs/masked-entity-search/directory-fixtures.json). The file captures the prototype’s fictional Local, Corporate and Protected contacts with their original IDs, order and populated fields. It includes manager links, notes, clinical context, policy flags, partition memberships, document permissions and their English and Arabic text. The prototype supplied ages for the 12 protected patients. The Storybook adds fictional birth dates consistent with those ages at the November 2026 fixture snapshot. The access examples identify the same patients used by the prototype’s tests. The recorded search scenarios give implementers expected results to compare with their adapter.
 
 Use this file as the shared seed for the Storybook host, request handlers and contract tests. The Local provider reads the personal records. The simulated directory handlers read the corporate and protected records and send permitted views to the component. Start each story from a fresh copy with ordinary access. Bundling these fictional records makes the demo self-contained. A deployed directory must enforce the same decisions on its trusted server. Keep any extra organization view, alternate tenant or performance data specific to the story that needs it. Portrait paths are fixture lookup keys. The Storybooks use locally bundled photographs of the same cast, with a credit and license for every crop. Masked rows omit the portrait. [Photo credits](src/components/EntitySearch/demo/portraits/README.md)
 
@@ -84,13 +84,18 @@ For the `Patel` scenario above, a Protected `POST /search` request with `{"q":"P
   "items": [
     {
       "ref": "r_a1",
+      "source": "protected",
       "kind": "person",
       "state": "masked",
-      "label": "Ale••• P."
+      "label": "Ale••• P.",
+      "age": 36,
+      "expiresAt": "2026-11-23T12:05:00Z"
     }
   ]
 }
 ```
+
+The reference clinician can see age for a discoverable protected person. Disclosing a full `birthDate` in a search result or detail response also requires an active identity grant and permission to read demographics. The server omits the field on denial, re-mask and expiry. An adapter with an unknown date can still supply a known age.
 
 For the reference profile, send the opaque session ID in an optional `X-Break-Glass-Session` header on elevated searches and reads. Its absence requests ordinary access. An invalid, expired or foreign selector gets the same `403` response. Drop the elevated state and repeat the query under ordinary access. A record-scoped start names a currently discoverable reference. A population-scoped start can originate from an empty search. These are proposed adapter conventions. They give FHIR, SCIM and LDAP hosts a common UI contract while each adapter translates to its source's capabilities.
 
@@ -155,6 +160,7 @@ Work through the phases in order. Start with the supplied directory and put its 
 - [ ] In `DiscoveryScopes`, use the supplied access examples. For the US clinician, Horner has an appointment in the same partition, Patel has no direct relationship there, Chen has an appointment in another partition, and Wilson has no direct relationship in that other partition. Run enterprise, overlapping-partition and direct-relationship policies against the same records. Use per-story overrides for an unassigned record, an expired relationship and a colleague’s relationship. Keep the imported patients intact.
 - [ ] In `RoleLimitedDetails`, select the same masked person as a fictional clinician, coordinator and auditor. Verify the separately permitted field groups in the response and on screen. For example, after an eligible reveal a related clinician sees identity, contact methods and permitted clinical context. A coordinator sees identity and contact methods. An auditor sees identity only. Searchable notes and snippets follow current field permissions.
 - [x] In `OrdinaryReveal`, implement deliberate, time-limited Unmask for one eligible row, including denied, expired and manually re-masked states.
+- [x] Show permitted age in masked results and charts. On authorized reveal, show the full date of birth in both views. Exercise Unmask, Mask again and discovery-only Break Glass in both workbenches. Advance the clock with a chart open to verify expiry.
 - [ ] In `BulkReveal`, exercise one, selected, and all eligible matches including off-screen pages. Clear selection when the query or source changes, preserve it on return from detail, skip active grants and audit each new grant once. Disable ineligible rows. For the reference adapter, capture the eligible references across the current query’s pages before issuing ordinary per-record requests. Stop on a changed source/query or invalid cursor and show per-row outcomes for partial denial.
 
 > Under normal enterprise discovery, search Protected for `patient`. Reveal Avery Reed through ordinary access, then run Unmask all. Doug Horner gains an eligible grant, Reed’s deadline stays fixed, and Alex Patel stays masked. No exceptional session starts.
