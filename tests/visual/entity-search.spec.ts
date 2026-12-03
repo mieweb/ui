@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { checkA11y, injectAxe } from 'axe-playwright';
+import { setKeyboardViewport } from './helpers';
 import { enterpriseHealthBrand } from '../../src/brands/enterprise-health';
 import { workbenchLabels } from '../../src/components/EntitySearch/stories/workbenchLabels';
 
@@ -141,16 +142,7 @@ test('directory follows a panned phone keyboard viewport while searching', async
   await openStory(page, 'records-entity-search--mobile');
   const search = page.getByRole('searchbox', { name: 'Search contacts' });
   await search.focus();
-  await page.evaluate(() => {
-    const viewport = window.visualViewport!;
-    // Safari keeps the layout viewport tall and reports keyboard geometry here.
-    Object.defineProperties(viewport, {
-      height: { configurable: true, value: 412 },
-      offsetTop: { configurable: true, value: 35 },
-    });
-    viewport.dispatchEvent(new Event('resize'));
-    viewport.dispatchEvent(new Event('scroll'));
-  });
+  await setKeyboardViewport(page, { height: 412, offsetTop: 35 });
   await expect
     .poll(() =>
       page.getByRole('main').evaluate((el) => el.getBoundingClientRect().height)

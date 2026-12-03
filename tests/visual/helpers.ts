@@ -59,3 +59,19 @@ export async function expectDocumentDirection(
     .poll(() => page.evaluate(() => getComputedStyle(document.body).direction))
     .toBe(direction);
 }
+
+/** Mobile Safari preserves layout viewport height and reports keyboard geometry through visualViewport. */
+export async function setKeyboardViewport(
+  page: Page,
+  geometry: { height: number; offsetTop: number }
+) {
+  await page.evaluate(({ height, offsetTop }) => {
+    const viewport = window.visualViewport!;
+    Object.defineProperties(viewport, {
+      height: { configurable: true, value: height },
+      offsetTop: { configurable: true, value: offsetTop },
+    });
+    viewport.dispatchEvent(new Event('resize'));
+    viewport.dispatchEvent(new Event('scroll'));
+  }, geometry);
+}
