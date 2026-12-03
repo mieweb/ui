@@ -224,7 +224,8 @@ function plainText(tokens: readonly Nested[], amp: string): string {
  */
 export function readMentionContent(
   text: string,
-  triggers: readonly ReferenceTrigger[]
+  triggers: readonly ReferenceTrigger[],
+  candidates: readonly MentionOption[] = []
 ): { references: Reference[]; plainText: string } {
   const seen = new Set<string>();
   const references: Reference[] = [];
@@ -239,7 +240,7 @@ export function readMentionContent(
       if (token.block || htmlBreak.test(token.text ?? '')) prose.push('\n');
       continue;
     }
-    if (token.type !== 'link') {
+    if (token.type !== 'link' || inHtmlLinkOrCode) {
       if (
         !inHtmlLinkOrCode &&
         (token.type === 'text' || token.type === 'escape')
@@ -251,7 +252,6 @@ export function readMentionContent(
       }
       continue;
     }
-    prose.push('\n');
     const link = token as Tokens.Link;
     // Marked resolves backslash escapes in a destination but keeps character
     // references as written; a Markdown renderer decodes them, so
@@ -263,14 +263,30 @@ export function readMentionContent(
     const href = autolink
       ? literal(link.href, masked.amp)
       : unmask(link.href, masked.amp, decodeReferences);
-    const label = autolink
-      ? literal(link.text, masked.amp)
-      : plainText(link.tokens as Nested[], masked.amp);
     const match = matchReference(href, triggers);
+    // GFM splits an email handle into the @ sigil and a bare mailto link.
+    // Keep the address only for an ordinary option naming that whole handle.
+    if (
+      !match &&
+      href === `mailto:${link.raw}` &&
+      prose.at(-1)?.endsWith('@')
+    ) {
+      const address = link.raw.toLowerCase();
+      if (
+        candidates.some((o) => (o.value ?? o.label).toLowerCase() === address)
+      ) {
+        prose.push(link.raw);
+        continue;
+      }
+    }
+    prose.push('\n');
     if (!match) continue;
     const key = `${match.kind}\u0000${match.id}`;
     if (seen.has(key)) continue;
     seen.add(key);
+    const label = autolink
+      ? literal(link.text, masked.amp)
+      : plainText(link.tokens as Nested[], masked.amp);
     references.push({ ...match, label, href });
   }
   return { references, plainText: prose.join('') };

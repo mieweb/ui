@@ -56,6 +56,39 @@ describe('readMentionContent', () => {
     expect(plainText).toContain('@Ann Lee');
     expect(plainText).not.toContain('@Raj Patel');
   });
+
+  it('recognizes an email handle only when an ordinary option names the full address', () => {
+    const ann = { id: 'ann', label: 'Ann Lee', value: 'ann@example.com' };
+    const content = [
+      'Ask @Ann@example.com.',
+      'Copy ann@example.com or @<ann@example.com>.',
+      'See [@ann@example.com](mailto:ann@example.com) or `@ann@example.com`.',
+      '<a href="/docs">@ann@example.com</a> and <code>@ann@example.com</code>.',
+    ].join(' ');
+    const { plainText, references } = readMentionContent(content, [], [ann]);
+    expect(plainText.match(/ann@example\.com/gi)).toEqual(['Ann@example.com']);
+    expect(references).toEqual([]);
+    expect(
+      readMentionContent(content, [], [{ id: 'ann', label: 'Ann' }]).plainText
+    ).not.toMatch(/ann@example\.com/i);
+  });
+
+  it('uses the linked identity when a trigger claims a bare email handle', () => {
+    const { plainText, references } = readMentionContent(
+      'Ask @ann@example.com. Example: <code>@other@example.com</code>.',
+      [trigger('person', 'mailto:')],
+      [{ id: 'different-ann', label: 'ann@example.com' }]
+    );
+    expect(plainText).not.toContain('ann@example.com');
+    expect(references).toEqual([
+      {
+        kind: 'person',
+        id: 'ann@example.com',
+        href: 'mailto:ann@example.com',
+        label: 'ann@example.com',
+      },
+    ]);
+  });
 });
 
 describe('referencesIn', () => {
