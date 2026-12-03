@@ -8,7 +8,9 @@ For a person, supply `age` in completed years when the caller can see it, includ
 
 Pass `onAdd` for destinations that allow creation. The host chooses the destination and opens its editor. Supply host-owned access controls through `actions` and reauthorize the reference returned to `onSelect` before rendering a detail view. Supply a safe error message and `onRetry` if a source failed. Partial results can coexist with that message.
 
-Pass translated `labels` and source names for localized hosts. Semantic controls, logical CSS and a scrollable list support keyboard navigation, RTL and narrow screens. The compact picker delegates its listbox, keyboard handling and optional create row to Autocomplete. The fullscreen phone example uses the library’s `useKeyboardInset` hook to size its scrollable results to the visible viewport and keep actions above the software keyboard.
+In directory mode the phone bar keeps the query, optional Add icon and **More options** within thumb reach. More options contains the source selector and the controls supplied through `actions`. Opening it does not start an access session. At 1024 CSS pixels and wider, a directory with two to six sources shows them as one-click radio choices. Larger source lists and the compact picker use a select. Desktop users can open the labeled host actions directly. Source changes go through `onSourceChange` at every width.
+
+Pass translated `labels`, including `moreOptions`, and source names for localized hosts. Semantic controls, logical CSS and a scrollable list support keyboard navigation, RTL and narrow screens. The compact picker delegates its listbox, keyboard handling and optional create row to Autocomplete. The fullscreen phone example uses the library’s `useKeyboardInset` hook to size its scrollable results to the visible viewport and keep actions above the software keyboard.
 
 ## Connect a web or on-device host
 
