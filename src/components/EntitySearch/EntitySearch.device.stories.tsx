@@ -104,28 +104,43 @@ export const DeviceAddressBook: Story = {
     await userEvent.click(
       await canvas.findByRole('button', { name: /Monica Geller/ })
     );
+    const page = within(canvasElement.ownerDocument.body);
     const dialog = within(
-      await within(canvasElement.ownerDocument.body).findByRole('dialog', {
+      await page.findByRole('dialog', {
         name: 'Monica Geller',
       })
     );
     await userEvent.click(dialog.getByRole('button', { name: copy.bookmark }));
     await userEvent.click(dialog.getByRole('button', { name: copy.close }));
     await userEvent.selectOptions(access, 'rachel');
-    await userEvent.selectOptions(
-      canvas.getByRole('combobox', { name: copy.source }),
-      'saved'
-    );
+    const source = canvas.getByRole('combobox', { name: copy.source });
+    await userEvent.selectOptions(source, 'saved');
     await expect(
       canvas.queryByRole('button', { name: /Monica Geller/ })
     ).not.toBeInTheDocument();
     await userEvent.selectOptions(access, 'rachel-monica');
     await canvas.findByRole('button', { name: /Monica Geller/ });
-    await userEvent.selectOptions(
-      canvas.getByRole('combobox', { name: copy.source }),
-      'local'
-    );
+    await userEvent.selectOptions(access, 'denied');
+    await expect(source).toHaveValue('saved');
+    await expect(search).toHaveValue('Geller');
+    await expect(canvas.getByText(copy.deniedHint)).toBeVisible();
+    await expect(canvas.getByText(copy.empty)).toBeVisible();
+    await expect(
+      canvas.queryByRole('button', { name: /Monica Geller/ })
+    ).not.toBeInTheDocument();
+
     await userEvent.selectOptions(access, 'full');
+    await userEvent.click(
+      await canvas.findByRole('button', { name: /Monica Geller/ })
+    );
+    const restored = within(
+      await page.findByRole('dialog', { name: 'Monica Geller' })
+    );
+    await expect(
+      restored.getByRole('button', { name: copy.forget })
+    ).toBeVisible();
+    await userEvent.click(restored.getByRole('button', { name: copy.close }));
+    await userEvent.selectOptions(source, 'local');
     await userEvent.clear(search);
   },
 };
