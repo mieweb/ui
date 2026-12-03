@@ -1,4 +1,5 @@
 import { test, expect, type Locator } from '@playwright/test';
+import { expectArrowRightToScroll } from './helpers';
 
 const docsId = 'text-inputs-textarea--docs';
 const primaryId = 'story--text-inputs-textarea--default--primary';
@@ -61,10 +62,7 @@ async function expectKeyboardScrollable(region: Locator) {
       (element) => element.scrollWidth > element.clientWidth
     )
   ) {
-    await region.press('ArrowRight');
-    await expect
-      .poll(() => region.evaluate((element) => element.scrollLeft))
-      .toBeGreaterThan(0);
+    await expectArrowRightToScroll(region);
   }
 }
 
@@ -98,9 +96,7 @@ for (const width of [320, 390, 430]) {
 
     // The controls table is deliberately wider than a phone. Its final column
     // must remain reachable inside its own scroll region, with table semantics.
-    await controls.evaluate((element) => {
-      element.scrollLeft = element.scrollWidth;
-    });
+    await table.getByRole('columnheader').last().scrollIntoViewIfNeeded();
     await expect
       .poll(() =>
         controls.evaluate((element) => {

@@ -50,7 +50,11 @@ export default defineConfig({
     },
     {
       name: 'mobile-webkit-docs',
-      testMatch: /docs-(guides-width|inline-code|tables)\.spec\.ts$/,
+      testMatch: [
+        '**/*-width.spec.ts',
+        '**/docs-inline-code.spec.ts',
+        '**/docs-tables.spec.ts',
+      ],
       use: { ...devices['iPhone 13'] },
     },
   ],

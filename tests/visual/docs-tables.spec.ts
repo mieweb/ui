@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { expectArrowRightToScroll } from './helpers';
 
 for (const example of [
   { pageId: 'components-grids-overview', width: 320, lastColumn: 'Entry' },
@@ -30,12 +31,7 @@ for (const example of [
     await expect(last).toHaveText(example.lastColumn);
 
     await region.focus();
-    await expect(region).toBeFocused();
-    // WebKit scrolls the focused region while the key is down.
-    await region.press('ArrowRight', { delay: 150 });
-    await expect
-      .poll(() => region.evaluate((el) => el.scrollLeft))
-      .toBeGreaterThan(0);
+    await expectArrowRightToScroll(region);
     await last.scrollIntoViewIfNeeded();
     const regionBox = (await region.boundingBox())!;
     await expect
