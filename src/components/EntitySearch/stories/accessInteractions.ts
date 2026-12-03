@@ -258,5 +258,23 @@ export async function checkPickerAccess(
     ).not.toBeInTheDocument()
   );
   await waitFor(() => expect(chart).toHaveValue('Patel'));
+  await userEvent.clear(chart);
+  await userEvent.type(chart, 'Horner');
+  await page.findByRole('row', { name: /Dou••• H\./ });
+  await directoryToolbar(canvasElement, copy).accessAction(copy.unmaskAll);
+  const bulkResult = await page.findByRole('row', { name: /Doug Horner/ });
+  await checkDemographics(bulkResult, locale, horner, 'visible');
+  await expect(chart).toHaveFocus();
+  await expect(chart).toHaveValue('Horner');
+  await expect(
+    canvas.queryByRole('region', { name: copy.selectedChart })
+  ).not.toBeInTheDocument();
+  await userEvent.clear(chart);
+  await userEvent.type(chart, 'patient');
+  await page.findByRole('row', { name: /Doug Horner/ });
+  await page.findByRole('row', { name: /Ril••• C\./ });
+  await expect(
+    page.queryByRole('row', { name: /Ale••• P\./ })
+  ).not.toBeInTheDocument();
   await expect(reason).toHaveValue('Care coordination');
 }

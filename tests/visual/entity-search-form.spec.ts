@@ -1,5 +1,12 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import {
+  expect,
+  test,
+  type Locator,
+  type Page,
+  type Response as PlaywrightResponse,
+} from '@playwright/test';
 import { checkA11y, injectAxe } from 'axe-playwright';
+import type { EntitySearchPage } from '../../src/components/EntitySearch';
 import { setKeyboardViewport } from './helpers';
 import { workbenchLabels } from '../../src/components/EntitySearch/stories/workbenchLabels';
 
@@ -722,6 +729,284 @@ for (const story of pickerStories) {
     await expect(resultChoice(page, /Doug Horner/)).toHaveCount(0);
   });
 }
+
+async function paginateProtectedResults(page: Page) {
+  // Keep the real provider and its opaque cursors, but request just two rows per page.
+  await page.evaluate(() => {
+    const fetch = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const request = new Request(input, init);
+      if (
+        !request.url.endsWith('/protected/search') ||
+        request.method !== 'POST'
+      )
+        return fetch(input, init);
+      const query = await request.clone().json();
+      return fetch(request, {
+        body: JSON.stringify({ ...query, pageSize: 2 }),
+      });
+    };
+  });
+}
+
+for (const story of pickerStories) {
+  for (const width of [390, 1280]) {
+    test(`${story} uses Unmask all on eligible matches across pages at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.clock.install();
+      await openPicker(page, story);
+      const { chart, more, group } = pickerBar(page);
+      await expect(chart).toBeVisible();
+      await paginateProtectedResults(page);
+      const form = page.getByRole('form', { name: 'Encounter details' });
+      const inForm = story === 'chart-field-in-a-form';
+      if (inForm)
+        await form
+          .getByRole('textbox', { name: 'Encounter reason' })
+          .fill('Care planning');
+      const grid = page.getByRole('grid', { name: 'Search results' });
+      const bulk = group.getByRole('button', {
+        name: 'Unmask all',
+        exact: true,
+      });
+      await more.click();
+      await expect(bulk).toBeDisabled();
+      await more.click();
+
+      // This ordinary grant predates the bulk command. Its deadline must stay unchanged.
+      await chart.fill('Horner');
+      const [original] = await Promise.all([
+        page.waitForResponse(
+          (response) =>
+            response.url().endsWith('/reveal') &&
+            response.request().method() === 'POST'
+        ),
+        resultRow(page, /Dou••• H\./)
+          .getByRole('button', { name: 'Unmask', exact: true })
+          .click(),
+      ]);
+      const existing = await original.json();
+      await expect(resultRow(page, /Doug Horner/)).toBeVisible();
+      await page.clock.fastForward(120_000);
+      await chart.fill('Patel');
+      await expect(
+        page.getByText(workbenchLabels.en.empty, { exact: true })
+      ).toBeVisible();
+      await more.click();
+      await expect(bulk).toBeDisabled();
+      await group
+        .getByRole('button', { name: 'Break Glass', exact: true })
+        .click();
+      const prompt = page.getByRole('dialog', { name: 'Break Glass' });
+      await prompt
+        .getByRole('textbox', { name: 'Reason for access' })
+        .fill('Review the patient charts in my partition.');
+      await prompt.getByRole('button', { name: 'Confirm Break Glass' }).click();
+      const patel = resultRow(page, /Ale••• P\./);
+      await expect(patel).toBeVisible();
+      await more.click();
+      await expect(bulk).toBeDisabled();
+      await more.click();
+
+      const pages: Promise<EntitySearchPage>[] = [];
+      const collectPage = (response: PlaywrightResponse) => {
+        if (
+          response.url().endsWith('/protected/search') &&
+          response.request().postDataJSON().q === 'patient'
+        )
+          pages.push(response.json());
+      };
+      page.on('response', collectPage);
+      await chart.fill('patient');
+      await expect(resultRow(page, /Ril••• C\./)).toBeVisible();
+      page.off('response', collectPage);
+      const loaded = await Promise.all(pages);
+      expect(loaded.length).toBeGreaterThan(1);
+      const eligible = loaded.flatMap(({ items }) =>
+        items
+          .filter((item) => item.ordinaryAction === 'reveal')
+          .map((item) => item.ref)
+      );
+      expect(loaded[0].nextCursor).toBeTruthy();
+      expect(
+        loaded
+          .slice(1)
+          .some(({ items }) =>
+            items.some((item) => item.ordinaryAction === 'reveal')
+          )
+      ).toBe(true);
+      expect(eligible.length).toBeGreaterThan(1);
+      expect(eligible).not.toContain(existing.ref);
+      const requested: string[] = [];
+      page.on('request', (request) => {
+        const match = new URL(request.url()).pathname.match(
+          /\/protected\/entities\/([^/]+)\/reveal$/
+        );
+        if (match && request.method() === 'POST')
+          requested.push(decodeURIComponent(match[1]));
+      });
+      if (width === 390)
+        await setKeyboardViewport(page, { offsetTop: 35, height: 377 });
+      await more.click();
+      await expect(grid).toHaveCount(0);
+      await expect(bulk).toBeEnabled();
+      await bulk.click();
+      await expect(group).toHaveCount(0);
+      await expect(chart).toBeFocused();
+      await expect(chart).toHaveValue('patient');
+      await expect(
+        grid.getByRole('button', { name: 'Mask again', exact: true })
+      ).toHaveCount(eligible.length + 1);
+      expect(requested.sort()).toEqual(eligible.sort());
+      const summary = page.getByRole('status', {
+        name: 'Unmask all',
+        exact: true,
+      });
+      await expect(summary).toHaveText(
+        `Confirmed ${eligible.length} of ${eligible.length} unmask requests.`
+      );
+      const placement = await summary.evaluate(
+        (status, results) => {
+          const message = status.getBoundingClientRect();
+          const popup = results.getBoundingClientRect();
+          const viewport = window.visualViewport!;
+          return {
+            fullyVisible:
+              message.top >= viewport.offsetTop &&
+              message.bottom <= viewport.offsetTop + viewport.height,
+            separateFromResults:
+              message.bottom <= popup.top || message.top >= popup.bottom,
+          };
+        },
+        await grid.elementHandle()
+      );
+      expect(placement).toEqual({
+        fullyVisible: true,
+        separateFromResults: true,
+      });
+      await expect(patel).toBeVisible();
+      await expect(
+        patel.getByRole('button', { name: 'Unmask', exact: true })
+      ).toHaveCount(0);
+      await expect(patel.locator('time, img')).toHaveCount(0);
+      await expect(
+        resultRow(page, /Riley Chen/).locator('time')
+      ).toHaveAttribute('datetime', '1988-04-19');
+      await expect(
+        page.getByRole('region', { name: 'Selected chart' })
+      ).toHaveCount(0);
+      if (inForm) {
+        expect(await formValues(form)).toEqual({ reason: 'Care planning' });
+        await expect(
+          form.getByText('Encounter saved.', { exact: true })
+        ).toHaveCount(0);
+      }
+
+      await page.clock.fastForward(
+        Date.parse(existing.expiresAt) -
+          (await page.evaluate(() => Date.now())) +
+          1
+      );
+      await expect(
+        resultRow(page, /Dou••• H\./).getByRole('button', {
+          name: 'Unmask',
+          exact: true,
+        })
+      ).toBeEnabled();
+      await expect(
+        grid.getByRole('button', { name: 'Mask again', exact: true })
+      ).toHaveCount(eligible.length);
+      await expect(patel).toBeVisible();
+      await expect(chart).toHaveValue('patient');
+    });
+  }
+}
+
+test('retrying a partial Unmask all sends only the failed ordinary request', async ({
+  page,
+}) => {
+  const form = await openForm(page);
+  const { chart, more, group } = pickerBar(page);
+  await form.getByRole('textbox', { name: 'Encounter reason' }).fill('Handoff');
+  await chart.fill('patient');
+  const grid = page.getByRole('grid', { name: 'Search results' });
+  const unmask = grid.getByRole('button', { name: 'Unmask', exact: true });
+  await expect(resultRow(page, /Ril••• C\./)).toBeVisible();
+  const total = await unmask.count();
+  expect(total).toBeGreaterThan(1);
+  // Give just the first mutation a stale selector; the real provider denies it.
+  await page.evaluate(() => {
+    const fetch = window.fetch.bind(window);
+    let denied = false;
+    window.fetch = (input, init) => {
+      const request = new Request(input, init);
+      if (
+        !denied &&
+        request.method === 'POST' &&
+        request.url.endsWith('/reveal')
+      ) {
+        denied = true;
+        const headers = new Headers(request.headers);
+        headers.set('X-Break-Glass-Session', 'expired-test-session');
+        return fetch(request, { headers });
+      }
+      return fetch(input, init);
+    };
+  });
+  const posts: string[] = [];
+  const sessions: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() !== 'POST') return;
+    if (request.url().endsWith('/reveal')) posts.push(request.url());
+    if (request.url().endsWith('/break-glass-sessions'))
+      sessions.push(request.url());
+  });
+  await more.click();
+  await group.getByRole('button', { name: 'Unmask all', exact: true }).click();
+  const status = page.getByRole('status', { name: 'Unmask all', exact: true });
+  await expect(status).toContainText(
+    `Confirmed ${total - 1} of ${total} unmask requests`
+  );
+  await expect(unmask).toHaveCount(1);
+  const failedLabel = await grid
+    .getByRole('row')
+    .filter({
+      has: page.getByRole('button', { name: 'Unmask', exact: true }),
+    })
+    .locator('[data-slot="entity-search-name"] bdi')
+    .innerText();
+  expect(posts).toHaveLength(total);
+  await more.click();
+  await group.getByText('Unconfirmed', { exact: true }).click();
+  const failed = group.getByRole('listitem');
+  await expect(failed).toHaveCount(1);
+  await expect(failed).toHaveText(failedLabel);
+  await group
+    .getByRole('button', { name: 'Retry failed requests', exact: true })
+    .click();
+  await expect(group).toHaveCount(0);
+  await expect(chart).toBeFocused();
+  await expect(status).toContainText(
+    `Confirmed ${total} of ${total} unmask requests`
+  );
+  await expect(grid.getByRole('button', { name: 'Mask again' })).toHaveCount(
+    total
+  );
+  expect(posts).toHaveLength(total + 1);
+  expect(posts.at(-1)).toBe(posts[0]);
+  expect(sessions).toHaveLength(0);
+  await expect(chart).toHaveValue('patient');
+  expect(await formValues(form)).toEqual({ reason: 'Handoff' });
+  await more.click();
+  await expect(
+    group.getByRole('button', { name: 'Retry failed requests' })
+  ).toHaveCount(0);
+  await expect(
+    group.getByRole('button', { name: 'Unmask all', exact: true })
+  ).toBeDisabled();
+});
 
 test.describe('touch and keyboard access to protected suggestions', () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
