@@ -16,7 +16,7 @@ import { TextAreaPlain } from '../../TextAreaPlain';
 import { EntitySearch } from '../EntitySearch';
 import type { EntitySearchDetail } from '../entitySearchClient';
 import { createPersonFormatter } from '../personDemographics';
-import { BreakGlassPrompt } from './DirectoryDialogs';
+import { AddContactPrompt, BreakGlassPrompt } from './DirectoryDialogs';
 import { useChartPicker } from './useChartPicker';
 import type { RecordRef } from './useDirectorySearch';
 import { copyForLocale, type WorkbenchCopy } from './workbenchLabels';
@@ -49,11 +49,13 @@ function SelectedChart({
   locale,
   copy,
   showExpiry,
+  action,
 }: {
   detail: EntitySearchDetail;
   locale: string;
   copy: WorkbenchCopy;
   showExpiry: boolean;
+  action?: React.ReactNode;
 }) {
   const visible = detail.state === 'visible';
   const { age, birthDate } = createPersonFormatter(locale, 'long')(detail);
@@ -103,6 +105,7 @@ function SelectedChart({
           </p>
         )}
       </div>
+      {action}
     </section>
   );
 }
@@ -127,38 +130,48 @@ function ChartField({
   useKeyboardInset();
   const picker = useChartPicker(onChange);
   const { selected, detail, session, remote } = picker;
-  const accessButton = React.useRef<HTMLButtonElement>(null);
-  const boundary = React.useRef<HTMLDivElement>(null);
+  const field = React.useRef<HTMLDivElement>(null);
+  const [addDraft, setAddDraft] = React.useState<string>();
   const previousPrompt = React.useRef(false);
   const direction = locale.startsWith('ar') ? 'rtl' : 'ltr';
   const canUnmask =
     detail?.source === 'protected' &&
     detail.state === 'masked' &&
     detail.canReveal;
-  function describeUnmask() {
-    if (!selected)
-      return picker.query.trim() ? copy.chooseToUnmask : copy.chartExamples;
-    if (picker.detailLoading) return copy.read;
-    if (detail?.state === 'masked' && !canUnmask) return copy.maskedOnly;
-    if (detail?.state === 'visible' && !picker.canRemask)
-      return copy.alreadyVisible;
-  }
-  const unmaskHint = describeUnmask();
+  const focusField = React.useCallback(
+    (control: 'query' | 'more' | 'add') => {
+      requestAnimationFrame(() => {
+        if (!field.current || document.visibilityState === 'hidden') return;
+        const target =
+          control === 'query'
+            ? document.getElementById(id)
+            : field.current.querySelector<HTMLButtonElement>(
+                `button[data-action="${control}"]`
+              );
+        target?.focus({ preventScroll: true });
+      });
+    },
+    [id]
+  );
 
   React.useEffect(() => {
     const justClosed = previousPrompt.current && !picker.promptOpen;
     previousPrompt.current = picker.promptOpen;
-    if (!justClosed || document.visibilityState === 'hidden') return;
-    // The modal restores its opener on unmount. A successful grant resumes the search.
-    const frame = requestAnimationFrame(() => {
-      const next = session ? document.getElementById(id) : accessButton.current;
-      next?.focus({ preventScroll: true });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [id, picker.promptOpen, session]);
+    if (justClosed) focusField(session ? 'query' : 'more');
+  }, [focusField, picker.promptOpen, session]);
+
+  function clearChart() {
+    picker.edit('');
+    focusField('query');
+  }
+  function saveLocal(name: string, kind: 'person' | 'organization') {
+    picker.addLocal(name, kind);
+    setAddDraft(undefined);
+    focusField('query');
+  }
 
   return (
-    <div className="chart-field">
+    <div className="chart-field" ref={field}>
       <div className="chart-field__label">
         <label
           id={id + '-label'}
@@ -168,29 +181,57 @@ function ChartField({
           {copy.chart}
           {required && <RequiredMark />}
         </label>
-        {unmaskHint && (
-          <p id={id + '-access-hint'} className="text-muted-foreground text-xs">
-            {unmaskHint}
-          </p>
-        )}
       </div>
       <div className="chart-field__controls flex min-w-0 items-start gap-2">
         <EntitySearch
           mode="picker"
+          pickerAppearance="pill"
           lang={locale}
           dir={direction}
-          popupBoundaryRef={boundary}
           className="min-w-0 flex-1"
-          items={remote.items}
+          items={picker.items}
           sources={[
+            { id: 'local', label: copy.local },
             { id: 'corporate', label: copy.corporate },
             { id: 'protected', label: copy.protected },
           ]}
           query={picker.query}
           onQueryChange={picker.edit}
           onSelect={picker.accept}
+          onAdd={(draft) => setAddDraft(selected ? '' : draft)}
+          actions={
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                data-action="access"
+                aria-haspopup={session ? undefined : 'dialog'}
+                disabled={picker.pending || (!session && !picker.policy)}
+                leftIcon={
+                  session ? (
+                    <ShieldOff aria-hidden="true" size={18} />
+                  ) : (
+                    <ShieldAlert aria-hidden="true" size={18} />
+                  )
+                }
+                onClick={session ? picker.end : picker.openPrompt}
+              >
+                {session ? copy.end : copy.start}
+              </Button>
+              {selected && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  leftIcon={<X aria-hidden="true" size={18} />}
+                  onClick={clearChart}
+                >
+                  {copy.clearChart}
+                </Button>
+              )}
+            </>
+          }
           selected={selected}
-          loading={remote.loading}
+          loading={remote.loading && !picker.items.length}
           error={
             remote.failed.length
               ? copy.failed +
@@ -208,7 +249,9 @@ function ChartField({
           }}
           labels={{
             search: copy.chart,
-            placeholder: copy.chartPlaceholder,
+            placeholder: copy.searchPlaceholder,
+            add: copy.add,
+            moreOptions: copy.moreOptions,
             loading: copy.loading,
             empty: copy.empty,
             retry: copy.retry,
@@ -219,66 +262,6 @@ function ChartField({
             birthDate: copy.birthDate,
           }}
         />
-        {selected && (
-          <Button
-            type="button"
-            variant="outline"
-            className="min-h-11"
-            leftIcon={<X aria-hidden="true" size={16} />}
-            onClick={() => {
-              picker.edit('');
-              document.getElementById(id)?.focus();
-            }}
-          >
-            {copy.clearChart}
-          </Button>
-        )}
-      </div>
-      <div className="chart-field__access">
-        <div
-          ref={boundary}
-          aria-hidden="true"
-          className="chart-field__popup-boundary"
-        />
-        <div className="chart-field__access-actions">
-          <Button
-            type="button"
-            variant={canUnmask ? 'primary' : 'outline'}
-            disabled={picker.pending || (!canUnmask && !picker.canRemask)}
-            aria-describedby={unmaskHint ? id + '-access-hint' : undefined}
-            leftIcon={
-              picker.canRemask ? (
-                <LockKeyhole aria-hidden="true" size={16} />
-              ) : (
-                <UnlockKeyhole aria-hidden="true" size={16} />
-              )
-            }
-            onClick={picker.canRemask ? picker.remask : picker.reveal}
-          >
-            {picker.canRemask ? copy.remask : copy.unmask}
-          </Button>
-          <Button
-            type="button"
-            ref={accessButton}
-            variant="outline"
-            data-action="access"
-            aria-haspopup={session ? undefined : 'dialog'}
-            disabled={picker.pending || (!session && !picker.policy)}
-            aria-describedby={
-              picker.policy === null ? id + '-access-policy' : undefined
-            }
-            leftIcon={
-              session ? (
-                <ShieldOff aria-hidden="true" size={16} />
-              ) : (
-                <ShieldAlert aria-hidden="true" size={16} />
-              )
-            }
-            onClick={session ? picker.end : picker.openPrompt}
-          >
-            {session ? copy.end : copy.start}
-          </Button>
-        </div>
       </div>
       {picker.policy === null && (
         <p className="text-muted-foreground text-sm" id={id + '-access-policy'}>
@@ -310,6 +293,26 @@ function ChartField({
           locale={locale}
           copy={copy}
           showExpiry={detail.expiresAt !== session?.expiresAt}
+          action={
+            (canUnmask || picker.canRemask) && (
+              <Button
+                className="chart-field__unmask"
+                type="button"
+                variant={picker.canRemask ? 'outline' : 'primary'}
+                disabled={picker.pending}
+                leftIcon={
+                  picker.canRemask ? (
+                    <LockKeyhole aria-hidden="true" size={16} />
+                  ) : (
+                    <UnlockKeyhole aria-hidden="true" size={16} />
+                  )
+                }
+                onClick={picker.canRemask ? picker.remask : picker.reveal}
+              >
+                {picker.canRemask ? copy.remask : copy.unmask}
+              </Button>
+            )
+          }
         />
       )}
       {picker.accessError && !picker.promptOpen && (
@@ -327,8 +330,7 @@ function ChartField({
           </Button>
         </div>
       )}
-      {picker.promptOpen &&
-        picker.policy &&
+      {((picker.promptOpen && picker.policy) || addDraft !== undefined) &&
         createPortal(
           <div
             lang={locale}
@@ -336,14 +338,28 @@ function ChartField({
             className="chart-field__dialog"
             onSubmit={(event) => event.stopPropagation()}
           >
-            <BreakGlassPrompt
-              policy={picker.policy}
-              pending={picker.pending}
-              error={picker.accessError}
-              copy={copy}
-              onConfirm={picker.start}
-              onClose={picker.cancelPrompt}
-            />
+            {addDraft !== undefined ? (
+              <AddContactPrompt
+                query={addDraft}
+                copy={copy}
+                onSave={saveLocal}
+                onClose={() => {
+                  setAddDraft(undefined);
+                  focusField('add');
+                }}
+              />
+            ) : (
+              picker.policy && (
+                <BreakGlassPrompt
+                  policy={picker.policy}
+                  pending={picker.pending}
+                  error={picker.accessError}
+                  copy={copy}
+                  onConfirm={picker.start}
+                  onClose={picker.cancelPrompt}
+                />
+              )
+            )}
           </div>,
           document.body
         )}

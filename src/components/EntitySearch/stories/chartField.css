@@ -1,48 +1,8 @@
 .chart-field {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0.6rem 1rem;
-}
-
-.chart-field > * {
-  grid-column: 1 / -1;
-}
-
-.chart-field__label {
-  grid-area: 1 / 1;
-}
-
-.chart-field__label p {
-  margin-block-start: 0.25rem;
-  line-height: 1.4;
-}
-
-.chart-field__access {
-  grid-area: 1 / 2;
-}
-
-.chart-field__access-actions {
   display: flex;
-  align-items: stretch;
+  min-width: 0;
+  flex-direction: column;
   gap: 0.5rem;
-}
-
-.chart-field__access-actions button {
-  height: auto;
-  min-height: 2.75rem;
-  padding-inline: 0.8rem;
-}
-
-.chart-field__access-actions [data-slot='button-label'] {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.chart-field__popup-boundary {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
 }
 
 .chart-field__projection,
@@ -56,12 +16,11 @@
   background: var(--mieweb-card);
 }
 
-.chart-field__facts div {
-  display: inline;
+.chart-field__demographics {
+  flex: 1;
 }
 
-.chart-field__facts dt,
-.chart-field__facts dd {
+.chart-field__facts :is(dt, dd) {
   display: inline;
 }
 
@@ -71,6 +30,16 @@
 
 .chart-field__facts dd {
   font-weight: 500;
+}
+
+.chart-field__unmask {
+  height: auto;
+  min-height: 2.75rem;
+}
+
+.chart-field__unmask [data-slot='button-label'] {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .chart-field__session {
@@ -90,42 +59,75 @@
 }
 
 @media (max-width: 639px) {
-  .chart-field {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
+  /* Move the actual form field into thumb reach. Keep one input, one set of
+     commands and the normal form association as Safari pans for its keyboard. */
   .chart-lookup,
   .encounter-chart-form {
-    padding-block-end: calc(6rem + env(safe-area-inset-bottom));
-  }
-
-  /* The first row is the usable area for the portaled list. The second is
-     measured by its contents, including wrapped translations and safe areas. */
-  .chart-field__access {
     position: fixed;
-    z-index: 20;
     inset-inline: 0;
     top: var(--mieweb-visual-viewport-offset-top, 0px);
-    display: grid;
-    grid-template-rows: minmax(0, 1fr) auto;
+    display: flex;
+    flex-direction: column;
     height: var(--mieweb-visual-viewport-height, 100dvh);
-    pointer-events: none;
-  }
-
-  .chart-field__popup-boundary {
-    position: static;
-  }
-
-  .chart-field__access-actions {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    padding: 0.625rem max(0.75rem, env(safe-area-inset-right))
+    min-height: 0;
+    overflow: auto;
+    padding: max(0.625rem, env(safe-area-inset-top))
+      max(0.75rem, env(safe-area-inset-right))
       max(0.625rem, env(safe-area-inset-bottom))
       max(0.75rem, env(safe-area-inset-left));
-    border-block-start: 1px solid var(--mieweb-border);
-    background: var(--mieweb-card);
-    box-shadow: 0 -2px 12px rgb(0 0 0 / 6%);
-    pointer-events: auto;
+  }
+
+  .chart-lookup > .chart-field {
+    margin-block-start: auto;
+  }
+
+  .encounter-chart-form > form {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    flex-direction: column;
+  }
+
+  .encounter-chart-form__heading,
+  .encounter-chart-form__actions {
+    padding: 0.625rem 0.875rem;
+  }
+
+  .encounter-chart-form__fields {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.75rem 0.875rem;
+  }
+
+  .encounter-chart-form__fields > [data-slot='textarea-wrapper'] {
+    order: -1;
+    min-height: 0;
+    overflow: auto;
+  }
+
+  .encounter-chart-form__fields > .chart-field {
+    margin-block-start: auto;
+  }
+
+  .chart-field__label {
+    order: 1;
+  }
+
+  .chart-field__controls {
+    order: 2;
+  }
+
+  .chart-field__projection {
+    gap: 0.5rem;
+    padding: 0.5rem;
+  }
+
+  .chart-field__projection [data-slot='avatar'] {
+    width: 2.5rem;
+    height: 2.5rem;
   }
 
   .chart-field__dialog [data-slot='modal-root'] > .fixed {
