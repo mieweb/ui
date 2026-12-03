@@ -1,0 +1,384 @@
+import fixtures from '../../../../docs/masked-entity-search/directory-fixtures.json';
+import type {
+  DirectoryCapabilities,
+  DirectoryDetail,
+  DirectoryPage,
+  DirectoryRow,
+  DirectorySession,
+  DirectorySource,
+  SessionPolicy,
+} from './directoryClient';
+
+type DiscoveryScope = 'enterprise' | 'partitions' | 'relationship';
+type Role = 'clinician' | 'coordinator' | 'auditor';
+export interface DirectoryMockOptions {
+  baseUrl?: string;
+  now?: () => number;
+  policy?: {
+    discovery: DiscoveryScope;
+    breakGlassDiscovery: 'disabled' | 'enterprise' | 'partitions';
+    breakGlassDetails: boolean;
+  };
+  principal?: { id: string; role: Role; partitionIds: string[] };
+}
+type Contact = (typeof fixtures.contacts)[number];
+interface Entry {
+  ref: string;
+  source: DirectorySource;
+  name: string;
+  contact?: Contact;
+}
+interface Cursor {
+  source: DirectorySource;
+  query: string;
+  selector?: string;
+  offset: number;
+  pageSize: number;
+}
+export interface AuditEntry {
+  action: 'start' | 'end' | 'expiry' | 'search' | 'read' | 'reveal' | 'remask';
+  at: number;
+  actor: string;
+  source: DirectorySource;
+  sessionId?: string;
+  refs?: string[];
+}
+export class DirectoryProblem extends Error {
+  constructor(readonly status: number) {
+    super(`Directory request failed (${status})`);
+  }
+}
+const grantDuration = 5 * 60 * 1000;
+const newRef = () => globalThis.crypto.randomUUID();
+const normalize = (s: string) =>
+  s.normalize('NFKD').replace(/\p{M}/gu, '').toLocaleLowerCase();
+function maskName(name: string) {
+  const words = name.trim().split(/\s+/u);
+  const first = Array.from(words[0]).slice(0, 3).join('');
+  const last =
+    words.length > 1 ? Array.from(words[words.length - 1])[0] : undefined;
+  return `${first}•••${last ? ` ${last}.` : ''}`;
+}
+
+/** All authority and backing records live in a single simulated login, isolated per story. */
+export function createFixtureDirectory(options: DirectoryMockOptions = {}) {
+  const now = options.now ?? Date.now;
+  const policy = {
+    ...(options.policy ?? {
+      discovery: 'relationship',
+      breakGlassDiscovery: 'partitions',
+      breakGlassDetails: false,
+    }),
+  };
+  const principal = globalThis.structuredClone(
+    options.principal ?? fixtures.demoPrincipal
+  );
+  const entries = new Map<string, Entry>();
+  function register(source: DirectorySource, name: string, contact?: Contact) {
+    const ref = newRef();
+    entries.set(ref, { ref, source, name, contact });
+  }
+  for (const contact of fixtures.contacts) {
+    if (contact.realm === 'company')
+      register('corporate', contact.name, contact);
+    if (contact.realm === 'protected')
+      register('protected', contact.name, contact);
+  }
+  for (const company of new Set(
+    fixtures.contacts.map((c) => c.company).filter(Boolean)
+  )) {
+    if (company) register('corporate', company);
+  }
+
+  const grants = new Map<string, number>();
+  const cursors = new Map<string, Cursor>();
+  const ended = new Set<string>();
+  let session: DirectorySession | undefined;
+
+  const audit: AuditEntry[] = [];
+  function record(
+    action: AuditEntry['action'],
+    source: DirectorySource,
+    sessionId?: string,
+    refs?: string[]
+  ) {
+    audit.push({
+      action,
+      at: now(),
+      actor: principal.id,
+      source,
+      sessionId,
+      refs,
+    });
+  }
+  function closeSession(action: 'end' | 'expiry') {
+    if (session) {
+      record(action, 'protected', session.id);
+      ended.add(session.id);
+    }
+    session = undefined;
+    grants.clear();
+    cursors.clear();
+  }
+  function expire() {
+    const time = now();
+    if (session && Date.parse(session.expiresAt) <= time)
+      closeSession('expiry');
+    for (const [ref, expiresAt] of grants) {
+      if (expiresAt <= time) {
+        grants.delete(ref);
+        cursors.clear();
+      }
+    }
+  }
+  function checkSelector(source: DirectorySource, selector?: string) {
+    expire();
+    if (
+      selector !== undefined &&
+      (source !== 'protected' || !session || selector !== session.id)
+    ) {
+      throw new DirectoryProblem(403);
+    }
+  }
+  function relationship(c?: Contact) {
+    return Boolean(
+      c?.relationship && c.relationshipPrincipalId === principal.id
+    );
+  }
+  function inScope(c: Contact | undefined, scope: DiscoveryScope) {
+    if (scope === 'enterprise') return true;
+    if (scope === 'relationship') return relationship(c);
+    return Boolean(
+      c?.partitionIds?.some((id) => principal.partitionIds.includes(id))
+    );
+  }
+  function covered(entry: Entry, selector?: string) {
+    if (!selector || entry.source !== 'protected') return false;
+    const scope =
+      policy.breakGlassDiscovery === 'disabled'
+        ? policy.discovery
+        : policy.breakGlassDiscovery;
+    return inScope(entry.contact, scope);
+  }
+  function discover(entry: Entry, selector?: string) {
+    return (
+      entry.source === 'corporate' ||
+      inScope(entry.contact, policy.discovery) ||
+      covered(entry, selector)
+    );
+  }
+  function getEntry(source: DirectorySource, ref: string, selector?: string) {
+    checkSelector(source, selector);
+    const entry = entries.get(ref);
+    if (!entry || entry.source !== source || !discover(entry, selector))
+      throw new DirectoryProblem(404);
+    return entry;
+  }
+  function detail(entry: Entry, selector?: string): DirectoryDetail {
+    const c = entry.contact;
+    const isProtected = entry.source === 'protected';
+    const eligible = isProtected && relationship(c);
+    const normalDeadline = grants.get(entry.ref);
+    const elevated = covered(entry, selector);
+    const sessionDetails = elevated && policy.breakGlassDetails;
+    const visible =
+      !isProtected || normalDeadline !== undefined || sessionDetails;
+    const clinical =
+      isProtected &&
+      principal.role === 'clinician' &&
+      (eligible || sessionDetails);
+    const contactMethods =
+      visible && (!isProtected || principal.role !== 'auditor');
+    const permittedNotes =
+      visible && (!isProtected || clinical)
+        ? c?.memories
+            .filter(
+              (note) =>
+                note.sharing === 'shared' ||
+                (note.sharing === 'personal' &&
+                  principal.id === fixtures.demoPrincipal.id)
+            )
+            .map((note) => note.value)
+        : undefined;
+    const deadlines: number[] = [];
+    if (normalDeadline !== undefined) deadlines.push(normalDeadline);
+    if (elevated && session) deadlines.push(Date.parse(session.expiresAt));
+    return {
+      ref: entry.ref,
+      source: entry.source,
+      kind: c ? 'person' : 'organization',
+      state: visible ? 'visible' : 'masked',
+      label: visible ? entry.name : maskName(entry.name),
+      canReveal: eligible && !visible,
+      ...(clinical && c?.appointment
+        ? { context: c.appointment, appointment: c.appointment }
+        : {}),
+      ...(clinical && c?.age !== undefined ? { age: c.age } : {}),
+      ...(clinical && c?.complaint ? { complaint: c.complaint } : {}),
+      ...(!isProtected && c ? { context: c.role } : {}),
+      ...(contactMethods && c ? { phone: c.phone, email: c.email } : {}),
+      ...(permittedNotes?.length ? { notes: permittedNotes } : {}),
+      ...(deadlines.length
+        ? { expiresAt: new Date(Math.min(...deadlines)).toISOString() }
+        : {}),
+    };
+  }
+
+  function search(
+    source: DirectorySource,
+    query: string,
+    pageSize: number,
+    cursor?: string,
+    selector?: string
+  ): DirectoryPage {
+    checkSelector(source, selector);
+    let offset = 0;
+    if (cursor !== undefined) {
+      const page = cursors.get(cursor);
+      if (
+        !page ||
+        page.source !== source ||
+        page.query !== query ||
+        page.selector !== selector ||
+        page.pageSize !== pageSize
+      ) {
+        throw new DirectoryProblem(400);
+      }
+      offset = page.offset;
+    }
+    const terms = normalize(query).trim().split(/\s+/u).filter(Boolean);
+    const items: DirectoryRow[] = [];
+    for (const entry of entries.values()) {
+      if (entry.source !== source || !discover(entry, selector)) continue;
+      const view = detail(entry, selector);
+      const c = entry.contact;
+      const fields = [
+        entry.name,
+        c?.firstName,
+        c?.lastName,
+        c?.role,
+        c?.source,
+        view.label,
+        view.phone,
+        view.email,
+        view.age,
+        view.appointment,
+        view.complaint,
+        view.context,
+      ];
+      if (view.notes) fields.push(...view.notes);
+      if (view.appointment) fields.push('appointment appointments');
+      if (view.state === 'visible' && source === 'corporate') {
+        fields.push(c?.company);
+      }
+      const searchable = normalize(
+        fields.filter((field) => field !== undefined).join(' ')
+      );
+      if (!terms.every((term) => searchable.includes(term))) continue;
+      const { ref, kind, state, label, context, expiresAt } = view;
+      items.push({ ref, source, kind, state, label, context, expiresAt });
+    }
+    const next = offset + pageSize;
+    const result: DirectoryPage = { items: items.slice(offset, next) };
+    if (next < items.length) {
+      result.nextCursor = newRef();
+      cursors.set(result.nextCursor, {
+        query,
+        source,
+        offset: next,
+        pageSize,
+        selector,
+      });
+    }
+    record(
+      'search',
+      source,
+      selector,
+      result.items.map((row) => row.ref)
+    );
+    return result;
+  }
+  function capabilities(source: DirectorySource): DirectoryCapabilities {
+    const supported =
+      source === 'protected' &&
+      (policy.breakGlassDiscovery !== 'disabled' || policy.breakGlassDetails);
+    const scopes = {
+      partitions: 'myPartitions',
+      disabled: 'normal',
+      enterprise: 'enterprise',
+    } as const;
+    return {
+      supportsNormalReveal: source === 'protected',
+      sessionPolicy: supported
+        ? {
+            discoveryScope: scopes[policy.breakGlassDiscovery],
+            mayRevealIdentity: policy.breakGlassDetails,
+          }
+        : null,
+    };
+  }
+  return {
+    capabilities,
+    search,
+    readAudit: () => globalThis.structuredClone(audit),
+    read(source: DirectorySource, ref: string, selector?: string) {
+      const view = detail(getEntry(source, ref, selector), selector);
+      record('read', source, selector, [ref]);
+      return view;
+    },
+    reveal(source: DirectorySource, ref: string, selector?: string) {
+      const entry = getEntry(source, ref, selector);
+      if (source !== 'protected' || !relationship(entry.contact))
+        throw new DirectoryProblem(403);
+      if (!grants.has(ref) && detail(entry, selector).state !== 'visible') {
+        grants.set(ref, now() + grantDuration);
+        record('reveal', source, selector, [ref]);
+        cursors.clear();
+      }
+      return detail(entry, selector);
+    },
+    remask(source: DirectorySource, ref: string, selector?: string) {
+      const entry = getEntry(source, ref, selector);
+      if (source !== 'protected') throw new DirectoryProblem(403);
+      if (grants.delete(ref)) {
+        cursors.clear();
+        record('remask', source, selector, [ref]);
+      }
+      return detail(entry, selector);
+    },
+    start(
+      source: DirectorySource,
+      reason: string,
+      confirmed: Partial<SessionPolicy>
+    ) {
+      expire();
+      const offered = capabilities(source).sessionPolicy;
+      if (!offered) throw new DirectoryProblem(403);
+      if (reason.trim().length < 10) throw new DirectoryProblem(400);
+      if (
+        confirmed.discoveryScope !== offered.discoveryScope ||
+        confirmed.mayRevealIdentity !== offered.mayRevealIdentity
+      ) {
+        throw new DirectoryProblem(409);
+      }
+      const created = !session;
+      if (!session) {
+        session = {
+          id: newRef(),
+          expiresAt: new Date(now() + grantDuration).toISOString(),
+          sessionPolicy: offered,
+        };
+        record('start', source, session.id);
+        cursors.clear();
+      }
+      return { session, created };
+    },
+    end(source: DirectorySource, id: string) {
+      expire();
+      if (source !== 'protected') throw new DirectoryProblem(404);
+      if (ended.has(id)) return;
+      if (!session || session.id !== id) throw new DirectoryProblem(404);
+      closeSession('end');
+    },
+  };
+}
