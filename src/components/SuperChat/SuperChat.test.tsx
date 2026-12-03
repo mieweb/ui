@@ -2290,6 +2290,9 @@ describe('SuperChat', () => {
       // Raw reasoning text, outside the Markdown prose body.
       expect(thinking).toHaveTextContent('Checking the **chart**');
       expect(thinking.closest('.prose')).toBeNull();
+      const reasoning = within(thinking).getByText('Checking the **chart**');
+      expect(reasoning).toHaveAttribute('dir', 'auto');
+      expect(reasoning).toHaveClass('wrap-break-word');
       expect(
         within(thinking).getByRole('button', { name: /Thinking/ })
       ).toHaveAttribute('aria-expanded', 'true');
