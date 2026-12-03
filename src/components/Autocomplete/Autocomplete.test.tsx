@@ -99,6 +99,94 @@ describe('Autocomplete', () => {
     expect(onSelect).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps keyboard selection tied to the record when async results are reordered or replaced', () => {
+    const onSelect = vi.fn();
+    const control = (items: Person[]) => (
+      <Autocomplete
+        {...baseProps}
+        filter={undefined}
+        value="person"
+        items={items}
+        dismissOnEnter
+        onSelect={onSelect}
+        clearOnSelect={false}
+      />
+    );
+    const { rerender } = renderWithTheme(control(people));
+    const input = screen.getByRole('combobox');
+    fireEvent.focus(input);
+    // An unhighlighted popup consumes Enter without committing or submitting the form.
+    expect(fireEvent.keyDown(input, { key: 'Enter' })).toBe(false);
+    expect(onSelect).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    const active = input.getAttribute('aria-activedescendant');
+    rerender(control([people[1], people[0]]));
+    expect(input).toHaveAttribute('aria-activedescendant', active);
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith(people[0]);
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    rerender(control([people[2]]));
+    expect(input).not.toHaveAttribute('aria-activedescendant');
+    expect(fireEvent.keyDown(input, { key: 'Enter' })).toBe(false);
+    expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets Tab leave the form field without stopping on portaled options', () => {
+    const onSelect = vi.fn();
+    const blur = vi.fn();
+    renderWithTheme(
+      <Autocomplete
+        {...baseProps}
+        defaultValue="e"
+        inputProps={{ onBlur: blur }}
+        onSelect={onSelect}
+      />
+    );
+    const input = screen.getByRole('combobox');
+    fireEvent.focus(input);
+    expect(
+      screen.getAllByRole('option').every((option) => option.tabIndex === -1)
+    ).toBe(true);
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBe(true);
+    expect(screen.queryByRole('listbox')).toBeNull();
+    fireEvent.blur(input);
+    expect(blur).toHaveBeenCalledOnce();
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('preserves native input overrides and composes caller keyboard/focus handlers', () => {
+    const onSelect = vi.fn();
+    const onFocus = vi.fn();
+    const onKeyDown = vi.fn((event: { preventDefault(): void }) =>
+      event.preventDefault()
+    );
+    renderWithTheme(
+      <Autocomplete
+        {...baseProps}
+        defaultValue="e"
+        onSelect={onSelect}
+        inputProps={{
+          type: 'search',
+          autoComplete: 'name',
+          className: 'form-field',
+          onFocus,
+          onKeyDown,
+        }}
+      />
+    );
+    const input = screen.getByRole('combobox');
+    expect(input).toHaveAttribute('type', 'search');
+    expect(input).toHaveAttribute('autocomplete', 'name');
+    expect(input).toHaveClass('form-field');
+    fireEvent.focus(input);
+    expect(onFocus).toHaveBeenCalledOnce();
+    expect(screen.getAllByRole('option').length).toBeGreaterThan(0);
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    expect(onKeyDown).toHaveBeenCalledOnce();
+    expect(input).not.toHaveAttribute('aria-activedescendant');
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
   it('closes on Escape', () => {
     renderWithTheme(<Autocomplete {...baseProps} onSelect={vi.fn()} />);
     const input = screen.getByRole('combobox');

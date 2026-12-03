@@ -33,6 +33,8 @@ export interface UseAnchoredPositionOptions {
   viewportPadding?: number;
   /** Flip to the opposite vertical side when the preferred side is cramped */
   allowFlip?: boolean;
+  /** Constrain the popup to the visible area while zoomed or using a software keyboard. */
+  useVisualViewport?: boolean;
   /** Optional element whose visible rectangle also constrains the popup */
   boundaryRef?: React.RefObject<HTMLElement | null>;
   /**
@@ -115,6 +117,7 @@ export function useAnchoredPosition<
   matchMinWidth = false,
   viewportPadding = 8,
   allowFlip = true,
+  useVisualViewport = false,
   boundaryRef,
   maxHeight,
 }: UseAnchoredPositionOptions): UseAnchoredPositionReturn<TAnchor, TFloating> {
@@ -140,22 +143,20 @@ export function useAnchoredPosition<
     const viewportWidth = window.innerWidth;
     const viewportHeight = window.innerHeight;
     const boundaryRect = boundaryRef?.current?.getBoundingClientRect();
-    const bounds = boundaryRect ?? {
-      top: 0,
-      right: viewportWidth,
-      bottom: viewportHeight,
-      left: 0,
-    };
-    const leftLimit = Math.max(bounds.left + viewportPadding, viewportPadding);
-    const rightLimit = Math.min(
-      bounds.right - viewportPadding,
-      viewportWidth - viewportPadding
-    );
-    const topLimit = Math.max(bounds.top + viewportPadding, viewportPadding);
-    const bottomLimit = Math.min(
-      bounds.bottom - viewportPadding,
-      viewportHeight - viewportPadding
-    );
+    const visual = useVisualViewport ? window.visualViewport : null;
+    const leftEdge = visual?.offsetLeft ?? 0;
+    const topEdge = visual?.offsetTop ?? 0;
+    const rightEdge = leftEdge + (visual?.width ?? viewportWidth);
+    const bottomEdge = topEdge + (visual?.height ?? viewportHeight);
+    const leftLimit =
+      Math.max(boundaryRect?.left ?? leftEdge, leftEdge) + viewportPadding;
+    const rightLimit =
+      Math.min(boundaryRect?.right ?? rightEdge, rightEdge) - viewportPadding;
+    const topLimit =
+      Math.max(boundaryRect?.top ?? topEdge, topEdge) + viewportPadding;
+    const bottomLimit =
+      Math.min(boundaryRect?.bottom ?? bottomEdge, bottomEdge) -
+      viewportPadding;
 
     // Natural content size (scrollHeight so a previously applied maxHeight
     // doesn't skew the flip decision).
@@ -231,8 +232,14 @@ export function useAnchoredPosition<
     }
 
     // --- Vertical: preferred side, flip when out of space -------------------
-    const spaceBelow = bottomLimit - rect.bottom - offset;
-    const spaceAbove = rect.top - topLimit - offset;
+    const belowStart = visual
+      ? Math.max(rect.bottom + offset, topLimit)
+      : rect.bottom + offset;
+    const aboveEnd = visual
+      ? Math.min(rect.top - offset, bottomLimit)
+      : rect.top - offset;
+    const spaceBelow = bottomLimit - belowStart;
+    const spaceAbove = aboveEnd - topLimit;
     const preferTop = placement.startsWith('top');
     let side: 'top' | 'bottom' = preferTop ? 'top' : 'bottom';
     if (allowFlip && preferTop) {
@@ -273,8 +280,8 @@ export function useAnchoredPosition<
       position: 'fixed',
       left,
       ...(side === 'top'
-        ? { bottom: viewportHeight - rect.top + offset }
-        : { top: rect.bottom + offset }),
+        ? { bottom: viewportHeight - aboveEnd }
+        : { top: belowStart }),
       ...(matchWidth ? { width: rect.width } : {}),
       ...(matchMinWidth ? { minWidth: rect.width } : {}),
       maxWidth: availableWidth,
@@ -291,6 +298,7 @@ export function useAnchoredPosition<
     viewportPadding,
     allowFlip,
     boundaryRef,
+    useVisualViewport,
   ]);
 
   // Position synchronously before paint when opening / re-rendering open.
@@ -317,6 +325,9 @@ export function useAnchoredPosition<
       });
     };
 
+    const visual = useVisualViewport ? window.visualViewport : null;
+    visual?.addEventListener('resize', scheduleUpdate);
+    visual?.addEventListener('scroll', scheduleUpdate);
     window.addEventListener('scroll', scheduleUpdate, true);
     window.addEventListener('resize', scheduleUpdate);
 
@@ -329,11 +340,13 @@ export function useAnchoredPosition<
 
     return () => {
       if (frame) window.cancelAnimationFrame(frame);
+      visual?.removeEventListener('resize', scheduleUpdate);
+      visual?.removeEventListener('scroll', scheduleUpdate);
       window.removeEventListener('scroll', scheduleUpdate, true);
       window.removeEventListener('resize', scheduleUpdate);
       resizeObserver?.disconnect();
     };
-  }, [open, update]);
+  }, [open, update, useVisualViewport]);
 
   return { anchorRef, floatingRef, style, actualSide, update };
 }

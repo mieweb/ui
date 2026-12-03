@@ -205,6 +205,48 @@ describe('useAnchoredPosition', () => {
     expect(result.current.style.maxHeight).toBe(300);
   });
 
+  it('keeps a 300px picker inside a panning software-keyboard viewport on resize and scroll', () => {
+    const viewport = Object.assign(new globalThis.EventTarget(), {
+      height: 714,
+      width: 390,
+      offsetLeft: 0,
+      offsetTop: 0,
+    });
+    vi.stubGlobal('visualViewport', viewport);
+    let nextFrame: globalThis.FrameRequestCallback = () => {};
+    vi.stubGlobal(
+      'requestAnimationFrame',
+      (callback: globalThis.FrameRequestCallback) => {
+        nextFrame = callback;
+        return 1;
+      }
+    );
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+    const { result } = setup({
+      options: { useVisualViewport: true, maxHeight: 300 },
+      anchorRect: { top: 137, left: 16, width: 320, height: 44 },
+      floatingSize: { width: 320, height: 500 },
+    });
+    expect(result.current.style.maxHeight).toBe(300);
+    act(() => {
+      viewport.height = 412;
+      viewport.dispatchEvent(new Event('resize'));
+      nextFrame(0);
+    });
+    expect(result.current.style).toMatchObject({ top: 185, maxHeight: 219 });
+    act(() => {
+      viewport.offsetTop = 50;
+      viewport.offsetLeft = 40;
+      viewport.dispatchEvent(new Event('scroll'));
+      nextFrame(0);
+    });
+    expect(result.current.style).toMatchObject({
+      left: 48,
+      top: 185,
+      maxHeight: 269,
+    });
+  });
+
   it('clamps the height to the viewport even without maxHeight', () => {
     const { result } = setup({
       anchorRect: { top: 700, left: 200, width: 150, height: 40 },

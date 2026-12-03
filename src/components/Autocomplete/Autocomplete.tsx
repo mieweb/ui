@@ -49,6 +49,13 @@ export interface AutocompleteProps<T> extends Pick<
   minQueryLength?: number;
   /** Clear the query after a selection. Defaults to true. */
   clearOnSelect?: boolean;
+  /** Close an open popup on Enter even when no option is highlighted. */
+  dismissOnEnter?: boolean;
+  /** Accessible name for the results listbox. */
+  listLabel?: string;
+  /** Language and direction for the input wrapper and its portaled popup. */
+  lang?: string;
+  dir?: React.HTMLAttributes<HTMLDivElement>['dir'];
   /** Disable the input. */
   disabled?: boolean;
   /** Label for the input. */
@@ -126,6 +133,10 @@ function Autocomplete<T>({
   onCreate,
   minQueryLength = 1,
   clearOnSelect = true,
+  dismissOnEnter = false,
+  listLabel,
+  lang,
+  dir,
   disabled,
   label,
   labelVariant = 'stacked',
@@ -144,12 +155,13 @@ function Autocomplete<T>({
   const query = isControlled ? controlledValue : uncontrolledValue;
 
   const [open, setOpen] = React.useState(false);
-  const [activeIndex, setActiveIndex] = React.useState(-1);
+  const [activeKey, setActiveKey] = React.useState<string | null>(null);
 
   const containerRef = React.useRef<HTMLDivElement>(null);
   const listId = React.useId();
   const generatedInputId = React.useId();
-  const inputId = inputProps?.id ?? generatedInputId;
+  const { onKeyDown, onFocus, onBlur, ...nativeProps } = inputProps ?? {};
+  const inputId = nativeProps.id ?? generatedInputId;
 
   const isFloating = labelVariant === 'floating' && !!label;
   const requiredMark = required && <RequiredMark variant={requiredVariant} />;
@@ -167,7 +179,7 @@ function Autocomplete<T>({
     const itemRows: Row<T>[] = filteredItems.map((item) => ({
       kind: 'item',
       item,
-      key: getItemKey(item),
+      key: `item-${getItemKey(item)}`,
     }));
     if (showCreate) {
       itemRows.push({ kind: 'create', key: '__create__' });
@@ -175,16 +187,23 @@ function Autocomplete<T>({
     return itemRows;
   }, [filteredItems, showCreate, getItemKey]);
 
+  const activeIndex = rows.findIndex((row) => row.key === activeKey);
   const hasContent =
     rows.length > 0 || (meetsMinLength && emptyMessage != null);
-  const isOpen = open && meetsMinLength && hasContent;
+  const isOpen = !disabled && open && meetsMinLength && hasContent;
+  const listOpen = isOpen && rows.length > 0;
 
   // Portal + fixed positioning so the listbox escapes overflow-hidden
   // ancestors (cards, dialogs, scroll containers, …).
   const { anchorRef, floatingRef, style } = useAnchoredPosition<
     HTMLDivElement,
     HTMLDivElement
-  >({ open: isOpen, matchWidth: true, maxHeight: 300 });
+  >({
+    open: isOpen,
+    matchWidth: true,
+    maxHeight: 300,
+    useVisualViewport: true,
+  });
 
   const outsideRefs = React.useMemo(
     () => [containerRef, floatingRef],
@@ -201,8 +220,8 @@ function Autocomplete<T>({
   );
 
   React.useEffect(() => {
-    if (!isOpen) setActiveIndex(-1);
-  }, [isOpen]);
+    if (!isOpen || activeIndex < 0) setActiveKey(null);
+  }, [isOpen, activeIndex]);
 
   const commitRow = (row: Row<T>) => {
     if (row.kind === 'item') {
@@ -211,38 +230,45 @@ function Autocomplete<T>({
       onCreate?.(query);
     }
     setOpen(false);
-    setActiveIndex(-1);
+    setActiveKey(null);
     if (clearOnSelect) setQuery('');
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setQuery(e.target.value);
     setOpen(true);
-    setActiveIndex(-1);
+    setActiveKey(null);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'ArrowDown') {
+    onKeyDown?.(e);
+    if (e.defaultPrevented || e.nativeEvent.isComposing) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (!meetsMinLength || !hasContent) return;
       e.preventDefault();
-      if (!isOpen) {
-        setOpen(true);
-        return;
-      }
-      setActiveIndex((i) => (rows.length === 0 ? -1 : (i + 1) % rows.length));
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      if (!isOpen) return;
-      setActiveIndex((i) =>
-        rows.length === 0 ? -1 : (i - 1 + rows.length) % rows.length
-      );
-    } else if (e.key === 'Enter') {
-      if (isOpen && activeIndex >= 0 && activeIndex < rows.length) {
+      setOpen(true);
+      if (!rows.length) return;
+      const next =
+        e.key === 'ArrowDown'
+          ? (activeIndex + 1) % rows.length
+          : activeIndex <= 0
+            ? rows.length - 1
+            : activeIndex - 1;
+      setActiveKey(rows[next].key);
+    } else if (e.key === 'Enter' && isOpen) {
+      if (activeIndex >= 0) {
         e.preventDefault();
         commitRow(rows[activeIndex]);
+      } else if (dismissOnEnter) {
+        e.preventDefault();
+        setOpen(false);
       }
-    } else if (e.key === 'Escape') {
+    } else if (e.key === 'Escape' && isOpen) {
+      e.preventDefault();
+      e.stopPropagation();
       setOpen(false);
-      setActiveIndex(-1);
+    } else if (e.key === 'Tab') {
+      setOpen(false);
     }
   };
 
@@ -251,12 +277,20 @@ function Autocomplete<T>({
       ? `${listId}-opt-${rows[activeIndex].key}`
       : undefined;
 
+  React.useEffect(() => {
+    if (activeId) {
+      document.getElementById(activeId)?.scrollIntoView?.({ block: 'nearest' });
+    }
+  }, [activeId]);
+
   return (
     <div
       ref={(node) => {
         containerRef.current = node;
         anchorRef.current = node;
       }}
+      lang={lang}
+      dir={dir}
       data-slot="autocomplete"
       className={cn('relative', className)}
     >
@@ -275,8 +309,8 @@ function Autocomplete<T>({
         id={inputId}
         type="text"
         role="combobox"
-        aria-expanded={isOpen}
-        aria-controls={listId}
+        aria-expanded={listOpen}
+        aria-controls={listOpen ? listId : undefined}
         aria-autocomplete="list"
         aria-activedescendant={activeId}
         aria-label={ariaLabel}
@@ -290,7 +324,12 @@ function Autocomplete<T>({
         disabled={disabled}
         onChange={handleChange}
         onKeyDown={handleKeyDown}
-        onFocus={() => {
+        onBlur={(event) => {
+          setOpen(false);
+          onBlur?.(event);
+        }}
+        onFocus={(event) => {
+          onFocus?.(event);
           if (meetsMinLength) setOpen(true);
         }}
         className={cn(
@@ -300,7 +339,7 @@ function Autocomplete<T>({
           }),
           inputClassName
         )}
-        {...inputProps}
+        {...nativeProps}
         required={required}
       />
       {isFloating && (
@@ -320,7 +359,12 @@ function Autocomplete<T>({
             ref={floatingRef}
             style={style}
             id={listId}
-            role="listbox"
+            role={listOpen ? 'listbox' : undefined}
+            aria-label={
+              listOpen ? (listLabel ?? ariaLabel ?? label) : undefined
+            }
+            dir={dir}
+            lang={lang}
             data-slot="autocomplete-list"
             className={cn(
               'border-border overflow-auto rounded-md border',
@@ -345,13 +389,14 @@ function Autocomplete<T>({
                       id={optionId}
                       type="button"
                       role="option"
+                      tabIndex={-1}
                       aria-selected={isActive}
                       data-slot={
                         row.kind === 'create'
                           ? 'autocomplete-create'
                           : 'autocomplete-option'
                       }
-                      onMouseEnter={() => setActiveIndex(index)}
+                      onMouseEnter={() => setActiveKey(row.key)}
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => commitRow(row)}
                       className={cn(
