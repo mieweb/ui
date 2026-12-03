@@ -609,7 +609,9 @@ test.describe('Visual Regression Tests - Core Components', () => {
     );
   });
 
-  test('ChatComposer - Mention menu open (condensed)', async ({ page }) => {
+  test('ChatComposer - Mention menu opens and inserts the full name (condensed)', async ({
+    page,
+  }) => {
     // The @mention listbox is shared with MessageComposer; condensed rules
     // shrink the menu and its options.
     await gotoStory(page, 'chat-chatcomposer--with-mentions', {
@@ -624,6 +626,8 @@ test.describe('Visual Regression Tests - Core Components', () => {
     await expect(page).toHaveScreenshot(
       'chat-composer-mention-menu-condensed.png'
     );
+    await page.getByRole('option', { name: /Dr\. Sarah Chen/ }).click();
+    await expect(textarea).toHaveValue('@Dr. Sarah Chen ');
   });
 
   test('ChatComposer - With attachments (condensed)', async ({ page }) => {

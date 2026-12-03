@@ -51,7 +51,6 @@ import {
   ParticipantAvatar,
   MessageRow,
   byTime,
-  detectMentions,
   filesToComposerAttachments,
   acceptTokensFor,
   DEFAULT_ATTACHMENT_LABELS,
@@ -136,7 +135,7 @@ export interface SuperChatProps {
    * beside `+`, `layout: 'stacked'`, `maxFileSize`, `canSendWhenEmpty`, or
    * `mentionOptions: []` to turn @mentions off. With your own `mentionOptions`,
    * `onMessageSent`'s `mentions` holds the ids of the options whose token
-   * (`value`, or the first word of `label`) appears in the text; with
+   * (`value`, or the full `label`) appears in the text; with
    * `onMentionSearch`, the ids of the options picked from its results that
    * are still in the text. `onMentionSelect` can confirm a pick first, and
    * `resolveAttachments` decides what stays staged. `className` is merged.
@@ -1128,7 +1127,7 @@ export function SuperChat({
   const editable = !readOnly && !!onMessageEdited;
 
   // Agents/humans addressable via `@` (exclude the system participant).
-  const mentionOptions = React.useMemo(
+  const participantMentionOptions = React.useMemo(
     () =>
       conversation.participants
         .filter((p) => p.kind !== 'system')
@@ -1141,6 +1140,8 @@ export function SuperChat({
         })),
     [conversation.participants]
   );
+  const mentionOptions =
+    composerProps?.mentionOptions ?? participantMentionOptions;
 
   const composerAccept = React.useMemo(
     () => acceptTokensFor(acceptedFileTypes),
@@ -1216,18 +1217,9 @@ export function SuperChat({
         // its results; otherwise a host's own `mentionOptions` decide what
         // counts as a mention, by the token each one inserts (`[]` turns
         // mentions off entirely), and by default the participants do.
-        const hostOptions = composerProps?.mentionOptions;
         const mentions = composerProps?.onMentionSearch
           ? (message.mentions ?? []).map((option) => option.id)
-          : hostOptions
-            ? matchMentionTokens(
-                text,
-                hostOptions.map((o) => ({
-                  id: o.id,
-                  token: o.value ?? o.label.split(' ')[0],
-                }))
-              )
-            : detectMentions(text, conversation.participants);
+          : matchMentionTokens(text, mentionOptions);
         const converted = await filesToComposerAttachments(
           message.attachments ?? [],
           { dataUrls: attachmentDataUrls }
@@ -1287,7 +1279,7 @@ export function SuperChat({
     [
       conversation,
       onMessageSent,
-      composerProps?.mentionOptions,
+      mentionOptions,
       composerProps?.onMentionSearch,
       readOnly,
       attachmentDataUrls,
@@ -1580,7 +1572,6 @@ export function SuperChat({
             ? 'Read-only conversation'
             : (placeholder ?? 'Type a message… use @ to address an agent')
         }
-        mentionOptions={mentionOptions}
         allowAttachments={!readOnly && (allowAttachments ?? true)}
         acceptedFileTypes={composerAccept}
         maxFileSize={maxFileSize}
@@ -1611,6 +1602,7 @@ export function SuperChat({
           ) : undefined
         }
         {...composerProps}
+        mentionOptions={mentionOptions}
         // A host may disable a writable composer, never enable a read-only one.
         disabled={readOnly || composerProps?.disabled}
         // Matches the thread's p-4 gutter so the composer card lines up with

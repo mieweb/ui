@@ -51,9 +51,10 @@ extracted **verbatim** from the retired `MessageComposer` (now in
   claims the event); see
   [ChatComposer/MAINTAINERS.md](../ChatComposer/MAINTAINERS.md) for its exact
   ordering.
-- Insertion is `option.value ?? option.label.split(' ')[0]`, written as
-  `@X ` (trailing space), with the caret restored in a `requestAnimationFrame`
-  because the value update re-renders the textarea.
+- Picking an option inserts `@` followed by `option.value ?? option.label` and
+  a trailing space. Insertion and recipient matching both use the full label
+  by default. Hosts can set `value` to use a handle. A `requestAnimationFrame`
+  restores the caret after the value update re-renders the textarea.
 - `MentionOption.id` is the React key / `aria-activedescendant` identity, and
   the id a host gets back for a picked mention. `onSelect` runs before an
   option is inserted and can cancel it (`false`, or a promise resolving to

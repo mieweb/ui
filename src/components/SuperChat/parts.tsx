@@ -25,7 +25,6 @@ import { MCPToolCallDisplay } from '../AI/MCPToolCall';
 import { ChatBubble, AITypingIndicator } from '../AI/AIMessage';
 import { SparklesIcon } from '../AI/icons';
 import { MessageFiles } from './MessageFiles';
-import { matchMentionTokens } from '../Messaging/useMentionAutocomplete';
 import {
   MessageGallery,
   MessageMedia,
@@ -77,19 +76,6 @@ export function lastActivityOf(c: SuperChatConversation): number {
   if (c.lastActivity) return new Date(c.lastActivity).getTime();
   const last = lastMessageByTime(c.thread);
   return last ? new Date(last.time).getTime() : 0;
-}
-
-/** Compute mentioned participant ids from `@Name` tokens in the draft. */
-export function detectMentions(
-  text: string,
-  participants: Participant[]
-): string[] {
-  return matchMentionTokens(
-    text,
-    participants
-      .filter((p) => p.kind !== 'system')
-      .map((p) => ({ id: p.id, token: p.name.split(' ')[0] }))
-  );
 }
 
 export function lastMessageByTime(

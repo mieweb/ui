@@ -24,7 +24,7 @@ export interface MentionOption {
   id: string;
   /** Display name shown in the suggestion list. */
   label: string;
-  /** Text inserted after `@` on selection. Defaults to the first word of `label`. */
+  /** Text inserted after `@` on selection. Defaults to the full `label`. */
   value?: string;
   /** Optional secondary text shown after the label. */
   description?: string;
@@ -92,9 +92,13 @@ export function activeTriggerQuery(
 /** Letters, digits and combining marks in any script, plus `_`. */
 const MENTION_WORD = '\\p{L}\\p{N}\\p{M}_';
 
+function mentionToken(option: MentionOption): string {
+  return option.value ?? option.label;
+}
+
 /**
- * Ids whose `@token` appears in `text`, in `entries` order: the token a
- * mention inserts is `value`, or the first word of `label`.
+ * Ids whose `@token` appears in `text`, in option order. Matching uses the
+ * same full label or explicit value that selecting the option inserts.
  *
  * Only whole tokens count: the `@` must not follow a letter, digit or another
  * `@`, and the token must not run on into a letter or digit, in any script
@@ -104,16 +108,16 @@ const MENTION_WORD = '\\p{L}\\p{N}\\p{M}_';
  */
 export function matchMentionTokens(
   text: string,
-  entries: { id: string; token: string }[]
+  options: readonly MentionOption[]
 ): string[] {
   const found = new Set<string>();
   // Indexed, so each match is checked against its own span only, not every
   // earlier match: exact spans already taken, and every position they cover.
   const takenSpans = new Set<string>();
   const occupied = new Uint8Array(text.length);
-  const longestFirst = [...entries].sort(
-    (a, b) => b.token.length - a.token.length
-  );
+  const longestFirst = options
+    .map((option) => ({ id: option.id, token: mentionToken(option) }))
+    .sort((a, b) => b.token.length - a.token.length);
   for (const { id, token } of longestFirst) {
     const pattern = new RegExp(
       `(?<![${MENTION_WORD}@])${escapeRegExp('@' + token)}(?![${MENTION_WORD}])`,
@@ -133,7 +137,7 @@ export function matchMentionTokens(
       found.add(id);
     }
   }
-  return entries
+  return options
     .map((e) => e.id)
     .filter((id, i, all) => found.has(id) && all.indexOf(id) === i);
 }
@@ -499,7 +503,7 @@ export function useMentionAutocomplete({
       );
       return;
     }
-    const insertText = `@${option.value ?? option.label.split(' ')[0]} `;
+    const insertText = `@${mentionToken(option)} `;
     const decision = onSelect?.(option);
     if (decision === false) return;
     if (decision instanceof Promise) {
