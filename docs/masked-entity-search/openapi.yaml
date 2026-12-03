@@ -371,8 +371,27 @@ components:
                 - { required: [age] }
                 - { required: [birthDate] }
     Row:
+      type: object
+      properties:
+        ordinaryAction:
+          type: string
+          enum: [reveal, remask]
+          description: Optional action the caller may request for this result. A masked row can offer reveal. A visible row can offer remask when ending its ordinary grant hides identity. Omit when unavailable or unsupported. Each mutation still checks current authorization.
       allOf:
         - $ref: '#/components/schemas/View'
+        - if:
+            {
+              required: [ordinaryAction],
+              properties: { ordinaryAction: { const: reveal } },
+            }
+          then: { properties: { state: { const: masked } } }
+        - if:
+            {
+              required: [ordinaryAction],
+              properties: { ordinaryAction: { const: remask } },
+            }
+          then:
+            { required: [expiresAt], properties: { state: { const: visible } } }
       unevaluatedProperties: false
     Detail:
       allOf:

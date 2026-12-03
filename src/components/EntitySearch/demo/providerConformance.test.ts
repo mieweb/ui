@@ -27,12 +27,15 @@ describe('reference provider conformance', () => {
     expect(horner[0].ref).not.toBe('protected-001');
     expect(horner[0].age).toBe(48);
     expect(horner[0]).not.toHaveProperty('birthDate');
+    if (horner[0].ordinaryAction !== undefined)
+      expect(horner[0].ordinaryAction).toBe('reveal');
     const [row] = (await corporate.search('Dunder Mifflin')).filter(
       (result) => result.kind === 'organization'
     );
     expect(row.label).toBe('Dunder Mifflin');
     expect(row).not.toHaveProperty('age');
     expect(row).not.toHaveProperty('birthDate');
+    expect(row).not.toHaveProperty('ordinaryAction');
     await expect(directory.read(row.ref)).rejects.toMatchObject({
       status: 404,
     });
@@ -46,9 +49,10 @@ describe('reference provider conformance', () => {
         age: 48,
         birthDate: '1978-03-14',
       });
-      expect((await directory.search('Horner'))[0].birthDate).toBe(
-        revealed.birthDate
-      );
+      const [suggestion] = await directory.search('Horner');
+      expect(suggestion.birthDate).toBe(revealed.birthDate);
+      if (suggestion.ordinaryAction !== undefined)
+        expect(suggestion.ordinaryAction).toBe('remask');
       expect(await directory.search(revealed.birthDate!)).toEqual([]);
     } finally {
       await directory.remask(row.ref);
@@ -81,6 +85,7 @@ describe('reference provider conformance', () => {
       });
       expect(row).not.toHaveProperty('birthDate');
       expect(row).not.toHaveProperty('photoUrl');
+      expect(row).not.toHaveProperty('ordinaryAction');
       expect(row).not.toHaveProperty('secondary');
       expect(JSON.stringify(row)).not.toMatch(
         /Patel|protected-010|portraits|example\.com/i

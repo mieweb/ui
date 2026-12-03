@@ -148,6 +148,8 @@ describe('directory HTTP contract', () => {
       state: 'masked',
       appointment: 'Monday 09:00',
     });
+    expect(row.ordinaryAction).toBe('reveal');
+    expect(row).not.toHaveProperty('canReveal');
     expect(row.age).toBe(48);
     expect(contact.age).toBe(48);
     expect(row).not.toHaveProperty('birthDate');
@@ -163,6 +165,7 @@ describe('directory HTTP contract', () => {
         ref: row.ref,
         age: 48,
         birthDate: visible.birthDate,
+        ordinaryAction: 'remask',
       }),
     ]);
     expect(await protectedDirectory.search('1978-03-14')).toEqual([]);
@@ -207,6 +210,7 @@ describe('directory HTTP contract', () => {
         age: 36,
         birthDate: '1990-08-21',
       });
+      expect(visible).not.toHaveProperty('ordinaryAction');
       expect(
         await protectedDirectory.read(ordinary.ref, session.id)
       ).toMatchObject({ age: 36, birthDate: '1990-08-21' });

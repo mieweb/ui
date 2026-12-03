@@ -339,7 +339,16 @@ export function createFixtureDirectory(options: DirectoryMockOptions = {}) {
         birthDate,
         expiresAt,
       } = view;
+      // A session can supply visible identity independently of an ordinary grant.
+      // Only advertise re-masking when ending this record's grant can hide its identity.
+      const ordinaryAction = view.canReveal
+        ? 'reveal'
+        : grants.has(ref) &&
+            !(covered(entry, selector) && policy.breakGlassDetails)
+          ? 'remask'
+          : undefined;
       items.push({
+        ...(ordinaryAction && { ordinaryAction }),
         ref,
         source,
         kind,
