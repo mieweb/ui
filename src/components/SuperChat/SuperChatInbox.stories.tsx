@@ -626,7 +626,7 @@ export const CustomComposer: Story = {
 };
 
 function CaptureRibbonInbox(args: React.ComponentProps<typeof SuperChatInbox>) {
-  const [value, setValue] = React.useState('');
+  const composerRef = React.useRef<SuperChatComposerHandle>(null);
   const [model, setModel] = React.useState<ProviderModelValue | null>({
     provider: 'openai',
     model: 'gpt-5-mini',
@@ -636,17 +636,14 @@ function CaptureRibbonInbox(args: React.ComponentProps<typeof SuperChatInbox>) {
       {...args}
       className="w-full"
       initial={[richConversation, secondConversation]}
+      composerRef={composerRef}
       composerProps={{
         captureRibbon: { defaultMode: 'docked' },
-        value,
-        onValueChange: setValue,
         micSlot: (
           <DictationButton
             showPulse={false}
             transcribe={async () => 'Please review the attached screenshot.'}
-            onText={(text) =>
-              setValue((draft) => (draft ? `${draft} ${text}` : text))
-            }
+            onText={(text) => composerRef.current?.appendText(text)}
           />
         ),
         showModelSelector: true,
