@@ -54,5 +54,18 @@ export function useTemporaryAccess() {
     inFlight.current = task;
     return task;
   }, []);
-  return { sessionRef, reveal, close, status };
+  const remask = useCallback((ref: string, sessionId?: string) => {
+    const request = Promise.resolve(ordinary.current.get(ref)).then(() =>
+      clients.protected.remask(ref, sessionId)
+    );
+    // End/unmount must wait for this mutation too. If it fails, retain the
+    // reference so closing the host can still revoke the corresponding grant.
+    const settled = request.catch(() => undefined);
+    ordinary.current.set(ref, settled);
+    return request.then((value) => {
+      if (ordinary.current.get(ref) === settled) ordinary.current.delete(ref);
+      return value;
+    });
+  }, []);
+  return { sessionRef, reveal, remask, close, status };
 }
