@@ -757,7 +757,7 @@ for (const story of pickerStories) {
       await page.setViewportSize({ width, height: 844 });
       await page.clock.install();
       await openPicker(page, story);
-      const { chart, more, group } = pickerBar(page);
+      const { chart, more, group, field } = pickerBar(page);
       await expect(chart).toBeVisible();
       await paginateProtectedResults(page);
       const form = page.getByRole('form', { name: 'Encounter details' });
@@ -847,11 +847,31 @@ for (const story of pickerStories) {
         if (match && request.method() === 'POST')
           requested.push(decodeURIComponent(match[1]));
       });
-      if (width === 390)
-        await setKeyboardViewport(page, { offsetTop: 35, height: 377 });
+      const keyboard = { offsetTop: 35, height: 377 };
+      if (width === 390) await setKeyboardViewport(page, keyboard);
       await more.click();
       await expect(grid).toHaveCount(0);
       await expect(bulk).toBeEnabled();
+      if (width === 390) {
+        const end = group.getByRole('button', {
+          name: 'End Break Glass',
+          exact: true,
+        });
+        for (const command of [end, bulk]) {
+          const box = (await command.boundingBox())!;
+          expect(box.y).toBeGreaterThanOrEqual(
+            keyboard.offsetTop + keyboard.height / 2
+          );
+          expect(box.y + box.height).toBeLessThanOrEqual(
+            keyboard.offsetTop + keyboard.height
+          );
+          expect(box.height).toBeGreaterThanOrEqual(44);
+        }
+        const menu = (await group.boundingBox())!;
+        expect(menu.y + menu.height).toBeLessThanOrEqual(
+          (await field.boundingBox())!.y
+        );
+      }
       await bulk.click();
       await expect(group).toHaveCount(0);
       await expect(chart).toBeFocused();

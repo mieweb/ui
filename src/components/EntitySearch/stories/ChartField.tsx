@@ -123,6 +123,7 @@ function SelectedChart({
 }
 
 interface ChartFieldProps {
+  keyboardBoundary?: React.RefObject<HTMLElement | null>;
   locale: string;
   id: string;
   required?: boolean;
@@ -132,6 +133,7 @@ interface ChartFieldProps {
 
 /** The display label is editable. Only an accepted option supplies the form value. */
 function ChartField({
+  keyboardBoundary,
   locale,
   id,
   required,
@@ -139,7 +141,7 @@ function ChartField({
   onChange,
 }: ChartFieldProps) {
   const copy = copyForLocale(locale);
-  useKeyboardInset();
+  const { isKeyboardOpen } = useKeyboardInset();
   const picker = useChartPicker(onChange, copy.updatingAccess);
   const { selected, detail, session, remote } = picker;
   const field = React.useRef<HTMLDivElement>(null);
@@ -231,6 +233,7 @@ function ChartField({
         <EntitySearch
           mode="picker"
           pickerAppearance="pill"
+          popupBoundaryRef={isKeyboardOpen ? keyboardBoundary : undefined}
           lang={locale}
           dir={direction}
           className="min-w-0 flex-1"
@@ -506,6 +509,7 @@ interface Encounter {
 }
 
 export function EncounterChartForm({ locale }: { locale: string }) {
+  const fields = React.useRef<HTMLDivElement>(null);
   const copy = copyForLocale(locale);
   const id = React.useId();
   const [invalidChart, setInvalidChart] = React.useState(false);
@@ -556,8 +560,12 @@ export function EncounterChartForm({ locale }: { locale: string }) {
             {copy.encounter}
           </h1>
         </header>
-        <div className="encounter-chart-form__fields grid gap-5 px-5 py-6 sm:px-7">
+        <div
+          ref={fields}
+          className="encounter-chart-form__fields grid gap-5 px-5 py-6 sm:px-7"
+        >
           <ChartField
+            keyboardBoundary={fields}
             id={id}
             locale={locale}
             required

@@ -140,6 +140,26 @@
     overflow: auto;
   }
 
+  /* Leave Save encounter accessible beneath the search while its keyboard is
+     up. A single row keeps both ordinary and emergency access within reach. */
+  [data-keyboard-open]
+    .encounter-chart-form
+    [data-slot='entity-search-options']:not([hidden]):has(
+      > button:nth-child(2):last-child
+    ) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding-block: 0.25rem;
+  }
+
+  [data-keyboard-open]
+    .encounter-chart-form
+    [data-slot='entity-search-options']
+    [data-slot='button-label'] {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
   .encounter-chart-form__fields > .chart-field {
     margin-block-start: auto;
   }
