@@ -4,6 +4,7 @@ import { EntitySearch } from './EntitySearch';
 import { directoryMockLoader } from './demo/browserMock';
 import {
   checkOrdinaryReveal,
+  checkPickerAccess,
   checkScopedSessionDetails,
   openAuthorizedChart,
 } from './stories/accessInteractions';
@@ -76,9 +77,26 @@ export const WebEHR: Story = {
   },
 };
 const exampleSearches =
-  'Search **Darryl** for the corporate chart of Darryl Philbin, or **Horner** for a protected chart with a masked name and a permitted age.';
+  'Search **Darryl** for a corporate chart. Search **Horner** and select the masked match, then choose **Unmask** to see the permitted identity and date of birth. Choose **Mask again** to return to the masked chart. Search **Patel** for a zero-match example. Choose **Break Glass**, enter a reason, and confirm the discovery-only scope to see a masked match. **End Break Glass** restores ordinary discovery.';
+const checkPickerControls: Story['play'] = async ({
+  canvasElement,
+  globals,
+}) => {
+  const canvas = within(canvasElement);
+  const copy = copyForLocale(globals.locale);
+  await expect(
+    await canvas.findByRole('combobox', { name: copy.chart })
+  ).toBeVisible();
+  await expect(
+    await canvas.findByRole('button', { name: copy.unmask })
+  ).toBeVisible();
+  await expect(
+    await canvas.findByRole('button', { name: copy.start })
+  ).toBeVisible();
+};
 export const Playground: Story = {
   name: 'Standalone chart lookup',
+  play: checkPickerControls,
   loaders: [directoryMockLoader()],
   render: (_args, context) => (
     <StandaloneChartLookup locale={String(context.globals.locale ?? 'en')} />
@@ -87,6 +105,7 @@ export const Playground: Story = {
 };
 export const ChartFieldInAForm: Story = {
   name: 'Chart field in a form',
+  play: checkPickerControls,
   loaders: [directoryMockLoader()],
   render: (_args, context) => (
     <EncounterChartForm locale={String(context.globals.locale ?? 'en')} />
@@ -100,6 +119,12 @@ export const ChartFieldInAForm: Story = {
       },
     },
   },
+};
+export const ProtectedChartField: Story = {
+  ...ChartFieldInAForm,
+  name: 'Protected chart field',
+  play: ({ canvasElement, globals }) =>
+    checkPickerAccess(canvasElement, globals.locale),
 };
 export const DiscoveryOnlySession: Story = {
   ...workbench('ehr'),

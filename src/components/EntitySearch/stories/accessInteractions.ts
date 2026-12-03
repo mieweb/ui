@@ -181,3 +181,62 @@ export async function checkScopedSessionDetails(
   ).not.toBeInTheDocument();
   await restore();
 }
+
+/** Run the picker acceptance flow in its own story so both entry points stay ready for typing. */
+export async function checkPickerAccess(
+  canvasElement: HTMLElement,
+  locale: unknown
+) {
+  const copy = copyForLocale(locale);
+  const canvas = within(canvasElement);
+  const page = within(canvasElement.ownerDocument.body);
+  const chart = await canvas.findByRole('combobox', { name: copy.chart });
+  const reason = canvas.getByRole('textbox', { name: copy.encounterReason });
+  await userEvent.type(reason, 'Care coordination');
+  await userEvent.type(chart, 'Horner');
+  const masked = await page.findByRole('option', { name: /Dou••• H\./ });
+  await checkDemographics(masked, locale, horner, 'masked');
+  await userEvent.click(masked);
+  const button = canvas.getByRole('button', { name: copy.unmask });
+  await waitFor(() => expect(button).toBeEnabled());
+  await userEvent.click(button);
+  await waitFor(() => expect(chart).toHaveValue('Doug Horner'));
+  const selection = await canvas.findByRole('region', {
+    name: copy.selectedChart,
+  });
+  await expect(selection.querySelector('time')).toHaveAttribute(
+    'datetime',
+    horner.birthDate
+  );
+  await userEvent.click(canvas.getByRole('button', { name: copy.remask }));
+  await waitFor(() => expect(chart).toHaveValue('Dou••• H.'));
+  const remasked = await canvas.findByRole('region', {
+    name: copy.selectedChart,
+  });
+  await expect(remasked.querySelector('time, img')).toBeNull();
+
+  await userEvent.clear(chart);
+  await userEvent.type(chart, 'Patel');
+  await page.findByText(copy.empty, { exact: true });
+  await confirmBreakGlass(canvasElement, copy);
+  const discovered = await page.findByRole('option', { name: /Ale••• P\./ });
+  await checkDemographics(
+    discovered,
+    locale,
+    { age: 36, birthDate: '1990-08-21' },
+    'masked'
+  );
+  await userEvent.click(discovered);
+  await expect(chart).toHaveValue('Ale••• P.');
+  await expect(
+    canvas.getByRole('button', { name: copy.unmask })
+  ).toBeDisabled();
+  await userEvent.click(canvas.getByRole('button', { name: copy.end }));
+  await waitFor(() =>
+    expect(
+      canvas.queryByRole('region', { name: copy.selectedChart })
+    ).not.toBeInTheDocument()
+  );
+  await waitFor(() => expect(chart).toHaveValue('Patel'));
+  await expect(reason).toHaveValue('Care coordination');
+}
