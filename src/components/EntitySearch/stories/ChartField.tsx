@@ -14,7 +14,10 @@ import { Button } from '../../Button';
 import { RequiredMark } from '../../Input';
 import { TextAreaPlain } from '../../TextAreaPlain';
 import { EntitySearch } from '../EntitySearch';
-import type { EntitySearchDetail } from '../entitySearchClient';
+import type {
+  EntitySearchDetail,
+  EntitySearchRow,
+} from '../entitySearchClient';
 import { createPersonFormatter } from '../personDemographics';
 import { AddContactPrompt, BreakGlassPrompt } from './DirectoryDialogs';
 import { useChartPicker } from './useChartPicker';
@@ -137,7 +140,7 @@ function ChartField({
 }: ChartFieldProps) {
   const copy = copyForLocale(locale);
   useKeyboardInset();
-  const picker = useChartPicker(onChange);
+  const picker = useChartPicker(onChange, copy.updatingAccess);
   const { selected, detail, session, remote } = picker;
   const field = React.useRef<HTMLDivElement>(null);
   const [addDraft, setAddDraft] = React.useState<string>();
@@ -202,6 +205,20 @@ function ChartField({
           dir={direction}
           className="min-w-0 flex-1"
           items={picker.items}
+          getItemAction={(row: EntitySearchRow) => {
+            if (row.source !== 'protected' || !row.ordinaryAction) return;
+            const unmask = row.ordinaryAction === 'reveal';
+            return {
+              label: unmask ? copy.unmask : copy.remask,
+              icon: unmask ? (
+                <UnlockKeyhole aria-hidden="true" size={16} />
+              ) : (
+                <LockKeyhole aria-hidden="true" size={16} />
+              ),
+              disabled: picker.pending,
+              onClick: () => picker.applyRowAction(row),
+            };
+          }}
           sources={[
             { id: 'local', label: copy.local },
             { id: 'corporate', label: copy.corporate },
@@ -275,6 +292,17 @@ function ChartField({
           }}
         />
       </div>
+      <span className="sr-only" role="status" aria-atomic="true">
+        {picker.updatedSuggestion && (
+          <>
+            {picker.updatedSuggestion.state === 'visible'
+              ? copy.unmasked
+              : copy.masked}
+            {' · '}
+            <bdi>{picker.updatedSuggestion.label}</bdi>
+          </>
+        )}
+      </span>
       {picker.policy === null && (
         <p className="text-muted-foreground text-sm" id={id + '-access-policy'}>
           {copy.noBreakGlass}

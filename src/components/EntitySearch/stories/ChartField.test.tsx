@@ -56,7 +56,7 @@ it('re-reads an expired selection at ordinary access while preserving the commit
   const reason = screen.getByRole('textbox', { name: 'Encounter reason' });
   fireEvent.change(reason, { target: { value: 'Annual visit' } });
   fireEvent.change(field, { target: { value: 'Demo' } });
-  fireEvent.click(await screen.findByRole('option', { name: /Demo Patient/ }));
+  fireEvent.click(await screen.findByRole('button', { name: /Demo Patient/ }));
   expect(field).toHaveValue(row.label);
   expect(Object.fromEntries(new FormData(form))).toEqual({
     'chart.source': 'protected',
@@ -65,7 +65,7 @@ it('re-reads an expired selection at ordinary access while preserving the commit
   });
   const count = requests.mock.calls.length;
   fireEvent.focus(field);
-  expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  expect(screen.queryByRole('grid')).not.toBeInTheDocument();
   expect(requests).toHaveBeenCalledTimes(count);
   fireEvent.submit(form);
   await screen.findByText('Encounter saved.');
@@ -91,7 +91,7 @@ it('re-reads an expired selection at ordinary access while preserving the commit
   });
   fireEvent.change(field, { target: { value: 'Demo' } });
   expect(
-    screen.queryByRole('option', { name: /Demo Patient/ })
+    screen.queryByRole('button', { name: /Demo Patient/ })
   ).not.toBeInTheDocument();
   await act(async () => {
     resolveRead();

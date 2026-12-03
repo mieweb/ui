@@ -22,6 +22,10 @@ import {
 import { useTemporaryAccess } from './useTemporaryAccess';
 
 type OrdinaryGrant = { ref: string; selector?: string };
+type Revocation = OrdinaryGrant & {
+  inline?: { epoch: number; reproject: () => Promise<void> };
+  failed?: boolean;
+};
 
 const directories: EntitySearchRemoteSource[] = ['corporate', 'protected'];
 const corporate: EntitySearchRemoteSource[] = ['corporate'];
@@ -46,7 +50,7 @@ function expired(value: EntitySearchRow | EntitySearchSession) {
 }
 
 /** Keep the form's reference separate from each revocable, server-projected display value. */
-export function useChartPicker(onChange?: () => void) {
+export function useChartPicker(onChange?: () => void, pendingRowLabel = '…') {
   const [draft, setDraft] = useState('');
   const [additions, setAdditions] = useState<LocalRecord[]>([]);
   const [selected, setSelected] = useState<RecordRef>();
@@ -58,10 +62,9 @@ export function useChartPicker(onChange?: () => void) {
   const [capabilities, setCapabilities] = useState<EntitySearchCapabilities>();
   const [capabilityError, setCapabilityError] = useState(false);
   const [capabilityRevision, setCapabilityRevision] = useState(0);
-  const [revocation, setRevocation] = useState<
-    OrdinaryGrant & { failed?: boolean }
-  >();
+  const [revocation, setRevocation] = useState<Revocation>();
   const pendingReveal = useRef<OrdinaryGrant | undefined>(undefined);
+  const [announced, setAnnounced] = useState<{ ref: string; epoch: number }>();
   const [session, setSession] = useState<EntitySearchSession>();
   const [foreground, setForeground] = useState(
     () =>
@@ -78,8 +81,10 @@ export function useChartPicker(onChange?: () => void) {
   const notify = useRef(onChange);
   notify.current = onChange;
   const epoch = useRef(0);
+  const rowRequest = useRef<AbortController | undefined>(undefined);
   const invalidate = useCallback(() => {
     epoch.current++;
+    rowRequest.current?.abort();
   }, []);
   const mutation = useRef(false);
   const {
@@ -147,12 +152,21 @@ export function useChartPicker(onChange?: () => void) {
     end();
   }, [sessionRef, end]);
   const revokeOrdinary = useCallback(
-    async (target: OrdinaryGrant) => {
+    async (target: Revocation) => {
       setRevocation(target);
       setActionError(false);
       try {
         // Also waits for a reveal that was requested but had not finished.
         await revoke(target.ref, target.selector);
+        if (target.inline?.epoch === epoch.current) {
+          try {
+            await target.inline.reproject();
+          } catch (error) {
+            // The revocation succeeded. A query abandoned during its search read
+            // has a new projection and does not need a failed-revocation retry.
+            if (target.inline.epoch === epoch.current) throw error;
+          }
+        }
         setRevocation((current) => (current === target ? undefined : current));
       } catch (error) {
         if (
@@ -183,23 +197,50 @@ export function useChartPicker(onChange?: () => void) {
     }
   }, [invalidate, revokeOrdinary]);
   const searching = foreground && !selected && !!draft.trim();
+  const updatingSuggestion =
+    searching && revocation?.inline?.epoch === epoch.current;
   const remote = useDirectorySearch(
     !searching ? noDirectories : protectedAvailable ? directories : corporate,
     draft.trim(),
     {
-      revision: JSON.stringify([revision, revocation?.ref]),
+      revision: JSON.stringify([
+        revision,
+        updatingSuggestion ? undefined : revocation?.ref,
+      ]),
       refresh,
       sessionId: session?.id,
       invalidateSession: invalidSelector,
     }
   );
   const localMatches = searching ? searchLocal(additions, draft) : [];
-  const items = [
-    ...localMatches,
-    ...remote.items.filter(
-      (row) => row.source !== 'protected' || row.ref !== revocation?.ref
-    ),
-  ];
+  const items: EntitySearchRow[] = [...localMatches];
+  for (const row of remote.items) {
+    if (expired(row)) continue;
+    if (row.source !== 'protected' || row.ref !== revocation?.ref) {
+      items.push(row);
+    } else if (updatingSuggestion && !revocation.failed) {
+      // Retain the keyboard target while withdrawing the entire former identity.
+      items.push({
+        ref: row.ref,
+        source: row.source,
+        state: 'masked',
+        label: pendingRowLabel,
+        ordinaryAction: 'remask',
+      });
+    }
+  }
+  async function refreshSuggestions(ref: string) {
+    const atStart = epoch.current;
+    const controller = new AbortController();
+    rowRequest.current = controller;
+    try {
+      await remote.refreshProtected(controller.signal);
+      if (!controller.signal.aborted && atStart === epoch.current)
+        setAnnounced({ ref, epoch: atStart });
+    } finally {
+      if (rowRequest.current === controller) rowRequest.current = undefined;
+    }
+  }
   const local =
     selected?.source === 'local'
       ? additions.find((record) => sameRecord(record, selected))
@@ -247,7 +288,12 @@ export function useChartPicker(onChange?: () => void) {
 
   function accept(item: EntitySearchItem) {
     const row = items.find((candidate) => sameRecord(candidate, item));
-    if (row && !expired(row)) commit(row);
+    if (
+      row &&
+      !(row.source === 'protected' && row.ref === revocation?.ref) &&
+      !expired(row)
+    )
+      commit(row);
   }
   function addLocal(name: string, kind: 'person' | 'organization') {
     if (!name.trim()) return;
@@ -344,32 +390,43 @@ export function useChartPicker(onChange?: () => void) {
       setBusy(false);
     }
   }
-  async function reveal() {
+  async function reveal(row?: EntitySearchRow) {
+    const target = row ?? detail;
     if (
-      detail?.source !== 'protected' ||
-      !detail.canReveal ||
-      !key ||
-      mutation.current
+      target?.source !== 'protected' ||
+      target.state !== 'masked' ||
+      (row ? row.ordinaryAction !== 'reveal' : !detail?.canReveal || !key) ||
+      mutation.current ||
+      revocation
     )
       return;
+    const authorization = row ? session?.id : selector;
     mutation.current = true;
     setBusy(true);
     setActionError(false);
     const atStart = epoch.current;
-    const requested = { ref: detail.ref, selector };
+    const requested = { ref: target.ref, selector: authorization };
     pendingReveal.current = requested;
     try {
-      const result = await grant(detail.ref, selector);
+      const result = await grant(target.ref, authorization);
       if (atStart !== epoch.current) return;
-      if (!sameRecord(detail, result) || expired(result)) {
+      if (
+        !sameRecord(target, result) ||
+        result.state !== 'visible' ||
+        expired(result)
+      ) {
+        setActionError('failed');
         refresh();
-      } else {
+      } else if (row) {
+        // The mutation returns a detail view. Keep rendering search projections only.
+        await refreshSuggestions(target.ref);
+      } else if (key) {
         setProjection({ key, value: result });
       }
     } catch (error) {
       if (atStart !== epoch.current) return;
       if (
-        selector &&
+        authorization &&
         error instanceof EntitySearchRequestError &&
         error.status === 403
       )
@@ -401,14 +458,38 @@ export function useChartPicker(onChange?: () => void) {
     setProjection(undefined);
     void revokeOrdinary({ ref: detail.ref, selector });
   }
+  function applyRowAction(item: EntitySearchRow) {
+    if (
+      mutation.current ||
+      revocation ||
+      selected ||
+      item.source !== 'protected'
+    )
+      return;
+    const row = remote.items.find((candidate) => sameRecord(candidate, item));
+    if (!row || expired(row) || row.ordinaryAction !== item.ordinaryAction)
+      return;
+    if (row.ordinaryAction === 'reveal' && row.state === 'masked') {
+      void reveal(row);
+    } else if (row.ordinaryAction === 'remask' && row.state === 'visible') {
+      mutation.current = true;
+      void revokeOrdinary({
+        ref: row.ref,
+        selector: session?.id,
+        inline: {
+          epoch: epoch.current,
+          reproject: () => refreshSuggestions(row.ref),
+        },
+      }).finally(() => {
+        mutation.current = false;
+      });
+    }
+  }
   function retryAccess() {
     setActionError(false);
     if (status === 'failed') void close();
     else if (revocation?.failed)
-      void revokeOrdinary({
-        ref: revocation.ref,
-        selector: revocation.selector,
-      });
+      void revokeOrdinary({ ...revocation, failed: false });
     else if (capabilityError) setCapabilityRevision((n) => n + 1);
     else refresh();
   }
@@ -419,6 +500,14 @@ export function useChartPicker(onChange?: () => void) {
     detail,
     remote,
     items,
+    // Derive announcements from the current projection so re-mask or expiry also
+    // removes any name that was previously announced.
+    updatedSuggestion:
+      announced?.epoch === epoch.current && announced.ref !== revocation?.ref
+        ? items.find(
+            (row) => row.source === 'protected' && row.ref === announced.ref
+          )
+        : undefined,
     addLocal,
     edit,
     accept,
@@ -430,7 +519,8 @@ export function useChartPicker(onChange?: () => void) {
     cancelPrompt: () => setPromptOpen(false),
     start,
     end,
-    reveal,
+    reveal: () => reveal(),
+    applyRowAction,
     remask,
     canRemask,
     retryAccess,

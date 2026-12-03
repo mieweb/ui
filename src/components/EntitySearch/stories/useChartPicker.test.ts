@@ -337,3 +337,119 @@ it('revokes a session returned after the host goes into the background, and can 
   expect(endSession).toHaveBeenNthCalledWith(1, 'late');
   expect(endSession).toHaveBeenNthCalledWith(2, 'late');
 });
+
+it('replaces the protected suggestions with the fresh search projection while the query and other sources stay in place', async () => {
+  const { result } = await setup();
+  const row = {
+    source: 'protected',
+    ref: 'r_first',
+    kind: 'person' as const,
+    state: 'masked' as const,
+    label: 'Fir••• C.',
+    age: 42,
+    ordinaryAction: 'reveal' as const,
+  };
+  const second = { ...row, ref: 'r_second', label: 'Sec••• C.' };
+  const removed = { ...row, ref: 'r_removed' };
+  const company = {
+    source: 'corporate',
+    ref: row.ref,
+    state: 'visible' as const,
+    label: 'Care Clinic',
+  };
+  const authorized = {
+    ...row,
+    state: 'visible' as const,
+    label: 'First Chart',
+    birthDate: '1984-03-14',
+    photoUrl: '/permitted-portrait',
+    expiresAt: deadline(),
+    ordinaryAction: 'remask' as const,
+  };
+  const protectedSearch = vi
+    .mocked(clients.protected.search)
+    .mockResolvedValue([row, second, removed]);
+  const corporateSearch = vi
+    .mocked(clients.corporate.search)
+    .mockResolvedValue([company]);
+  const reveal = vi.spyOn(clients.protected, 'reveal').mockResolvedValue({
+    ...authorized,
+    canReveal: false,
+    notes: ['Detail-only note'],
+    email: 'detail-only@example.org',
+  });
+  act(() => result.current.edit('Chart'));
+  await waitFor(() =>
+    expect(result.current.items).toEqual([company, row, second, removed])
+  );
+  protectedSearch.mockResolvedValue([second, authorized]);
+  act(() => result.current.applyRowAction(row));
+  await waitFor(() =>
+    expect(result.current.items).toEqual([company, second, authorized])
+  );
+  expect(reveal).toHaveBeenCalledWith(row.ref, undefined);
+  expect(corporateSearch).toHaveBeenCalledTimes(1);
+  expect(result.current.query).toBe('Chart');
+  expect(result.current.selected).toBeUndefined();
+  expect(result.current.formReference).toBeUndefined();
+
+  const late = deferred<EntitySearchDetail>();
+  vi.spyOn(clients.protected, 'remask').mockReturnValue(late.promise);
+  protectedSearch.mockResolvedValue([second, row]);
+  act(() => result.current.applyRowAction(authorized));
+  const pending = result.current.items.find(
+    (item) => item.source === 'protected' && item.ref === row.ref
+  )!;
+  expect(pending).not.toHaveProperty('birthDate');
+  expect(pending).not.toHaveProperty('photoUrl');
+  expect(pending.label).not.toBe(authorized.label);
+  act(() => result.current.accept(pending));
+  expect(result.current.formReference).toBeUndefined();
+  await act(async () => late.resolve({ ...row, canReveal: true }));
+  await waitFor(() =>
+    expect(result.current.items).toEqual([company, second, row])
+  );
+  expect(result.current.query).toBe('Chart');
+});
+
+it('rejects unadvertised row commands and discards a late suggestion reveal after an edit', async () => {
+  const { result } = await setup();
+  const eligible = {
+    source: 'protected',
+    ref: masked.ref,
+    state: 'masked' as const,
+    label: masked.label,
+    ordinaryAction: 'reveal' as const,
+  };
+  const ineligible = {
+    source: 'protected',
+    ref: 'r_discovery',
+    state: 'masked' as const,
+    label: 'Lee•••',
+  };
+  vi.mocked(clients.protected.search).mockImplementation(async (query) =>
+    query === 'Taylor' ? [eligible, ineligible] : []
+  );
+  const late = deferred<EntitySearchDetail>();
+  const reveal = vi
+    .spyOn(clients.protected, 'reveal')
+    .mockReturnValue(late.promise);
+  const revoke = vi
+    .spyOn(clients.protected, 'remask')
+    .mockResolvedValue(masked);
+  act(() => result.current.edit('Taylor'));
+  await waitFor(() => expect(result.current.items).toHaveLength(2));
+  act(() =>
+    result.current.applyRowAction({ ...ineligible, ordinaryAction: 'reveal' })
+  );
+  expect(reveal).not.toHaveBeenCalled();
+  act(() => result.current.applyRowAction(eligible));
+  act(() => result.current.edit('Other'));
+  await act(async () => late.resolve({ ...revealed, expiresAt: deadline() }));
+  await waitFor(() =>
+    expect(revoke).toHaveBeenCalledWith(eligible.ref, undefined)
+  );
+  expect(result.current.items).toEqual([]);
+  expect(result.current.query).toBe('Other');
+  expect(result.current.formReference).toBeUndefined();
+});
