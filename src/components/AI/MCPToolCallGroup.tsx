@@ -894,9 +894,14 @@ function ApprovalButtons({
               if (['ArrowDown', 'Enter', ' '].includes(event.key)) {
                 focusFirstRef.current = true;
               }
-              if (event.key === 'ArrowDown' && !menuOpen) {
+              if (event.key === 'ArrowDown') {
                 event.preventDefault();
-                setMenuOpen(true);
+                if (menuOpen) {
+                  focusFirstRef.current = false;
+                  menuItems()[0]?.focus();
+                } else {
+                  setMenuOpen(true);
+                }
               }
             }}
           >

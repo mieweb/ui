@@ -234,6 +234,30 @@ describe('MCPToolCallGroup allow-all-tools option', () => {
     expect(chevron).toHaveFocus();
   });
 
+  it('ArrowDown on the chevron after a pointer open focuses the first option', async () => {
+    renderWithTheme(
+      <MCPToolCallGroup
+        toolCalls={[call({ status: 'awaiting-approval' })]}
+        onApprove={() => {}}
+        onApproveAll={() => {}}
+      />
+    );
+    const chevron = screen.getByRole('button', {
+      name: 'More approval options',
+    });
+    fireEvent.click(chevron);
+    const [first] = await screen.findAllByRole('menuitem');
+    chevron.focus();
+    const event = new KeyboardEvent('keydown', {
+      key: 'ArrowDown',
+      bubbles: true,
+      cancelable: true,
+    });
+    chevron.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(first).toHaveFocus();
+  });
+
   it('supports keyboard use of the approval menu', async () => {
     renderWithTheme(
       <MCPToolCallGroup
