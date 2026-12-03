@@ -1,4 +1,13 @@
 import * as React from 'react';
+import {
+  BookUser,
+  ChevronDown,
+  Info,
+  ShieldAlert,
+  ShieldCheck,
+  ShieldOff,
+  Smartphone,
+} from 'lucide-react';
 import './workbench.css';
 import { Button } from '../../Button';
 import { inputVariants } from '../../Input';
@@ -264,45 +273,32 @@ export function DirectoryWorkbench({
         ? `${copy.failed} · ${remote.failed.map((id) => copy[id]).join(', ')}`
         : undefined;
   return (
-    <main
-      dir={language === 'ar' ? 'rtl' : 'ltr'}
-      className="entity-workbench bg-background text-foreground mx-auto max-w-4xl space-y-3 p-3 sm:p-6"
-    >
-      <h1 className="entity-workbench__heading text-xl font-semibold">
-        {copy[host]}
-      </h1>
-      {device && (
-        <label className="entity-workbench__permission block max-w-xs space-y-1">
-          <span className="text-sm font-medium">{copy.access}</span>
-          <select
-            className={inputVariants()}
-            value={permission}
-            onChange={(e) =>
-              changePermission(e.target.value as DevicePermission)
-            }
-          >
-            {(
-              ['prompt', 'full', 'rachel', 'rachel-monica', 'denied'] as const
-            ).map((p) => (
-              <option key={p} value={p}>
-                {copy[p]}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
+    <main dir={language === 'ar' ? 'rtl' : 'ltr'} className="entity-workbench">
+      <header className="entity-workbench__masthead">
+        <span aria-hidden="true" className="entity-workbench__mark">
+          <BookUser />
+        </span>
+        <h1 className="entity-workbench__heading">{copy[host]}</h1>
+      </header>
       {device &&
         includeLocal &&
         (permission === 'prompt' || permission === 'denied') && (
-          <p role="status">
+          <p role="status" className="entity-workbench__notice">
+            <Info aria-hidden="true" />
             {permission === 'prompt' ? copy.permissionHint : copy.deniedHint}
           </p>
         )}
       {session && (
-        <p role="status">
-          {copy.scope} · {copy[session.sessionPolicy.discoveryScope]} ·{' '}
-          {copy.expires}{' '}
-          {new Date(session.expiresAt).toLocaleTimeString(locale)}
+        <p
+          role="status"
+          className="entity-workbench__notice entity-workbench__notice--access"
+        >
+          <ShieldCheck aria-hidden="true" />
+          <span>
+            {copy.scope} · {copy[session.sessionPolicy.discoveryScope]} ·{' '}
+            {copy.expires}{' '}
+            {new Date(session.expiresAt).toLocaleTimeString(locale)}
+          </span>
         </p>
       )}
 
@@ -342,17 +338,63 @@ export function DirectoryWorkbench({
             : {}),
         }}
         actions={
-          session ? (
-            <Button variant="outline" onClick={end}>
-              {copy.end}
-            </Button>
-          ) : (
-            policy && (
-              <Button variant="outline" onClick={openPrompt}>
-                {copy.start}
+          <>
+            {session ? (
+              <Button
+                type="button"
+                variant="outline"
+                data-action="access"
+                leftIcon={<ShieldOff aria-hidden="true" size={18} />}
+                onClick={end}
+              >
+                {copy.end}
               </Button>
-            )
-          )
+            ) : (
+              policy && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  data-action="access"
+                  leftIcon={<ShieldAlert aria-hidden="true" size={18} />}
+                  onClick={openPrompt}
+                >
+                  {copy.start}
+                </Button>
+              )
+            )}
+            {device && (
+              <label className="entity-workbench__permission">
+                <span className="entity-workbench__permission-label">
+                  <Smartphone aria-hidden="true" size={16} />
+                  {copy.access}
+                </span>
+                <span className="entity-workbench__permission-control">
+                  <select
+                    className={inputVariants()}
+                    value={permission}
+                    onChange={(e) =>
+                      changePermission(e.target.value as DevicePermission)
+                    }
+                  >
+                    {(
+                      [
+                        'prompt',
+                        'full',
+                        'rachel',
+                        'rachel-monica',
+                        'denied',
+                      ] as const
+                    ).map((p) => (
+                      <option key={p} value={p}>
+                        {copy[p]}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown size={16} aria-hidden="true" />
+                </span>
+              </label>
+            )}
+          </>
         }
       />
       {selectedAvailable && selected && (

@@ -40,6 +40,9 @@
  */
 export const miewebUISafelist = [
   // EntitySearch: source picker, row metadata and mobile action placement.
+  'dark:text-warning-100',
+  'motion-safe:animate-spin',
+  'pe-9',
   'flex-[1_1_8rem]',
   'flex-[2_1_12rem]',
   'max-sm:border-border',

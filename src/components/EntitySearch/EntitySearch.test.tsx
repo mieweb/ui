@@ -53,6 +53,27 @@ describe('EntitySearch', () => {
     expect(screen.getByRole('status')).toHaveTextContent('2 results');
   });
 
+  it('uses portraits and extra identity details only on visible rows', () => {
+    const input = props();
+    const privatePhoto = '/private-alex.jpg';
+    render(
+      <EntitySearch
+        {...input}
+        items={[
+          { ...protectedRow, photoUrl: privatePhoto, secondary: 'Alex Patel' },
+          { ...local, photoUrl: '/phil.jpg', secondary: 'Family' },
+        ]}
+      />
+    );
+    const [masked, visible] = within(screen.getByRole('list')).getAllByRole(
+      'button'
+    );
+    expect(masked.querySelector('img')).toBeNull();
+    expect(masked).not.toHaveTextContent('Alex Patel');
+    expect(visible.querySelector('img')).toHaveAttribute('src', '/phil.jpg');
+    expect(visible).toHaveAccessibleName(/Phil Dunphy.*Family.*Local/);
+  });
+
   it('isolates the direction of each permitted label, context and search query', () => {
     const row = { ...protectedRow, context: 'Monday 09:00' };
     const input = { ...props(), dir: 'rtl', items: [row] };

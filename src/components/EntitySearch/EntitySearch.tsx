@@ -1,9 +1,22 @@
 'use client';
 
 import * as React from 'react';
-import { Building2, LockKeyhole, Plus, UserRound } from 'lucide-react';
+import {
+  AlertCircle,
+  Building2,
+  ChevronDown,
+  ChevronRight,
+  ListFilter,
+  LoaderCircle,
+  LockKeyhole,
+  Search,
+  SearchX,
+  UserRoundPlus,
+} from 'lucide-react';
 import { cn } from '../../utils/cn';
 import { Autocomplete } from '../Autocomplete';
+import { Avatar } from '../Avatar';
+import { Badge } from '../Badge';
 import { Button } from '../Button';
 import { Input, inputVariants } from '../Input';
 
@@ -127,23 +140,35 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
     function rowContent(item: EntitySearchItem) {
       if (renderItem) return renderItem(item);
       const masked = item.state === 'masked';
-      const Icon = masked
-        ? LockKeyhole
-        : item.kind === 'organization'
-          ? Building2
-          : item.kind === 'person'
-            ? UserRound
-            : undefined;
+      const organization = item.kind === 'organization';
+      const sourceLabel = displayNames.get(item.source);
       return (
-        <span className="flex min-w-0 items-center gap-3">
-          {Icon && (
-            <Icon
-              aria-hidden
-              className="text-muted-foreground size-5 shrink-0"
-            />
-          )}
+        <div
+          data-slot="entity-search-row"
+          data-source={item.source}
+          data-state={item.state}
+          className="flex min-w-0 items-center gap-3"
+        >
+          <Avatar
+            aria-hidden="true"
+            alt=""
+            src={masked ? undefined : item.photoUrl}
+            name={masked ? undefined : item.label}
+            fallback={
+              masked ? (
+                <LockKeyhole className="size-5" />
+              ) : organization ? (
+                <Building2 className="size-5" />
+              ) : undefined
+            }
+            className={cn(
+              'size-11 shrink-0',
+              masked &&
+                'bg-warning-100 text-warning-900 dark:bg-warning-900 dark:text-warning-100'
+            )}
+          />
           <span className="min-w-0 flex-1 break-words">
-            <bdi dir="auto" className="block font-medium">
+            <bdi dir="auto" className="block font-semibold">
               {item.label}
             </bdi>
             {masked && <span className="sr-only">{text.masked}</span>}
@@ -152,19 +177,36 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
                 {item.context}
               </bdi>
             )}
+            {!masked && item.secondary && (
+              <bdi dir="auto" className="text-muted-foreground block text-xs">
+                {item.secondary}
+              </bdi>
+            )}
           </span>
-          {displayNames.has(item.source) && (
-            <span className="text-muted-foreground max-w-[40%] text-end text-xs break-words">
-              {displayNames.get(item.source)}
-            </span>
+          {sourceLabel && (
+            <Badge
+              size="sm"
+              variant={masked ? 'warning' : 'secondary'}
+              data-slot="entity-search-source-badge"
+              className="max-w-[40%] text-end break-words"
+            >
+              {sourceLabel}
+            </Badge>
           )}
-        </span>
+          {!picker && (
+            <ChevronRight
+              aria-hidden
+              className="text-muted-foreground size-4 shrink-0 rtl:rotate-180"
+            />
+          )}
+        </div>
       );
     }
 
     return (
       <section
         ref={ref}
+        data-mode={mode}
         aria-label={text.search}
         data-slot="entity-search"
         className={cn(
@@ -179,11 +221,18 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
           className={cn(
             'bg-background flex flex-wrap items-end gap-2',
             !picker &&
-              'max-sm:border-border max-sm:sticky max-sm:bottom-0 max-sm:z-10 max-sm:order-last max-sm:mt-auto max-sm:border-t max-sm:py-2 max-sm:pb-[max(0.5rem,env(safe-area-inset-bottom))]',
+              'max-sm:border-border max-sm:sticky max-sm:bottom-0 max-sm:z-10 max-sm:order-last max-sm:mt-auto max-sm:grid max-sm:grid-cols-2 max-sm:border-t max-sm:py-2 max-sm:pb-[max(0.5rem,env(safe-area-inset-bottom))]',
             classNames?.controls
           )}
         >
-          <div className="min-w-0 flex-[2_1_12rem]">
+          <div
+            data-slot="entity-search-query"
+            className="relative min-w-0 flex-[2_1_12rem]"
+          >
+            <Search
+              aria-hidden
+              className="text-muted-foreground pointer-events-none absolute start-3 top-1/2 z-10 size-4 -translate-y-1/2"
+            />
             {picker ? (
               <Autocomplete
                 items={items}
@@ -194,8 +243,9 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
                 onSelect={onSelect}
                 clearOnSelect={false}
                 minQueryLength={0}
-                label={text.search}
-                inputClassName="min-h-11"
+                aria-label={text.search}
+                placeholder={text.search}
+                inputClassName="min-h-11 ps-10"
                 inputProps={{ dir: 'auto', spellCheck: false }}
                 createLabel={onAdd ? () => text.add : undefined}
                 onCreate={onAdd}
@@ -204,28 +254,36 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
               <Input
                 type="search"
                 dir="auto"
-                label={text.search}
+                aria-label={text.search}
+                placeholder={text.search}
                 value={query}
                 onChange={(event) => onQueryChange(event.currentTarget.value)}
                 autoComplete="off"
                 spellCheck={false}
-                className="min-h-11"
+                className="min-h-11 ps-10"
               />
             )}
           </div>
           {sources.length > 0 && (
-            <div className="min-w-0 flex-[1_1_8rem]">
-              <label
-                htmlFor={sourceId}
-                className="text-foreground mb-1.5 block text-sm font-medium"
-              >
+            <div
+              data-slot="entity-search-source"
+              className="relative min-w-0 flex-[1_1_8rem]"
+            >
+              <label htmlFor={sourceId} className="sr-only">
                 {text.source}
               </label>
+              <ListFilter
+                aria-hidden
+                className="text-muted-foreground pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2"
+              />
               <select
                 id={sourceId}
                 value={source}
                 onChange={(event) => onSourceChange(event.currentTarget.value)}
-                className={cn(inputVariants(), 'min-h-11')}
+                className={cn(
+                  inputVariants(),
+                  'min-h-11 appearance-none ps-10 pe-9'
+                )}
               >
                 {sources.map((entry) => (
                   <option key={entry.id} value={entry.id}>
@@ -233,14 +291,19 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
                   </option>
                 ))}
               </select>
+              <ChevronDown
+                aria-hidden
+                className="text-muted-foreground pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2"
+              />
             </div>
           )}
           {!picker && onAdd && (
             <Button
               type="button"
-              variant="outline"
-              className="min-h-11"
-              leftIcon={<Plus aria-hidden className="size-4" />}
+              variant="primary"
+              data-action="add"
+              className="h-auto min-h-11 px-3 py-2 text-sm [&_[data-slot=button-label]]:whitespace-normal"
+              leftIcon={<UserRoundPlus aria-hidden className="size-4" />}
               onClick={() => onAdd(query)}
             >
               {text.add}
@@ -248,16 +311,50 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
           )}
           {actions}
         </div>
-        <p
-          role="status"
-          aria-atomic="true"
-          data-slot="entity-search-status"
-          className={cn('text-muted-foreground text-sm', classNames?.status)}
+        <div
+          data-slot="entity-search-summary"
+          data-empty={(!items.length && !error && !picker) || undefined}
+          className={cn(
+            'flex min-w-0 items-center gap-2',
+            !picker && items.length > 0 && 'justify-between',
+            !picker &&
+              !items.length &&
+              !error &&
+              'bg-muted min-h-32 flex-col justify-center rounded-lg text-center'
+          )}
         >
-          {status}
-        </p>
+          {!picker &&
+            !items.length &&
+            !error &&
+            (loading ? (
+              <LoaderCircle
+                aria-hidden
+                className="text-muted-foreground size-5 motion-safe:animate-spin"
+              />
+            ) : (
+              <SearchX aria-hidden className="text-muted-foreground size-5" />
+            ))}
+          {!picker && items.length > 0 && (
+            <h2 className="font-semibold">{text.results}</h2>
+          )}
+          <p
+            role="status"
+            aria-atomic="true"
+            data-slot="entity-search-status"
+            className={cn('text-muted-foreground text-sm', classNames?.status)}
+          >
+            {status}
+          </p>
+        </div>
         {error && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div
+            data-slot="entity-search-error"
+            className="flex flex-wrap items-center gap-2"
+          >
+            <AlertCircle
+              aria-hidden
+              className="text-destructive size-5 shrink-0"
+            />
             <div role="alert" className="text-destructive text-sm">
               {error}
             </div>
@@ -294,7 +391,7 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
                     onClick={() => onSelect(item)}
                     data-slot="entity-search-item"
                     className={cn(
-                      'text-foreground hover:bg-muted focus-visible:ring-ring min-h-11 w-full px-3 py-2 text-start focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset',
+                      'text-foreground hover:bg-muted focus-visible:ring-ring min-h-11 w-full px-3 py-2.5 text-start focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset',
                       current && 'bg-muted',
                       classNames?.item
                     )}
