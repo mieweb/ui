@@ -8,7 +8,12 @@ import {
   type EntitySearchRow,
   type EntitySearchSession,
 } from '../entitySearchClient';
-import { sameRecord } from './localDirectory';
+import {
+  createLocalRecord,
+  sameRecord,
+  searchLocal,
+  type LocalRecord,
+} from './localDirectory';
 import {
   clients,
   useDirectorySearch,
@@ -41,6 +46,7 @@ function expired(value: EntitySearchRow | EntitySearchSession) {
 /** Keep the form's reference separate from each revocable, server-projected display value. */
 export function useChartPicker(onChange?: () => void) {
   const [draft, setDraft] = useState('');
+  const [additions, setAdditions] = useState<LocalRecord[]>([]);
   const [selected, setSelected] = useState<RecordRef>();
   const [projection, setProjection] = useState<{
     key: string;
@@ -146,18 +152,26 @@ export function useChartPicker(onChange?: () => void) {
       invalidateSession: invalidSelector,
     }
   );
+  const localMatches = searching ? searchLocal(additions, draft) : [];
+  const items = [...localMatches, ...remote.items];
+  const local =
+    selected?.source === 'local'
+      ? additions.find((record) => sameRecord(record, selected))
+      : undefined;
   const selector = selected?.source === 'protected' ? session?.id : undefined;
   const key = selected && projectionKey(selected, selector, revision);
   const readable =
     foreground && (selected?.source !== 'protected' || protectedAvailable);
-  const value =
+  const remoteValue =
     readable &&
     projection &&
     projection.key === key &&
     !expired(projection.value)
       ? projection.value
       : undefined;
-  const detail = value && hasDetail(value) ? value : undefined;
+  const value = (foreground && local) || remoteValue;
+  const detail =
+    remoteValue && hasDetail(remoteValue) ? remoteValue : undefined;
 
   const edit = useCallback(
     (text: string) => {
@@ -173,10 +187,9 @@ export function useChartPicker(onChange?: () => void) {
     [selected, session, close, invalidate]
   );
 
-  function accept(item: EntitySearchItem) {
-    const row = remote.items.find((candidate) => sameRecord(candidate, item));
-    if (!row || expired(row)) return;
+  function commit(row: EntitySearchRow) {
     invalidate();
+    if (selected?.source === 'protected' && !session) void close();
     const record = { source: row.source, ref: row.ref };
     const id = row.source === 'protected' ? session?.id : undefined;
     setSelected(record);
@@ -186,8 +199,20 @@ export function useChartPicker(onChange?: () => void) {
     notify.current?.();
   }
 
+  function accept(item: EntitySearchItem) {
+    const row = items.find((candidate) => sameRecord(candidate, item));
+    if (row && !expired(row)) commit(row);
+  }
+  function addLocal(name: string, kind: 'person' | 'organization') {
+    if (!name.trim()) return;
+    const row = createLocalRecord(name.trim(), kind);
+    setAdditions((records) => [...records, row]);
+    setDraft('');
+    commit(row);
+  }
+
   useEffect(() => {
-    if (!key || !selected || !readable) return;
+    if (!key || !selected || !readable || selected.source === 'local') return;
     const controller = new AbortController();
     const atStart = epoch.current;
     const client = clients[selected.source as EntitySearchRemoteSource];
@@ -225,13 +250,13 @@ export function useChartPicker(onChange?: () => void) {
     return () => controller.abort();
   }, [key, selected, readable, selector, invalidSelector, edit, draft]);
   useEffect(() => {
-    if (!value?.expiresAt) return;
+    if (!remoteValue?.expiresAt) return;
     const timer = window.setTimeout(
       refresh,
-      Math.max(0, Date.parse(value.expiresAt) - Date.now())
+      Math.max(0, Date.parse(remoteValue.expiresAt) - Date.now())
     );
     return () => window.clearTimeout(timer);
-  }, [value, refresh]);
+  }, [remoteValue, refresh]);
 
   function openPrompt() {
     if (!policy || session || mutation.current) return;
@@ -363,6 +388,8 @@ export function useChartPicker(onChange?: () => void) {
     formReference: value ? selected : undefined,
     detail,
     remote,
+    items,
+    addLocal,
     edit,
     accept,
     refresh,
@@ -379,7 +406,8 @@ export function useChartPicker(onChange?: () => void) {
     retryAccess,
     pending:
       busy || status === 'closing' || (!!revocation && !revocation.failed),
-    detailLoading: !!selected && readable && !detail && readError !== key,
+    detailLoading:
+      !!selected && !local && readable && !detail && readError !== key,
     accessError:
       actionError ||
       status === 'failed' ||

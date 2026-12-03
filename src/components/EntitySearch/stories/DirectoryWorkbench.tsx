@@ -21,6 +21,7 @@ import type {
 import { ContactDetail } from './ContactDetail';
 import { AddContactPrompt, BreakGlassPrompt } from './DirectoryDialogs';
 import {
+  createLocalRecord,
   localRecords,
   sameRecord,
   searchLocal,
@@ -265,22 +266,11 @@ export function DirectoryWorkbench({
     );
   }
   function createLocal(name: string, kind: 'person' | 'organization') {
-    const ref =
-      (device ? 'device:' : 'local:') + globalThis.crypto.randomUUID();
-    setAdditions((records) => [
-      ...records,
-      {
-        ref,
-        source: 'local',
-        kind,
-        state: 'visible',
-        label: name,
-        terms: [name],
-      },
-    ]);
+    const record = createLocalRecord(name, kind, device ? 'device' : 'local');
+    setAdditions((records) => [...records, record]);
     setAddOpen(false);
     setSource('local');
-    setSelected({ ref, source: 'local' });
+    setSelected({ ref: record.ref, source: record.source });
   }
   const warning =
     closeStatus === 'failed'

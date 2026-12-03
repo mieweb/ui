@@ -18,6 +18,21 @@ export interface LocalRecord
   terms: string[];
 }
 
+export function createLocalRecord(
+  name: string,
+  kind: 'person' | 'organization',
+  location: 'local' | 'device' = 'local'
+): LocalRecord {
+  return {
+    ref: location + ':' + globalThis.crypto.randomUUID(),
+    source: 'local',
+    kind,
+    state: 'visible',
+    label: name,
+    terms: [name],
+  };
+}
+
 // Device contacts use the prototype's source-scoped key and never enter a remote request.
 const friends = new Set([
   'personal-rachel',
