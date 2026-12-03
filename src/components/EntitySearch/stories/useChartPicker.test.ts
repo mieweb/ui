@@ -144,24 +144,106 @@ it('keeps a ref after transient read failure but clears it when ordinary discove
   expect(result.current.query).toBe('Taylor');
 });
 
-it('closes a delayed ordinary grant after the user edits the selected chart', async () => {
-  const { result, select } = await setup();
-  await select();
+it('keeps completed grants when the user searches again and withdraws only an abandoned pending reveal', async () => {
+  const { result, select, read } = await setup();
+  const second = { ...masked, ref: 'r_second', label: 'Jo••• B.' };
+  const granted = new Set<string>();
+  const viewFirst = () =>
+    granted.has(masked.ref) ? { ...revealed, expiresAt: deadline() } : masked;
+  vi.mocked(clients.protected.search).mockImplementation(async (query) =>
+    query === 'Jordan' ? [second] : [viewFirst()]
+  );
+  read.mockImplementation(async (ref) =>
+    ref === second.ref ? second : viewFirst()
+  );
   const late = deferred<EntitySearchDetail>();
-  vi.spyOn(clients.protected, 'reveal').mockReturnValue(late.promise);
+  vi.spyOn(clients.protected, 'reveal').mockImplementation(async (ref) => {
+    granted.add(ref);
+    return ref === second.ref ? late.promise : viewFirst();
+  });
   const revoke = vi
     .spyOn(clients.protected, 'remask')
-    .mockResolvedValue(masked);
+    .mockImplementation(async (ref) => {
+      granted.delete(ref);
+      return ref === second.ref ? second : masked;
+    });
+
+  await select();
+  await act(async () => {
+    await result.current.reveal();
+  });
+  expect(result.current.query).toBe(revealed.label);
+  act(() => result.current.edit('Jordan'));
+  await waitFor(() => expect(result.current.items).toEqual([second]));
+  act(() => result.current.accept(second));
+  await waitFor(() => expect(result.current.detail).toEqual(second));
   act(() => {
     void result.current.reveal();
   });
-  act(() => result.current.edit('Other'));
-  expect(result.current.selected).toBeUndefined();
+  act(() => result.current.edit('Taylor'));
   expect(revoke).not.toHaveBeenCalled();
-  await act(async () => late.resolve({ ...revealed, expiresAt: deadline() }));
-  await waitFor(() => expect(revoke).toHaveBeenCalledWith(masked.ref));
-  expect(result.current.query).toBe('Other');
+  await act(async () =>
+    late.resolve({
+      ...second,
+      state: 'visible',
+      label: 'Jordan Blake',
+      expiresAt: deadline(),
+    })
+  );
+  await waitFor(() => expect(revoke).toHaveBeenCalledTimes(1));
+  expect(revoke).toHaveBeenCalledWith(second.ref, undefined);
+  await waitFor(() =>
+    expect(result.current.items[0]?.label).toBe(revealed.label)
+  );
+  expect(result.current.query).toBe('Taylor');
   expect(result.current.detail).toBeUndefined();
+
+  act(() => result.current.accept(result.current.items[0]));
+  await waitFor(() => expect(result.current.canRemask).toBe(true));
+  act(() => result.current.remask());
+  await waitFor(() => expect(result.current.query).toBe(masked.label));
+  expect(revoke).toHaveBeenNthCalledWith(2, masked.ref, undefined);
+});
+
+it('uses the same local reference after creating and searching for an organization', async () => {
+  const { result, read } = await setup();
+  act(() => result.current.addLocal('River Clinic', 'organization'));
+  const reference = result.current.formReference;
+  expect(reference).toEqual({
+    source: 'local',
+    ref: expect.stringMatching(/^local:/u),
+  });
+  expect(result.current.query).toBe('River Clinic');
+  act(() => result.current.edit('clinic'));
+  await waitFor(() =>
+    expect(result.current.items).toContainEqual(
+      expect.objectContaining({
+        ...reference,
+        kind: 'organization',
+        label: 'River Clinic',
+      })
+    )
+  );
+  const organization = result.current.items.find(
+    (item) => item.source === 'local'
+  )!;
+  act(() => result.current.accept(organization));
+  expect(result.current.formReference).toEqual(reference);
+  expect(read).not.toHaveBeenCalled();
+});
+
+it('reports a permission denial without exposing any identity fields', async () => {
+  const { result, select } = await setup();
+  await select();
+  vi.spyOn(clients.protected, 'reveal').mockRejectedValue(
+    new EntitySearchRequestError(403)
+  );
+  await act(async () => {
+    await result.current.reveal();
+  });
+  await waitFor(() => expect(result.current.revealDenied).toBe(true));
+  expect(result.current.query).toBe(masked.label);
+  expect(result.current.detail?.birthDate).toBeUndefined();
 });
 
 it('remasks an ordinary grant without ending a discovery-only session', async () => {

@@ -99,6 +99,9 @@ function SelectedChart({
             )}
           </dl>
         )}
+        {!visible && !detail.canReveal && (
+          <p className="text-muted-foreground text-xs">{copy.maskedOnly}</p>
+        )}
         {showExpiry && detail.expiresAt && (
           <p className="text-muted-foreground text-xs">
             <AccessExpiry copy={copy} at={detail.expiresAt} locale={locale} />
@@ -139,15 +142,18 @@ function ChartField({
     detail.state === 'masked' &&
     detail.canReveal;
   const focusField = React.useCallback(
-    (control: 'query' | 'more' | 'add') => {
+    (control: 'query' | 'more' | 'add', opener: 'more' | 'add') => {
       requestAnimationFrame(() => {
         if (!field.current || document.visibilityState === 'hidden') return;
+        const trigger = field.current.querySelector<HTMLButtonElement>(
+          `button[data-action="${opener}"]`
+        );
+        // The modal may have restored its own opener. Leave a newer, deliberate
+        // focus alone if the user has already started typing or moved elsewhere.
+        const active = document.activeElement;
+        if (active && active !== document.body && active !== trigger) return;
         const target =
-          control === 'query'
-            ? document.getElementById(id)
-            : field.current.querySelector<HTMLButtonElement>(
-                `button[data-action="${control}"]`
-              );
+          control === 'query' ? document.getElementById(id) : trigger;
         target?.focus({ preventScroll: true });
       });
     },
@@ -157,17 +163,17 @@ function ChartField({
   React.useEffect(() => {
     const justClosed = previousPrompt.current && !picker.promptOpen;
     previousPrompt.current = picker.promptOpen;
-    if (justClosed) focusField(session ? 'query' : 'more');
+    if (justClosed) focusField(session ? 'query' : 'more', 'more');
   }, [focusField, picker.promptOpen, session]);
 
   function clearChart() {
     picker.edit('');
-    focusField('query');
+    focusField('query', 'more');
   }
   function saveLocal(name: string, kind: 'person' | 'organization') {
     picker.addLocal(name, kind);
     setAddDraft(undefined);
-    focusField('query');
+    focusField('query', 'add');
   }
 
   return (
@@ -318,7 +324,7 @@ function ChartField({
       {picker.accessError && !picker.promptOpen && (
         <div className="chart-field__error flex flex-wrap items-center gap-3">
           <p role="alert" className="text-destructive text-sm">
-            {copy.rejected}
+            {picker.revealDenied ? copy.revealDenied : copy.rejected}
           </p>
           <Button
             className="min-h-11"
@@ -345,7 +351,7 @@ function ChartField({
                 onSave={saveLocal}
                 onClose={() => {
                   setAddDraft(undefined);
-                  focusField('add');
+                  focusField('add', 'add');
                 }}
               />
             ) : (

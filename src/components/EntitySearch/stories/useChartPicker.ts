@@ -21,6 +21,8 @@ import {
 } from './useDirectorySearch';
 import { useTemporaryAccess } from './useTemporaryAccess';
 
+type OrdinaryGrant = { ref: string; selector?: string };
+
 const directories: EntitySearchRemoteSource[] = ['corporate', 'protected'];
 const corporate: EntitySearchRemoteSource[] = ['corporate'];
 const noDirectories: EntitySearchRemoteSource[] = [];
@@ -56,11 +58,10 @@ export function useChartPicker(onChange?: () => void) {
   const [capabilities, setCapabilities] = useState<EntitySearchCapabilities>();
   const [capabilityError, setCapabilityError] = useState(false);
   const [capabilityRevision, setCapabilityRevision] = useState(0);
-  const [revocation, setRevocation] = useState<{
-    ref: string;
-    selector?: string;
-    failed?: boolean;
-  }>();
+  const [revocation, setRevocation] = useState<
+    OrdinaryGrant & { failed?: boolean }
+  >();
+  const pendingReveal = useRef<OrdinaryGrant | undefined>(undefined);
   const [session, setSession] = useState<EntitySearchSession>();
   const [foreground, setForeground] = useState(
     () =>
@@ -68,7 +69,9 @@ export function useChartPicker(onChange?: () => void) {
   );
   const [promptOpen, setPromptOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [actionError, setActionError] = useState(false);
+  const [actionError, setActionError] = useState<false | 'denied' | 'failed'>(
+    false
+  );
   const [revision, setRevision] = useState(0);
   const refresh = useCallback(() => setRevision((n) => n + 1), []);
   // Cancel late mutations even if the transport has already received their response.
@@ -89,6 +92,7 @@ export function useChartPicker(onChange?: () => void) {
   const end = useCallback(() => {
     invalidate();
     setSession(undefined);
+    pendingReveal.current = undefined;
     setRevocation(undefined);
     setPromptOpen(false);
     setActionError(false);
@@ -120,7 +124,8 @@ export function useChartPicker(onChange?: () => void) {
     return () => window.clearTimeout(timer);
   }, [session, end]);
 
-  const protectedAvailable = foreground && status === 'ready' && !revocation;
+  const protectedAvailable =
+    foreground && status === 'ready' && !revocation?.failed;
   useEffect(() => {
     if (!protectedAvailable) return;
     const abort = new AbortController();
@@ -141,19 +146,60 @@ export function useChartPicker(onChange?: () => void) {
     sessionRef.current = undefined;
     end();
   }, [sessionRef, end]);
+  const revokeOrdinary = useCallback(
+    async (target: OrdinaryGrant) => {
+      setRevocation(target);
+      setActionError(false);
+      try {
+        // Also waits for a reveal that was requested but had not finished.
+        await revoke(target.ref, target.selector);
+        setRevocation((current) => (current === target ? undefined : current));
+      } catch (error) {
+        if (
+          target.selector &&
+          target.selector === sessionRef.current &&
+          error instanceof EntitySearchRequestError &&
+          error.status === 403
+        ) {
+          invalidSelector();
+        } else {
+          setRevocation((current) =>
+            current === target ? { ...target, failed: true } : current
+          );
+        }
+      }
+    },
+    [invalidSelector, revoke, sessionRef]
+  );
+
+  const leaveSelection = useCallback(() => {
+    invalidate();
+    // A finished grant follows its chart until it expires or is explicitly
+    // revoked. Withdraw only an unfinished reveal whose selection was abandoned.
+    const pending = pendingReveal.current;
+    if (pending) {
+      pendingReveal.current = undefined;
+      void revokeOrdinary(pending);
+    }
+  }, [invalidate, revokeOrdinary]);
   const searching = foreground && !selected && !!draft.trim();
   const remote = useDirectorySearch(
     !searching ? noDirectories : protectedAvailable ? directories : corporate,
     draft.trim(),
     {
-      revision,
+      revision: JSON.stringify([revision, revocation?.ref]),
       refresh,
       sessionId: session?.id,
       invalidateSession: invalidSelector,
     }
   );
   const localMatches = searching ? searchLocal(additions, draft) : [];
-  const items = [...localMatches, ...remote.items];
+  const items = [
+    ...localMatches,
+    ...remote.items.filter(
+      (row) => row.source !== 'protected' || row.ref !== revocation?.ref
+    ),
+  ];
   const local =
     selected?.source === 'local'
       ? additions.find((record) => sameRecord(record, selected))
@@ -161,7 +207,9 @@ export function useChartPicker(onChange?: () => void) {
   const selector = selected?.source === 'protected' ? session?.id : undefined;
   const key = selected && projectionKey(selected, selector, revision);
   const readable =
-    foreground && (selected?.source !== 'protected' || protectedAvailable);
+    foreground &&
+    (selected?.source !== 'protected' ||
+      (protectedAvailable && selected.ref !== revocation?.ref));
   const remoteValue =
     readable &&
     projection &&
@@ -175,21 +223,19 @@ export function useChartPicker(onChange?: () => void) {
 
   const edit = useCallback(
     (text: string) => {
-      invalidate();
+      leaveSelection();
       setSelected(undefined);
       setProjection(undefined);
       setActionError(false);
       setReadError(undefined);
       setDraft(text);
-      if (selected && !session) void close();
       notify.current?.();
     },
-    [selected, session, close, invalidate]
+    [leaveSelection]
   );
 
   function commit(row: EntitySearchRow) {
-    invalidate();
-    if (selected?.source === 'protected' && !session) void close();
+    leaveSelection();
     const record = { source: row.source, ref: row.ref };
     const id = row.source === 'protected' ? session?.id : undefined;
     setSelected(record);
@@ -285,7 +331,7 @@ export function useChartPicker(onChange?: () => void) {
       refresh();
     } catch (error) {
       if (atStart === epoch.current) {
-        setActionError(true);
+        setActionError('failed');
         if (error instanceof EntitySearchRequestError && error.status === 409) {
           // The next confirmation must describe the provider's current policy.
           setPromptOpen(false);
@@ -310,6 +356,8 @@ export function useChartPicker(onChange?: () => void) {
     setBusy(true);
     setActionError(false);
     const atStart = epoch.current;
+    const requested = { ref: detail.ref, selector };
+    pendingReveal.current = requested;
     try {
       const result = await grant(detail.ref, selector);
       if (atStart !== epoch.current) return;
@@ -327,10 +375,16 @@ export function useChartPicker(onChange?: () => void) {
       )
         invalidSelector();
       else {
-        setActionError(true);
+        setActionError(
+          error instanceof EntitySearchRequestError && error.status === 403
+            ? 'denied'
+            : 'failed'
+        );
         refresh();
       }
     } finally {
+      if (pendingReveal.current === requested)
+        pendingReveal.current = undefined;
       mutation.current = false;
       setBusy(false);
     }
@@ -342,34 +396,10 @@ export function useChartPicker(onChange?: () => void) {
     detail.expiresAt &&
     !session?.sessionPolicy.mayRevealIdentity
   );
-  async function revokeOrdinary(target: { ref: string; selector?: string }) {
-    if (mutation.current) return;
-    mutation.current = true;
-    setRevocation(target);
-    setProjection(undefined);
-    setActionError(false);
-    refresh();
-    try {
-      await revoke(target.ref, target.selector);
-      setRevocation((current) => (current === target ? undefined : current));
-    } catch (error) {
-      if (
-        target.selector &&
-        error instanceof EntitySearchRequestError &&
-        error.status === 403
-      ) {
-        invalidSelector();
-      } else {
-        setRevocation((current) =>
-          current === target ? { ...target, failed: true } : current
-        );
-      }
-    } finally {
-      mutation.current = false;
-    }
-  }
   function remask() {
-    if (canRemask && detail) void revokeOrdinary({ ref: detail.ref, selector });
+    if (!canRemask || !detail || mutation.current) return;
+    setProjection(undefined);
+    void revokeOrdinary({ ref: detail.ref, selector });
   }
   function retryAccess() {
     setActionError(false);
@@ -408,8 +438,9 @@ export function useChartPicker(onChange?: () => void) {
       busy || status === 'closing' || (!!revocation && !revocation.failed),
     detailLoading:
       !!selected && !local && readable && !detail && readError !== key,
+    revealDenied: actionError === 'denied',
     accessError:
-      actionError ||
+      !!actionError ||
       status === 'failed' ||
       !!revocation?.failed ||
       capabilityError ||

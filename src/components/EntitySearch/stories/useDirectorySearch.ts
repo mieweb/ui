@@ -33,7 +33,7 @@ export function useDirectorySearch(
   }: {
     bookmarks?: RecordRef[];
     sessionId?: string;
-    revision: number;
+    revision: string | number;
     refresh: () => void;
     invalidateSession?: () => void;
   }
