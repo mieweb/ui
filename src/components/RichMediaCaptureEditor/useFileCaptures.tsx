@@ -77,7 +77,8 @@ export function useFileCaptures({
   React.useEffect(() => {
     if (enabled) setSupport(detectSupport());
   }, [enabled]);
-  React.useEffect(() => {
+  // Keep the scanner behind the action current before the user can launch it.
+  React.useLayoutEffect(() => {
     setDocumentScanner(() =>
       !enabled
         ? null

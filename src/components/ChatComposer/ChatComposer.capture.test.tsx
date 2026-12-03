@@ -214,6 +214,46 @@ describe('ChatComposer capture ribbon', () => {
     expect(screen.queryByRole('button', { name: 'Scan document' })).toBeNull();
   });
 
+  it('re-announces identical scan confirmations without an upload handler', async () => {
+    const ref = React.createRef<ChatComposerHandle>();
+    let page = 0;
+    const scanDocument = async () => [
+      new File(['mock scan'], `page-${++page}.jpg`, { type: 'image/jpeg' }),
+    ];
+    renderWithTheme(
+      <ChatComposer
+        ref={ref}
+        onSend={vi.fn()}
+        captureRibbon={{ ...dockedDocument, scanDocument }}
+      />
+    );
+    const scanButton = await screen.findByRole('button', {
+      name: 'Scan document',
+    });
+    const confirmation = 'Capture files attached: 1';
+    fireEvent.click(scanButton);
+    const region = await screen.findByText(confirmation);
+    expect(region).toHaveAttribute('aria-live', 'polite');
+
+    vi.useFakeTimers();
+    try {
+      await act(async () => fireEvent.click(scanButton));
+      expect(screen.getByText('page-1.jpg')).toBeVisible();
+      expect(screen.getByText('page-2.jpg')).toBeVisible();
+      expect(region).toBeEmptyDOMElement();
+      act(() => vi.advanceTimersByTime(50));
+      expect(screen.getByText(confirmation)).toBe(region);
+
+      await act(async () => fireEvent.click(scanButton));
+      expect(screen.getByText('page-3.jpg')).toBeVisible();
+      act(() => ref.current?.clearStaged());
+      act(() => vi.runOnlyPendingTimers());
+      expect(region).toBeEmptyDOMElement();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('can stop a recording from the menu after undocking and stages the clip', async () => {
     const { stop } = mockMedia();
     const { container } = renderWithTheme(
@@ -238,6 +278,59 @@ describe('ChatComposer capture ribbon', () => {
     expect(screen.getByText(/^audio-\d+\.webm$/)).toBeVisible();
     expect(stop).toHaveBeenCalledOnce();
   });
+
+  it.each(['remove', 'replace', 'disable'] as const)(
+    'discards a pending scan when hosts %s the adapter without stopping an audio recording',
+    async (change) => {
+      const { stop } = mockMedia();
+      let finish!: (files: File[]) => void;
+      const pendingScan = () =>
+        new Promise<File[]>((resolve) => {
+          finish = resolve;
+        });
+      const replacement = vi.fn(async () => [scan()]);
+      const uploadAttachment = vi.fn(async () => ({ id: 'attachment' }));
+      const composer = (scanDocument?: typeof pendingScan | null) => (
+        <ChatComposer
+          onSend={vi.fn()}
+          uploadAttachment={uploadAttachment}
+          captureRibbon={{
+            defaultMode: 'docked',
+            actions: ['document', 'record-audio'],
+            scanDocument,
+          }}
+        />
+      );
+      const { rerender } = renderWithTheme(composer(pendingScan));
+      fireEvent.click(screen.getByRole('button', { name: 'Record audio' }));
+      await screen.findByRole('button', { name: /stop audio recording/i });
+      fireEvent.click(screen.getByRole('button', { name: 'Scan document' }));
+
+      const nextScanner = {
+        remove: undefined,
+        replace: replacement,
+        disable: null,
+      }[change];
+      rerender(composer(nextScanner));
+      await act(async () => finish([scan()]));
+
+      expect(uploadAttachment).not.toHaveBeenCalled();
+      expect(screen.queryByText('page.jpg')).toBeNull();
+      expect(stop).not.toHaveBeenCalled();
+      expect(
+        screen.getByRole('button', { name: /stop audio recording/i })
+      ).toBeVisible();
+      if (change === 'replace') {
+        fireEvent.click(screen.getByRole('button', { name: 'Scan document' }));
+        expect(await screen.findByText('page.jpg')).toBeVisible();
+        expect(replacement).toHaveBeenCalledOnce();
+      } else {
+        expect(
+          screen.queryByRole('button', { name: 'Scan document' })
+        ).toBeNull();
+      }
+    }
+  );
 
   it('releases a microphone granted after clearStaged without staging a recording', async () => {
     const { getUserMedia, stream, stop } = mockMedia();

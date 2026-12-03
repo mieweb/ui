@@ -21,7 +21,7 @@ export interface ChatComposerCaptureRibbonOptions {
   defaultMode?: 'menu' | 'docked';
   /** Which built-in actions to offer. Defaults to all supported actions. */
   actions?: readonly ChatComposerCaptureAction[];
-  /** Omit to discover a native plugin, or pass null to hide document scan. */
+  /** Omit for native discovery, or pass null to hide. Changing the adapter discards pending scans. */
   scanDocument?: ScanDocument | null;
   /** Return false to decline a screen screenshot or recording before sharing. */
   confirmScreenCapture?: () => boolean | Promise<boolean>;
@@ -51,7 +51,25 @@ export function useComposerCapture({
 }) {
   const m = useMessages();
   const [status, setStatus] = React.useState('');
+  const statusTimer = React.useRef<number | undefined>(undefined);
+  const announce = React.useCallback((message: string) => {
+    window.clearTimeout(statusTimer.current);
+    statusTimer.current = undefined;
+    setStatus('');
+    // Let the live region clear before publishing, even for identical messages.
+    if (message) {
+      statusTimer.current = window.setTimeout(() => {
+        statusTimer.current = undefined;
+        setStatus(message);
+      }, 50);
+    }
+  }, []);
+  React.useLayoutEffect(
+    () => () => window.clearTimeout(statusTimer.current),
+    []
+  );
   const generation = React.useRef(0);
+  const documentGeneration = React.useRef(0);
   const latestAddFiles = React.useRef(addFiles);
   React.useLayoutEffect(() => {
     latestAddFiles.current = addFiles;
@@ -64,16 +82,30 @@ export function useComposerCapture({
           (id !== 'document' || options?.scanDocument !== null)
       )
     : [];
-  const actionKey = selected.join(',');
+  const actionKey = selected.filter((id) => id !== 'document').join(',');
+  const scanDocument = selected.includes('document')
+    ? options?.scanDocument
+    : null;
+  // Changing only the scanner must not stop active recordings.
+  React.useLayoutEffect(
+    () => () => {
+      documentGeneration.current += 1;
+    },
+    [scanDocument]
+  );
   const getCaptureGuard = (id: string) => {
     const startedIn = generation.current;
+    const documentStartedIn = documentGeneration.current;
     const allowed = selected.some((action) => action === id);
-    return () => allowed && startedIn === generation.current;
+    return () =>
+      allowed &&
+      startedIn === generation.current &&
+      (id !== 'document' || documentStartedIn === documentGeneration.current);
   };
 
   function attach(files: File[]) {
     const count = latestAddFiles.current(files);
-    setStatus(
+    announce(
       count === 0
         ? files.length > 0
           ? m('No capture files attached')
@@ -87,8 +119,8 @@ export function useComposerCapture({
     openFilePicker,
     getCaptureGuard,
     onFiles: attach,
-    onStatus: setStatus,
-    scanDocument: selected.includes('document') ? options?.scanDocument : null,
+    onStatus: announce,
+    scanDocument,
     confirmScreenCapture: options?.confirmScreenCapture,
   });
 
@@ -98,7 +130,7 @@ export function useComposerCapture({
     kind: 'audio',
     getStream: () => navigator.mediaDevices.getUserMedia({ audio: true }),
     onFile: (file) => attach([file]),
-    onError: () => setStatus(audioFailure),
+    onError: () => announce(audioFailure),
   });
   const screen = useMediaRecording({
     kind: 'video',
@@ -115,7 +147,7 @@ export function useComposerCapture({
       });
     },
     onFile: (file) => attach([file]),
-    onError: () => setStatus(screenFailure),
+    onError: () => announce(screenFailure),
   });
 
   const cancelAudio = audio.cancel;
@@ -124,8 +156,8 @@ export function useComposerCapture({
     generation.current += 1;
     cancelAudio();
     cancelScreen();
-    setStatus('');
-  }, [cancelAudio, cancelScreen]);
+    announce('');
+  }, [announce, cancelAudio, cancelScreen]);
   React.useLayoutEffect(() => {
     cancel();
     return () => {
@@ -179,7 +211,7 @@ export function useComposerCapture({
       run: () => {
         const current = getCaptureGuard(id);
         if (!current()) return;
-        setStatus('');
+        announce('');
         void recorder.toggle().catch((error: unknown) => {
           if (
             current() &&
@@ -188,7 +220,7 @@ export function useComposerCapture({
               error.name === 'AbortError'
             )
           ) {
-            setStatus(failure);
+            announce(failure);
           }
         });
       },
