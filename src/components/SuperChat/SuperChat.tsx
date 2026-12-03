@@ -46,8 +46,7 @@ import {
 } from '../MediaPlayer/pictureInPicture';
 import { getConversationMediaItems, previewOfAttachments } from './media';
 import { linkifyCaption } from './captionLinks';
-import type { NewMessage } from '../Messaging/types';
-import { matchMentionTokens } from '../Messaging/useMentionAutocomplete';
+import type { MessageMention, NewMessage } from '../Messaging/types';
 import { createMarkdownRenderer } from './render/createMarkdownRenderer';
 import {
   ParticipantAvatar,
@@ -137,11 +136,10 @@ export interface SuperChatProps {
    * Props for the message box (`ChatComposer`), applied over SuperChat's own
    * defaults: e.g. `placeholder`, `leadingSlot` for the host's own buttons
    * beside `+`, `layout: 'stacked'`, `maxFileSize`, `canSendWhenEmpty`, or
-   * `mentionOptions: []` to turn @mentions off. With your own `mentionOptions`,
-   * `onMessageSent`'s `mentions` holds the ids of the options whose token
-   * (`value`, or the full `label`) appears in the text; with
-   * `onMentionSearch`, the ids of the options picked from its results that
-   * are still in the text. `onMentionSelect` can confirm a pick first, and
+   * `mentionOptions: []` to omit the built-in participant list. `triggers`
+   * can supply linked people and tickets. The send callback includes every
+   * record in `mentionRecords` and the IDs addressed by `@` in `mentions`.
+   * `onMentionSelect` can confirm a person pick first, and
    * `resolveAttachments` decides what stays staged. `className` is merged.
    */
   composerProps?: SuperChatComposerProps;
@@ -285,7 +283,10 @@ export interface SuperChatProps {
     text: string,
     meta: {
       conversation: SuperChatConversation;
+      /** IDs of the people and agents addressed by ordinary or linked @mentions. */
       mentions: string[];
+      /** All mentions in the sent message, including linked tickets and other records. */
+      mentionRecords: MessageMention[];
       attachments: ComposerAttachment[];
       sendOption?: string;
     }
@@ -1298,13 +1299,16 @@ export function SuperChat({
       setSendingIn((current) => new Set(current).add(conversationId));
       try {
         const text = message.content;
-        // With `onMentionSearch` the composer reports the options picked from
-        // its results; otherwise a host's own `mentionOptions` decide what
-        // counts as a mention, by the token each one inserts (`[]` turns
-        // mentions off entirely), and by default the participants do.
-        const mentions = composerProps?.onMentionSearch
-          ? (message.mentions ?? []).map((option) => option.id)
-          : matchMentionTokens(text, mentionOptions);
+        const mentionRecords = message.mentions ?? [];
+        const recipientKind = composerProps?.triggers?.find(
+          (trigger) => trigger.char === '@'
+        )?.kind;
+        const mentions = mentionRecords
+          .filter(
+            (record) =>
+              record.href === undefined || record.kind === recipientKind
+          )
+          .map((record) => record.id);
         const converted = await filesToComposerAttachments(
           message.attachments ?? [],
           { dataUrls: attachmentDataUrls }
@@ -1324,6 +1328,7 @@ export function SuperChat({
           onMessageSent?.(text, {
             conversation,
             mentions,
+            mentionRecords,
             attachments,
             ...(sendMeta?.sendOption !== undefined
               ? { sendOption: sendMeta.sendOption }
@@ -1364,8 +1369,7 @@ export function SuperChat({
     [
       conversation,
       onMessageSent,
-      mentionOptions,
-      composerProps?.onMentionSearch,
+      composerProps?.triggers,
       readOnly,
       attachmentDataUrls,
     ]

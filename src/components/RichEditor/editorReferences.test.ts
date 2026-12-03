@@ -2,7 +2,15 @@
  * Inline references through the real Kerebron editor and Markdown converter
  * (see markdownRoundTrip.test.ts for why the WASM grammars load from disk).
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -10,6 +18,7 @@ import { CoreEditor } from '@kerebron/editor';
 import { DOMParser, DOMSerializer } from 'prosemirror-model';
 import { EditorState, TextSelection } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
+import type { MentionSelectHandler } from '../Messaging/useMentionAutocomplete';
 import { createEditorKits } from './editorKits';
 import {
   REFERENCE_NODE,
@@ -349,6 +358,7 @@ describe('useEditorReferences', () => {
   ];
   const ann = { kind: 'person', id: 'u-ann', label: '@Ann' };
   const andy = { kind: 'person', id: 'u-andy', label: '@Andy' };
+  const onMentionSelect = vi.fn<MentionSelectHandler>();
 
   let hook: ReturnType<
     typeof renderHook<ReturnType<typeof useEditorReferences>, unknown>
@@ -390,7 +400,8 @@ describe('useEditorReferences', () => {
   // A hook and editor per test: Testing Library unmounts the hook after each.
   beforeEach(async () => {
     pending.clear();
-    hook = renderHook(() => useEditorReferences(hookTriggers));
+    onMentionSelect.mockReset();
+    hook = renderHook(() => useEditorReferences(hookTriggers, onMentionSelect));
     refEditor = CoreEditor.create({
       element: document.body.appendChild(document.createElement('div')),
       uri: 'file:///references.md',
@@ -421,8 +432,52 @@ describe('useEditorReferences', () => {
     expect(menu().menuOpen).toBe(true);
     expect(menu().suggestions).toEqual([ann]);
     act(() => menu().insert(ann));
+    expect(onMentionSelect).toHaveBeenCalledWith(ann);
     expect(chips()).toBe(1);
   });
+
+  it('respects a cancelled person pick and inserts a ticket without asking', async () => {
+    onMentionSelect.mockReturnValue(false);
+    await type('@an');
+    await answer('@an', [ann]);
+    act(() => menu().insert(ann));
+    expect(chips()).toBe(0);
+    expect(view.state.doc.textContent).toContain('@an');
+
+    const ticket = { kind: 'ticket', id: '12', label: 'TH-12' };
+    await type(' #12');
+    await answer('#12', [ticket]);
+    act(() => menu().insert(ticket));
+    expect(chips()).toBe(1);
+    expect(onMentionSelect).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['accepted', 'edited', 'moved', 'locked', 'cancelled'] as const)(
+    'applies a delayed confirmation to its original editable draft (%s)',
+    async (outcome) => {
+      let confirm!: (accepted: boolean) => void;
+      onMentionSelect.mockReturnValue(
+        new Promise<boolean>((resolve) => {
+          confirm = resolve;
+        })
+      );
+      await type('@an');
+      await answer('@an', [ann]);
+      act(() => menu().insert(ann));
+      expect(chips()).toBe(0);
+      if (outcome === 'edited') await type('other');
+      if (outcome === 'moved')
+        act(() =>
+          view.dispatch(
+            view.state.tr.setSelection(TextSelection.create(view.state.doc, 1))
+          )
+        );
+      if (outcome === 'locked')
+        act(() => view.setProps({ editable: () => false }));
+      await act(async () => confirm(outcome !== 'cancelled'));
+      expect(chips()).toBe(outcome === 'accepted' ? 1 : 0);
+    }
+  );
 
   it('never shows or inserts an older query’s answer', async () => {
     await type('@a');

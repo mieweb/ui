@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { ReferenceChip } from './ReferenceChip';
-import { referencesIn, type ReferenceTrigger } from './references';
+import {
+  readMentionContent,
+  referencesIn,
+  type ReferenceTrigger,
+} from './references';
 
 const trigger = (kind: string, prefix: string): ReferenceTrigger => ({
   kind,
@@ -16,6 +20,43 @@ const triggers = [
   trigger('person', '/people/'),
   trigger('ticket', '/tickets/'),
 ];
+
+describe('readMentionContent', () => {
+  it('uses the destination for linked identity and finds bare names only in prose', () => {
+    const content = [
+      'Ask **@Ann Lee** about [@Sam Carter][person] and [Fix @Jane Doe](/tickets/t-12).',
+      'See [@Pat Smith](</docs/@Kim Green>) and ![@Ali Bell](/images/1).',
+      '',
+      '[person]: /people/u-sofia "@Nia Ray"',
+      '[unused]: </docs/@Jo Chen>',
+    ].join('\n');
+    const { references, plainText } = readMentionContent(content, triggers);
+    expect(references.map(({ kind, id }) => [kind, id])).toEqual([
+      ['person', 'u-sofia'],
+      ['ticket', 't-12'],
+    ]);
+    expect(plainText.match(/@\w+/g)).toEqual(['@Ann']);
+    expect(plainText).toContain('@Ann Lee');
+  });
+
+  it('keeps names in nested prose, ignoring quoted examples and HTML link contents', () => {
+    const content = [
+      '- **@Ann** Lee mentioned `@Example` and <a href="/@Hidden">@Hidden</a>.',
+      '',
+      '| Owner | Other |',
+      '| ----- | ----- |',
+      '| @Raj | Patel |',
+      '',
+      '```md',
+      '@Quoted',
+      '```',
+    ].join('\n');
+    const { plainText } = readMentionContent(content, triggers);
+    expect(plainText.match(/@\w+/g)).toEqual(['@Ann', '@Raj']);
+    expect(plainText).toContain('@Ann Lee');
+    expect(plainText).not.toContain('@Raj Patel');
+  });
+});
 
 describe('referencesIn', () => {
   it('reads a hard line break in a label as a space', () => {

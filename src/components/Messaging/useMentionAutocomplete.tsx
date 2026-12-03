@@ -97,7 +97,7 @@ function mentionToken(option: MentionOption): string {
 }
 
 /**
- * Ids whose `@token` appears in `text`, in option order. Matching uses the
+ * Mention options whose `@token` appears in `text`, keyed by ID in option order. Matching uses the
  * same full label or explicit value that selecting the option inserts.
  *
  * Only whole tokens count: the `@` must not follow a letter, digit or another
@@ -109,7 +109,9 @@ function mentionToken(option: MentionOption): string {
 export function matchMentionTokens(
   text: string,
   options: readonly MentionOption[]
-): string[] {
+): Map<string, MentionOption> {
+  const matches = new Map<string, MentionOption>();
+  if (!options.length) return matches;
   const found = new Set<string>();
   // Indexed, so each match is checked against its own span only, not every
   // earlier match: exact spans already taken, and every position they cover.
@@ -137,9 +139,10 @@ export function matchMentionTokens(
       found.add(id);
     }
   }
-  return options
-    .map((e) => e.id)
-    .filter((id, i, all) => found.has(id) && all.indexOf(id) === i);
+  for (const option of options) {
+    if (found.has(option.id)) matches.set(option.id, option);
+  }
+  return matches;
 }
 
 /**
@@ -238,14 +241,16 @@ export interface UseMentionAutocompleteOptions {
    */
   search?: MentionSearchHandler;
   /**
-   * Runs before a picked mention (from `options` or `search`) is inserted;
-   * `false` cancels the insert. Reference triggers' picks don't go through it.
+   * Runs before inserting an `@` mention, including a linked directory
+   * record. Returning `false` cancels the insert.
    */
   onSelect?: MentionSelectHandler;
+  /** Remember a plain directory pick once its text has actually been inserted. */
+  onPlainInsert?: (option: MentionOption) => void;
   /**
    * Reference triggers (e.g. `#` tickets): typing one's character searches
-   * it, and a pick is inserted as a Markdown link (`[label](href)`). A
-   * trigger on `@` adds its results after `options`.
+   * it, and a pick is inserted as a Markdown link (`[label](href)`). For
+   * `@`, a matching record enriches the existing mention with its link.
    */
   triggers?: ReferenceTrigger[];
   /** Current composer text. */
@@ -300,6 +305,7 @@ export function useMentionAutocomplete({
   options,
   search,
   onSelect,
+  onPlainInsert,
   triggers,
   value,
   setValue,
@@ -366,13 +372,9 @@ export function useMentionAutocomplete({
       .then(() => trigger.search(searchQuery))
       .then(answer, () => answer([]));
   }, [searchChar, searchQuery]);
-  const results =
-    found &&
-    activeTrigger &&
-    found.char === activeTrigger.char &&
-    found.query === mention?.query
-      ? found.results
-      : NO_RESULTS;
+  const answered =
+    !!found && found.char === searchChar && found.query === searchQuery;
+  const results = answered ? found.results : NO_RESULTS;
 
   // The host's `@` search (`search`), in place of filtering `options`:
   // newest answer only, read through a ref as hosts usually pass it inline.
@@ -406,15 +408,10 @@ export function useMentionAutocomplete({
       ? searched.results
       : NO_MENTIONS;
 
-  // A trigger's results as entries of their own (copies), so a pick is a
-  // reference only when it came from them — a host may share one array
-  // between `mentionOptions` and a trigger's search.
-  const referenceEntries = React.useMemo(
-    () => results.map((result) => ({ ...result })),
-    [results]
-  );
+  // Wait for this query's directory results before offering a plain entry
+  // that might also have a record link. A failed lookup falls back to the list.
   const suggestions = React.useMemo<MentionOption[]>(() => {
-    if (!mention) return [];
+    if (!mention || (activeTrigger && !answered)) return [];
     const q = mention.query.toLowerCase();
     const listed =
       mention.char !== '@'
@@ -424,8 +421,18 @@ export function useMentionAutocomplete({
           : options
             ? options.filter((o) => o.label.toLowerCase().includes(q))
             : [];
-    return [...listed, ...referenceEntries];
-  }, [mention, options, hasSearch, searchResults, referenceEntries]);
+    const byId = new Map(listed.map((option) => [option.id, option]));
+    for (const record of results) byId.set(record.id, record);
+    return Array.from(byId.values());
+  }, [
+    mention,
+    activeTrigger,
+    answered,
+    options,
+    hasSearch,
+    searchResults,
+    results,
+  ]);
 
   const menuOpen = enabled && mention !== null && suggestions.length > 0;
 
@@ -468,7 +475,7 @@ export function useMentionAutocomplete({
       !current.startsWith(word, token.start) ||
       /\S/.test(current.charAt(token.start + word.length))
     ) {
-      return;
+      return false;
     }
     const before = current.slice(0, token.start);
     const after = current.slice(token.start + typed.length);
@@ -482,6 +489,7 @@ export function useMentionAutocomplete({
         el.setSelectionRange(caret, caret);
       }
     });
+    return true;
   };
 
   function insert(option: MentionOption) {
@@ -494,28 +502,26 @@ export function useMentionAutocomplete({
       )?.[0] ?? '';
     const token = { ...mention, rest };
     setMention(null);
-    // A trigger's pick is a link to its record; a listed option is `@value`,
-    // inserted once the host's `onSelect` (if any) agrees.
-    if (activeTrigger && referenceEntries.includes(option as ReferenceOption)) {
-      insertAt(
-        token,
-        `${referenceLink(option.label, activeTrigger.toHref(option.id))} `
-      );
-      return;
-    }
-    const insertText = `@${mentionToken(option)} `;
-    const decision = onSelect?.(option);
+    const linked =
+      activeTrigger && results.some((record) => record.id === option.id);
+    const insertText = linked
+      ? `${referenceLink(option.label, activeTrigger.toHref(option.id))} `
+      : `@${mentionToken(option)} `;
+    const commit = () => {
+      if (insertAt(token, insertText) && !linked) onPlainInsert?.(option);
+    };
+    const decision = mention.char === '@' ? onSelect?.(option) : undefined;
     if (decision === false) return;
     if (decision instanceof Promise) {
       decision.then(
         (confirmed) => {
-          if (confirmed !== false) insertAt(token, insertText);
+          if (confirmed !== false) commit();
         },
         () => {}
       );
       return;
     }
-    insertAt(token, insertText);
+    commit();
   }
 
   const list = useSuggestionList(suggestions, menuOpen, insert);
@@ -647,8 +653,6 @@ export function MentionMenu<T extends MentionOption = MentionOption>({
       className="w-64 overflow-y-auto rounded-lg border border-neutral-200 bg-white py-1 shadow-lg dark:border-neutral-700 dark:bg-neutral-800"
     >
       {mention.suggestions.map((option, i) => (
-        // By position as well as id: one person can be both a listed mention
-        // and a trigger's result, with the same id.
         <li key={`${i}:${option.id}`}>
           <button
             type="button"
