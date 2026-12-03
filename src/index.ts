@@ -22,6 +22,7 @@ export * from './components/AudioPlayer';
 export * from './components/AudioRecorder';
 export * from './components/AuthDialog';
 export * from './components/Autocomplete';
+export * from './components/EntitySearch';
 export * from './components/Avatar';
 export * from './components/AvatarGroup';
 export * from './components/Badge';
