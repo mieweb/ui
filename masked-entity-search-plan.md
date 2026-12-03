@@ -29,7 +29,7 @@ Serve `storybook-static-ehr/` or `storybook-static-device/` on HTTPS to use the 
 
 ### Storybook screenshots
 
-The connected phone shows portraits and phone numbers for Rachel, Monica and Joey alongside the masked rows from Protected. Select Monica to open her contact card. The search bar stays at the bottom, above the keyboard. The add-person icon opens the editor in one tap. Tap **More options** (•••) to change directories, manage device contact access or open **Break Glass**. Break Glass still asks for a reason and confirmation. At 390px wide, the compact bar gives the result list 110px more vertical room than the previous layout. [iPhone keyboard layout](docs/masked-entity-search/web-ehr-safari-keyboard.png)
+The EHR and connected phone open with an empty search ready for typing. The connected phone starts with simulated full address-book access and shows portraits and phone numbers for Rachel, Monica and Joey alongside the masked rows from Protected. Select Monica to open her contact card. The search bar stays at the bottom, above the keyboard. The add-person icon opens the editor in one tap. Tap **More options** (•••) to change directories, manage device contact access or open **Break Glass**. Break Glass still asks for a reason and confirmation. At 390px wide, the compact bar gives the result list 110px more vertical room than the previous layout. [iPhone keyboard layout](docs/masked-entity-search/web-ehr-safari-keyboard.png)
 
 <p>
   <a href="docs/masked-entity-search/connected-device-directory.png"><img src="docs/masked-entity-search/connected-device-directory.png" width="220" alt="Connected phone displaying three Friends portraits and numbers above masked protected matches, with a full-width search bar, embedded Add button and More options at the bottom." /></a>
@@ -52,6 +52,7 @@ Use this file as the shared seed for the Storybook host, request handlers and co
 Give the phone its own Storybook entry point and static build that can be opened directly in a mobile browser. Reuse the existing React/Vite setup, the same `EntitySearch` and the shared fixture file. Use the following stories.
 
 - **ConnectedDevice** opens the same protected directory as the web EHR alongside the simulated device address book. A user can search for a local contact, switch to Protected, search for Patel and request a discovery-only Break Glass session. Ending the session removes the session-only match on the phone.
+- **ProtectedLookup** runs the connected phone’s scripted Unmask and Break Glass examples. **ConnectedDevice** leaves the search field under the reviewer’s control.
 - **PersonalContacts** opens the local directory with the existing Friends characters Rachel Green (`personal-rachel`), Monica Geller (`personal-monica`) and Joey Tribbiani (`personal-joey`).
 - **DeviceAddressBook** presents those same records through an in-memory device contacts adapter with stable `device:` references. When the device source is active, its permitted records replace the bundled personal list. This keeps each character visible once and makes revocation effective. The phone’s real address book stays outside the demo.
 

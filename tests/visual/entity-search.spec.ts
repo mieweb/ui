@@ -10,7 +10,7 @@ function openStory(page: Page, id: string, globals?: string) {
     mobilePreview: 'fullscreen',
   });
   if (globals) query.set('globals', globals);
-  return page.goto(`/iframe.html?${query}`);
+  return page.goto(`/iframe.html?${query}`, { waitUntil: 'domcontentloaded' });
 }
 
 async function waitForStoryPlay(page: Page, storyId: string) {
@@ -269,6 +269,45 @@ test('desktop directory applies a source directly and keeps session access in th
   await expect(prompt).toHaveCount(0);
   await expect(start).toBeFocused();
 });
+
+for (const scenario of [
+  {
+    name: 'EHR',
+    id: 'records-entity-search--web-ehr',
+    width: 1140,
+    query: 'Phil',
+    match: 'Darryl Philbin',
+  },
+  {
+    name: 'connected phone',
+    id: 'records-entity-search-device--connected-device',
+    width: 390,
+    query: 'Geller',
+    match: 'Monica Geller',
+  },
+]) {
+  test(
+    scenario.name +
+      ' lets a reviewer type on first render without a scripted interruption',
+    async ({ page }) => {
+      await page.setViewportSize({ width: scenario.width, height: 800 });
+      await openStory(page, scenario.id);
+      // Start at the first accessible input, before waiting for any play function.
+      const search = page.getByRole('searchbox', { name: 'Search contacts' });
+      await search.fill(scenario.query);
+      await waitForStoryPlay(page, scenario.id);
+      await expect(
+        page.getByRole('button', { name: new RegExp(scenario.match) })
+      ).toBeVisible();
+      await expect(search).toHaveValue(scenario.query);
+      await expect(search).toBeFocused();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(
+        page.getByRole('status', { name: 'Break Glass' })
+      ).toHaveCount(0);
+    }
+  );
+}
 
 test('an open protected chart replaces the exact birth date with age when its reveal expires', async ({
   page,

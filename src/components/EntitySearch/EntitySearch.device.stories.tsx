@@ -49,7 +49,7 @@ Device contacts and permissions are simulated in memory. Personal-only stories d
 export default meta;
 type Story = StoryObj<typeof DirectoryWorkbench>;
 export const ConnectedDevice: Story = {
-  args: { host: 'connected' },
+  args: { host: 'connected', initialPermission: 'full' },
   loaders: [directoryMockLoader()],
   render: (args, context) => (
     <DirectoryWorkbench
@@ -59,9 +59,18 @@ export const ConnectedDevice: Story = {
   ),
   play: async ({ canvasElement, globals }) => {
     const copy = copyForLocale(globals.locale);
+    await expect(
+      within(canvasElement).getByRole('searchbox', { name: copy.search })
+    ).toBeVisible();
+  },
+};
+
+export const ProtectedLookup: Story = {
+  ...ConnectedDevice,
+  play: async ({ canvasElement, globals }) => {
+    const copy = copyForLocale(globals.locale);
     const toolbar = directoryToolbar(canvasElement, copy);
     const canvas = within(canvasElement);
-    await toolbar.setPermission('full');
     await canvas.findByRole('button', { name: /Rachel Green/ });
     await checkOrdinaryReveal(canvasElement, globals.locale, 'results');
     await checkProtectedDiscovery(canvasElement, globals.locale);

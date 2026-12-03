@@ -40,6 +40,7 @@ interface Props {
   host: DirectoryHost;
   locale?: string;
   initialQuery?: string;
+  initialPermission?: DevicePermission;
   picker?: boolean;
 }
 
@@ -47,6 +48,7 @@ export function DirectoryWorkbench({
   host,
   locale = 'en',
   initialQuery = '',
+  initialPermission,
   picker = false,
 }: Props) {
   useKeyboardInset();
@@ -57,7 +59,7 @@ export function DirectoryWorkbench({
   const [query, setQuery] = React.useState(initialQuery);
   const [source, setSource] = React.useState(connected ? 'all' : 'local');
   const [permission, setPermission] = React.useState<DevicePermission>(
-    device ? 'prompt' : 'full'
+    initialPermission ?? (device ? 'prompt' : 'full')
   );
   const [additions, setAdditions] = React.useState<LocalRecord[]>([]);
   const [bookmarks, setBookmarks] = React.useState<RecordRef[]>([]);
