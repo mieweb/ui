@@ -6,6 +6,7 @@ import {
   Search,
   UserRoundPlus,
 } from 'lucide-react';
+import { useAnchoredPosition } from '../../hooks/useAnchoredPosition';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { cn } from '../../utils/cn';
@@ -44,12 +45,14 @@ function hasActions(children: React.ReactNode): boolean {
 
 type Props = Pick<
   EntitySearchProps,
-  'onSourceChange' | 'onAdd' | 'query' | 'actions'
+  'onSourceChange' | 'onAdd' | 'query' | 'actions' | 'dir' | 'popupBoundaryRef'
 > & {
   sources: NonNullable<EntitySearchProps['sources']>;
   source: string;
   labels: EntitySearchLabels;
   picker: boolean;
+  pill: boolean;
+  barRef: React.RefObject<HTMLDivElement | null>;
   className?: string;
   children: (inputClassName: string) => React.ReactNode;
 };
@@ -63,6 +66,10 @@ export function EntitySearchToolbar({
   actions,
   labels,
   picker,
+  pill,
+  barRef,
+  dir,
+  popupBoundaryRef,
   className,
   children,
 }: Props) {
@@ -73,6 +80,7 @@ export function EntitySearchToolbar({
     serverWidth
   );
   const compact = width === 'compact';
+  const disclosure = compact || pill;
   const hasSource =
     Boolean(onSourceChange) && sources.length > (compact || picker ? 1 : 0);
   const useRadios =
@@ -82,13 +90,24 @@ export function EntitySearchToolbar({
     sources.length >= 2 &&
     sources.length <= 6;
   const hasOptions = hasSource || hasActions(actions);
-  const unifiedField = compact && (!picker || hasOptions || Boolean(onAdd));
+  const unifiedField =
+    pill || (compact && (!picker || hasOptions || Boolean(onAdd)));
   const [open, setOpen] = React.useState(false);
-  const expanded = compact && hasOptions && open;
+  const expanded = disclosure && hasOptions && open;
   const panelId = React.useId();
   const sourceId = React.useId();
   const trigger = React.useRef<HTMLButtonElement>(null);
-  const options = React.useRef<HTMLDivElement>(null);
+  const { floatingRef: options, style: optionStyle } = useAnchoredPosition<
+    HTMLDivElement,
+    HTMLDivElement
+  >({
+    open: pill && expanded,
+    anchorRef: barRef,
+    placement: dir === 'rtl' ? 'bottom-start' : 'bottom-end',
+    useVisualViewport: true,
+    boundaryRef: popupBoundaryRef,
+    maxHeight: 320,
+  });
   const optionsFocused = React.useRef(false);
   const previousWidth = React.useRef(width);
   const more = labels.moreOptions ?? 'More options';
@@ -98,11 +117,11 @@ export function EntitySearchToolbar({
     trigger.current?.focus({ preventScroll: true });
   }
   useEscapeKey(closeOptions, expanded, options);
-  const dismissRefs = React.useMemo(() => [trigger, options], []);
+  const dismissRefs = React.useMemo(() => [trigger, options], [options]);
   useClickOutside(dismissRefs, () => setOpen(false), expanded);
   React.useEffect(() => {
-    if (!hasOptions || !compact) setOpen(false);
-    if (previousWidth.current !== width && optionsFocused.current) {
+    if (!hasOptions || !disclosure) setOpen(false);
+    if (!pill && previousWidth.current !== width && optionsFocused.current) {
       const focus = compact
         ? trigger.current
         : options.current?.querySelector<HTMLElement>(
@@ -111,7 +130,7 @@ export function EntitySearchToolbar({
       focus?.focus({ preventScroll: true });
     }
     previousWidth.current = width;
-  }, [width, compact, hasOptions]);
+  }, [width, compact, hasOptions, disclosure, options, pill]);
 
   const sourceSelect = hasSource && !useRadios && (
     <div
@@ -121,7 +140,7 @@ export function EntitySearchToolbar({
       <label
         htmlFor={sourceId}
         className={
-          compact
+          disclosure
             ? 'text-muted-foreground mb-1 block text-xs font-semibold'
             : 'sr-only'
         }
@@ -155,7 +174,7 @@ export function EntitySearchToolbar({
       </div>
     </div>
   );
-  const addAvailable = onAdd && (compact || !picker);
+  const addAvailable = onAdd && (disclosure || !picker);
   return (
     <div
       data-slot="entity-search-controls"
@@ -163,6 +182,7 @@ export function EntitySearchToolbar({
         optionsFocused.current =
           Boolean(trigger.current?.contains(event.target)) ||
           Boolean(options.current?.contains(event.target));
+        if (expanded && !optionsFocused.current) setOpen(false);
       }}
       onBlurCapture={(event) => {
         if (
@@ -176,6 +196,7 @@ export function EntitySearchToolbar({
       className={cn(
         'bg-background flex flex-wrap items-end gap-2',
         unifiedField && 'flex-col-reverse items-stretch',
+        pill && 'bg-transparent',
         compact &&
           !picker &&
           'border-border sticky z-10 order-last mt-auto border-t py-2',
@@ -192,12 +213,22 @@ export function EntitySearchToolbar({
       }
     >
       <div
+        ref={barRef}
         data-slot="entity-search-bar"
-        className={
+        style={
+          pill
+            ? {
+                backgroundColor:
+                  'color-mix(in srgb, var(--mieweb-primary-500) 6%, var(--mieweb-card))',
+              }
+            : undefined
+        }
+        className={cn(
           unifiedField
             ? 'border-input bg-background focus-within:border-ring flex w-full min-w-0 items-center rounded-full border px-1 shadow-sm'
-            : 'contents'
-        }
+            : 'contents',
+          pill && 'focus-within:ring-ring focus-within:ring-2'
+        )}
       >
         <div
           data-slot="entity-search-query"
@@ -218,9 +249,11 @@ export function EntitySearchToolbar({
           />
           <div className="min-w-0 flex-1">
             {children(
-              unifiedField
-                ? 'min-h-11 ps-10 max-sm:rounded-none max-sm:border-0 max-sm:bg-transparent max-sm:px-2 max-sm:focus:ring-0'
-                : 'min-h-11 ps-10'
+              pill
+                ? 'min-h-11 rounded-none border-0 bg-transparent px-2 focus:ring-0'
+                : unifiedField
+                  ? 'min-h-11 ps-10 max-sm:rounded-none max-sm:border-0 max-sm:bg-transparent max-sm:px-2 max-sm:focus:ring-0'
+                  : 'min-h-11 ps-10'
             )}
           </div>
         </div>
@@ -229,16 +262,16 @@ export function EntitySearchToolbar({
             type="button"
             data-action="add"
             aria-label={labels.add}
-            title={compact ? labels.add : undefined}
-            variant={compact ? 'ghost' : 'primary'}
-            size={compact ? 'icon' : 'md'}
+            title={disclosure ? labels.add : undefined}
+            variant={disclosure ? 'ghost' : 'primary'}
+            size={disclosure ? 'icon' : 'md'}
             className={
-              compact
+              disclosure
                 ? 'text-primary-800 dark:text-primary-200 size-11 min-h-11 min-w-11 shrink-0 rounded-full'
                 : 'h-auto min-h-11 px-3 py-2 text-sm [&_[data-slot=button-label]]:whitespace-normal'
             }
             leftIcon={
-              !compact ? (
+              !disclosure ? (
                 <UserRoundPlus aria-hidden className="size-4" />
               ) : undefined
             }
@@ -248,10 +281,10 @@ export function EntitySearchToolbar({
               onAdd(query);
             }}
           >
-            {compact ? <UserRoundPlus aria-hidden size={19} /> : labels.add}
+            {disclosure ? <UserRoundPlus aria-hidden size={19} /> : labels.add}
           </Button>
         )}
-        {compact && hasOptions && (
+        {disclosure && hasOptions && (
           <Button
             type="button"
             ref={trigger}
@@ -278,16 +311,19 @@ export function EntitySearchToolbar({
       <div
         ref={options}
         id={panelId}
-        role={compact && hasOptions ? 'group' : undefined}
-        aria-label={compact && hasOptions ? more : undefined}
-        hidden={compact && !expanded}
+        role={disclosure && hasOptions ? 'group' : undefined}
+        aria-label={disclosure && hasOptions ? more : undefined}
+        hidden={disclosure && !expanded}
+        style={pill && expanded ? optionStyle : undefined}
         data-slot="entity-search-options"
         className={
-          compact
-            ? expanded
-              ? 'border-border bg-background flex max-h-[45dvh] flex-wrap items-end gap-2 overflow-y-auto rounded-xl border p-2 shadow-md [&_button]:min-h-11 [&_select]:min-h-11'
-              : 'hidden'
-            : 'contents'
+          pill && expanded
+            ? 'bg-card text-card-foreground border-border flex w-72 flex-col items-stretch gap-1 overflow-y-auto rounded-xl border p-2 shadow-lg [&_button]:min-h-11 [&_select]:min-h-11'
+            : disclosure
+              ? expanded
+                ? 'border-border bg-background flex max-h-[45dvh] flex-wrap items-end gap-2 overflow-y-auto rounded-xl border p-2 shadow-md [&_button]:min-h-11 [&_select]:min-h-11'
+                : 'hidden'
+              : 'contents'
         }
         onClickCapture={(event) => {
           const target = event.target;
@@ -300,14 +336,17 @@ export function EntitySearchToolbar({
           // A host command may immediately open a dialog. Its return target must survive closing this disclosure.
           if (
             target.closest(
-              'button:not([aria-haspopup]), a[href], [role="button"]:not([aria-haspopup])'
+              pill
+                ? 'button:not([aria-haspopup]), button[aria-haspopup="dialog"], a[href], [role="button"]:not([aria-haspopup]), [role="button"][aria-haspopup="dialog"]'
+                : 'button:not([aria-haspopup]), a[href], [role="button"]:not([aria-haspopup])'
             )
           )
             closeOptions();
         }}
       >
-        {sourceSelect}
+        {!pill && sourceSelect}
         {actions}
+        {pill && sourceSelect}
         {useRadios && (
           <div
             role="radiogroup"

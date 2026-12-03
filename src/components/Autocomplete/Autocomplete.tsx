@@ -51,6 +51,8 @@ export interface AutocompleteProps<T> extends Pick<
   clearOnSelect?: boolean;
   /** Close an open popup on Enter even when no option is highlighted. */
   dismissOnEnter?: boolean;
+  /** Anchor suggestions to a larger enclosing field with integrated controls. */
+  popupAnchorRef?: React.RefObject<HTMLDivElement | null>;
   /** Keep suggestions within the visible portion of a host with fixed controls. */
   popupBoundaryRef?: React.RefObject<HTMLElement | null>;
   /** Accessible name for the results listbox. */
@@ -137,6 +139,7 @@ function Autocomplete<T>({
   clearOnSelect = true,
   dismissOnEnter = false,
   listLabel,
+  popupAnchorRef,
   popupBoundaryRef,
   lang,
   dir,
@@ -203,6 +206,7 @@ function Autocomplete<T>({
     HTMLDivElement
   >({
     open: isOpen,
+    anchorRef: popupAnchorRef,
     matchWidth: true,
     maxHeight: 300,
     useVisualViewport: true,
@@ -291,7 +295,7 @@ function Autocomplete<T>({
     <div
       ref={(node) => {
         containerRef.current = node;
-        anchorRef.current = node;
+        if (!popupAnchorRef) anchorRef.current = node;
       }}
       lang={lang}
       dir={dir}

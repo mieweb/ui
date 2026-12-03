@@ -18,7 +18,11 @@ export type AnchoredPlacement =
 
 export type AnchoredSide = 'top' | 'bottom' | 'left' | 'right';
 
-export interface UseAnchoredPositionOptions {
+export interface UseAnchoredPositionOptions<
+  TAnchor extends HTMLElement = HTMLElement,
+> {
+  /** Optional shared anchor such as a composite field containing an input and buttons. */
+  anchorRef?: React.RefObject<TAnchor | null>;
   /** Whether the floating element is currently shown */
   open: boolean;
   /** Preferred placement relative to the anchor (flips when out of space) */
@@ -111,6 +115,7 @@ export function useAnchoredPosition<
   TFloating extends HTMLElement = HTMLElement,
 >({
   open,
+  anchorRef: providedAnchorRef,
   placement = 'bottom-start',
   offset = 4,
   matchWidth = false,
@@ -120,8 +125,12 @@ export function useAnchoredPosition<
   useVisualViewport = false,
   boundaryRef,
   maxHeight,
-}: UseAnchoredPositionOptions): UseAnchoredPositionReturn<TAnchor, TFloating> {
-  const anchorRef = React.useRef<TAnchor | null>(null);
+}: UseAnchoredPositionOptions<TAnchor>): UseAnchoredPositionReturn<
+  TAnchor,
+  TFloating
+> {
+  const defaultAnchorRef = React.useRef<TAnchor | null>(null);
+  const anchorRef = providedAnchorRef ?? defaultAnchorRef;
   const floatingRef = React.useRef<TFloating | null>(null);
   const [style, setStyle] = React.useState<React.CSSProperties>(HIDDEN_STYLE);
   const [actualSide, setActualSide] = React.useState<AnchoredSide>(
@@ -290,6 +299,7 @@ export function useAnchoredPosition<
       transition: 'none',
     });
   }, [
+    anchorRef,
     matchMinWidth,
     matchWidth,
     maxHeight,
@@ -346,7 +356,7 @@ export function useAnchoredPosition<
       window.removeEventListener('resize', scheduleUpdate);
       resizeObserver?.disconnect();
     };
-  }, [open, update, useVisualViewport]);
+  }, [open, update, useVisualViewport, anchorRef]);
 
   return { anchorRef, floatingRef, style, actualSide, update };
 }

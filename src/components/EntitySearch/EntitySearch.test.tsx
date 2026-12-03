@@ -409,6 +409,76 @@ describe('embedded chart picker', () => {
     inputProps: { id: 'chart', required: true, 'aria-describedby': 'hint' },
   };
 
+  it.each([390, 1200])(
+    'integrates one Add button and a More disclosure into the picker at %ipx',
+    (width) => {
+      simulateViewport(width);
+      const onAdd = vi.fn();
+      const action = vi.fn();
+      const input = props();
+      const { container } = render(
+        <EntitySearch
+          {...input}
+          mode="picker"
+          pickerAppearance="pill"
+          onAdd={onAdd}
+          actions={
+            <button type="button" aria-haspopup="dialog" onClick={action}>
+              Break Glass
+            </button>
+          }
+        />
+      );
+      const query = screen.getByRole('combobox', { name: 'Search contacts' });
+      const add = screen.getByRole('button', { name: 'Add contact' });
+      const more = screen.getByRole('button', { name: 'More options' });
+      const bar = container.querySelector<HTMLElement>(
+        '[data-slot="entity-search-bar"]'
+      )!;
+      expect(bar).toContainElement(query);
+      expect(bar).toContainElement(add);
+      expect(bar).toContainElement(more);
+      expect(screen.queryByRole('button', { name: 'Break Glass' })).toBeNull();
+      vi.spyOn(bar, 'getBoundingClientRect').mockReturnValue(
+        new DOMRect(16, 80, 350, 46)
+      );
+      fireEvent.focus(query);
+      const list = screen.getByRole('listbox');
+      expect(list).toHaveStyle({ width: '350px', left: '16px', top: '130px' });
+      expect(
+        within(list).queryByRole('option', { name: 'Add contact' })
+      ).toBeNull();
+      fireEvent.click(add);
+      expect(onAdd).toHaveBeenCalledExactlyOnceWith(input.query);
+      fireEvent.click(more);
+      expect(more).toHaveAttribute('aria-expanded', 'true');
+      const group = screen.getByRole('group', { name: 'More options' });
+      const command = within(group).getByRole('button', {
+        name: 'Break Glass',
+      });
+      const select = within(group).getByRole('combobox', { name: 'Directory' });
+      expect(
+        command.compareDocumentPosition(select) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+      fireEvent.click(command);
+      expect(action).toHaveBeenCalledOnce();
+      expect(more).toHaveFocus();
+      expect(more).toHaveAttribute('aria-expanded', 'false');
+      fireEvent.click(more);
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(more).toHaveFocus();
+      expect(screen.queryByRole('group')).toBeNull();
+    }
+  );
+
+  it('keeps an unconfigured pill readable without drawing inactive actions', () => {
+    render(<EntitySearch {...field} pickerAppearance="pill" />);
+    fireEvent.focus(screen.getByRole('combobox'));
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('listbox')).toBeNull();
+  });
+
   it('uses a native form label and stays quiet until enough characters are typed', () => {
     const wrapper = (options: Partial<EntitySearchProps>) => (
       <form>

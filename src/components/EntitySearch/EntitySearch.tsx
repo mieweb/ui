@@ -82,6 +82,8 @@ export interface EntitySearchProps extends Omit<
   'children' | 'onSelect'
 > {
   mode?: 'directory' | 'picker';
+  /** In picker mode, place Add and More options inside a single search pill at every width. */
+  pickerAppearance?: 'field' | 'pill';
   /** Ordered, currently permitted rows from the selected source(s). */
   items: EntitySearchItem[];
   query: string;
@@ -133,6 +135,7 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
   function EntitySearch(
     {
       mode = 'directory',
+      pickerAppearance = 'field',
       items,
       query,
       onQueryChange,
@@ -161,6 +164,8 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
   ) {
     const text = { ...defaultEntitySearchLabels, ...labels };
     const picker = mode === 'picker';
+    const pill = picker && pickerAppearance === 'pill';
+    const barRef = React.useRef<HTMLDivElement>(null);
     const {
       required,
       disabled,
@@ -309,6 +314,7 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
         lang={lang}
         dir={dir}
         data-mode={mode}
+        data-picker-appearance={picker ? pickerAppearance : undefined}
         aria-label={picker ? undefined : text.search}
         data-slot="entity-search"
         className={cn(
@@ -321,6 +327,10 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
       >
         <EntitySearchToolbar
           picker={picker}
+          pill={pill}
+          barRef={barRef}
+          popupBoundaryRef={popupBoundaryRef}
+          dir={dir}
           sources={sources}
           source={source}
           onSourceChange={onSourceChange}
@@ -344,6 +354,7 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
                 minQueryLength={minQueryLength}
                 emptyMessage={pickerFeedback}
                 listLabel={text.results}
+                popupAnchorRef={pill ? barRef : undefined}
                 popupBoundaryRef={popupBoundaryRef}
                 aria-label={fieldLabel}
                 required={required}
@@ -355,7 +366,9 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
                 inputProps={{ dir: 'auto', spellCheck: false, ...nativeProps }}
                 createLabel={onAdd ? () => text.add : undefined}
                 onCreate={
-                  pickerEligible && !loading && !error ? onAdd : undefined
+                  !pill && pickerEligible && !loading && !error
+                    ? onAdd
+                    : undefined
                 }
               />
             ) : (

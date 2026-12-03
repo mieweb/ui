@@ -43,6 +43,7 @@ export const miewebUISafelist = [
   'basis-full',
   'flex-col-reverse',
   'focus-within:border-ring',
+  'focus:ring-0',
   'max-h-[45dvh]',
   'max-sm:bg-transparent',
   'max-sm:border-0',
