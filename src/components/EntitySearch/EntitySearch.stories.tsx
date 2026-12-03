@@ -77,7 +77,7 @@ export const WebEHR: Story = {
   },
 };
 const exampleSearches =
-  'Search **Darryl** for a corporate chart. Search **Horner** and select the masked match, then choose **Unmask** to see the permitted identity and date of birth. Choose **Mask again** to return to the masked chart. Search **Patel** for a zero-match example. Choose **Break Glass**, enter a reason, and confirm the discovery-only scope to see a masked match. **End Break Glass** restores ordinary discovery.';
+  'Use **Add local contact** (the person-plus button) to create and select a local person or organization. Search **Darryl** for a corporate chart. Search **Horner**, select the masked match, and choose **Unmask** on the selected chart to see its permitted identity and date of birth. A repeat search shows the revealed chart for the duration of the grant. **Mask again** restores its masked projection immediately. Search **Patel** for a zero-match example. Open **More options** (the ellipsis), choose **Break Glass**, enter a reason, and confirm the discovery-only scope to see a masked match. **End Break Glass** in the same menu restores ordinary discovery.';
 const checkPickerControls: Story['play'] = async ({
   canvasElement,
   globals,
@@ -88,10 +88,10 @@ const checkPickerControls: Story['play'] = async ({
     await canvas.findByRole('combobox', { name: copy.chart })
   ).toBeVisible();
   await expect(
-    await canvas.findByRole('button', { name: copy.unmask })
+    await canvas.findByRole('button', { name: copy.add })
   ).toBeVisible();
   await expect(
-    await canvas.findByRole('button', { name: copy.start })
+    await canvas.findByRole('button', { name: copy.moreOptions })
   ).toBeVisible();
 };
 export const Playground: Story = {

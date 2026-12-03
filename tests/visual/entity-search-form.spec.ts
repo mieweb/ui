@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { checkA11y, injectAxe } from 'axe-playwright';
 import { setKeyboardViewport } from './helpers';
+import { workbenchLabels } from '../../src/components/EntitySearch/stories/workbenchLabels';
 
 type PickerStory = 'playground' | 'chart-field-in-a-form';
 
@@ -48,9 +49,9 @@ test('a blank chart field stays quiet and keyboard selection leaves the form uns
   await expect(
     form.getByText(/no (matching contacts|matches)|\d+ results/i)
   ).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'More options' })).toHaveCount(
-    0
-  );
+  await expect(
+    page.getByRole('button', { name: 'More options' })
+  ).toHaveAttribute('aria-expanded', 'false');
   expect(requestedQueries).toEqual([]);
 
   const corporateResponse = page.waitForResponse(
@@ -140,7 +141,11 @@ test('editing or clearing a chart drops its reference and preserves sibling fiel
   await chart.fill('Darryl');
   await page.getByRole('option', { name: /Darryl Philbin/ }).click();
   expect(await formValues(form)).toMatchObject({ 'chart.source': 'corporate' });
-  await form.getByRole('button', { name: 'Clear chart' }).click();
+  const bar = pickerBar(page);
+  await bar.openFirst('Break Glass');
+  await bar.group
+    .getByRole('button', { name: 'Clear chart', exact: true })
+    .click();
   await expect(chart).toHaveValue('');
   await expect(page.getByRole('listbox')).toHaveCount(0);
   expect(await formValues(form)).toEqual({ reason: 'Care planning' });
@@ -238,10 +243,12 @@ test('the Arabic chart picker stays within a narrow viewport and dismisses witho
   await page.setViewportSize({ width: 320, height: 568 });
   const form = await openForm(page, 'locale:ar;direction:rtl');
   const chart = form.getByRole('combobox', { name: 'الملف', exact: true });
-  await expectReachableActions(page, [
-    page.getByRole('button', { name: 'كشف الهوية', exact: true }),
-    page.getByRole('button', { name: 'وصول استثنائي', exact: true }),
-  ]);
+  const bar = pickerBar(page, workbenchLabels.ar);
+  await expectEmbeddedBar(bar, true, 'rtl');
+  await bar.openFirst(workbenchLabels.ar.start);
+  await page.keyboard.press('Escape');
+  await expect(bar.more).toBeFocused();
+  await expect(bar.group).toHaveCount(0);
   await chart.fill('Darryl');
   const option = page.getByRole('option', { name: /Darryl Philbin/ });
   await expect(option).toBeInViewport({ ratio: 1 });
@@ -314,62 +321,120 @@ test('long chart suggestions scroll and stay above a panned phone keyboard', asy
 
 const pickerStories = ['playground', 'chart-field-in-a-form'] as const;
 
-async function expectReachableActions(
-  page: Page,
-  actions: Locator[],
-  list?: Locator
-) {
-  const viewport = await page.evaluate(() => {
-    const { offsetTop, height, offsetLeft, width } = window.visualViewport!;
-    return {
-      top: offsetTop,
-      bottom: offsetTop + height,
-      middle: offsetTop + height / 2,
-      left: offsetLeft,
-      right: offsetLeft + width,
-    };
+function pickerBar(page: Page, copy = workbenchLabels.en) {
+  const field = page.locator('[data-slot="entity-search-bar"]');
+  const chart = field.getByRole('combobox', { name: copy.chart, exact: true });
+  const add = field.getByRole('button', { name: copy.add, exact: true });
+  const more = field.getByRole('button', {
+    name: copy.moreOptions,
+    exact: true,
   });
-  for (const button of actions) {
-    await expect(button).toBeVisible();
-    await expect
-      .poll(
-        async () => {
-          const box = await button.boundingBox();
-          if (!box) return false;
-          return (
-            box.height >= 44 &&
-            box.width >= 44 &&
-            box.x >= viewport.left &&
-            box.x + box.width <= viewport.right + 1 &&
-            box.y >= viewport.middle - 1 &&
-            box.y + box.height <= viewport.bottom + 1
-          );
-        },
-        {
-          message:
-            'Access action stays fully thumb-reachable in the visible viewport',
-        }
-      )
-      .toBe(true);
-    if (list) {
-      const actionBox = (await button.boundingBox())!;
-      const popup = (await list.boundingBox())!;
-      expect(
-        popup.y + popup.height <= actionBox.y + 1 ||
-          popup.y >= actionBox.y + actionBox.height - 1
-      ).toBe(true);
+  const group = page.getByRole('group', {
+    name: copy.moreOptions,
+    exact: true,
+  });
+  async function openFirst(name: string) {
+    await more.click();
+    await expect(group).toBeVisible();
+    await expect(more).toHaveAttribute('aria-expanded', 'true');
+    await expect(group).toHaveAttribute(
+      'id',
+      (await more.getAttribute('aria-controls'))!
+    );
+    const first = group.getByRole('button').first();
+    await expect(first).toHaveAccessibleName(name);
+    return first;
+  }
+  return { field, chart, add, more, group, openFirst };
+}
+
+async function expectEmbeddedBar(
+  bar: ReturnType<typeof pickerBar>,
+  mobile: boolean,
+  dir = 'ltr'
+) {
+  await expect(bar.field).toHaveCount(1);
+  await expect(bar.field.getByRole('button')).toHaveCount(2);
+  for (const control of [bar.chart, bar.add, bar.more]) {
+    await expect(control).toBeVisible();
+  }
+  const boxes = await Promise.all(
+    [bar.chart, bar.add, bar.more].map(async (control) => {
+      const box = await control.boundingBox();
+      if (!box) throw new Error('Missing chart picker control bounds');
+      return box;
+    })
+  );
+  const area = (await bar.field.boundingBox())!;
+  const viewport = await bar.field.evaluate(() => {
+    const { height, offsetTop } = window.visualViewport!;
+    return { middle: offsetTop + height / 2, bottom: offsetTop + height };
+  });
+  for (const box of boxes) {
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.x).toBeGreaterThanOrEqual(area.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(area.x + area.width + 1);
+    expect(
+      Math.abs(box.y + box.height / 2 - (area.y + area.height / 2))
+    ).toBeLessThan(2);
+    if (mobile) {
+      expect(box.y).toBeGreaterThanOrEqual(viewport.middle - 1);
+      expect(box.y + box.height).toBeLessThanOrEqual(viewport.bottom + 1);
     }
   }
+  const x = boxes.map((box) => box.x);
+  expect(x).toEqual([...x].sort((a, b) => (dir === 'rtl' ? b - a : a - b)));
+}
+
+async function createLocalChart(
+  page: Page,
+  bar: ReturnType<typeof pickerBar>,
+  form?: Locator
+) {
+  await bar.add.click();
+  const cancel = page
+    .getByRole('dialog', { name: 'Add local contact' })
+    .getByRole('button', { name: 'Cancel' });
+  await cancel.click();
+  await expect(bar.add).toBeFocused();
+  await bar.chart.fill('Northside Care');
+  await bar.add.click();
+  const editor = page.getByRole('dialog', { name: 'Add local contact' });
+  await expect(editor.getByRole('textbox', { name: 'Name' })).toHaveValue(
+    'Northside Care'
+  );
+  await editor
+    .getByRole('combobox', { name: 'Entity type' })
+    .selectOption('organization');
+  await editor.getByRole('button', { name: 'Save contact' }).click();
+  await expect(editor).toHaveCount(0);
+  await expect(bar.chart).toHaveValue('Northside Care');
+  const record = form && (await formValues(form));
+  if (form) {
+    expect(record).toMatchObject({
+      'chart.source': 'local',
+      'chart.ref': expect.any(String),
+      reason: 'Routine follow-up',
+    });
+    await expect(
+      form.getByText('Encounter saved.', { exact: true })
+    ).toHaveCount(0);
+  }
+  await bar.chart.fill('Northside');
+  await page.getByRole('option', { name: /Northside Care/ }).click();
+  if (form) expect(await formValues(form)).toEqual(record);
 }
 
 for (const story of pickerStories) {
   for (const width of [320, 1280]) {
-    test(`${story} offers ordinary Unmask and scoped Break Glass directly at ${width}px`, async ({
+    test(`${story} places Add and More inside the chart field and offers Unmask on an eligible record at ${width}px`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: width === 320 ? 568 : 800 });
       await openPicker(page, story);
-      const chart = page.getByRole('combobox', { name: 'Chart', exact: true });
+      const bar = pickerBar(page);
+      const { chart } = bar;
       const unmask = page.getByRole('button', { name: 'Unmask', exact: true });
       const remask = page.getByRole('button', {
         name: 'Mask again',
@@ -379,10 +444,6 @@ for (const story of pickerStories) {
         name: 'Break Glass',
         exact: true,
       });
-      const end = page.getByRole('button', {
-        name: 'End Break Glass',
-        exact: true,
-      });
       const list = page.getByRole('listbox');
       const selected = page.getByRole('region', { name: 'Selected chart' });
       const form = page.getByRole('form', { name: 'Encounter details' });
@@ -390,26 +451,41 @@ for (const story of pickerStories) {
       const inForm = story === 'chart-field-in-a-form';
       const mobile = width === 320;
       await expect(chart).toHaveValue('');
+      await expect(chart).toHaveAttribute('placeholder', 'Search');
       await expect(list).toHaveCount(0);
-      await expect(unmask).toBeVisible();
-      await expect(unmask).toBeDisabled();
-      await expect(unmask).toHaveAccessibleDescription(/Horner.*Patel/);
-      await expect(start).toBeVisible();
-      await expect(start).toBeEnabled();
-      if (mobile) await expectReachableActions(page, [unmask, start]);
+      await expectEmbeddedBar(bar, mobile);
+      await expect(unmask).toHaveCount(0);
+      await expect(start).toHaveCount(0);
+      const first = await bar.openFirst('Break Glass');
+      await expect(first).toBeEnabled();
+      await page.keyboard.press('Escape');
+      await expect(bar.group).toHaveCount(0);
+      await expect(bar.more).toBeFocused();
       if (inForm) await reason.fill('Routine follow-up');
+      await createLocalChart(page, bar, inForm ? form : undefined);
       await chart.fill('Horner');
       const maskedHorner = page.getByRole('option', { name: /Dou••• H\./ });
       await expect(maskedHorner).toBeVisible();
-      await expect(unmask).toBeDisabled();
+      await expect(unmask).toHaveCount(0);
       if (mobile) {
         await setKeyboardViewport(page, { offsetTop: 35, height: 377 });
-        await expectReachableActions(page, [unmask, start], list);
+        await expect
+          .poll(() =>
+            bar.field.evaluate((el) => el.getBoundingClientRect().bottom)
+          )
+          .toBeLessThanOrEqual(413);
+        await expectEmbeddedBar(bar, true);
+        const area = (await bar.field.boundingBox())!;
+        await expect
+          .poll(() => list.evaluate((el) => el.getBoundingClientRect().bottom))
+          .toBeLessThanOrEqual(area.y + 1);
       }
       await maskedHorner.click();
       if (mobile)
         await setKeyboardViewport(page, { offsetTop: 0, height: 568 });
-      await expect(unmask).toBeEnabled();
+      await expect(
+        selected.getByRole('button', { name: 'Unmask', exact: true })
+      ).toBeEnabled();
       await expect(selected).toContainText(/Age\s*48/);
       await expect(selected.locator('time')).toHaveCount(0);
       const before = inForm ? await formValues(form) : undefined;
@@ -430,7 +506,7 @@ for (const story of pickerStories) {
         await page.evaluate(() =>
           window.scrollTo(0, document.documentElement.scrollHeight)
         );
-        await expectReachableActions(page, [remask, start]);
+        await expectEmbeddedBar(bar, true);
       }
       await remask.click();
       await expect(chart).toHaveValue('Dou••• H.');
@@ -445,8 +521,8 @@ for (const story of pickerStories) {
       await expect(
         page.getByText('No matching contacts', { exact: true })
       ).toBeVisible();
-      await expect(unmask).toBeDisabled();
-      await start.click();
+      await expect(unmask).toHaveCount(0);
+      await (await bar.openFirst('Break Glass')).click();
       const prompt = page.getByRole('dialog', { name: 'Break Glass' });
       const confirm = prompt.getByRole('button', {
         name: 'Confirm Break Glass',
@@ -455,9 +531,9 @@ for (const story of pickerStories) {
       await expect(prompt).toContainText('Matching charts stay masked.');
       await expect(confirm).toBeDisabled();
       await prompt.getByRole('button', { name: 'Cancel' }).click();
-      await expect(start).toBeFocused();
+      await expect(bar.more).toBeFocused();
       await expect(chart).toHaveValue('Patel');
-      await start.click();
+      await (await bar.openFirst('Break Glass')).click();
       const justification = prompt.getByRole('textbox', {
         name: 'Reason for access',
       });
@@ -479,7 +555,7 @@ for (const story of pickerStories) {
         mayRevealIdentity: false,
       });
       await expect(prompt).toHaveCount(0);
-      await expect(end).toBeVisible();
+      await expect(bar.group).toHaveCount(0);
       const active = page.getByRole('status', {
         name: 'Break Glass',
         exact: true,
@@ -493,7 +569,7 @@ for (const story of pickerStories) {
       await expect(chart).toHaveValue('Ale••• P.');
       await expect(selected).toContainText(/Age\s*36/);
       await expect(selected.locator('time, img')).toHaveCount(0);
-      await expect(unmask).toBeDisabled();
+      await expect(unmask).toHaveCount(0);
       if (inForm) {
         expect(await formValues(form)).toMatchObject({
           'chart.source': 'protected',
@@ -501,12 +577,11 @@ for (const story of pickerStories) {
           reason: 'Routine follow-up',
         });
       }
-      await end.click();
-      await expect(start).toBeEnabled();
+      await (await bar.openFirst('End Break Glass')).click();
       await expect(chart).toHaveValue('Patel');
       await expect(active).toHaveCount(0);
       await expect(selected).toHaveCount(0);
-      await expect(unmask).toBeDisabled();
+      await expect(unmask).toHaveCount(0);
       if (inForm)
         expect(await formValues(form)).toEqual({ reason: 'Routine follow-up' });
       await chart.fill('Patel');
@@ -520,6 +595,88 @@ for (const story of pickerStories) {
       ).toHaveCount(0);
     });
   }
+}
+
+for (const story of pickerStories) {
+  test(`${story} retains independent ordinary Unmask grants across searches until each is remasked`, async ({
+    page,
+  }) => {
+    await openPicker(page, story);
+    const { chart } = pickerBar(page);
+    const selection = page.getByRole('region', { name: 'Selected chart' });
+    const form = page.getByRole('form');
+    if (story === 'chart-field-in-a-form')
+      await form
+        .getByRole('textbox', { name: 'Encounter reason' })
+        .fill('Follow-up assessment');
+    async function reveal(query: string, masked: RegExp, fullName: string) {
+      await chart.fill(query);
+      await page.getByRole('option', { name: masked }).click();
+      const [response] = await Promise.all([
+        page.waitForResponse(
+          (resp) =>
+            resp.url().endsWith('/reveal') && resp.request().method() === 'POST'
+        ),
+        selection.getByRole('button', { name: 'Unmask', exact: true }).click(),
+      ]);
+      expect(response.ok()).toBe(true);
+      await expect(chart).toHaveValue(fullName);
+      return (await response.json()).ref as string;
+    }
+    const maskedHorner = /Dou••• H\./;
+    await reveal('Chen', /Ril••• C\./, 'Riley Chen');
+    const ref = await reveal('Horner', maskedHorner, 'Doug Horner');
+    await chart.fill('patient');
+    await expect(
+      page.getByRole('option', { name: /Riley Chen/ })
+    ).toBeVisible();
+    await expect(
+      page.getByRole('option', { name: /Doug Horner/ })
+    ).toBeVisible();
+    await expect(
+      page.getByRole('option', { name: /Ave••• R\./ })
+    ).toBeVisible();
+    await chart.fill('Horner');
+    const visible = page.getByRole('option', { name: /Doug Horner/ });
+    await expect(visible).toContainText(/Age\s*48/);
+    await expect(visible.locator('time')).toHaveAttribute(
+      'datetime',
+      '1978-03-14'
+    );
+    // Option portraits are decorative because the option already announces the permitted name.
+    await expect
+      .poll(() =>
+        visible
+          .locator('img')
+          .evaluate((el) => (el as HTMLImageElement).naturalWidth)
+      )
+      .toBeGreaterThan(0);
+    await visible.click();
+    if (story === 'chart-field-in-a-form') {
+      expect(await formValues(form)).toEqual({
+        'chart.source': 'protected',
+        'chart.ref': ref,
+        reason: 'Follow-up assessment',
+      });
+    }
+    await selection.getByRole('button', { name: 'Mask again' }).click();
+    await expect(chart).toHaveValue('Dou••• H.');
+    await chart.fill('patient');
+    const remasked = page.getByRole('option', { name: maskedHorner });
+    await expect(remasked).toBeVisible();
+    await expect(remasked.locator('time, img')).toHaveCount(0);
+    await page.getByRole('option', { name: /Riley Chen/ }).click();
+    await expect(
+      selection.locator('time[datetime="1988-04-19"]')
+    ).toBeVisible();
+    await selection.getByRole('button', { name: 'Mask again' }).click();
+    await expect(chart).toHaveValue('Ril••• C.');
+    await chart.fill('Horner');
+    await expect(remasked).toBeVisible();
+    await expect(page.getByRole('option', { name: /Doug Horner/ })).toHaveCount(
+      0
+    );
+  });
 }
 
 test('an Unmask response arriving after the user chooses a different chart cannot restore the former identity', async ({
@@ -547,7 +704,7 @@ test('an Unmask response arriving after the user chooses a different chart canno
   await delayed.release();
   expect((await revoked).ok()).toBe(true);
   await expect(chart).toHaveValue('Darryl Philbin');
-  await expect(unmask).toBeDisabled();
+  await expect(unmask).toHaveCount(0);
   expect(await formValues(form)).toEqual(submitted);
   expect(submitted).toMatchObject({
     'chart.source': 'corporate',

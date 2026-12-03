@@ -193,11 +193,30 @@ export async function checkPickerAccess(
   const chart = await canvas.findByRole('combobox', { name: copy.chart });
   const reason = canvas.getByRole('textbox', { name: copy.encounterReason });
   await userEvent.type(reason, 'Care coordination');
+  await userEvent.click(await canvas.findByRole('button', { name: copy.add }));
+  const editor = within(await page.findByRole('dialog', { name: copy.add }));
+  await userEvent.type(
+    editor.getByRole('textbox', { name: copy.name }),
+    'Northside Care'
+  );
+  await userEvent.selectOptions(
+    editor.getByRole('combobox', { name: copy.kind }),
+    'organization'
+  );
+  await userEvent.click(editor.getByRole('button', { name: copy.create }));
+  await waitFor(() => expect(chart).toHaveValue('Northside Care'));
+  await expect(reason).toHaveValue('Care coordination');
+  await userEvent.clear(chart);
   await userEvent.type(chart, 'Horner');
   const masked = await page.findByRole('option', { name: /Dou••• H\./ });
   await checkDemographics(masked, locale, horner, 'masked');
   await userEvent.click(masked);
-  const button = canvas.getByRole('button', { name: copy.unmask });
+  const maskedDetails = await canvas.findByRole('region', {
+    name: copy.selectedChart,
+  });
+  const button = await within(maskedDetails).findByRole('button', {
+    name: copy.unmask,
+  });
   await waitFor(() => expect(button).toBeEnabled());
   await userEvent.click(button);
   await waitFor(() => expect(chart).toHaveValue('Doug Horner'));
@@ -208,7 +227,17 @@ export async function checkPickerAccess(
     'datetime',
     horner.birthDate
   );
-  await userEvent.click(canvas.getByRole('button', { name: copy.remask }));
+  await userEvent.clear(chart);
+  await userEvent.type(chart, 'Horner');
+  const authorized = await page.findByRole('option', { name: /Doug Horner/ });
+  await checkDemographics(authorized, locale, horner, 'visible');
+  await userEvent.click(authorized);
+  const current = await canvas.findByRole('region', {
+    name: copy.selectedChart,
+  });
+  await userEvent.click(
+    await within(current).findByRole('button', { name: copy.remask })
+  );
   await waitFor(() => expect(chart).toHaveValue('Dou••• H.'));
   const remasked = await canvas.findByRole('region', {
     name: copy.selectedChart,
@@ -229,9 +258,9 @@ export async function checkPickerAccess(
   await userEvent.click(discovered);
   await expect(chart).toHaveValue('Ale••• P.');
   await expect(
-    canvas.getByRole('button', { name: copy.unmask })
-  ).toBeDisabled();
-  await userEvent.click(canvas.getByRole('button', { name: copy.end }));
+    canvas.queryByRole('button', { name: copy.unmask })
+  ).not.toBeInTheDocument();
+  await directoryToolbar(canvasElement, copy).accessAction(copy.end);
   await waitFor(() =>
     expect(
       canvas.queryByRole('region', { name: copy.selectedChart })
