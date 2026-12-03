@@ -233,7 +233,14 @@ describe('MCPToolCallGroup allow-all-tools option', () => {
     fireEvent.keyDown(tool, { key: 'End' });
     expect(all).toHaveFocus();
 
-    fireEvent.keyDown(document, { key: 'Escape' });
+    const outerEscape = vi.fn();
+    document.addEventListener('keydown', outerEscape);
+    fireEvent.keyDown(all, { key: 'Escape' });
+    document.removeEventListener('keydown', outerEscape);
+    expect(outerEscape).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(screen.queryAllByRole('menuitem')).toHaveLength(0)
+    );
     expect(chevron).toHaveFocus();
   });
 });

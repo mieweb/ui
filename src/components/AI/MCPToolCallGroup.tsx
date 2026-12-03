@@ -835,15 +835,22 @@ function ApprovalButtons({
   };
 
   const onMenuKeyDown = (event: React.KeyboardEvent) => {
+    // Stopped here so an enclosing overlay (AIChatModal) doesn't close too.
+    if (event.key === 'Escape') {
+      event.stopPropagation();
+      onMenuOpenChange(false);
+      return;
+    }
     const items = menuItems();
     if (items.length === 0) return;
     const index = items.indexOf(document.activeElement as HTMLElement);
-    const next = {
+    const moves: Record<string, number | undefined> = {
       ArrowDown: (index + 1) % items.length,
       ArrowUp: (index - 1 + items.length) % items.length,
       Home: 0,
       End: items.length - 1,
-    }[event.key];
+    };
+    const next = moves[event.key];
     if (next === undefined) return;
     event.preventDefault();
     items[next].focus();
