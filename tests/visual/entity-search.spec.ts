@@ -49,19 +49,23 @@ async function expectThumbReach(page: Page, labels = workbenchLabels.en) {
     page.getByRole('button', { name: labels.add }),
     page.getByRole('button', { name: labels.moreOptions, exact: true }),
   ];
-  const boxes = await Promise.all(
-    controls.map(async (control) => {
-      await expect(control).toBeInViewport({ ratio: 1 });
-      const rect = await control.boundingBox();
-      if (!rect) throw new Error('Missing directory control bounds');
-      return rect;
-    })
+  for (const control of controls) {
+    await expect(control).toBeInViewport({ ratio: 1 });
+  }
+  const bar = page.locator('[data-slot="entity-search-bar"]');
+  // Read the controls and their RTL container in one layout frame.
+  const { boxes, field, viewport } = await bar.evaluate(
+    (container, buttons) => ({
+      field: container.getBoundingClientRect().toJSON(),
+      boxes: buttons.map((control) => control.getBoundingClientRect().toJSON()),
+      viewport: {
+        width: window.visualViewport?.width ?? window.innerWidth,
+        height: window.visualViewport?.height ?? window.innerHeight,
+        top: window.visualViewport?.offsetTop ?? 0,
+      },
+    }),
+    await Promise.all(controls.map((control) => control.elementHandle()))
   );
-  const viewport = await page.evaluate(() => ({
-    width: window.visualViewport?.width ?? window.innerWidth,
-    height: window.visualViewport?.height ?? window.innerHeight,
-    top: window.visualViewport?.offsetTop ?? 0,
-  }));
   for (const box of boxes) {
     expect(box.width).toBeGreaterThanOrEqual(44);
     expect(box.height).toBeGreaterThanOrEqual(44);
@@ -74,10 +78,6 @@ async function expectThumbReach(page: Page, labels = workbenchLabels.en) {
       Math.abs(box.y + box.height / 2 - boxes[0].y - boxes[0].height / 2)
     ).toBeLessThan(2);
   }
-  const field = await page
-    .locator('[data-slot="entity-search-bar"]')
-    .boundingBox();
-  if (!field) throw new Error('Missing phone search bar');
   expect(field.width).toBeGreaterThanOrEqual(viewport.width - 32);
   for (const box of boxes) {
     expect(box.x).toBeGreaterThanOrEqual(field.x);

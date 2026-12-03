@@ -25,6 +25,14 @@ function formValues(form: Locator) {
   );
 }
 
+function resultRow(page: Page, name: RegExp) {
+  return page.getByRole('grid').getByRole('row', { name });
+}
+
+function resultChoice(page: Page, name: RegExp) {
+  return resultRow(page, name).getByRole('button', { name });
+}
+
 test('a blank chart field stays quiet and keyboard selection leaves the form unsubmitted', async ({
   page,
 }) => {
@@ -45,7 +53,7 @@ test('a blank chart field stays quiet and keyboard selection leaves the form uns
   await chart.fill('   ');
   await chart.press('ArrowDown');
   await expect(chart).toHaveAttribute('aria-expanded', 'false');
-  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await expect(page.getByRole('grid')).toHaveCount(0);
   await expect(
     form.getByText(/no (matching contacts|matches)|\d+ results/i)
   ).toHaveCount(0);
@@ -64,25 +72,28 @@ test('a blank chart field stays quiet and keyboard selection leaves the form uns
   const match = items.find(
     (item: { label: string }) => item.label === 'Darryl Philbin'
   );
-  const option = page.getByRole('option', { name: /Darryl Philbin/ });
+  const option = resultChoice(page, /Darryl Philbin/);
   await expect(option).toBeVisible();
-  await expect(option).toHaveAttribute('id', /.+/);
+  const identityCell = resultRow(page, /Darryl Philbin/)
+    .getByRole('gridcell')
+    .first();
+  await expect(identityCell).toHaveAttribute('id', /.+/);
   await expect(chart).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.getByRole('listbox')).toHaveAttribute(
+  await expect(page.getByRole('grid')).toHaveAttribute(
     'id',
     (await chart.getAttribute('aria-controls'))!
   );
   await injectAxe(page);
-  await checkA11y(page, 'form, [role="listbox"]');
+  await checkA11y(page, 'form, [role="grid"]');
   await chart.press('ArrowDown');
   await expect(chart).toBeFocused();
   await expect(chart).toHaveAttribute(
     'aria-activedescendant',
-    (await option.getAttribute('id'))!
+    (await identityCell.getAttribute('id'))!
   );
   await chart.press('Enter');
   await expect(chart).toHaveValue('Darryl Philbin');
-  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await expect(page.getByRole('grid')).toHaveCount(0);
   await expect(confirmation).toHaveCount(0);
   await expect(form.getByText('Choose a chart from the results.')).toHaveCount(
     0
@@ -106,7 +117,7 @@ test('editing or clearing a chart drops its reference and preserves sibling fiel
   const reason = form.getByRole('textbox', { name: 'Encounter reason' });
   await reason.fill('Care planning');
   await chart.fill('Horner');
-  const masked = page.getByRole('option', { name: /Dou••• H\./ });
+  const masked = resultChoice(page, /Dou••• H\./);
   await expect(masked).toBeVisible();
   await expect(masked).toContainText('48');
   const withheldIdentity =
@@ -129,7 +140,7 @@ test('editing or clearing a chart drops its reference and preserves sibling fiel
   expect(await formValues(form)).not.toHaveProperty(['chart.source']);
   await expect(page.getByText(/no (matching contacts|matches)/i)).toBeVisible();
   await chart.press('Enter');
-  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await expect(page.getByRole('grid')).toHaveCount(0);
   await expect(form.getByText('Encounter saved.', { exact: true })).toHaveCount(
     0
   );
@@ -139,7 +150,7 @@ test('editing or clearing a chart drops its reference and preserves sibling fiel
   await expect(chooseChart).toBeVisible();
 
   await chart.fill('Darryl');
-  await page.getByRole('option', { name: /Darryl Philbin/ }).click();
+  await resultChoice(page, /Darryl Philbin/).click();
   expect(await formValues(form)).toMatchObject({ 'chart.source': 'corporate' });
   const bar = pickerBar(page);
   await bar.openFirst('Break Glass');
@@ -147,7 +158,7 @@ test('editing or clearing a chart drops its reference and preserves sibling fiel
     .getByRole('button', { name: 'Clear chart', exact: true })
     .click();
   await expect(chart).toHaveValue('');
-  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await expect(page.getByRole('grid')).toHaveCount(0);
   expect(await formValues(form)).toEqual({ reason: 'Care planning' });
   await expect(reason).toHaveValue('Care planning');
 });
@@ -227,13 +238,11 @@ test('late results for a previous query cannot replace the current suggestions',
   await chart.fill('Darryl');
   await delayed.held();
   await chart.fill('Horner');
-  await expect(page.getByRole('option', { name: /Dou••• H\./ })).toBeVisible();
+  await expect(resultChoice(page, /Dou••• H\./)).toBeVisible();
   await delayed.release();
   await expect(chart).toHaveValue('Horner');
-  await expect(
-    page.getByRole('option', { name: /Darryl Philbin/ })
-  ).toHaveCount(0);
-  await page.getByRole('option', { name: /Dou••• H\./ }).click();
+  await expect(resultChoice(page, /Darryl Philbin/)).toHaveCount(0);
+  await resultChoice(page, /Dou••• H\./).click();
   expect(await formValues(form)).toMatchObject({ 'chart.source': 'protected' });
 });
 
@@ -250,9 +259,9 @@ test('the Arabic chart picker stays within a narrow viewport and dismisses witho
   await expect(bar.more).toBeFocused();
   await expect(bar.group).toHaveCount(0);
   await chart.fill('Darryl');
-  const option = page.getByRole('option', { name: /Darryl Philbin/ });
+  const option = resultChoice(page, /Darryl Philbin/);
   await expect(option).toBeInViewport({ ratio: 1 });
-  const list = page.getByRole('listbox');
+  const list = page.getByRole('grid');
   const box = await list.boundingBox();
   expect(box).not.toBeNull();
   expect(box!.x).toBeGreaterThanOrEqual(0);
@@ -265,7 +274,23 @@ test('the Arabic chart picker stays within a narrow viewport and dismisses witho
   await expect(chart).toHaveValue('Darryl');
   expect(await formValues(form)).not.toHaveProperty(['chart.ref']);
   await chart.fill('Horner');
-  await expect(page.getByRole('option', { name: /Dou••• H\./ })).toBeVisible();
+  const masked = resultRow(page, /Dou••• H\./);
+  const cell = masked.getByRole('gridcell').filter({
+    has: page.getByRole('button', {
+      name: workbenchLabels.ar.unmask,
+      exact: true,
+    }),
+  });
+  await expect(cell).toBeVisible();
+  await chart.press('ArrowDown');
+  await chart.press('ArrowLeft');
+  await expect(chart).toHaveAttribute(
+    'aria-activedescendant',
+    (await cell.getAttribute('id'))!
+  );
+  await chart.press('Enter');
+  await expect(resultChoice(page, /Doug Horner/)).toBeVisible();
+  await expect(chart).toBeFocused();
   await chart.press('Tab');
   await expect(list).toHaveCount(0);
   await expect(chart).not.toBeFocused();
@@ -280,8 +305,8 @@ test('long chart suggestions scroll and stay above a panned phone keyboard', asy
   const form = await openForm(page);
   const chart = form.getByRole('combobox', { name: 'Chart', exact: true });
   await chart.fill('patient');
-  const list = page.getByRole('listbox');
-  const last = list.getByRole('option').last();
+  const list = page.getByRole('grid');
+  const last = list.getByRole('row').last();
   await expect(last).toBeAttached();
   const keyboard = { offsetTop: 35, height: 377 };
   await setKeyboardViewport(page, keyboard);
@@ -299,7 +324,7 @@ test('long chart suggestions scroll and stay above a panned phone keyboard', asy
   await chart.press('ArrowUp');
   await expect(chart).toHaveAttribute(
     'aria-activedescendant',
-    (await last.getAttribute('id'))!
+    (await last.getByRole('gridcell').first().getAttribute('id'))!
   );
   await expect
     .poll(() => list.evaluate((el) => el.scrollTop))
@@ -422,7 +447,7 @@ async function createLocalChart(
     ).toHaveCount(0);
   }
   await bar.chart.fill('Northside');
-  await page.getByRole('option', { name: /Northside Care/ }).click();
+  await resultChoice(page, /Northside Care/).click();
   if (form) expect(await formValues(form)).toEqual(record);
 }
 
@@ -444,7 +469,7 @@ for (const story of pickerStories) {
         name: 'Break Glass',
         exact: true,
       });
-      const list = page.getByRole('listbox');
+      const list = page.getByRole('grid');
       const selected = page.getByRole('region', { name: 'Selected chart' });
       const form = page.getByRole('form', { name: 'Encounter details' });
       const reason = page.getByRole('textbox', { name: 'Encounter reason' });
@@ -464,9 +489,14 @@ for (const story of pickerStories) {
       if (inForm) await reason.fill('Routine follow-up');
       await createLocalChart(page, bar, inForm ? form : undefined);
       await chart.fill('Horner');
-      const maskedHorner = page.getByRole('option', { name: /Dou••• H\./ });
+      const maskedHorner = resultChoice(page, /Dou••• H\./);
       await expect(maskedHorner).toBeVisible();
-      await expect(unmask).toHaveCount(0);
+      await expect(
+        resultRow(page, /Dou••• H\./).getByRole('button', {
+          name: 'Unmask',
+          exact: true,
+        })
+      ).toBeEnabled();
       if (mobile) {
         await setKeyboardViewport(page, { offsetTop: 35, height: 377 });
         await expect
@@ -562,9 +592,15 @@ for (const story of pickerStories) {
       });
       await expect(active).toContainText('Your active partitions');
       await expect(active).toContainText('Access expires');
-      const patel = page.getByRole('option', { name: /Ale••• P\./ });
+      const patel = resultChoice(page, /Ale••• P\./);
       await expect(patel).toBeVisible();
       await expect(patel).toContainText(/Age\s*36/);
+      await expect(
+        resultRow(page, /Ale••• P\./).getByRole('button', {
+          name: 'Unmask',
+          exact: true,
+        })
+      ).toHaveCount(0);
       await patel.click();
       await expect(chart).toHaveValue('Ale••• P.');
       await expect(selected).toContainText(/Age\s*36/);
@@ -611,39 +647,49 @@ for (const story of pickerStories) {
         .fill('Follow-up assessment');
     async function reveal(query: string, masked: RegExp, fullName: string) {
       await chart.fill(query);
-      await page.getByRole('option', { name: masked }).click();
       const [response] = await Promise.all([
         page.waitForResponse(
           (resp) =>
             resp.url().endsWith('/reveal') && resp.request().method() === 'POST'
         ),
-        selection.getByRole('button', { name: 'Unmask', exact: true }).click(),
+        resultRow(page, masked)
+          .getByRole('button', { name: 'Unmask', exact: true })
+          .click(),
       ]);
       expect(response.ok()).toBe(true);
-      await expect(chart).toHaveValue(fullName);
+      await expect(chart).toHaveValue(query);
+      await expect(resultChoice(page, new RegExp(fullName))).toBeVisible();
+      await expect(selection).toHaveCount(0);
+      if (story === 'chart-field-in-a-form') {
+        expect(await formValues(form)).toEqual({
+          reason: 'Follow-up assessment',
+        });
+        await expect(
+          form.getByText('Encounter saved.', { exact: true })
+        ).toHaveCount(0);
+      }
       return (await response.json()).ref as string;
     }
     const maskedHorner = /Dou••• H\./;
-    await reveal('Chen', /Ril••• C\./, 'Riley Chen');
+    await reveal('patient', /Ril••• C\./, 'Riley Chen');
+    const unrelated = resultRow(page, maskedHorner);
+    await expect(
+      unrelated.getByRole('button', { name: 'Unmask', exact: true })
+    ).toBeEnabled();
+    await expect(unrelated.locator('time, img')).toHaveCount(0);
     const ref = await reveal('Horner', maskedHorner, 'Doug Horner');
     await chart.fill('patient');
-    await expect(
-      page.getByRole('option', { name: /Riley Chen/ })
-    ).toBeVisible();
-    await expect(
-      page.getByRole('option', { name: /Doug Horner/ })
-    ).toBeVisible();
-    await expect(
-      page.getByRole('option', { name: /Ave••• R\./ })
-    ).toBeVisible();
+    await expect(resultChoice(page, /Riley Chen/)).toBeVisible();
+    await expect(resultChoice(page, /Doug Horner/)).toBeVisible();
+    await expect(resultChoice(page, /Ave••• R\./)).toBeVisible();
     await chart.fill('Horner');
-    const visible = page.getByRole('option', { name: /Doug Horner/ });
+    const visible = resultChoice(page, /Doug Horner/);
     await expect(visible).toContainText(/Age\s*48/);
     await expect(visible.locator('time')).toHaveAttribute(
       'datetime',
       '1978-03-14'
     );
-    // Option portraits are decorative because the option already announces the permitted name.
+    // The identity button already announces the permitted name, so its portrait is decorative.
     await expect
       .poll(() =>
         visible
@@ -662,10 +708,10 @@ for (const story of pickerStories) {
     await selection.getByRole('button', { name: 'Mask again' }).click();
     await expect(chart).toHaveValue('Dou••• H.');
     await chart.fill('patient');
-    const remasked = page.getByRole('option', { name: maskedHorner });
+    const remasked = resultChoice(page, maskedHorner);
     await expect(remasked).toBeVisible();
     await expect(remasked.locator('time, img')).toHaveCount(0);
-    await page.getByRole('option', { name: /Riley Chen/ }).click();
+    await resultChoice(page, /Riley Chen/).click();
     await expect(
       selection.locator('time[datetime="1988-04-19"]')
     ).toBeVisible();
@@ -673,49 +719,194 @@ for (const story of pickerStories) {
     await expect(chart).toHaveValue('Ril••• C.');
     await chart.fill('Horner');
     await expect(remasked).toBeVisible();
-    await expect(page.getByRole('option', { name: /Doug Horner/ })).toHaveCount(
-      0
-    );
+    await expect(resultChoice(page, /Doug Horner/)).toHaveCount(0);
   });
 }
 
-test('an Unmask response arriving after the user chooses a different chart cannot restore the former identity', async ({
-  page,
-}) => {
-  const form = await openForm(page);
-  const chart = form.getByRole('combobox', { name: 'Chart', exact: true });
-  const reason = form.getByRole('textbox', { name: 'Encounter reason' });
-  await reason.fill('Transition of care');
-  await chart.fill('Horner');
-  await page.getByRole('option', { name: /Dou••• H\./ }).click();
-  const unmask = page.getByRole('button', { name: 'Unmask', exact: true });
-  await expect(unmask).toBeEnabled();
-  const delayed = await delayProviderResponse(page, { path: '/reveal' });
-  await unmask.click();
-  await delayed.held();
-  await chart.fill('Darryl');
-  await page.getByRole('option', { name: /Darryl Philbin/ }).click();
-  const submitted = await formValues(form);
-  const revoked = page.waitForResponse(
-    (response) =>
-      response.url().endsWith('/reveal') &&
-      response.request().method() === 'DELETE'
-  );
-  await delayed.release();
-  expect((await revoked).ok()).toBe(true);
-  await expect(chart).toHaveValue('Darryl Philbin');
-  await expect(unmask).toHaveCount(0);
-  expect(await formValues(form)).toEqual(submitted);
-  expect(submitted).toMatchObject({
-    'chart.source': 'corporate',
-    reason: 'Transition of care',
-  });
-  expect(await form.innerHTML()).not.toMatch(
-    /Doug Horner|1978-03-14|doug\.horner@/i
-  );
-  await chart.fill('Horner');
-  await expect(page.getByRole('option', { name: /Dou••• H\./ })).toBeVisible();
-  await expect(page.getByRole('option', { name: /Doug Horner/ })).toHaveCount(
-    0
-  );
+test.describe('touch and keyboard access to protected suggestions', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  for (const story of pickerStories) {
+    test(`${story} reveals an open suggestion, remasks on tap or expiry, and selects only on the identity`, async ({
+      page,
+    }) => {
+      await page.clock.install();
+      await openPicker(page, story);
+      const { chart, field } = pickerBar(page);
+      const form = page.getByRole('form');
+      const inForm = story === 'chart-field-in-a-form';
+      if (inForm)
+        await form
+          .getByRole('textbox', { name: 'Encounter reason' })
+          .fill('Review prior visit');
+      await chart.fill('Horner');
+      const masked = resultRow(page, /Dou••• H\./);
+      const visible = resultRow(page, /Doug Horner/);
+      const unmask = masked.getByRole('button', {
+        name: 'Unmask',
+        exact: true,
+      });
+      const grid = page.getByRole('grid', { name: 'Search results' });
+      await expect(chart).toHaveAttribute('aria-haspopup', 'grid');
+      async function expectAttachedPopup() {
+        await expect(grid).toBeVisible();
+        await expect
+          .poll(
+            async () => {
+              const [popup, bar] = await Promise.all([
+                grid.boundingBox(),
+                field.boundingBox(),
+              ]);
+              if (!popup || !bar) return Infinity;
+              return Math.abs(bar.y - (popup.y + popup.height) - 4);
+            },
+            { message: 'The result popup sits 2–6px above the search field' }
+          )
+          .toBeLessThanOrEqual(2);
+      }
+      await expectAttachedPopup();
+      await setKeyboardViewport(page, { offsetTop: 35, height: 377 });
+      await expectAttachedPopup();
+      await expect(unmask).toBeInViewport({ ratio: 1 });
+      await expect
+        .poll(
+          () =>
+            unmask.evaluate((el) => {
+              const { height, width, bottom } = el.getBoundingClientRect();
+              const viewport = window.visualViewport!;
+              return (
+                height >= 44 &&
+                width >= 44 &&
+                bottom <= viewport.offsetTop + viewport.height + 1
+              );
+            }),
+          {
+            message:
+              'The full-size Unmask button stays above the phone keyboard',
+          }
+        )
+        .toBe(true);
+      await injectAxe(page);
+      await checkA11y(page, '[role="grid"]');
+
+      const delayed = await delayProviderResponse(page, { path: '/reveal' });
+      await unmask.tap();
+      await delayed.held();
+      await expect(grid).toBeVisible();
+      await expect(chart).toHaveValue('Horner');
+      if (inForm)
+        expect(await formValues(form)).toEqual({
+          reason: 'Review prior visit',
+        });
+      await delayed.release();
+      await expect(visible.locator('time')).toHaveAttribute(
+        'datetime',
+        '1978-03-14'
+      );
+      await expect(chart).toBeFocused();
+      const visibleAnnouncement = page.getByRole('status').filter({
+        hasText: 'Identity visible · Doug Horner',
+      });
+      const maskedAnnouncement = page.getByRole('status').filter({
+        hasText: 'Masked · Dou••• H.',
+      });
+      await expect(visibleAnnouncement).toHaveCount(1);
+      await visible.getByRole('button', { name: 'Mask again' }).tap();
+      await expect(unmask).toBeEnabled();
+      await expect(masked.locator('time, img')).toHaveCount(0);
+      await expect(maskedAnnouncement).toHaveCount(1);
+      await expect(visibleAnnouncement).toHaveCount(0);
+
+      await chart.press('Escape');
+      await expect(grid).toHaveCount(0);
+      await chart.press('ArrowDown');
+      await expect(grid).toBeVisible();
+      await chart.press('ArrowRight');
+      const actionCell = masked.getByRole('gridcell').filter({
+        has: page.getByRole('button', { name: 'Unmask', exact: true }),
+      });
+      const actionId = (await actionCell.getAttribute('id'))!;
+      await expect(chart).toHaveAttribute('aria-activedescendant', actionId);
+      await chart.press('Enter');
+      await expect(
+        visible.getByRole('button', { name: 'Mask again' })
+      ).toBeEnabled();
+      await expect(chart).toHaveAttribute('aria-activedescendant', actionId);
+      await expect(chart).toHaveValue('Horner');
+      await expect(visibleAnnouncement).toHaveCount(1);
+      await page.clock.fastForward(5 * 60_000 + 1);
+      await expect(unmask).toBeEnabled();
+      await expect(maskedAnnouncement).toHaveCount(1);
+      await expect(visibleAnnouncement).toHaveCount(0);
+      await expect(masked.locator('time, img')).toHaveCount(0);
+      await expect(chart).toHaveValue('Horner');
+      await expect(grid).toBeVisible();
+      await expect(
+        page.getByRole('region', { name: 'Selected chart' })
+      ).toHaveCount(0);
+      if (inForm) {
+        expect(await formValues(form)).toEqual({
+          reason: 'Review prior visit',
+        });
+        await expect(
+          form.getByText('Encounter saved.', { exact: true })
+        ).toHaveCount(0);
+      }
+      await resultChoice(page, /Dou••• H\./).tap();
+      await expect(chart).toHaveValue('Dou••• H.');
+      await expect(grid).toHaveCount(0);
+      if (inForm)
+        expect(await formValues(form)).toMatchObject({
+          'chart.source': 'protected',
+          'chart.ref': expect.any(String),
+          reason: 'Review prior visit',
+        });
+    });
+  }
 });
+
+for (const trigger of ['suggestion', 'selected chart']) {
+  test(`a late Unmask from the ${trigger} cannot restore the identity after a different chart is chosen`, async ({
+    page,
+  }) => {
+    const form = await openForm(page);
+    const chart = form.getByRole('combobox', { name: 'Chart', exact: true });
+    const reason = form.getByRole('textbox', { name: 'Encounter reason' });
+    await reason.fill('Transition of care');
+    await chart.fill('Horner');
+    if (trigger === 'selected chart')
+      await resultChoice(page, /Dou••• H\./).click();
+    const source =
+      trigger === 'selected chart'
+        ? page.getByRole('region', { name: 'Selected chart' })
+        : resultRow(page, /Dou••• H\./);
+    const unmask = source.getByRole('button', { name: 'Unmask', exact: true });
+    await expect(unmask).toBeEnabled();
+    const delayed = await delayProviderResponse(page, { path: '/reveal' });
+    await unmask.click();
+    await delayed.held();
+    await chart.fill('Darryl');
+    await resultChoice(page, /Darryl Philbin/).click();
+    const submitted = await formValues(form);
+    const revoked = page.waitForResponse(
+      (response) =>
+        response.url().endsWith('/reveal') &&
+        response.request().method() === 'DELETE'
+    );
+    await delayed.release();
+    expect((await revoked).ok()).toBe(true);
+    await expect(chart).toHaveValue('Darryl Philbin');
+    await expect(unmask).toHaveCount(0);
+    expect(await formValues(form)).toEqual(submitted);
+    expect(submitted).toMatchObject({
+      'chart.source': 'corporate',
+      reason: 'Transition of care',
+    });
+    expect(await form.innerHTML()).not.toMatch(
+      /Doug Horner|1978-03-14|doug\.horner@/i
+    );
+    await chart.fill('Horner');
+    await expect(resultChoice(page, /Dou••• H\./)).toBeVisible();
+    await expect(resultChoice(page, /Doug Horner/)).toHaveCount(0);
+  });
+}

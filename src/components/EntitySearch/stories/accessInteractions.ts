@@ -208,54 +208,45 @@ export async function checkPickerAccess(
   await expect(reason).toHaveValue('Care coordination');
   await userEvent.clear(chart);
   await userEvent.type(chart, 'Horner');
-  const masked = await page.findByRole('option', { name: /Dou••• H\./ });
+  const grid = await page.findByRole('grid', { name: copy.results });
+  const masked = await within(grid).findByRole('row', { name: /Dou••• H\./ });
   await checkDemographics(masked, locale, horner, 'masked');
-  await userEvent.click(masked);
-  const maskedDetails = await canvas.findByRole('region', {
-    name: copy.selectedChart,
-  });
-  const button = await within(maskedDetails).findByRole('button', {
-    name: copy.unmask,
-  });
-  await waitFor(() => expect(button).toBeEnabled());
-  await userEvent.click(button);
-  await waitFor(() => expect(chart).toHaveValue('Doug Horner'));
-  const selection = await canvas.findByRole('region', {
-    name: copy.selectedChart,
-  });
-  await expect(selection.querySelector('time')).toHaveAttribute(
-    'datetime',
-    horner.birthDate
-  );
-  await userEvent.clear(chart);
-  await userEvent.type(chart, 'Horner');
-  const authorized = await page.findByRole('option', { name: /Doug Horner/ });
-  await checkDemographics(authorized, locale, horner, 'visible');
-  await userEvent.click(authorized);
-  const current = await canvas.findByRole('region', {
-    name: copy.selectedChart,
-  });
   await userEvent.click(
-    await within(current).findByRole('button', { name: copy.remask })
+    await within(masked).findByRole('button', { name: copy.unmask })
   );
-  await waitFor(() => expect(chart).toHaveValue('Dou••• H.'));
-  const remasked = await canvas.findByRole('region', {
-    name: copy.selectedChart,
-  });
-  await expect(remasked.querySelector('time, img')).toBeNull();
-
+  const revealed = await page.findByRole('row', { name: /Doug Horner/ });
+  await checkDemographics(revealed, locale, horner, 'visible');
+  await expect(chart).toHaveValue('Horner');
+  await expect(reason).toHaveValue('Care coordination');
+  await expect(
+    canvas.queryByRole('region', { name: copy.selectedChart })
+  ).not.toBeInTheDocument();
+  await userEvent.click(
+    within(revealed).getByRole('button', { name: copy.remask })
+  );
+  const remasked = await page.findByRole('row', { name: /Dou••• H\./ });
+  await checkDemographics(remasked, locale, horner, 'masked');
+  await userEvent.click(
+    within(remasked).getByRole('button', { name: /Dou••• H\./ })
+  );
+  await expect(chart).toHaveValue('Dou••• H.');
   await userEvent.clear(chart);
   await userEvent.type(chart, 'Patel');
   await page.findByText(copy.empty, { exact: true });
   await confirmBreakGlass(canvasElement, copy);
-  const discovered = await page.findByRole('option', { name: /Ale••• P\./ });
+  const discovered = await page.findByRole('row', { name: /Ale••• P\./ });
   await checkDemographics(
     discovered,
     locale,
     { age: 36, birthDate: '1990-08-21' },
     'masked'
   );
-  await userEvent.click(discovered);
+  await expect(
+    within(discovered).queryByRole('button', { name: copy.unmask })
+  ).not.toBeInTheDocument();
+  await userEvent.click(
+    within(discovered).getByRole('button', { name: /Ale••• P\./ })
+  );
   await expect(chart).toHaveValue('Ale••• P.');
   await expect(
     canvas.queryByRole('button', { name: copy.unmask })
