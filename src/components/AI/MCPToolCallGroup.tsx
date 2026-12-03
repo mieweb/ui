@@ -764,6 +764,7 @@ function ToolCallRow({
             )}
             {onDeny && (
               <Button
+                type="button"
                 size="sm"
                 variant="danger"
                 onClick={() => void act(() => onDeny(toolCall))}
@@ -860,6 +861,7 @@ function ApprovalButtons({
     <div role="group" className="inline-flex">
       {onApprove && (
         <Button
+          type="button"
           size="sm"
           className="rounded-e-none"
           title={labels.allowOnceHint}
@@ -878,6 +880,7 @@ function ApprovalButtons({
         trigger={
           <Button
             ref={chevronRef}
+            type="button"
             size="sm"
             aria-label={labels.moreApprovalOptions}
             className={cn(

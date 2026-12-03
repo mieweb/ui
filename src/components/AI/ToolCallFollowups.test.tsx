@@ -273,6 +273,26 @@ describe('MCPToolCallGroup allow-all-tools option', () => {
     expect(first).toHaveFocus();
   });
 
+  it('approval buttons never submit an enclosing form', async () => {
+    const onSubmit = vi.fn((event: React.FormEvent) => event.preventDefault());
+    renderWithTheme(
+      <form onSubmit={onSubmit}>
+        <MCPToolCallGroup
+          toolCalls={[call({ status: 'awaiting-approval' })]}
+          onApprove={() => {}}
+          onApproveAll={() => {}}
+          onDeny={() => {}}
+        />
+      </form>
+    );
+    for (const name of ['More approval options', 'Allow once', 'Deny']) {
+      const button = screen.getByRole('button', { name });
+      expect(button).toHaveAttribute('type', 'button');
+      fireEvent.click(button);
+    }
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   it('supports keyboard use of the approval menu', async () => {
     renderWithTheme(
       <MCPToolCallGroup
