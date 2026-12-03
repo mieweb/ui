@@ -99,7 +99,7 @@ const initial: SuperChatConversation[] = [
       {
         id: 'm1',
         participantId: 'u1',
-        text: '@Triage summarize the chief complaint?',
+        text: '@Triage Agent summarize the chief complaint?',
         time: '2026-06-07T09:00:00Z',
       },
       {
@@ -149,6 +149,12 @@ export function PatientChat() {
 ```
 
 Give the wrapper an explicit height — the inbox fills its container (`h-full`).
+
+Selecting a participant inserts their full name. SuperChat uses that name to
+identify the recipient in `onMessageSent`. For an app that addresses agents
+by short handles, pass `composerProps.mentionOptions` with an explicit
+`value`, such as `{ id: 'a1', label: 'Triage Agent', value: 'Triage' }` for
+`@Triage`.
 
 ### A single conversation panel (`SuperChat`)
 

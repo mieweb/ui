@@ -1380,15 +1380,7 @@ export const ChatComposer = React.forwardRef<
     const picked = onMentionSearch
       ? Array.from(pickedMentionsRef.current.values())
       : [];
-    const stillMentioned = new Set(
-      matchMentionTokens(
-        content,
-        picked.map((option) => ({
-          id: option.id,
-          token: option.value ?? option.label.split(' ')[0],
-        }))
-      )
-    );
+    const stillMentioned = new Set(matchMentionTokens(content, picked));
     const mentions = picked.filter((option) => stillMentioned.has(option.id));
     pickedMentionsRef.current.clear();
     const message: NewMessage = {

@@ -1572,7 +1572,7 @@ describe('ChatComposer', () => {
 
       fireEvent.keyDown(input, { key: 'Enter' });
       expect(onSend).not.toHaveBeenCalled();
-      expect(input).toHaveValue('Hi @Trish ');
+      expect(input).toHaveValue('Hi @Trish Nurse ');
       expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
     });
 
@@ -1603,7 +1603,7 @@ describe('ChatComposer', () => {
 
       fireEvent.keyDown(input, { key: 'Enter' });
       // Trish Nurse (index 1, the visible highlight) — not Triage Agent (0).
-      expect(input).toHaveValue('@Trish ');
+      expect(input).toHaveValue('@Trish Nurse ');
     });
 
     it('inserts a mention on mouse down so the textarea keeps focus', () => {
@@ -1612,7 +1612,7 @@ describe('ChatComposer', () => {
       fireEvent.change(input, { target: { value: '@sam' } });
 
       fireEvent.mouseDown(screen.getByRole('option', { name: /Sam Clerk/ }));
-      expect(input).toHaveValue('@Sam ');
+      expect(input).toHaveValue('@Sam Clerk ');
     });
 
     it('closes the menu on Escape without clearing the draft', () => {
@@ -1786,17 +1786,19 @@ describe('ChatComposer', () => {
         fireEvent.mouseDown(
           await screen.findByRole('option', { name: /Trish Nurse/ })
         );
-        fireEvent.change(input, { target: { value: '@Trish and @' } });
+        fireEvent.change(input, { target: { value: '@Trish Nurse and @' } });
         fireEvent.mouseDown(
           await screen.findByRole('option', { name: /Sam Clerk/ })
         );
-        expect(input).toHaveValue('@Trish and @Sam ');
-        // Sam's mention is deleted before sending.
-        fireEvent.change(input, { target: { value: '@Trish and Sam' } });
+        expect(input).toHaveValue('@Trish Nurse and @Sam Clerk ');
+        // Editing the surname removes Sam Clerk from the recipients.
+        fireEvent.change(input, {
+          target: { value: '@Trish Nurse and @Sam Cole' },
+        });
         fireEvent.keyDown(input, { key: 'Enter' });
 
         expect(onSend).toHaveBeenCalledWith({
-          content: '@Trish and Sam',
+          content: '@Trish Nurse and @Sam Cole',
           attachments: [],
           mentions: [mentionOptions[1]],
         });
@@ -1824,10 +1826,10 @@ describe('ChatComposer', () => {
         act(() => ref.current?.clearStaged());
 
         expect(screen.queryByText('photo.png')).toBeNull();
-        expect(input).toHaveValue('@Sam ');
+        expect(input).toHaveValue('@Sam Clerk ');
         fireEvent.keyDown(input, { key: 'Enter' });
         expect(onSend).toHaveBeenCalledWith({
-          content: '@Sam',
+          content: '@Sam Clerk',
           attachments: [],
         });
       });
@@ -1846,16 +1848,15 @@ describe('ChatComposer', () => {
         fireEvent.mouseDown(
           await screen.findByRole('option', { name: /Sam Clerk/ })
         );
-        expect(input).toHaveValue('@Sam ');
-        // The mention is edited into another name, and the token only
-        // survives inside an email address.
+        expect(input).toHaveValue('@Sam Clerk ');
+        // A longer surname and an embedded @ both fail the token boundaries.
         fireEvent.change(input, {
-          target: { value: '@Samuel, cc ann@Sam.org' },
+          target: { value: '@Sam Clerks, cc ann@Sam Clerk' },
         });
         fireEvent.keyDown(input, { key: 'Enter' });
 
         expect(onSend).toHaveBeenCalledWith({
-          content: '@Samuel, cc ann@Sam.org',
+          content: '@Sam Clerks, cc ann@Sam Clerk',
           attachments: [],
         });
       });
@@ -1897,7 +1898,7 @@ describe('ChatComposer', () => {
 
         await React.act(async () => confirm(true));
 
-        expect(input).toHaveValue('Hi @Sam ');
+        expect(input).toHaveValue('Hi @Sam Clerk ');
       });
 
       it('skips the insert when the token was edited while confirming', async () => {

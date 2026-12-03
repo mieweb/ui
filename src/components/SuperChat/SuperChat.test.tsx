@@ -566,10 +566,10 @@ describe('SuperChat', () => {
       />
     );
     const input = screen.getByLabelText('Message');
-    await user.type(input, 'ping @Triage');
+    await user.type(input, 'ping @Triage Agent');
     await user.click(screen.getByLabelText('Send message'));
     expect(onMessageSent).toHaveBeenCalledWith(
-      'ping @Triage',
+      'ping @Triage Agent',
       expect.objectContaining({ mentions: ['a1'] })
     );
   });
@@ -1213,19 +1213,18 @@ describe('SuperChat', () => {
           composerProps={{
             mentionOptions: [
               { id: 'u2', label: 'Alice Reyes', value: 'reviewer' },
-              { id: 'team', label: 'Everyone' },
+              { id: 'team', label: 'Review Team' },
+              { id: 'lead', label: 'Review Lead' },
             ],
           }}
           onMessageSent={onMessageSent}
         />
       );
-      await user.type(
-        screen.getByLabelText('Message'),
-        'cc @reviewer and @Everyone, not @Triage'
-      );
+      const text = 'cc @reviewer and @Review Team about @Triage Agent';
+      await user.type(screen.getByLabelText('Message'), text);
       await user.click(screen.getByLabelText('Send message'));
       expect(onMessageSent).toHaveBeenCalledWith(
-        'cc @reviewer and @Everyone, not @Triage',
+        text,
         expect.objectContaining({ mentions: ['u2', 'team'] })
       );
     });
@@ -1250,6 +1249,11 @@ describe('SuperChat', () => {
             mentionOptions: [
               { id: 'john', label: 'John', value: 'john' },
               { id: 'johndoe', label: 'John Doe', value: 'john.doe' },
+              {
+                id: 'johnalias',
+                label: 'John Doe (backup)',
+                value: 'john.doe',
+              },
               { id: 'li', label: '李', value: '李' },
               { id: 'liming', label: '李明', value: '李明' },
             ],
@@ -1257,15 +1261,19 @@ describe('SuperChat', () => {
           onMessageSent={onMessageSent}
         />
       );
-      expect(await send('ask @john.doe')).toEqual(['johndoe']);
+      expect(await send('ask @john.doe')).toEqual(['johndoe', 'johnalias']);
       expect(await send('thanks @john.')).toEqual(['john']);
-      expect(await send('@john, @john.doe!')).toEqual(['john', 'johndoe']);
+      expect(await send('@john, @john.doe!')).toEqual([
+        'john',
+        'johndoe',
+        'johnalias',
+      ]);
       expect(await send('问 @李明')).toEqual(['liming']);
       expect(await send('问 @李，好')).toEqual(['li']);
       expect(await send('mail me@john.doe')).toEqual([]);
     });
 
-    it('reports everyone who shares a mention token', async () => {
+    it('addresses the selected participant when two people share a first name', async () => {
       const onMessageSent = vi.fn();
       const { default: userEvent } =
         await import('@testing-library/user-event');
@@ -1284,11 +1292,21 @@ describe('SuperChat', () => {
           onMessageSent={onMessageSent}
         />
       );
-      await user.type(screen.getByLabelText('Message'), 'hi @Alex');
+      const input = screen.getByLabelText('Message');
+      await user.type(input, 'hi @Alex');
+      await user.click(screen.getByRole('option', { name: /Alex Jones/ }));
+      expect(input).toHaveValue('hi @Alex Jones ');
       await user.click(screen.getByLabelText('Send message'));
       expect(onMessageSent).toHaveBeenCalledWith(
+        'hi @Alex Jones',
+        expect.objectContaining({ mentions: ['alex2'] })
+      );
+
+      await user.type(input, 'hi @Alex');
+      await user.click(screen.getByLabelText('Send message'));
+      expect(onMessageSent).toHaveBeenLastCalledWith(
         'hi @Alex',
-        expect.objectContaining({ mentions: ['alex1', 'alex2'] })
+        expect.objectContaining({ mentions: [] })
       );
     });
 
@@ -1347,11 +1365,11 @@ describe('SuperChat', () => {
       );
       // The caret moves after the inserted mention on the next frame.
       await act(() => new Promise((resolve) => requestAnimationFrame(resolve)));
-      await user.type(screen.getByLabelText('Message'), 'and @Triage');
+      await user.type(screen.getByLabelText('Message'), 'and @Triage Agent');
       await user.click(screen.getByLabelText('Send message'));
       expect(onMentionSearch).toHaveBeenCalledWith('jor');
       expect(onMessageSent).toHaveBeenCalledWith(
-        'ask @Jordan and @Triage',
+        'ask @Jordan Guest and @Triage Agent',
         expect.objectContaining({ mentions: ['guest'] })
       );
     });
@@ -1383,12 +1401,12 @@ describe('SuperChat', () => {
       await user.click(screen.getByLabelText('Send message'));
       // The draft comes back after the failure; sending it again still
       // reports the person picked for it.
-      await waitFor(() => expect(input).toHaveValue('ask @Jordan'));
+      await waitFor(() => expect(input).toHaveValue('ask @Jordan Guest'));
       await user.click(screen.getByLabelText('Send message'));
 
       await waitFor(() => expect(onMessageSent).toHaveBeenCalledTimes(2));
       expect(onMessageSent).toHaveBeenLastCalledWith(
-        'ask @Jordan',
+        'ask @Jordan Guest',
         expect.objectContaining({ mentions: ['guest'] })
       );
     });
@@ -1516,7 +1534,7 @@ describe('SuperChat', () => {
     const menu = screen.getByRole('listbox', { name: 'Mention' });
     expect(menu).toBeInTheDocument();
     await user.click(screen.getByRole('option', { name: /Triage Agent/ }));
-    expect(input.value).toBe('hello @Triage ');
+    expect(input.value).toBe('hello @Triage Agent ');
     expect(screen.queryByRole('listbox')).toBeNull();
   });
 

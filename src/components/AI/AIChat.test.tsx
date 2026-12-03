@@ -420,10 +420,9 @@ describe('AIChat (ChatComposer integration)', () => {
       expect(
         screen.getByRole('listbox', { name: 'Mention' })
       ).toBeInTheDocument();
-      expect(
-        screen.getByRole('option', { name: /Trish Nurse/ })
-      ).toBeInTheDocument();
       expect(screen.queryByRole('option', { name: /Sam Clerk/ })).toBeNull();
+      fireEvent.mouseDown(screen.getByRole('option', { name: /Trish Nurse/ }));
+      expect(screen.getByLabelText('Message')).toHaveValue('Hi @Trish Nurse ');
     });
 
     it('suppresses the mic when inputTrailing is explicitly null', () => {

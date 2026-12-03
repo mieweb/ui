@@ -436,7 +436,7 @@ export const WithMentions: Story = {
     docs: {
       description: {
         story:
-          'Typing `@` opens the shared Messaging mention autocomplete (arrow keys to navigate, Enter/Tab to insert, Escape to dismiss).',
+          'Type `@` to open the mention picker. Use the arrow keys to navigate, Enter or Tab to insert, and Escape to dismiss. Picking Tom Rivera inserts `@Tom Rivera`. Set an option’s `value` to insert a custom handle.',
       },
     },
   },
