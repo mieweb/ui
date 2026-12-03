@@ -327,8 +327,14 @@ function locoDevProxyPlugin(): Plugin {
   };
 }
 
+const directoryStoryFiles: Record<string, string> = {
+  ehr: '../src/components/EntitySearch/EntitySearch.stories.tsx',
+  device: '../src/components/EntitySearch/EntitySearch.device.stories.tsx',
+};
+const directoryStory = directoryStoryFiles[process.env.ENTITY_SEARCH_STORYBOOK ?? ''];
+
 const config: StorybookConfig = {
-  stories: [
+  stories: directoryStory ? [directoryStory] : [
     '../src/**/*.mdx',
     '../src/**/*.stories.@(js|jsx|mjs|ts|tsx)',
     '../packages/datavis/stories/**/*.stories.@(js|jsx|mjs|ts|tsx)',

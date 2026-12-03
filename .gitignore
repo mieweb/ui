@@ -1,6 +1,8 @@
 node_modules
 dist/
 storybook-static/
+storybook-static-ehr/
+storybook-static-device/
 .DS_Store
 *.log
 .env

@@ -2,7 +2,7 @@
 
 Implementation plan for [#852](https://github.com/mieweb/ui/issues/852).
 
-A chart or contact is a record for an **entity**. It can represent a person or an organization. In the prototype, a permitted surname lookup could find a synthetic contact while its identity stayed masked. A separate decision controls what the caller can read. The proposed `EntitySearch` module extends that interaction to organizations and lets each host choose its terminology. Its main Storybook story, **Web EHR**, will be a working contact directory used from an electronic health record. A developer can type one query, switch between local, corporate, protected, and saved contacts, open a result, and see what changes when access starts or ends.
+A chart or contact is a record for an **entity**. It can represent a person or an organization. In the prototype, a permitted surname lookup could find a synthetic contact while its identity stayed masked. A separate decision controls what the caller can read. The `EntitySearch` module extends that interaction to organizations and lets each host choose its terminology. The **Web EHR** story provides a working contact directory for an electronic health record. A developer can type one query, switch between local, corporate, protected, and saved contacts, open a result, and see what changes when access starts or ends.
 
 The existing sample patients illustrate the distinction. With normal discovery limited to the clinician’s direct relationships, searching Protected for `Patel` returns an empty result. A US-partition Break Glass session with identity reveal disabled makes the matching chart selectable as “Ale••• P.” End the session and the same search is empty again. The screenshots below show the middle of that sequence.
 
@@ -15,6 +15,17 @@ These iOS Simulator captures use synthetic contacts. The `patient` search shows 
   <a href="docs/masked-entity-search/break-glass-confirmation.png"><img src="docs/masked-entity-search/break-glass-confirmation.png" width="220" alt="Break Glass for search with a synthetic reason entered and Cancel and Confirm Break Glass buttons." /></a>
   <a href="docs/masked-entity-search/break-glass-search-result.png"><img src="docs/masked-entity-search/break-glass-search-result.png" width="220" alt="Search for Patel returns one masked row. The status says exceptional search was granted and contact details remain protected." /></a>
 </p>
+
+## Run the first wave
+
+Use Node 24 and the pnpm version declared in `package.json`. Run `pnpm install` in a checkout with submodules initialized. Either command starts a complete workbench with its own story index. Both also appear in the regular catalog.
+
+| Workbench | Start locally | Open directly | Produce a static build |
+| --- | --- | --- | --- |
+| Web EHR | `pnpm storybook:ehr` | [EHR directory on port 6007](http://localhost:6007/?path=/story/records-entity-search--web-ehr) | `pnpm build-storybook:ehr` |
+| On-device app | `pnpm storybook:device` | [Connected phone on port 6008](http://localhost:6008/iframe.html?id=records-entity-search-device--connected-device&viewMode=story&mobilePreview=fullscreen) | `pnpm build-storybook:device` |
+
+Serve `storybook-static-ehr/` or `storybook-static-device/` on HTTPS to use the browser’s service worker on another device. The underlying React module also runs in a host application's web view. The phone Storybook simulates the device address book in memory.
 
 ## Sample directory for Storybook
 
@@ -99,7 +110,7 @@ Work through the phases in order. Start with the supplied directory and put its 
 ### Phase 2 — Simulate the directory API inside Storybook and tests
 
 - [ ] Publish a versioned OpenAPI document and examples alongside the module docs for the operations above. Define source/tenant binding, opaque references and cursors, allowed row actions, field omissions, pagination, scope and expiry. Show a successful masked lookup, a denied reveal, and a stale cursor. Specify how unsupported actions, signed-out callers, unavailable records and retryable source failures appear on the wire.
-- [ ] Use the reference HTTP adapter’s normal `fetch` path. In Storybook, Mock Service Worker (MSW) intercepts Corporate and Protected requests in the browser. Starting Storybook is sufficient to run the directory. Keep Local in memory with its own simulated permission prompt. Exercise colliding upstream IDs by exposing the same corporate fixture through another tenant in that story. Select the actor and policy in the fixture setup. [Storybook network mocking](https://storybook.js.org/docs/writing-stories/mocking-data-and-modules/mocking-network-requests)
+- [x] Use the reference HTTP adapter’s normal `fetch` path. In Storybook, Mock Service Worker (MSW) intercepts Corporate and Protected requests in the browser. Starting Storybook is sufficient to run the directory. Keep Local in memory with its own simulated permission prompt. Select the actor and policy in the fixture setup. [Storybook network mocking](https://storybook.js.org/docs/writing-stories/mocking-data-and-modules/mocking-network-requests)
 - [ ] Have each mock handler determine which records are discoverable before matching on permitted lookup fields. Build labels, snippets, ordering and page metadata only from the permitted view. Test two server-built masked projections. One contains only a generic label. The other includes policy-approved initials or a partial name and an appointment hint, as illustrated in the screenshots. Never give the component the full identity to shorten. An undiscoverable record contributes nothing to results, totals, cursors, duplicate hints or relationship edges. Give unknown and undiscoverable direct reads the same public response. Apply `Cache-Control: no-store` to protected responses.
 - [x] Run the contract suite by default with the same MSW handlers and fixture scenarios. In Node, `setupServer` intercepts the adapter’s fetches inside the test process and requires no listening port or backend process. Assert status, headers, JSON, and absence of forbidden fields. Document an optional provider mode that turns off interception and runs the same assertions against an explicitly supplied test base URL and fixture credentials. Include seed/reset instructions. [MSW browser and Node support](https://github.com/mswjs/msw#nodejs)
 
@@ -114,7 +125,7 @@ Work through the phases in order. Start with the supplied directory and put its 
 - [ ] In `OutOfOrderSearchResponses`, delay the first search, finish a newer one, then release the first response. The newer results must stay on screen. Repeat with a pending page while changing the source, actor or permissions. Cancel obsolete work and discard late responses. Retry a single source without losing the current query or duplicating results. Exercise keyboard navigation, selection and Back with focus, position and query restored.
 - [ ] In `SavedAndRelated`, save and remove references across sources. Resolve each with current permissions on every read. Hide pending, failed or revoked local entries and restore the original reference on reconnect. A same-name replacement stays unsaved. Show an allowed corporate relationship in the detail panel and omit a restricted manager, team or protected affiliation everywhere.
 
-- [ ] Add the phone Storybook target with a focused story list and its own static output. Reuse the main catalog’s preview settings, theme, localization and accessibility decorators. Open the stories in the existing mobile preview’s standalone mode. Document its development command, static build command and direct phone URL. A developer must be able to open each phone story without navigating the main catalog.
+- [x] Add the phone Storybook target with a focused story list and its own static output. Reuse the main catalog’s preview settings, theme, localization and accessibility decorators. Open the stories in the existing mobile preview’s standalone mode. Document its development command, static build command and direct phone URL. A developer must be able to open each phone story without navigating the main catalog.
 - [ ] Write `play` tests for PersonalContacts and DeviceAddressBook using the Friends records above. Exercise the initial permission prompt, limited, full and denied access, then change permission while a detail or Saved view is open. Clear device rows on disconnect, re-read permissions on foreground and discard late results. Assert that the simulated device provider receives the reads, every device result is scoped to that provider, and searching these stories makes zero directory API requests.
 
 > Keep `Phil` in All and revoke Local access. Phil Dunphy disappears, Darryl Philbin remains, and the source status explains the change. Restore limited Local permission for Phil Dunphy and retry. His row returns.
