@@ -182,7 +182,7 @@ export function EntitySearchToolbar({
         optionsFocused.current =
           Boolean(trigger.current?.contains(event.target)) ||
           Boolean(options.current?.contains(event.target));
-        if (expanded && !optionsFocused.current) setOpen(false);
+        if (pill && expanded && !optionsFocused.current) setOpen(false);
       }}
       onBlurCapture={(event) => {
         if (
@@ -334,13 +334,9 @@ export function EntitySearchToolbar({
           )
             return;
           // A host command may immediately open a dialog. Its return target must survive closing this disclosure.
-          if (
-            target.closest(
-              pill
-                ? 'button:not([aria-haspopup]), button[aria-haspopup="dialog"], a[href], [role="button"]:not([aria-haspopup]), [role="button"][aria-haspopup="dialog"]'
-                : 'button:not([aria-haspopup]), a[href], [role="button"]:not([aria-haspopup])'
-            )
-          )
+          const command = target.closest('button, [role="button"], a[href]');
+          const popup = command?.getAttribute('aria-haspopup');
+          if (command && (!popup || (pill && popup === 'dialog')))
             closeOptions();
         }}
       >

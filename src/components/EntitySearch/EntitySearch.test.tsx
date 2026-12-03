@@ -440,7 +440,7 @@ describe('embedded chart picker', () => {
       expect(bar).toContainElement(more);
       expect(screen.queryByRole('button', { name: 'Break Glass' })).toBeNull();
       vi.spyOn(bar, 'getBoundingClientRect').mockReturnValue(
-        new DOMRect(16, 80, 350, 46)
+        new globalThis.DOMRect(16, 80, 350, 46)
       );
       fireEvent.focus(query);
       const list = screen.getByRole('listbox');
