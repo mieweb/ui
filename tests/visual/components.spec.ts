@@ -235,10 +235,53 @@ test.describe('Visual Regression Tests - Core Components', () => {
         const box = await ribbon.boundingBox();
         expect(box!.x).toBeGreaterThanOrEqual(0);
         expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width);
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth - innerWidth
+          )
+        ).toBeLessThanOrEqual(1);
       }
       await expect(ribbon).toHaveScreenshot(
         `chat-composer-capture-ribbon${name}.png`
       );
+      if (viewport) {
+        // The ribbon deliberately scrolls locally; its final action must
+        // remain reachable without widening the document or hiding controls.
+        expect(
+          await ribbon.evaluate(
+            (element) => element.scrollWidth - element.clientWidth
+          )
+        ).toBeGreaterThan(0);
+        await ribbon.evaluate((element) => {
+          element.scrollLeft = element.scrollWidth;
+        });
+        const undock = ribbon.getByRole('button', {
+          name: 'Undock capture ribbon',
+          exact: true,
+        });
+        await expect
+          .poll(() =>
+            undock.evaluate((button) => {
+              const bounds = button.getBoundingClientRect();
+              const toolbar = button
+                .closest('[role="toolbar"]')!
+                .getBoundingClientRect();
+              return (
+                bounds.left >= toolbar.left &&
+                bounds.right <= toolbar.right &&
+                button.contains(
+                  document.elementFromPoint(
+                    bounds.left + bounds.width / 2,
+                    bounds.top + bounds.height / 2
+                  )
+                )
+              );
+            })
+          )
+          .toBe(true);
+        await undock.click();
+        await expect(ribbon).toBeHidden();
+      }
     });
   }
 
@@ -3330,6 +3373,24 @@ test.describe('Visual Regression Tests - ReorderableList', () => {
         const box = await list.boundingBox();
         expect(box!.x).toBeGreaterThanOrEqual(0);
         expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width);
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth - innerWidth
+          )
+        ).toBeLessThanOrEqual(1);
+        expect(
+          await list.evaluate((element) => {
+            const bounds = element.getBoundingClientRect();
+            return Array.from(
+              element.querySelectorAll(
+                '[data-slot="reorderable-list-item"], [data-slot="reorderable-list-move-buttons"] button'
+              )
+            ).every((item) => {
+              const row = item.getBoundingClientRect();
+              return row.left >= bounds.left && row.right <= bounds.right;
+            });
+          })
+        ).toBe(true);
       }
       await expect(list).toHaveScreenshot(
         `reorderable-list-with-move-buttons${name}.png`
