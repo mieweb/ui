@@ -1489,6 +1489,42 @@ describe('ChatComposer', () => {
       { id: 'u2', label: 'Sam Clerk' },
     ];
 
+    it.each([
+      { configuration: 'without triggers', triggers: undefined },
+      {
+        configuration: 'with a ticket trigger',
+        triggers: [
+          {
+            kind: 'ticket',
+            char: '#',
+            label: 'Tickets',
+            search: () => [],
+            toHref: (id: string) => `/tickets/${id}`,
+            fromHref: (href: string) =>
+              href.match(/^\/tickets\/(.+)$/)?.[1] ?? null,
+          },
+        ],
+      },
+    ])('resolves mentions only in prose $configuration', ({ triggers }) => {
+      const onSend = vi.fn();
+      renderWithTheme(
+        <ChatComposer
+          onSend={onSend}
+          mentionOptions={mentionOptions}
+          triggers={triggers}
+        />
+      );
+      const content =
+        'Ask @Trish Nurse about `@Triage Agent` and [@Sam Clerk](/wiki/team).';
+      const input = getInput();
+      fireEvent.change(input, { target: { value: content } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      expect(onSend.mock.calls[0][0]).toMatchObject({
+        content,
+        mentions: [mentionOptions[1]],
+      });
+    });
+
     it('does not expose combobox semantics when mentionOptions is absent', () => {
       renderWithTheme(<ChatComposer />);
       const input = getInput();
@@ -1681,17 +1717,28 @@ describe('ChatComposer', () => {
         expect(onMentionSearch).toHaveBeenLastCalledWith('sam');
       });
 
-      it('passes an email address through as the query', async () => {
-        const onMentionSearch = vi.fn(() => Promise.resolve([]));
-        renderWithTheme(<ChatComposer onMentionSearch={onMentionSearch} />);
+      it('looks up an email address and sends the picked email handle', async () => {
+        const jo = { id: 'jo', label: 'Jo Lee', value: 'jo@example.com' };
+        const onMentionSearch = vi.fn(() => Promise.resolve([jo]));
+        const onSend = vi.fn();
+        renderWithTheme(
+          <ChatComposer onMentionSearch={onMentionSearch} onSend={onSend} />
+        );
 
-        fireEvent.change(getInput(), {
+        const input = getInput();
+        fireEvent.change(input, {
           target: { value: 'invite @jo@example.com' },
         });
-
-        await vi.waitFor(() =>
-          expect(onMentionSearch).toHaveBeenLastCalledWith('jo@example.com')
+        fireEvent.mouseDown(
+          await screen.findByRole('option', { name: 'Jo Lee' })
         );
+        expect(onMentionSearch).toHaveBeenLastCalledWith('jo@example.com');
+        expect(input).toHaveValue('invite @jo@example.com ');
+        fireEvent.keyDown(input, { key: 'Enter' });
+        expect(onSend.mock.calls[0][0]).toMatchObject({
+          content: 'invite @jo@example.com',
+          mentions: [jo],
+        });
       });
 
       it('ignores a slow response for an older query', async () => {

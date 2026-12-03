@@ -1138,9 +1138,11 @@ export const ChatComposer = React.forwardRef<
     const candidates = onMentionSearch
       ? Array.from(pickedMentionsRef.current.values())
       : (mentionOptions ?? []);
-    const { plainText, references } = triggers?.length
-      ? readMentionContent(content, triggers)
-      : { plainText: content, references: [] };
+    // Match ordinary mentions only in prose, even without any record triggers.
+    const { plainText, references } =
+      candidates.length || triggers?.length
+        ? readMentionContent(content, triggers ?? [], candidates)
+        : { plainText: '', references: [] };
     const plainMentions = matchMentionTokens(plainText, candidates);
     const peopleKind = triggers?.find((trigger) => trigger.char === '@')?.kind;
     const linkedMentions = references.map((record) => {
