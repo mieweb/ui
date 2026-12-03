@@ -1,5 +1,6 @@
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { copyForLocale } from './workbenchLabels';
+import { directoryToolbar } from './toolbarInteractions';
 
 type Copy = ReturnType<typeof copyForLocale>;
 
@@ -37,20 +38,20 @@ function directoryControls(canvasElement: HTMLElement, locale: unknown) {
   const copy = copyForLocale(locale);
   const canvas = within(canvasElement);
   const page = within(canvasElement.ownerDocument.body);
-  const scope = canvas.getByRole('combobox', { name: copy.source });
+  const toolbar = directoryToolbar(canvasElement, copy);
   const query = canvas.getByRole('searchbox', { name: copy.search });
   return {
     copy,
     canvas,
     page,
     async searchProtected(value: string) {
-      await userEvent.selectOptions(scope, 'protected');
+      await toolbar.selectSource('protected');
       await userEvent.clear(query);
       await userEvent.type(query, value);
     },
     async restore() {
       await userEvent.clear(query);
-      await userEvent.selectOptions(scope, 'all');
+      await toolbar.selectSource('all');
       await canvas.findByRole('button', { name: /Phil Dunphy/ });
     },
   };
@@ -60,11 +61,8 @@ export async function confirmBreakGlass(
   canvasElement: HTMLElement,
   copy: Copy
 ) {
-  const canvas = within(canvasElement);
   const page = within(canvasElement.ownerDocument.body);
-  await userEvent.click(
-    await canvas.findByRole('button', { name: copy.start })
-  );
+  await directoryToolbar(canvasElement, copy).accessAction(copy.start);
   const prompt = within(await page.findByRole('dialog', { name: copy.start }));
   const confirm = prompt.getByRole('button', { name: copy.confirm });
   await expect(confirm).toBeDisabled();
@@ -73,7 +71,7 @@ export async function confirmBreakGlass(
     'Synthetic care coordination'
   );
   await userEvent.click(confirm);
-  await canvas.findByRole('button', { name: copy.end });
+  await page.findByRole('status', { name: copy.start });
 }
 
 export async function openAuthorizedChart(
@@ -128,7 +126,7 @@ export async function checkOrdinaryReveal(
   const row = await canvas.findByRole('button', { name: /Dou••• H\./ });
   await checkDemographics(row, locale, horner, 'masked');
   await expect(
-    canvas.queryByRole('button', { name: copy.end })
+    canvas.queryByRole('status', { name: copy.start })
   ).not.toBeInTheDocument();
   if (finish === 'masked-card') {
     await userEvent.click(row);
@@ -176,7 +174,7 @@ export async function checkScopedSessionDetails(
     outside.queryByText('riley.chen@example.com')
   ).not.toBeInTheDocument();
   await userEvent.click(outside.getByRole('button', { name: copy.close }));
-  await userEvent.click(canvas.getByRole('button', { name: copy.end }));
+  await directoryToolbar(canvasElement, copy).accessAction(copy.end);
   await canvas.findByRole('button', { name: /Dou••• H\./ });
   await expect(
     canvas.queryByRole('button', { name: /Alex Patel/ })

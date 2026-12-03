@@ -98,9 +98,16 @@
 
 .entity-workbench__search
   [data-slot='entity-search-controls']
-  :is(select, input, button) {
+  :is(select, input:not([type='radio']), button) {
   min-height: 2.75rem;
-  border-radius: 0.625rem;
+}
+
+@media (min-width: 640px) {
+  .entity-workbench__search
+    [data-slot='entity-search-controls']
+    :is(select, input:not([type='radio']), button) {
+    border-radius: 0.625rem;
+  }
 }
 
 .entity-workbench__search [data-slot='entity-search-query'] {
@@ -113,13 +120,6 @@
 
 .entity-workbench__search [data-slot='entity-search-source'] {
   flex: 1 1 7rem;
-}
-
-.entity-workbench__search [data-slot='entity-search-controls'] > button {
-  height: auto;
-  padding: 0.625rem 0.875rem;
-  font-size: 0.875rem;
-  line-height: 1.55;
 }
 
 .entity-workbench [data-action='access'] {
@@ -390,11 +390,8 @@
   }
 
   .entity-workbench__search [data-slot='entity-search-controls'] {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
     /* The host already ends at the visible keyboard edge. */
-    bottom: 0;
-    gap: 0.45rem;
+    --entity-search-dock-bottom: 0px;
     width: 100%;
     padding: 0.6rem max(0.75rem, env(safe-area-inset-right))
       max(0.65rem, env(safe-area-inset-bottom))
@@ -404,25 +401,26 @@
       color-mix(in srgb, var(--directory-ink) 6%, transparent);
   }
 
-  .entity-workbench__search [data-slot='entity-search-controls'] > button {
-    align-self: stretch;
-    padding-inline: 0.4rem;
+  .entity-workbench__search [data-slot='entity-search-bar'] {
+    background: var(--directory-tint);
   }
 
-  .entity-workbench__search
-    [data-slot='entity-search-controls']:not(:has([data-action='access']))
-    [data-action='add'],
-  .entity-workbench__search
-    [data-slot='entity-search-controls']:not(:has([data-action='add']))
-    [data-action='access'],
-  .entity-workbench__permission {
-    grid-column: 1 / -1;
+  .entity-workbench__search [data-slot='entity-search-query'] {
+    flex: 1 1 0%;
+  }
+
+  .entity-workbench__search [data-slot='entity-search-query'] input {
+    background: transparent;
+  }
+
+  .entity-workbench__search [data-slot='entity-search-bar'] button {
+    border-radius: 100%;
   }
 
   .entity-workbench__permission {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    padding-block-start: 0.4rem;
+    align-items: stretch;
+    flex-direction: column;
+    gap: 0.4rem;
   }
 
   .entity-workbench__permission-control {

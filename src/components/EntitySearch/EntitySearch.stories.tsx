@@ -9,6 +9,7 @@ import {
 } from './stories/accessInteractions';
 import { DirectoryWorkbench } from './stories/DirectoryWorkbench';
 import { copyForLocale } from './stories/workbenchLabels';
+import { directoryToolbar } from './stories/toolbarInteractions';
 import {
   checkProtectedDiscovery,
   openContactCard,
@@ -66,23 +67,18 @@ export const WebEHR: Story = {
   name: 'Web EHR',
   play: async ({ canvasElement, globals }) => {
     const copy = copyForLocale(globals.locale);
+    const toolbar = directoryToolbar(canvasElement, copy);
     const canvas = within(canvasElement);
     const search = canvas.getByRole('searchbox', { name: copy.search });
     await userEvent.type(search, 'Phil');
     await canvas.findByRole('button', { name: /Phil Dunphy/ });
     await canvas.findByRole('button', { name: /Darryl Philbin/ });
-    await userEvent.selectOptions(
-      canvas.getByRole('combobox', { name: copy.source }),
-      'corporate'
-    );
+    await toolbar.selectSource('corporate');
     await canvas.findByRole('button', { name: /Darryl Philbin/ });
     await expect(
       canvas.queryByRole('button', { name: /Phil Dunphy/ })
     ).not.toBeInTheDocument();
-    await userEvent.selectOptions(
-      canvas.getByRole('combobox', { name: copy.source }),
-      'all'
-    );
+    await toolbar.selectSource('all');
     await userEvent.clear(search);
   },
 };
@@ -136,11 +132,8 @@ export const CorporateContact: Story = {
   ...workbench('ehr'),
   play: async ({ canvasElement, globals }) => {
     const copy = copyForLocale(globals.locale);
-    const canvas = within(canvasElement);
-    await userEvent.selectOptions(
-      canvas.getByRole('combobox', { name: copy.source }),
-      'corporate'
-    );
+    const toolbar = directoryToolbar(canvasElement, copy);
+    await toolbar.selectSource('corporate');
     await openContactCard(canvasElement, {
       name: 'Darryl Philbin',
       email: 'darryl.philbin@example.com',

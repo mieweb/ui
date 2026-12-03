@@ -191,14 +191,31 @@ export function DirectoryWorkbench({
       : undefined;
   const selectedAvailable =
     selected && (selected.source !== 'local' || !!localDetail);
-  function restoreQueryFocus() {
-    requestAnimationFrame(() =>
-      searchRef.current?.querySelector<HTMLInputElement>('input')?.focus()
-    );
+  function restoreFocus(action?: 'add' | 'access') {
+    requestAnimationFrame(() => {
+      const toolbar = searchRef.current;
+      if (!toolbar) return;
+      // The phone access command lives inside a disclosure that closes before its dialog opens.
+      const selector =
+        action === 'access'
+          ? '[data-action="access"], [data-action="more"]'
+          : '[data-action="add"]';
+      const trigger =
+        action &&
+        Array.from(toolbar.querySelectorAll<HTMLButtonElement>(selector)).find(
+          (button) => button.getClientRects().length > 0
+        );
+      (
+        trigger ||
+        toolbar.querySelector<HTMLInputElement>(
+          '[data-slot="entity-search-query"] input'
+        )
+      )?.focus();
+    });
   }
   function closeDetail() {
     setSelected(undefined);
-    restoreQueryFocus();
+    restoreFocus();
   }
   function changeSource(next: string) {
     setSelected(undefined);
@@ -230,7 +247,7 @@ export function DirectoryWorkbench({
       setSession(next);
       setPromptOpen(false);
       refresh();
-      restoreQueryFocus();
+      restoreFocus();
     } catch {
       if (epoch === authorityEpoch.current) setActionError(true);
     } finally {
@@ -240,7 +257,7 @@ export function DirectoryWorkbench({
   function end() {
     resetAccess();
     void close();
-    restoreQueryFocus();
+    restoreFocus();
   }
   function toggleBookmark() {
     if (!selected) return;
@@ -293,12 +310,13 @@ export function DirectoryWorkbench({
       {session && (
         <p
           role="status"
+          aria-label={copy.start}
           className="entity-workbench__notice entity-workbench__notice--access"
         >
           <ShieldCheck aria-hidden="true" />
           <span>
-            {copy.scope} · {copy[session.sessionPolicy.discoveryScope]} ·{' '}
-            {copy.expires}{' '}
+            <strong>{copy.start}</strong> · {copy.scope} ·{' '}
+            {copy[session.sessionPolicy.discoveryScope]} · {copy.expires}{' '}
             {new Date(session.expiresAt).toLocaleTimeString(locale)}
           </span>
         </p>
@@ -337,6 +355,7 @@ export function DirectoryWorkbench({
           age: copy.age,
           birthDate: copy.birthDate,
           add: copy.add,
+          moreOptions: copy.moreOptions,
           ...(language === 'ar'
             ? {
                 count: (n: number) => `عدد النتائج ${n.toLocaleString(locale)}`,
@@ -344,63 +363,65 @@ export function DirectoryWorkbench({
             : {}),
         }}
         actions={
-          <>
-            {session ? (
-              <Button
-                type="button"
-                variant="outline"
-                data-action="access"
-                leftIcon={<ShieldOff aria-hidden="true" size={18} />}
-                onClick={end}
-              >
-                {copy.end}
-              </Button>
-            ) : (
-              policy && (
+          session || policy || device ? (
+            <>
+              {session ? (
                 <Button
                   type="button"
                   variant="outline"
                   data-action="access"
-                  leftIcon={<ShieldAlert aria-hidden="true" size={18} />}
-                  onClick={openPrompt}
+                  leftIcon={<ShieldOff aria-hidden="true" size={18} />}
+                  onClick={end}
                 >
-                  {copy.start}
+                  {copy.end}
                 </Button>
-              )
-            )}
-            {device && (
-              <label className="entity-workbench__permission">
-                <span className="entity-workbench__permission-label">
-                  <Smartphone aria-hidden="true" size={16} />
-                  {copy.access}
-                </span>
-                <span className="entity-workbench__permission-control">
-                  <select
-                    className={inputVariants()}
-                    value={permission}
-                    onChange={(e) =>
-                      changePermission(e.target.value as DevicePermission)
-                    }
+              ) : (
+                policy && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    data-action="access"
+                    leftIcon={<ShieldAlert aria-hidden="true" size={18} />}
+                    onClick={openPrompt}
                   >
-                    {(
-                      [
-                        'prompt',
-                        'full',
-                        'rachel',
-                        'rachel-monica',
-                        'denied',
-                      ] as const
-                    ).map((p) => (
-                      <option key={p} value={p}>
-                        {copy[p]}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown size={16} aria-hidden="true" />
-                </span>
-              </label>
-            )}
-          </>
+                    {copy.start}
+                  </Button>
+                )
+              )}
+              {device && (
+                <label className="entity-workbench__permission">
+                  <span className="entity-workbench__permission-label">
+                    <Smartphone aria-hidden="true" size={16} />
+                    {copy.access}
+                  </span>
+                  <span className="entity-workbench__permission-control">
+                    <select
+                      className={inputVariants()}
+                      value={permission}
+                      onChange={(e) =>
+                        changePermission(e.target.value as DevicePermission)
+                      }
+                    >
+                      {(
+                        [
+                          'prompt',
+                          'full',
+                          'rachel',
+                          'rachel-monica',
+                          'denied',
+                        ] as const
+                      ).map((p) => (
+                        <option key={p} value={p}>
+                          {copy[p]}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown size={16} aria-hidden="true" />
+                  </span>
+                </label>
+              )}
+            </>
+          ) : undefined
         }
       />
       {selectedAvailable && selected && (
@@ -432,7 +453,7 @@ export function DirectoryWorkbench({
           error={actionError}
           onClose={() => {
             setPromptOpen(false);
-            restoreQueryFocus();
+            restoreFocus('access');
           }}
           onConfirm={start}
         />
@@ -444,7 +465,7 @@ export function DirectoryWorkbench({
           onSave={createLocal}
           onClose={() => {
             setAddOpen(false);
-            restoreQueryFocus();
+            restoreFocus('add');
           }}
         />
       )}

@@ -1,5 +1,6 @@
 import { checkDemographics, confirmBreakGlass } from './accessInteractions';
 import { copyForLocale } from './workbenchLabels';
+import { directoryToolbar } from './toolbarInteractions';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 
 /** Exercise the same projected HTTP results and session lifecycle from both hosts. */
@@ -9,10 +10,8 @@ export async function checkProtectedDiscovery(
 ) {
   const copy = copyForLocale(locale);
   const canvas = within(canvasElement);
-  await userEvent.selectOptions(
-    canvas.getByRole('combobox', { name: copy.source }),
-    'protected'
-  );
+  const toolbar = directoryToolbar(canvasElement, copy);
+  await toolbar.selectSource('protected');
   const search = canvas.getByRole('searchbox', { name: copy.search });
   await userEvent.clear(search);
   await userEvent.type(search, 'Patel');
@@ -32,7 +31,7 @@ export async function checkProtectedDiscovery(
     within(card).queryByRole('button', { name: copy.unmask })
   ).not.toBeInTheDocument();
   await userEvent.click(within(card).getByRole('button', { name: copy.close }));
-  await userEvent.click(canvas.getByRole('button', { name: copy.end }));
+  await toolbar.accessAction(copy.end);
   await canvas.findByText(copy.empty);
   await expect(search).toHaveValue('Patel');
   await waitFor(() =>

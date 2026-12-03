@@ -28,32 +28,66 @@ async function waitForStoryPlay(page: Page, storyId: string) {
   expect(await playStatus.jsonValue()).toBe('success');
 }
 
+async function openOptions(page: Page, labels = workbenchLabels.en) {
+  const more = page.getByRole('button', {
+    name: labels.moreOptions,
+    exact: true,
+  });
+  await more.click();
+  const group = page.getByRole('group', {
+    name: labels.moreOptions,
+    exact: true,
+  });
+  await expect(group).toBeVisible();
+  return group;
+}
+
 async function expectThumbReach(page: Page, labels = workbenchLabels.en) {
   const controls = [
     page.getByRole('searchbox', { name: labels.search }),
-    page.getByRole('combobox', { name: labels.source, exact: true }),
     page.getByRole('button', { name: labels.add }),
-    page.getByRole('button', { name: labels.start, exact: true }),
+    page.getByRole('button', { name: labels.moreOptions, exact: true }),
   ];
-  for (const control of controls) {
-    await expect(control).toBeInViewport({ ratio: 1 });
-    const bounds = await control.evaluate((element) => {
-      const rect = element.getBoundingClientRect();
-      const viewport = window.visualViewport;
-      return {
-        inLowerHalf:
-          rect.top >=
-            (viewport?.offsetTop ?? 0) +
-              (viewport?.height ?? window.innerHeight) / 2 &&
-          rect.bottom <=
-            (viewport?.offsetTop ?? 0) +
-              (viewport?.height ?? window.innerHeight) +
-              1,
-        usableTarget: rect.width >= 44 && rect.height >= 44,
-      };
-    });
-    expect(bounds).toEqual({ inLowerHalf: true, usableTarget: true });
+  const boxes = await Promise.all(
+    controls.map(async (control) => {
+      await expect(control).toBeInViewport({ ratio: 1 });
+      const rect = await control.boundingBox();
+      if (!rect) throw new Error('Missing directory control bounds');
+      return rect;
+    })
+  );
+  const viewport = await page.evaluate(() => ({
+    width: window.visualViewport?.width ?? window.innerWidth,
+    height: window.visualViewport?.height ?? window.innerHeight,
+    top: window.visualViewport?.offsetTop ?? 0,
+  }));
+  for (const box of boxes) {
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.y).toBeGreaterThanOrEqual(viewport.top + viewport.height / 2);
+    expect(box.y + box.height).toBeLessThanOrEqual(
+      viewport.top + viewport.height + 1
+    );
+    // The input and both icon buttons share one centerline.
+    expect(
+      Math.abs(box.y + box.height / 2 - boxes[0].y - boxes[0].height / 2)
+    ).toBeLessThan(2);
   }
+  const field = await page
+    .locator('[data-slot="entity-search-bar"]')
+    .boundingBox();
+  if (!field) throw new Error('Missing phone search bar');
+  expect(field.width).toBeGreaterThanOrEqual(viewport.width - 32);
+  for (const box of boxes) {
+    expect(box.x).toBeGreaterThanOrEqual(field.x);
+    expect(box.x + box.width).toBeLessThanOrEqual(field.x + field.width);
+  }
+  await expect(
+    page.getByRole('combobox', { name: labels.source, exact: true })
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: labels.start, exact: true })
+  ).toHaveCount(0);
 }
 
 for (const [width, height] of [
@@ -76,6 +110,22 @@ for (const [width, height] of [
       0
     );
     await expectThumbReach(page);
+    const more = page.getByRole('button', { name: 'More options' });
+    const scrollTop = await list.evaluate((el) => el.scrollTop);
+    await more.focus();
+    await more.press('Enter');
+    const panel = page.getByRole('group', { name: 'More options' });
+    await expect(panel).toBeVisible();
+    await expect(
+      panel.getByRole('combobox', { name: 'Directory' })
+    ).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+    await expect(more).toBeFocused();
+    expect(await list.evaluate((el) => el.scrollTop)).toBe(scrollTop);
+    await more.click();
+    await page.getByRole('heading', { name: 'EHR directory' }).click();
+    await expect(panel).toHaveCount(0);
     await last.click();
     const detail = page.getByRole('dialog');
     await expect(detail).toBeVisible();
@@ -113,11 +163,31 @@ test('directory follows a panned phone keyboard viewport while searching', async
   await expect(
     page.getByRole('button', { name: /Darryl Philbin/ })
   ).toBeVisible();
+  const options = await openOptions(page);
+  await options
+    .getByRole('combobox', { name: 'Directory' })
+    .selectOption('corporate');
+  await expect(options).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'More options' })
+  ).toBeFocused();
+  await expect(search).toHaveValue('Phil');
+  await expect(
+    page
+      .locator('[data-slot="entity-search-summary"]')
+      .getByText('Corporate', { exact: true })
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: /Phil Dunphy/ })).toHaveCount(
+    0
+  );
+  await expect(
+    page.getByRole('button', { name: /Darryl Philbin/ })
+  ).toBeVisible();
   const main = await page.getByRole('main').boundingBox();
   expect(main?.y).toBe(35);
 });
 
-test('Arabic dark EHR keeps its full Add label and thumb-reachable controls at 320px', async ({
+test('Arabic dark EHR exposes named Add and More options within one thumb-reachable row at 320px', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 568 });
@@ -145,26 +215,59 @@ test('Arabic dark EHR keeps its full Add label and thumb-reachable controls at 3
     name: 'إضافة جهة اتصال محلية',
     exact: true,
   });
-  const label = add.getByText('إضافة جهة اتصال محلية', { exact: true });
-  await expect(label).toBeVisible();
-  // A truncated label still supplies the full accessible name. Measure each visible line.
-  const fits = await label.evaluate((el) => {
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    const box = el.getBoundingClientRect();
-    return Array.from(range.getClientRects()).every(
-      (line) =>
-        line.left >= box.left - 1 &&
-        line.right <= box.right + 1 &&
-        line.top >= box.top - 1 &&
-        line.bottom <= box.bottom + 1
-    );
-  });
-  expect(fits).toBe(true);
-  await add.click();
+  const rtlOptions = await openOptions(page, workbenchLabels.ar);
   await expect(
-    page.getByRole('dialog', { name: workbenchLabels.ar.add })
+    rtlOptions.getByRole('combobox', { name: workbenchLabels.ar.source })
   ).toBeVisible();
+  await expect(
+    rtlOptions.getByRole('button', { name: workbenchLabels.ar.start })
+  ).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(
+    page.getByRole('button', { name: workbenchLabels.ar.moreOptions })
+  ).toBeFocused();
+  await add.click();
+  const dialog = page.getByRole('dialog', { name: workbenchLabels.ar.add });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: workbenchLabels.ar.cancel }).click();
+  await expect(add).toBeFocused();
+});
+
+test('desktop directory applies a source directly and keeps session access in the toolbar', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1200, height: 800 });
+  const id = 'records-entity-search--web-ehr';
+  await openStory(page, id);
+  await waitForStoryPlay(page, id);
+  const sources = page.getByRole('radiogroup', { name: 'Directory' });
+  await expect(
+    sources.getByRole('radio', { name: 'All', exact: true })
+  ).toBeChecked();
+  await expect(page.getByRole('button', { name: 'More options' })).toHaveCount(
+    0
+  );
+  await expect(
+    page.getByRole('button', { name: 'Add local contact' })
+  ).toHaveCount(1);
+  const search = page.getByRole('searchbox', { name: 'Search contacts' });
+  await search.fill('Horner');
+  await sources.getByRole('radio', { name: 'Protected', exact: true }).click();
+  await expect(
+    sources.getByRole('radio', { name: 'Protected', exact: true })
+  ).toBeChecked();
+  await expect(search).toHaveValue('Horner');
+  await expect(page.getByRole('button', { name: /Dou••• H\./ })).toBeVisible();
+  const start = page.getByRole('button', { name: 'Break Glass', exact: true });
+  await expect(start).toHaveCount(1);
+  await start.click();
+  const prompt = page.getByRole('dialog', { name: 'Break Glass' });
+  await expect(
+    prompt.getByRole('button', { name: 'Confirm Break Glass' })
+  ).toBeDisabled();
+  await prompt.getByRole('button', { name: 'Cancel' }).click();
+  await expect(prompt).toHaveCount(0);
+  await expect(start).toBeFocused();
 });
 
 test('an open protected chart replaces the exact birth date with age when its reveal expires', async ({
@@ -204,9 +307,15 @@ test('connected phone keeps local queries on device and receives only the permit
   const storyId = 'records-entity-search-device--connected-device';
   await openStory(page, storyId);
   await waitForStoryPlay(page, storyId);
-  const source = page.getByRole('combobox', { name: 'Directory', exact: true });
   const search = page.getByRole('searchbox', { name: 'Search contacts' });
-  await expect(source).toHaveValue('all');
+  const initialOptions = await openOptions(page);
+  await expect(
+    initialOptions.getByRole('combobox', { name: 'Directory', exact: true })
+  ).toHaveValue('all');
+  await expect(
+    initialOptions.getByRole('combobox', { name: 'Device contacts access' })
+  ).toHaveValue('full');
+  await page.keyboard.press('Escape');
   await expect(search).toHaveValue('');
   // Wait for the final All response before counting requests for Local.
   const results = page.getByRole('list', { name: 'Search results' });
@@ -219,7 +328,11 @@ test('connected phone keeps local queries on device and receives only the permit
     if (/\/api\/entity-search\/[^/]+\/search$/.test(request.url()))
       remoteQueries.push(request.postDataJSON().q);
   });
-  await source.selectOption('local');
+  const localOptions = await openOptions(page);
+  await localOptions
+    .getByRole('combobox', { name: 'Directory' })
+    .selectOption('local');
+  await expect(localOptions).toHaveCount(0);
   await search.fill('Geller');
   await expect(
     page.getByRole('button', { name: /Monica Geller/ })
@@ -229,12 +342,32 @@ test('connected phone keeps local queries on device and receives only the permit
     page.getByText('No matching contacts', { exact: true })
   ).toBeVisible();
   expect(remoteQueries).toEqual([]);
+  await expect(
+    page
+      .locator('[data-slot="entity-search-summary"]')
+      .getByText('On device', { exact: true })
+  ).toBeVisible();
 
-  await source.selectOption('protected');
-  await page.getByRole('button', { name: 'Break Glass', exact: true }).click();
+  const sources = await openOptions(page);
+  await sources
+    .getByRole('combobox', { name: 'Directory' })
+    .selectOption('protected');
+  await expect(sources).toHaveCount(0);
+  const access = await openOptions(page);
+  await access
+    .getByRole('button', { name: 'Break Glass', exact: true })
+    .click();
+  await expect(access).toHaveCount(0);
   const dialog = page.getByRole('dialog', { name: 'Break Glass' });
   await expect(dialog).toBeVisible();
-  // The dialog uses a portal outside #storybook-root.
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(
+    page.getByRole('button', { name: 'More options' })
+  ).toBeFocused();
+  const retry = await openOptions(page);
+  await retry.getByRole('button', { name: 'Break Glass', exact: true }).click();
+  await expect(dialog).toBeVisible();
+  // The confirmation form must remain accessible after the disclosure closes.
   await injectAxe(page);
   await checkA11y(page, '[role="dialog"]');
   await dialog
@@ -267,7 +400,12 @@ test('connected phone keeps local queries on device and receives only the permit
   await expect(page.getByRole('button', { name: /Alex Patel/i })).toHaveCount(
     0
   );
-  await page.getByRole('button', { name: 'End Break Glass' }).click();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Granted scope' })
+  ).toContainText('Break Glass');
+  const endOptions = await openOptions(page);
+  await endOptions.getByRole('button', { name: 'End Break Glass' }).click();
+  await expect(endOptions).toHaveCount(0);
   await expect(
     page.getByText('No matching contacts', { exact: true })
   ).toBeVisible();
@@ -288,4 +426,48 @@ test('connected phone keeps local queries on device and receives only the permit
     { ref: allowed.items[0].ref as string, selector }
   );
   expect(statuses).toEqual([403, 404]);
+});
+
+test('on-device address book changes permission in the phone menu and keeps searches local', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const calls: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/api/entity-search/'))
+      calls.push(request.url());
+  });
+  const story = 'records-entity-search-device--device-address-book';
+  await openStory(page, story);
+  await waitForStoryPlay(page, story);
+  const search = page.getByRole('searchbox', { name: 'Search contacts' });
+  await search.fill('Monica');
+  await expect(
+    page.getByRole('button', { name: /Monica Geller/ })
+  ).toBeVisible();
+  const group = await openOptions(page);
+  const permission = group.getByRole('combobox', {
+    name: 'Device contacts access',
+  });
+  await permission.selectOption('denied');
+  await expect(group).toBeVisible();
+  await expect(group.getByRole('button', { name: 'Break Glass' })).toHaveCount(
+    0
+  );
+  await expect(
+    page.getByRole('button', { name: 'Add local contact' })
+  ).toHaveCount(0);
+  await expect(
+    page.getByText('No matching contacts', { exact: true })
+  ).toBeVisible();
+  await permission.selectOption('full');
+  await page.keyboard.press('Escape');
+  await expect(
+    page.getByRole('button', { name: 'More options' })
+  ).toBeFocused();
+  await expect(search).toHaveValue('Monica');
+  await expect(
+    page.getByRole('button', { name: /Monica Geller/ })
+  ).toBeVisible();
+  expect(calls).toEqual([]);
 });

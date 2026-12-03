@@ -4,6 +4,7 @@ import { directoryMockLoader } from './demo/browserMock';
 import { checkOrdinaryReveal } from './stories/accessInteractions';
 import { DirectoryWorkbench } from './stories/DirectoryWorkbench';
 import { copyForLocale } from './stories/workbenchLabels';
+import { directoryToolbar } from './stories/toolbarInteractions';
 import {
   checkProtectedDiscovery,
   openContactCard,
@@ -14,6 +15,7 @@ const meta: Meta<typeof DirectoryWorkbench> = {
   id: 'records-entity-search-device',
   title: 'Modules/Records/Device contacts',
   component: DirectoryWorkbench,
+  globals: { viewport: { value: 'mobile2', isRotated: false } },
   tags: ['autodocs', 'scope:application-local', 'maturity:experimental'],
   parameters: {
     layout: 'fullscreen',
@@ -57,18 +59,13 @@ export const ConnectedDevice: Story = {
   ),
   play: async ({ canvasElement, globals }) => {
     const copy = copyForLocale(globals.locale);
+    const toolbar = directoryToolbar(canvasElement, copy);
     const canvas = within(canvasElement);
-    await userEvent.selectOptions(
-      canvas.getByRole('combobox', { name: copy.access }),
-      'full'
-    );
+    await toolbar.setPermission('full');
     await canvas.findByRole('button', { name: /Rachel Green/ });
     await checkOrdinaryReveal(canvasElement, globals.locale, 'results');
     await checkProtectedDiscovery(canvasElement, globals.locale);
-    await userEvent.selectOptions(
-      canvas.getByRole('combobox', { name: copy.source }),
-      'all'
-    );
+    await toolbar.selectSource('all');
     await userEvent.clear(canvas.getByRole('searchbox', { name: copy.search }));
   },
 };
@@ -97,14 +94,12 @@ export const DeviceAddressBook: Story = {
   ),
   play: async ({ canvasElement, globals }) => {
     const copy = copyForLocale(globals.locale);
+    const toolbar = directoryToolbar(canvasElement, copy);
     const canvas = within(canvasElement);
-    const access = canvas.getByRole('combobox', {
-      name: copy.access,
-    });
     await expect(
       canvas.queryByRole('button', { name: /Monica Geller/ })
     ).not.toBeInTheDocument();
-    await userEvent.selectOptions(access, 'full');
+    await toolbar.setPermission('full');
     const search = canvas.getByRole('searchbox', { name: copy.search });
     await userEvent.type(search, 'Geller');
     await userEvent.click(
@@ -118,16 +113,15 @@ export const DeviceAddressBook: Story = {
     );
     await userEvent.click(dialog.getByRole('button', { name: copy.bookmark }));
     await userEvent.click(dialog.getByRole('button', { name: copy.close }));
-    await userEvent.selectOptions(access, 'rachel');
-    const source = canvas.getByRole('combobox', { name: copy.source });
-    await userEvent.selectOptions(source, 'saved');
+    await toolbar.setPermission('rachel');
+    await toolbar.selectSource('saved');
     await expect(
       canvas.queryByRole('button', { name: /Monica Geller/ })
     ).not.toBeInTheDocument();
-    await userEvent.selectOptions(access, 'rachel-monica');
+    await toolbar.setPermission('rachel-monica');
     await canvas.findByRole('button', { name: /Monica Geller/ });
-    await userEvent.selectOptions(access, 'denied');
-    await expect(source).toHaveValue('saved');
+    await toolbar.setPermission('denied');
+    await toolbar.expectSource('saved');
     await expect(search).toHaveValue('Geller');
     await expect(canvas.getByText(copy.deniedHint)).toBeVisible();
     await expect(canvas.getByText(copy.empty)).toBeVisible();
@@ -135,7 +129,7 @@ export const DeviceAddressBook: Story = {
       canvas.queryByRole('button', { name: /Monica Geller/ })
     ).not.toBeInTheDocument();
 
-    await userEvent.selectOptions(access, 'full');
+    await toolbar.setPermission('full');
     await userEvent.click(
       await canvas.findByRole('button', { name: /Monica Geller/ })
     );
@@ -146,7 +140,7 @@ export const DeviceAddressBook: Story = {
       restored.getByRole('button', { name: copy.forget })
     ).toBeVisible();
     await userEvent.click(restored.getByRole('button', { name: copy.close }));
-    await userEvent.selectOptions(source, 'local');
+    await toolbar.selectSource('local', copy.phone);
     await userEvent.clear(search);
   },
 };
@@ -155,15 +149,9 @@ export const ContactCard: Story = {
   ...ConnectedDevice,
   play: async ({ canvasElement, globals }) => {
     const copy = copyForLocale(globals.locale);
-    const canvas = within(canvasElement);
-    await userEvent.selectOptions(
-      canvas.getByRole('combobox', { name: copy.access }),
-      'full'
-    );
-    await userEvent.selectOptions(
-      canvas.getByRole('combobox', { name: copy.source }),
-      'local'
-    );
+    const toolbar = directoryToolbar(canvasElement, copy);
+    await toolbar.setPermission('full');
+    await toolbar.selectSource('local', copy.phone);
     await openContactCard(canvasElement, {
       name: 'Monica Geller',
       email: 'monica.geller@example.com',
