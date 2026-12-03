@@ -2,7 +2,7 @@
 
 Implementation plan for [#852](https://github.com/mieweb/ui/issues/852).
 
-A chart or contact is a record for an **entity**. It can represent a person or an organization. The MAST experiment demonstrated mask-first discovery with synthetic contacts. A permitted surname lookup can find a chart while its identity stays masked. A separate decision controls what the caller can read. The proposed `EntitySearch` module extends that interaction to organizations and lets each host choose its terminology.
+A chart or contact is a record for an **entity**. It can represent a person or an organization. In the prototype, a permitted surname lookup could find a synthetic contact while its identity stayed masked. A separate decision controls what the caller can read. The proposed `EntitySearch` module extends that interaction to organizations and lets each host choose its terminology.
 
 For example, searching **Rowan** could return a selectable “Protected person” and a visible “Rowan Workshop.” When policy also protects the workshop's identity, the same component can show “Protected organization.” If the caller cannot discover either chart, it contributes no row, count, suggestion, sort position, or duplicate hint.
 
