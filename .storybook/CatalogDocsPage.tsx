@@ -147,7 +147,7 @@ function InstallBlock({ entry, peers, component }: { entry?: string; peers?: str
   return (
     <>
       <h3 id="install">Install / entry point</h3>
-      <pre>
+      <pre tabIndex={0} role="region" aria-label="Installation example">
         <code>{`import ${named} from '${entry}';`}</code>
       </pre>
       {peers && peers.length > 0 && (
@@ -224,7 +224,9 @@ export function CatalogDocsPage() {
       <RelatedList relationships={relationships} titles={titles} />
       <InstallBlock entry={catalog.entry} peers={catalog.peers} component={componentName} />
       <Primary />
-      <Controls />
+      <div className="catalog-controls" tabIndex={0} role="region" aria-label="Component controls">
+        <Controls />
+      </div>
       <Stories />
     </>
   );
