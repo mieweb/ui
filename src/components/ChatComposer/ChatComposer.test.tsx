@@ -1564,13 +1564,20 @@ describe('ChatComposer', () => {
       expect(input).toHaveValue('@Trish Nurse ');
     });
 
-    it('inserts a mention on mouse down so the textarea keeps focus', () => {
+    it('places the caret immediately after the mouse-picked mention in the draft', () => {
       renderWithTheme(<ChatComposer mentionOptions={mentionOptions} />);
       const input = getInput();
-      fireEvent.change(input, { target: { value: '@sam' } });
+      fireEvent.change(input, {
+        target: { value: '@sam tomorrow', selectionStart: 4, selectionEnd: 4 },
+      });
 
       fireEvent.mouseDown(screen.getByRole('option', { name: /Sam Clerk/ }));
-      expect(input).toHaveValue('@Sam Clerk ');
+      expect(input).toHaveProperty(
+        'value',
+        expect.stringMatching(/^@Sam Clerk +tomorrow$/)
+      );
+      expect(input).toHaveFocus();
+      expect(input).toHaveProperty('selectionStart', '@Sam Clerk '.length);
     });
 
     it('closes the menu on Escape without clearing the draft', () => {

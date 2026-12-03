@@ -1301,8 +1301,6 @@ describe('SuperChat', () => {
       await user.click(
         await screen.findByRole('option', { name: /Jordan Guest/ })
       );
-      // The caret moves after the inserted mention on the next frame.
-      await act(() => new Promise((resolve) => requestAnimationFrame(resolve)));
       await user.type(screen.getByLabelText('Message'), 'and @Triage Agent');
       await user.click(screen.getByLabelText('Send message'));
       expect(onMentionSearch).toHaveBeenCalledWith('jor');

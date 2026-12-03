@@ -455,6 +455,21 @@ export function useMentionAutocomplete({
   // ChatComposer does while disabled) locks the draft against a late pick.
   const enabledRef = React.useRef(enabled);
   enabledRef.current = enabled;
+  const caretAfterPick = React.useRef<{
+    value: string;
+    position: number;
+  } | null>(null);
+  // Restore selection as soon as React commits the inserted text. A later
+  // animation frame can move the caret behind the next character typed.
+  React.useLayoutEffect(() => {
+    const pending = caretAfterPick.current;
+    caretAfterPick.current = null;
+    const input = textareaRef.current;
+    if (enabled && pending && input?.value === pending.value) {
+      input.focus();
+      input.setSelectionRange(pending.position, pending.position);
+    }
+  });
 
   /**
    * Replace `token` with `insertText`, if the text still holds the token as
@@ -479,16 +494,12 @@ export function useMentionAutocomplete({
     }
     const before = current.slice(0, token.start);
     const after = current.slice(token.start + typed.length);
-    setValue(before + insertText + after);
-    // Restore caret just after the inserted mention.
-    const caret = before.length + insertText.length;
-    requestAnimationFrame(() => {
-      const el = textareaRef.current;
-      if (el) {
-        el.focus();
-        el.setSelectionRange(caret, caret);
-      }
-    });
+    const next = before + insertText + after;
+    caretAfterPick.current = {
+      value: next,
+      position: before.length + insertText.length,
+    };
+    setValue(next);
     return true;
   };
 
