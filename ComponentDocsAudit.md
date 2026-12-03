@@ -2,7 +2,7 @@
 
 > Read-only baseline audit of consumer-facing component documentation against
 > [CONTRIBUTING.md](CONTRIBUTING.md) (_Component PR Rationale and Evidence_,
-> _Reviewing Component Guidance_), [.github/copilot-instructions.md](.github/copilot-instructions.md),
+> _Reviewing Component Guidance_), [repository instructions at the audited revision](https://github.com/mieweb/ui/blob/a8ca1ad12ec2d52b1245c759b5e51c4b3f111400/.github/copilot-instructions.md),
 > [agent/mieweb-ui.instructions.md](agent/mieweb-ui.instructions.md), and
 > [lessons/component-policy.md](lessons/component-policy.md).
 > Date: 2026-09-05. Branch: `harmonize-instructions`. No files were changed by the audit.
