@@ -179,6 +179,17 @@ function ChartField({
     picker.edit('');
     focusField('query', 'more');
   }
+  function unmaskAll(retryFailed = false) {
+    // The toolbar closes More before dispatching this command. Synchronous
+    // focus reopens the live suggestions and preserves the phone keyboard.
+    document.getElementById(id)?.focus({ preventScroll: true });
+    void picker.unmaskAll(retryFailed);
+  }
+  const outcome = picker.bulkOutcome;
+  const unconfirmedRefs = new Set(outcome?.failed);
+  const unconfirmedRows = picker.items.filter(
+    (row) => row.source === 'protected' && unconfirmedRefs.has(row.ref)
+  );
   function saveLocal(name: string, kind: 'person' | 'organization') {
     picker.addLocal(name, kind);
     setAddDraft(undefined);
@@ -187,15 +198,34 @@ function ChartField({
 
   return (
     <div className="chart-field" ref={field}>
-      <div className="chart-field__label">
-        <label
-          id={id + '-label'}
-          htmlFor={id}
-          className="text-foreground text-sm font-medium"
-        >
-          {copy.chart}
-          {required && <RequiredMark />}
-        </label>
+      <div className="chart-field__header">
+        <div className="chart-field__label">
+          <label
+            id={id + '-label'}
+            htmlFor={id}
+            className="text-foreground text-sm font-medium"
+          >
+            {copy.chart}
+            {required && <RequiredMark />}
+          </label>
+        </div>
+        {(picker.bulkRunning || outcome) && (
+          <p
+            className="chart-field__bulk-result text-muted-foreground text-sm"
+            role="status"
+            aria-label={copy.unmaskAll}
+            aria-atomic="true"
+          >
+            {picker.bulkRunning
+              ? copy.unmaskingAll
+              : outcome &&
+                copy.bulkSummary(
+                  outcome.total - outcome.failed.length,
+                  outcome.total,
+                  locale
+                )}
+          </p>
+        )}
       </div>
       <div className="chart-field__controls flex min-w-0 items-start gap-2">
         <EntitySearch
@@ -235,7 +265,7 @@ function ChartField({
                 variant="ghost"
                 data-action="access"
                 aria-haspopup={session ? undefined : 'dialog'}
-                disabled={picker.pending || (!session && !picker.policy)}
+                disabled={!session && (picker.pending || !picker.policy)}
                 leftIcon={
                   session ? (
                     <ShieldOff aria-hidden="true" size={18} />
@@ -247,6 +277,25 @@ function ChartField({
               >
                 {session ? copy.end : copy.start}
               </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={picker.pending || !picker.bulkEligible}
+                leftIcon={<UnlockKeyhole aria-hidden="true" size={18} />}
+                onClick={() => unmaskAll()}
+              >
+                {copy.unmaskAll}
+              </Button>
+              {picker.retryEligible > 0 && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={picker.pending}
+                  onClick={() => unmaskAll(true)}
+                >
+                  {copy.retryUnmask}
+                </Button>
+              )}
               {selected && (
                 <Button
                   type="button"
@@ -256,6 +305,18 @@ function ChartField({
                 >
                   {copy.clearChart}
                 </Button>
+              )}
+              {unconfirmedRows.length > 0 && (
+                <details className="chart-field__unconfirmed text-sm">
+                  <summary>{copy.unconfirmed}</summary>
+                  <ul>
+                    {unconfirmedRows.map((row) => (
+                      <li key={row.ref}>
+                        <bdi>{row.label}</bdi>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
               )}
             </>
           }

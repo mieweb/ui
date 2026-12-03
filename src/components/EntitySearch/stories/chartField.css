@@ -5,6 +5,24 @@
   gap: 0.5rem;
 }
 
+.chart-field__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.875rem;
+}
+
+.chart-field__unconfirmed summary {
+  min-height: 2.75rem;
+  padding: 0.7rem 0.5rem;
+  cursor: pointer;
+}
+
+.chart-field__unconfirmed li {
+  padding: 0.15rem 0.5rem;
+  overflow-wrap: anywhere;
+}
+
 .chart-field__projection,
 .chart-field__session {
   display: flex;
@@ -128,6 +146,17 @@
 
   .chart-field {
     gap: 0.25rem;
+  }
+
+  .chart-field__header {
+    display: contents;
+  }
+
+  /* Suggestions open above the phone field. Its compact result summary sits
+     below the pill while the desktop summary shares the label line. */
+  .chart-field__bulk-result {
+    order: 3;
+    line-height: 1.25;
   }
 
   .chart-field__label,

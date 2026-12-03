@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { EntitySearchItem } from '../EntitySearch';
 import {
   EntitySearchRequestError,
+  EntitySearchProtocolError,
   type EntitySearchCapabilities,
   type EntitySearchDetail,
   type EntitySearchRemoteSource,
@@ -22,6 +23,12 @@ import {
 import { useTemporaryAccess } from './useTemporaryAccess';
 
 type OrdinaryGrant = { ref: string; selector?: string };
+interface BulkOutcome {
+  epoch: number;
+  selector?: string;
+  total: number;
+  failed: string[];
+}
 type Revocation = OrdinaryGrant & {
   inline?: { epoch: number; reproject: () => Promise<void> };
   failed?: boolean;
@@ -72,6 +79,8 @@ export function useChartPicker(onChange?: () => void, pendingRowLabel = '…') {
   );
   const [promptOpen, setPromptOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [bulkEpoch, setBulkEpoch] = useState<number>();
+  const [bulkOutcome, setBulkOutcome] = useState<BulkOutcome>();
   const [actionError, setActionError] = useState<false | 'denied' | 'failed'>(
     false
   );
@@ -229,13 +238,13 @@ export function useChartPicker(onChange?: () => void, pendingRowLabel = '…') {
       });
     }
   }
-  async function refreshSuggestions(ref: string) {
+  async function refreshSuggestions(ref?: string) {
     const atStart = epoch.current;
     const controller = new AbortController();
     rowRequest.current = controller;
     try {
       await remote.refreshProtected(controller.signal);
-      if (!controller.signal.aborted && atStart === epoch.current)
+      if (ref && !controller.signal.aborted && atStart === epoch.current)
         setAnnounced({ ref, epoch: atStart });
     } finally {
       if (rowRequest.current === controller) rowRequest.current = undefined;
@@ -390,6 +399,32 @@ export function useChartPicker(onChange?: () => void, pendingRowLabel = '…') {
       setBusy(false);
     }
   }
+  async function requestGrant(
+    target: RecordRef,
+    authorization: string | undefined,
+    onGranted?: (result: EntitySearchDetail) => void | Promise<void>
+  ) {
+    const atStart = epoch.current;
+    const requested = { ref: target.ref, selector: authorization };
+    pendingReveal.current = requested;
+    try {
+      const result = await grant(target.ref, authorization);
+      if (atStart !== epoch.current) return;
+      if (
+        !sameRecord(target, result) ||
+        result.state !== 'visible' ||
+        !result.expiresAt ||
+        expired(result)
+      )
+        throw new EntitySearchProtocolError(
+          'Invalid ordinary reveal projection'
+        );
+      await onGranted?.(result);
+    } finally {
+      if (pendingReveal.current === requested)
+        pendingReveal.current = undefined;
+    }
+  }
   async function reveal(row?: EntitySearchRow) {
     const target = row ?? detail;
     if (
@@ -405,24 +440,12 @@ export function useChartPicker(onChange?: () => void, pendingRowLabel = '…') {
     setBusy(true);
     setActionError(false);
     const atStart = epoch.current;
-    const requested = { ref: target.ref, selector: authorization };
-    pendingReveal.current = requested;
     try {
-      const result = await grant(target.ref, authorization);
-      if (atStart !== epoch.current) return;
-      if (
-        !sameRecord(target, result) ||
-        result.state !== 'visible' ||
-        expired(result)
-      ) {
-        setActionError('failed');
-        refresh();
-      } else if (row) {
-        // The mutation returns a detail view. Keep rendering search projections only.
-        await refreshSuggestions(target.ref);
-      } else if (key) {
-        setProjection({ key, value: result });
-      }
+      await requestGrant(target, authorization, async (result) => {
+        // A suggestion must use the server's search view rather than a detail.
+        if (row) await refreshSuggestions(target.ref);
+        else if (key) setProjection({ key, value: result });
+      });
     } catch (error) {
       if (atStart !== epoch.current) return;
       if (
@@ -440,8 +463,6 @@ export function useChartPicker(onChange?: () => void, pendingRowLabel = '…') {
         refresh();
       }
     } finally {
-      if (pendingReveal.current === requested)
-        pendingReveal.current = undefined;
       mutation.current = false;
       setBusy(false);
     }
@@ -485,6 +506,89 @@ export function useChartPicker(onChange?: () => void, pendingRowLabel = '…') {
       });
     }
   }
+  // The client's search() follows every cursor before publishing these rows.
+  // Capture distinct source-issued references once, never grow a running batch.
+  const eligibleRefs = new Set(
+    searching &&
+      protectedAvailable &&
+      !remote.loading &&
+      !remote.failed.includes('protected')
+      ? items
+          .filter(
+            (row) =>
+              row.source === 'protected' &&
+              row.state === 'masked' &&
+              row.ordinaryAction === 'reveal' &&
+              !expired(row)
+          )
+          .map((row) => row.ref)
+      : []
+  );
+  const outcome =
+    bulkOutcome?.epoch === epoch.current && bulkOutcome.selector === session?.id
+      ? bulkOutcome
+      : undefined;
+  const failedEligible =
+    outcome?.failed.filter((ref) => eligibleRefs.has(ref)) ?? [];
+
+  async function unmaskAll(retryFailed = false) {
+    const targets = retryFailed ? failedEligible : Array.from(eligibleRefs);
+    if (!targets.length || mutation.current || revocation) return;
+    const atStart = epoch.current;
+    const selector = session?.id;
+    const failed = new Set(retryFailed ? outcome?.failed : targets);
+    const total = retryFailed && outcome ? outcome.total : targets.length;
+    const report = () =>
+      setBulkOutcome({ epoch: atStart, selector, total, failed: [...failed] });
+    mutation.current = true;
+    setBusy(true);
+    setBulkEpoch(atStart);
+    setActionError(false);
+    setBulkOutcome(undefined);
+    try {
+      for (const ref of targets) {
+        if (epoch.current !== atStart) return;
+        if (session && expired(session)) {
+          end();
+          return;
+        }
+        try {
+          await requestGrant({ source: 'protected', ref }, selector);
+          failed.delete(ref);
+        } catch (error) {
+          if (epoch.current !== atStart) return;
+          // The same 403 can mean an individual denial or an invalid selector.
+          // Validate the active scope before sending another request under it.
+          if (
+            selector &&
+            error instanceof EntitySearchRequestError &&
+            error.status === 403
+          )
+            await refreshSuggestions();
+        }
+      }
+      if (epoch.current !== atStart) return;
+      report();
+      await refreshSuggestions();
+    } catch (error) {
+      if (epoch.current !== atStart) return;
+      if (
+        selector &&
+        error instanceof EntitySearchRequestError &&
+        error.status === 403
+      )
+        invalidSelector();
+      else {
+        report();
+        setActionError('failed');
+        refresh();
+      }
+    } finally {
+      mutation.current = false;
+      setBusy(false);
+      setBulkEpoch(undefined);
+    }
+  }
   function retryAccess() {
     setActionError(false);
     if (status === 'failed') void close();
@@ -521,6 +625,11 @@ export function useChartPicker(onChange?: () => void, pendingRowLabel = '…') {
     end,
     reveal: () => reveal(),
     applyRowAction,
+    unmaskAll,
+    bulkRunning: bulkEpoch === epoch.current,
+    bulkOutcome: outcome,
+    bulkEligible: eligibleRefs.size,
+    retryEligible: failedEligible.length,
     remask,
     canRemask,
     retryAccess,
