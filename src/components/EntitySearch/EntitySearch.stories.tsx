@@ -8,7 +8,11 @@ import {
 } from './stories/accessInteractions';
 import { DirectoryWorkbench } from './stories/DirectoryWorkbench';
 import { copyForLocale } from './stories/workbenchLabels';
-import { checkProtectedDiscovery } from './stories/workbenchInteractions';
+import {
+  checkProtectedDiscovery,
+  openContactCard,
+} from './stories/workbenchInteractions';
+import portraitCredits from './demo/portraits/README.md?url';
 
 const meta: Meta<typeof EntitySearch> = {
   id: 'records-entity-search',
@@ -38,7 +42,7 @@ Search All for **Phil** to find the local Phil Dunphy and the corporate Darryl P
 
 ### Limitations
 
-The Storybook host simulates directory HTTP requests in the browser. Protected search, detail reads and access decisions belong on the server in an application. The device stories use a separate host and exercise the same component and directory adapter.`,
+The Storybook host simulates directory HTTP requests in the browser. Protected search, detail reads and access decisions belong on the server in an application. The device stories use a separate host and exercise the same component and directory adapter. [Portrait credits and licenses](${portraitCredits})`,
       },
     },
   },
@@ -125,4 +129,22 @@ export const ScopedSessionDetails: Story = {
   ],
   play: ({ canvasElement, globals }) =>
     checkScopedSessionDetails(canvasElement, globals.locale),
+};
+
+export const CorporateContact: Story = {
+  ...workbench('ehr'),
+  play: async ({ canvasElement, globals }) => {
+    const copy = copyForLocale(globals.locale);
+    const canvas = within(canvasElement);
+    await userEvent.selectOptions(
+      canvas.getByRole('combobox', { name: copy.source }),
+      'corporate'
+    );
+    await openContactCard(canvasElement, {
+      name: 'Darryl Philbin',
+      email: 'darryl.philbin@example.com',
+    });
+    const card = within(canvasElement.ownerDocument.body).getByRole('dialog');
+    await within(card).findByText('Dunder Mifflin', { exact: true });
+  },
 };

@@ -42,6 +42,7 @@ export interface EntitySearchSource {
 
 export interface EntitySearchLabels {
   search: string;
+  placeholder?: string;
   source: string;
   results: string;
   add: string;
@@ -167,21 +168,42 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
                 'bg-warning-100 text-warning-900 dark:bg-warning-900 dark:text-warning-100'
             )}
           />
-          <span className="min-w-0 flex-1 break-words">
-            <bdi dir="auto" className="block font-semibold">
-              {item.label}
-            </bdi>
-            {masked && <span className="sr-only">{text.masked}</span>}
-            {item.context && (
-              <bdi dir="auto" className="text-muted-foreground block text-sm">
-                {item.context}
-              </bdi>
-            )}
-            {!masked && item.secondary && (
-              <bdi dir="auto" className="text-muted-foreground block text-xs">
-                {item.secondary}
-              </bdi>
-            )}
+          <span
+            data-slot="entity-search-identity"
+            className="min-w-0 flex-1 break-words"
+          >
+            <span
+              data-slot="entity-search-name"
+              className="flex min-w-0 items-start font-semibold"
+            >
+              <bdi dir="auto">{item.label}</bdi>
+              {masked && <span className="sr-only">{text.masked}</span>}
+            </span>
+            <span
+              data-slot="entity-search-meta"
+              className="text-muted-foreground flex flex-wrap items-baseline gap-x-1.5 text-sm"
+            >
+              {item.context && (
+                <bdi dir="auto" data-slot="entity-search-context">
+                  {item.context}
+                </bdi>
+              )}
+              {!masked && item.secondary && (
+                <>
+                  {item.context && (
+                    <span
+                      aria-hidden="true"
+                      data-slot="entity-search-separator"
+                    >
+                      ·
+                    </span>
+                  )}
+                  <bdi dir="auto" data-slot="entity-search-secondary">
+                    {item.secondary}
+                  </bdi>
+                </>
+              )}
+            </span>
           </span>
           {sourceLabel && (
             <Badge
@@ -244,7 +266,7 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
                 clearOnSelect={false}
                 minQueryLength={0}
                 aria-label={text.search}
-                placeholder={text.search}
+                placeholder={text.placeholder ?? text.search}
                 inputClassName="min-h-11 ps-10"
                 inputProps={{ dir: 'auto', spellCheck: false }}
                 createLabel={onAdd ? () => text.add : undefined}
@@ -255,7 +277,7 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
                 type="search"
                 dir="auto"
                 aria-label={text.search}
-                placeholder={text.search}
+                placeholder={text.placeholder ?? text.search}
                 value={query}
                 onChange={(event) => onQueryChange(event.currentTarget.value)}
                 autoComplete="off"

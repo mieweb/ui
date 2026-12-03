@@ -324,6 +324,7 @@ export function DirectoryWorkbench({
         }
         labels={{
           search: copy.search,
+          placeholder: copy.searchPlaceholder,
           source: copy.source,
           results: copy.results,
           retry: copy.retry,
@@ -401,6 +402,8 @@ export function DirectoryWorkbench({
         <ContactDetail
           key={JSON.stringify([selected, session?.id])}
           record={selected}
+          locale={locale}
+          localDirectory={device ? 'phone' : 'local'}
           local={localDetail}
           sessionId={selected.source === 'protected' ? session?.id : undefined}
           copy={copy}

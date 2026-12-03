@@ -29,3 +29,23 @@ export async function checkProtectedDiscovery(
     ).not.toBeInTheDocument()
   );
 }
+
+export async function openContactCard(
+  canvasElement: HTMLElement,
+  contact: { name: string; email: string }
+) {
+  const row = await within(canvasElement).findByRole('button', {
+    name: new RegExp(contact.name),
+  });
+  await userEvent.click(row);
+  const card = await within(canvasElement.ownerDocument.body).findByRole(
+    'dialog',
+    { name: contact.name }
+  );
+  await within(card).findByText(contact.email, { exact: true });
+  // A broken image can still reserve space in both the list and the detail.
+  await waitFor(() => {
+    const portrait = card.querySelector('img');
+    expect(portrait?.naturalWidth).toBeGreaterThan(0);
+  });
+}

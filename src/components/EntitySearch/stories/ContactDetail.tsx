@@ -1,5 +1,19 @@
 import * as React from 'react';
+import {
+  ArrowLeft,
+  Bookmark,
+  Building2,
+  LockKeyhole,
+  MapPin,
+  ShieldCheck,
+  ShieldPlus,
+  Smartphone,
+  UnlockKeyhole,
+  type LucideIcon,
+} from 'lucide-react';
+import { Avatar } from '../../Avatar';
 import { Button } from '../../Button';
+import './contactDialogs.css';
 import {
   Modal,
   ModalBody,
@@ -15,9 +29,18 @@ import { clients, type RecordRef } from './useDirectorySearch';
 import type { LocalRecord } from './localDirectory';
 import type { WorkbenchCopy } from './workbenchLabels';
 
+const sourceIcons: Record<string, LucideIcon> = {
+  local: MapPin,
+  phone: Smartphone,
+  corporate: Building2,
+  protected: ShieldCheck,
+};
+
 interface Props {
   record: RecordRef;
   local?: LocalRecord;
+  localDirectory?: 'local' | 'phone';
+  locale?: string;
   sessionId?: string;
   copy: WorkbenchCopy;
   saved: boolean;
@@ -31,6 +54,8 @@ interface Props {
 export function ContactDetail({
   record,
   local,
+  localDirectory = 'local',
+  locale = 'en',
   sessionId,
   copy,
   saved,
@@ -49,7 +74,9 @@ export function ContactDetail({
     ? undefined
     : clients[record.source as EntitySearchRemoteSource];
   const live = React.useRef(false);
-  const detail = isLocal ? local : loaded;
+  // Withdraw identity while the server processes an explicit re-mask.
+  const remasking = pending && loaded?.state === 'visible';
+  const detail = isLocal ? local : remasking ? undefined : loaded;
 
   React.useEffect(() => {
     live.current = true;
@@ -105,54 +132,174 @@ export function ContactDetail({
       if (live.current) setPending(false);
     }
   }
-  const fields: [string, string | number | undefined][] = [
-    [copy.telephone, detail?.phone],
-    [copy.email, detail?.email],
-    [copy.age, loaded?.age],
-    [copy.appointment, loaded?.appointment],
-    [copy.complaint, loaded?.complaint],
-  ];
   const titleId = React.useId();
+  const visible = detail?.state === 'visible';
+  const directory = isLocal
+    ? localDirectory
+    : (record.source as EntitySearchRemoteSource);
+  const SourceIcon = sourceIcons[directory];
+  const groups = [
+    {
+      label: copy.methods,
+      fields: [
+        [copy.telephone, visible ? detail?.phone : undefined],
+        [copy.email, visible ? detail?.email : undefined],
+      ],
+    },
+    {
+      label: copy.clinical,
+      fields: [
+        [copy.appointment, loaded?.appointment],
+        [copy.complaint, loaded?.complaint],
+        [copy.age, loaded?.age],
+      ],
+    },
+  ];
+  // A row summary may repeat a labeled detail (e.g. the appointment or phone).
+  const values = new Set(
+    groups.flatMap((group) => group.fields.map((field) => field[1]))
+  );
+  const summary = [
+    ...new Set([
+      ...(visible ? [detail?.role, detail?.company, detail?.secondary] : []),
+      detail?.context,
+    ]),
+  ].filter((value) => value && !values.has(value) && value !== detail?.label);
+  const notes = visible ? detail?.notes : undefined;
   return (
     <Modal
       open
+      size="xl"
+      className="entity-dialog entity-contact-detail"
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
       aria-labelledby={titleId}
     >
-      <ModalHeader>
-        <ModalTitle id={titleId}>{detail?.label ?? copy.details}</ModalTitle>
-      </ModalHeader>
-      <ModalBody>
-        {error ? (
-          <p role="alert">{copy.unavailable}</p>
-        ) : !detail ? (
-          <p role="status">{copy.read}</p>
-        ) : (
-          <>
-            {detail.context && <p>{detail.context}</p>}
-            <dl className="space-y-3">
-              {fields.map(([name, value]) =>
-                value === undefined ? null : (
-                  <div key={name}>
-                    <dt className="text-muted-foreground text-sm">{name}</dt>
-                    <dd className="break-words">{value}</dd>
-                  </div>
-                )
+      <ModalBody className="entity-dialog__scroll">
+        <ModalHeader className="entity-contact-detail__profile">
+          {detail && (
+            <Avatar
+              className="entity-contact-detail__portrait"
+              data-state={detail.state}
+              aria-hidden="true"
+              alt=""
+              name={visible ? detail.label : undefined}
+              src={visible ? detail.photoUrl : undefined}
+              fallback={
+                !visible ? (
+                  <LockKeyhole />
+                ) : detail.kind === 'organization' ? (
+                  <Building2 />
+                ) : undefined
+              }
+            />
+          )}
+          <div className="entity-contact-detail__identity">
+            <div className="entity-contact-detail__source">
+              <span>
+                <SourceIcon aria-hidden="true" />
+                {copy[directory]}
+              </span>
+              {detail?.state === 'masked' && (
+                <span className="entity-contact-detail__masked">
+                  {copy.masked}
+                </span>
               )}
-            </dl>
-          </>
+            </div>
+            <ModalTitle className="entity-dialog__title" id={titleId}>
+              {detail?.label ?? copy.details}
+            </ModalTitle>
+            {summary.length > 0 && (
+              <p>
+                {summary.map((value, index) => (
+                  <React.Fragment key={value}>
+                    {index > 0 && <span aria-hidden="true"> · </span>}
+                    <span>{value}</span>
+                  </React.Fragment>
+                ))}
+              </p>
+            )}
+          </div>
+        </ModalHeader>
+        {error ? (
+          <p className="entity-dialog__message" role="alert">
+            {copy.unavailable}
+          </p>
+        ) : !detail ? (
+          <p className="entity-dialog__message" role="status">
+            {copy.read}
+          </p>
+        ) : (
+          <div className="entity-contact-detail__body">
+            {detail.state === 'masked' && (
+              <p className="entity-contact-detail__notice">
+                <LockKeyhole aria-hidden="true" />
+                {copy.maskedIdentity}
+              </p>
+            )}
+            {groups.map(({ label, fields }) => {
+              const shown = fields.filter(
+                ([, value]) => value !== undefined && value !== ''
+              );
+              return shown.length ? (
+                <section className="entity-contact-detail__section" key={label}>
+                  <h3>{label}</h3>
+                  <dl>
+                    {shown.map(([name, value]) => (
+                      <div key={name}>
+                        <dt>{name}</dt>
+                        <dd dir="auto">{value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </section>
+              ) : null;
+            })}
+            {notes && notes.length > 0 && (
+              <section className="entity-contact-detail__section">
+                <h3>{copy.notes}</h3>
+                <ul className="entity-contact-detail__notes">
+                  {notes.map((note, index) => (
+                    <li key={index}>{note}</li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            {loaded?.expiresAt && (
+              <p className="entity-contact-detail__expiry">
+                {copy.expires}{' '}
+                <time dateTime={loaded.expiresAt}>
+                  {new Date(loaded.expiresAt).toLocaleTimeString(locale)}
+                </time>
+              </p>
+            )}
+          </div>
         )}
       </ModalBody>
-      <ModalFooter className="flex-wrap">
-        <Button variant="outline" onClick={onClose}>
+      <ModalFooter className="entity-dialog__footer">
+        <Button
+          variant="outline"
+          leftIcon={
+            <ArrowLeft
+              className="entity-dialog__back-icon"
+              aria-hidden="true"
+            />
+          }
+          onClick={onClose}
+        >
           {copy.close}
         </Button>
         {detail && (
           <Button
             variant="outline"
             aria-pressed={saved}
+            leftIcon={
+              <Bookmark
+                fill={saved ? 'currentColor' : 'none'}
+                aria-hidden="true"
+              />
+            }
             onClick={onToggleSaved}
           >
             {saved ? copy.forget : copy.bookmark}
@@ -161,12 +308,26 @@ export function ContactDetail({
         {loaded &&
           (loaded.canReveal ||
             (loaded.expiresAt && !sessionId && loaded.state === 'visible')) && (
-            <Button isLoading={pending} onClick={updateReveal}>
+            <Button
+              isLoading={pending}
+              leftIcon={
+                visible ? (
+                  <LockKeyhole aria-hidden="true" />
+                ) : (
+                  <UnlockKeyhole aria-hidden="true" />
+                )
+              }
+              onClick={updateReveal}
+            >
               {loaded.state === 'masked' ? copy.unmask : copy.remask}
             </Button>
           )}
         {onBreakGlass && (
-          <Button variant="outline" onClick={onBreakGlass}>
+          <Button
+            variant="outline"
+            leftIcon={<ShieldPlus aria-hidden="true" />}
+            onClick={onBreakGlass}
+          >
             {copy.start}
           </Button>
         )}

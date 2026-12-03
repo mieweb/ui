@@ -1,4 +1,4 @@
-import { expect, userEvent, within } from 'storybook/test';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { copyForLocale } from './workbenchLabels';
 
 type Copy = ReturnType<typeof copyForLocale>;
@@ -57,19 +57,24 @@ export async function checkOrdinaryReveal(
   await userEvent.click(
     await canvas.findByRole('button', { name: /Dou••• H\./ })
   );
-  const masked = within(await page.findByRole('dialog', { name: 'Dou••• H.' }));
+  const maskedCard = await page.findByRole('dialog', { name: 'Dou••• H.' });
+  await expect(maskedCard.querySelector('img')).toBeNull();
+  const masked = within(maskedCard);
   await expect(
     masked.queryByText('doug.horner@example.com')
   ).not.toBeInTheDocument();
   await userEvent.click(masked.getByRole('button', { name: copy.unmask }));
-  const revealed = within(
-    await page.findByRole('dialog', { name: 'Doug Horner' })
-  );
+  const visibleCard = await page.findByRole('dialog', { name: 'Doug Horner' });
+  const revealed = within(visibleCard);
   await revealed.findByText('doug.horner@example.com');
+  await waitFor(() => {
+    const photo = visibleCard.querySelector('img');
+    expect(photo?.naturalWidth).toBeGreaterThan(0);
+  });
   await userEvent.click(revealed.getByRole('button', { name: copy.remask }));
-  const remasked = within(
-    await page.findByRole('dialog', { name: 'Dou••• H.' })
-  );
+  const remaskedCard = await page.findByRole('dialog', { name: 'Dou••• H.' });
+  await expect(remaskedCard.querySelector('img')).toBeNull();
+  const remasked = within(remaskedCard);
   await expect(
     remasked.queryByText('doug.horner@example.com')
   ).not.toBeInTheDocument();

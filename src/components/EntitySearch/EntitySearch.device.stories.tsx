@@ -3,7 +3,11 @@ import { expect, userEvent, within } from 'storybook/test';
 import { directoryMockLoader } from './demo/browserMock';
 import { DirectoryWorkbench } from './stories/DirectoryWorkbench';
 import { copyForLocale } from './stories/workbenchLabels';
-import { checkProtectedDiscovery } from './stories/workbenchInteractions';
+import {
+  checkProtectedDiscovery,
+  openContactCard,
+} from './stories/workbenchInteractions';
+import portraitCredits from './demo/portraits/README.md?url';
 
 const meta: Meta<typeof DirectoryWorkbench> = {
   id: 'records-entity-search-device',
@@ -34,7 +38,7 @@ Save Monica in Device Address Book. Limit access to Rachel and open Saved. Grant
 
 ### Limitations
 
-Device contacts and permissions are simulated in memory. Personal-only stories do all searches locally. The connected story sends a query to the protected source only when that source is part of the selected scope.`,
+Device contacts and permissions are simulated in memory. Personal-only stories do all searches locally. The connected story sends a query to the protected source only when that source is part of the selected scope. [Portrait credits and licenses](${portraitCredits})`,
       },
     },
   },
@@ -142,5 +146,25 @@ export const DeviceAddressBook: Story = {
     await userEvent.click(restored.getByRole('button', { name: copy.close }));
     await userEvent.selectOptions(source, 'local');
     await userEvent.clear(search);
+  },
+};
+
+export const ContactCard: Story = {
+  ...ConnectedDevice,
+  play: async ({ canvasElement, globals }) => {
+    const copy = copyForLocale(globals.locale);
+    const canvas = within(canvasElement);
+    await userEvent.selectOptions(
+      canvas.getByRole('combobox', { name: copy.access }),
+      'full'
+    );
+    await userEvent.selectOptions(
+      canvas.getByRole('combobox', { name: copy.source }),
+      'local'
+    );
+    await openContactCard(canvasElement, {
+      name: 'Monica Geller',
+      email: 'monica.geller@example.com',
+    });
   },
 };

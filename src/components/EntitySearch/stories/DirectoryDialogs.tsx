@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { LockKeyhole, ShieldPlus, UserRoundPlus } from 'lucide-react';
 import { Button } from '../../Button';
 import { Input, inputVariants } from '../../Input';
 import {
@@ -9,7 +10,9 @@ import {
   ModalTitle,
 } from '../../Modal';
 import type { EntitySearchSessionPolicy } from '../entitySearchClient';
+import { TextAreaPlain } from '../../TextAreaPlain';
 import type { WorkbenchCopy } from './workbenchLabels';
+import './contactDialogs.css';
 
 export function BreakGlassPrompt({
   policy,
@@ -27,20 +30,26 @@ export function BreakGlassPrompt({
   onClose: () => void;
 }) {
   const titleId = React.useId();
-  const reasonId = React.useId();
-  const hintId = React.useId();
+  const policyId = React.useId();
   const [reason, setReason] = React.useState('');
   return (
     <Modal
       open
-      size="sm"
+      size="lg"
+      className="entity-dialog"
       aria-labelledby={titleId}
+      aria-describedby={policyId}
       onOpenChange={(open) => {
         if (!open && !pending) onClose();
       }}
     >
-      <ModalHeader>
-        <ModalTitle id={titleId}>{copy.start}</ModalTitle>
+      <ModalHeader className="entity-dialog__header">
+        <span className="entity-dialog__symbol entity-dialog__symbol--protected">
+          <ShieldPlus aria-hidden="true" />
+        </span>
+        <ModalTitle className="entity-dialog__title" id={titleId}>
+          {copy.start}
+        </ModalTitle>
       </ModalHeader>
       <form
         onSubmit={(e) => {
@@ -48,31 +57,34 @@ export function BreakGlassPrompt({
           if (reason.trim().length >= 10 && !pending) onConfirm(reason.trim());
         }}
       >
-        <ModalBody className="space-y-4">
-          <p>
-            {copy.scopeHint} · {copy[policy.discoveryScope]}
-          </p>
-          <p>
-            {policy.mayRevealIdentity ? copy.revealEnabled : copy.discoverOnly}
-          </p>
-          <label className="block space-y-2" htmlFor={reasonId}>
-            <span>{copy.reason}</span>
-            <textarea
-              id={reasonId}
-              className={inputVariants({ className: 'min-h-20 w-full' })}
-              aria-describedby={hintId}
-              required
-              minLength={10}
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-            />
-          </label>
-          <p id={hintId} className="text-muted-foreground text-sm">
-            {copy.note}
-          </p>
+        <ModalBody className="entity-dialog__fields">
+          <div className="entity-dialog__policy" id={policyId}>
+            <LockKeyhole aria-hidden="true" />
+            <div>
+              <dl>
+                <dt>{copy.scopeHint}</dt>
+                <dd>{copy[policy.discoveryScope]}</dd>
+              </dl>
+              <p>
+                {policy.mayRevealIdentity
+                  ? copy.revealEnabled
+                  : copy.discoverOnly}
+              </p>
+            </div>
+          </div>
+          <TextAreaPlain
+            label={copy.reason}
+            helperText={copy.note}
+            required
+            minLength={10}
+            rows={3}
+            autoResize={false}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+          />
           {error && <p role="alert">{copy.rejected}</p>}
         </ModalBody>
-        <ModalFooter>
+        <ModalFooter className="entity-dialog__footer">
           <Button
             variant="outline"
             type="button"
@@ -112,13 +124,19 @@ export function AddContactPrompt({
     <Modal
       open
       aria-labelledby={titleId}
-      size="sm"
+      size="md"
+      className="entity-dialog"
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
     >
-      <ModalHeader>
-        <ModalTitle id={titleId}>{copy.add}</ModalTitle>
+      <ModalHeader className="entity-dialog__header">
+        <span className="entity-dialog__symbol">
+          <UserRoundPlus aria-hidden="true" />
+        </span>
+        <ModalTitle className="entity-dialog__title" id={titleId}>
+          {copy.add}
+        </ModalTitle>
       </ModalHeader>
       <form
         onSubmit={(e) => {
@@ -126,7 +144,7 @@ export function AddContactPrompt({
           if (name.trim()) onSave(name.trim(), kind);
         }}
       >
-        <ModalBody className="space-y-4">
+        <ModalBody className="entity-dialog__fields">
           <Input
             label={copy.name}
             value={name}
@@ -147,7 +165,7 @@ export function AddContactPrompt({
             </select>
           </label>
         </ModalBody>
-        <ModalFooter>
+        <ModalFooter className="entity-dialog__footer">
           <Button type="button" variant="outline" onClick={onClose}>
             {copy.cancel}
           </Button>
