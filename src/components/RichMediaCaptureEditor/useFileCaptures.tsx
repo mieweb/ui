@@ -3,9 +3,10 @@
 /**
  * The four standard file captures — Capture image, Capture screen (still),
  * Attach file, Scan document — plus the hidden file inputs they drive.
- * Shared by RichMediaCaptureEditor and the ChatComposer Action Ribbon POC
- * story (mieweb/ui#733). Record audio/screen stay with the caller: they need
- * the recording hook and a destination that accepts audio/video clips.
+ * Shared by CaptureDock and ChatComposer's capture ribbon (mieweb/ui#733).
+ * Record audio/screen live in useRecordingCaptures: each caller decides
+ * which recordings its destination can accept (a document has no audio
+ * node).
  */
 import * as React from 'react';
 import { Camera, File as FileGlyph, MonitorUp, ScanText } from 'lucide-react';

@@ -6,12 +6,18 @@
  * every `…/TextAreaRichKerebron` import), so this suite dodges the alias with
  * a Vite query suffix, as the variables suite does. RichEditor itself is
  * mocked (no Kerebron/WASM under jsdom) — the point here is the wiring:
- * default-off renders the unchanged field, opt-in docks the ribbon and
- * funnels captures through `RichEditorHandle.insertFiles`.
+ * default-off renders the unchanged field, opt-in attaches the ribbon inside
+ * the field and funnels captures through `RichEditorHandle.insertFiles`.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as React from 'react';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { renderWithTheme } from '../../test/test-utils';
 import type { RichEditorHandle, InsertFilesResult } from '../RichEditor';
 import type { TextAreaRichKerebronProps } from './TextAreaRichKerebron';
@@ -49,6 +55,45 @@ const { TextAreaRichKerebron } = kerebronModule;
 
 const png = () => new File(['x'], 'photo.png', { type: 'image/png' });
 const noop = () => {};
+
+class TestRecorder {
+  state: 'inactive' | 'recording' = 'inactive';
+  mimeType = '';
+  ondataavailable?: (event: { data: Blob }) => void;
+  onstop?: () => void;
+
+  start() {
+    this.state = 'recording';
+  }
+
+  stop() {
+    this.state = 'inactive';
+    queueMicrotask(() => {
+      this.ondataavailable?.({ data: new Blob(['recording']) });
+      this.onstop?.();
+    });
+  }
+}
+
+// Defined on the jsdom navigator itself: replacing the whole object would
+// drop the userAgent/platform getters the editor reads.
+function mockMedia() {
+  const stop = vi.fn();
+  const stream = { getTracks: () => [{ stop }], getVideoTracks: () => [] };
+  const getUserMedia = vi.fn(async () => stream);
+  const getDisplayMedia = vi.fn(async () => stream);
+  vi.stubGlobal('MediaRecorder', TestRecorder);
+  Object.defineProperty(navigator, 'mediaDevices', {
+    configurable: true,
+    value: { getUserMedia, getDisplayMedia },
+  });
+  return { stop, getDisplayMedia };
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  Reflect.deleteProperty(navigator, 'mediaDevices');
+});
 
 describe('TextAreaRichKerebron mediaCapture', () => {
   beforeEach(() => {
@@ -149,5 +194,95 @@ describe('TextAreaRichKerebron mediaCapture', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Block menu' }));
     await screen.findByRole('menuitem', { name: 'Show toolbar' });
     expect(screen.queryByRole('menuitem', { name: /capture bar/i })).toBeNull();
+  });
+
+  it('attaches the ribbon inside the field, and its pin hides it', async () => {
+    const { container } = renderWithTheme(
+      <TextAreaRichKerebron value="" onChange={noop} mediaCapture />
+    );
+    const field = container.querySelector('[data-slot="textarea-rich"]')!;
+    expect(field.firstElementChild).toHaveAttribute(
+      'data-slot',
+      'capture-ribbon'
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Undock capture ribbon' })
+    );
+    expect(container.querySelector('[data-slot="capture-ribbon"]')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Block menu' }));
+    expect(
+      await screen.findByRole('menuitem', { name: 'Show capture bar' })
+    ).toBeInTheDocument();
+  });
+
+  it('starts without a divider when only the Capture group is offered', () => {
+    renderWithTheme(
+      <TextAreaRichKerebron value="" onChange={noop} mediaCapture />
+    );
+    const ribbon = screen.getByRole('toolbar', { name: 'Record and capture' });
+    const groups = within(ribbon).getAllByRole('group');
+    expect(groups.map((g) => g.getAttribute('aria-label'))).toEqual([
+      'Capture',
+    ]);
+    expect(groups[0].className).not.toContain('border-s');
+  });
+
+  it('moves between ribbon buttons with arrow keys, Home, and End', () => {
+    renderWithTheme(
+      <TextAreaRichKerebron value="" onChange={noop} mediaCapture />
+    );
+    const ribbon = screen.getByRole('toolbar', { name: 'Record and capture' });
+    const buttons = within(ribbon).getAllByRole('button');
+    act(() => buttons[0].focus());
+
+    fireEvent.keyDown(buttons[0], { key: 'ArrowRight' });
+    expect(buttons[1]).toHaveFocus();
+    fireEvent.keyDown(buttons[1], { key: 'End' });
+    expect(buttons.at(-1)).toHaveFocus();
+    fireEvent.keyDown(buttons.at(-1)!, { key: 'ArrowRight' });
+    expect(buttons[0]).toHaveFocus();
+    fireEvent.keyDown(buttons[0], { key: 'ArrowLeft' });
+    expect(buttons.at(-1)).toHaveFocus();
+    fireEvent.keyDown(buttons.at(-1)!, { key: 'Home' });
+    expect(buttons[0]).toHaveFocus();
+  });
+
+  it('records the screen into the document; audio is not offered', async () => {
+    const { getDisplayMedia } = mockMedia();
+    renderWithTheme(
+      <TextAreaRichKerebron value="" onChange={noop} mediaCapture />
+    );
+    expect(screen.queryByRole('button', { name: 'Record audio' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Record screen' }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: /Stop screen recording/ })
+    );
+
+    await waitFor(() => expect(insertFiles).toHaveBeenCalledTimes(1));
+    const [[clip]] = insertFiles.mock.calls[0];
+    expect(clip.type).toBe('video/webm');
+    expect(getDisplayMedia).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent('Attached')
+    );
+  });
+
+  it('discards a screen recording when the capture bar is hidden', async () => {
+    const { stop } = mockMedia();
+    renderWithTheme(
+      <TextAreaRichKerebron value="" onChange={noop} mediaCapture />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Record screen' }));
+    await screen.findByRole('button', { name: /Stop screen recording/ });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Undock capture ribbon' })
+    );
+
+    await waitFor(() => expect(stop).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(insertFiles).not.toHaveBeenCalled();
   });
 });

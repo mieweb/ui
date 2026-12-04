@@ -208,8 +208,9 @@ export interface TextAreaRichKerebronProps extends TextAreaRichProps {
    */
   omitExtensions?: readonly string[];
   /**
-   * Docks the capture ribbon (Capture image, Capture screen, Attach file,
-   * Scan document) above the field; captures land in the document through
+   * Attaches the capture ribbon (Record screen, Capture image, Capture
+   * screen, Attach file, Scan document) inside the top of the field, with a
+   * pin that hides it; captures land in the document through
    * the editor's media pipeline, so set `mediaUpload.uploadHandler` or every
    * image embeds as a base64 `data:` URL. Pass `true` for the defaults or a
    * {@link MediaCaptureOptions} object. Default **off**: when absent the
@@ -1234,10 +1235,10 @@ const TextAreaRichKerebron = React.forwardRef<
       return () => observer.disconnect();
     }, [ready, toolbarVisible]);
 
-    // The field itself — built unconditionally so a `mediaCapture`-less
-    // render returns this exact tree, byte-for-byte what it was before the
-    // opt-in existed (mieweb/ui#734).
-    const field = (
+    // The field itself. A `mediaCapture`-less render calls this without a
+    // ribbon and returns this exact tree, byte-for-byte what it was before
+    // the opt-in existed (mieweb/ui#734).
+    const renderField = (ribbon?: React.ReactNode) => (
       <div
         ref={wrapperRef}
         data-slot="textarea-rich"
@@ -1283,6 +1284,7 @@ const TextAreaRichKerebron = React.forwardRef<
             : undefined
         }
       >
+        {ribbon}
         <div className="relative flex min-h-0 flex-1 flex-col">
           <div
             ref={gutterWrapperRef}
@@ -1573,7 +1575,7 @@ const TextAreaRichKerebron = React.forwardRef<
       </div>
     );
 
-    if (!mediaCapture) return field;
+    if (!mediaCapture) return renderField();
     const captureOptions = mediaCapture === true ? {} : mediaCapture;
     return (
       <CaptureDock
@@ -1588,8 +1590,14 @@ const TextAreaRichKerebron = React.forwardRef<
         scanDocument={captureOptions.scanDocument}
         extraCaptures={captureOptions.extraCaptures}
         confirmScreenCapture={captureOptions.confirmScreenCapture}
+        // Attached inside the field's border, like ChatComposer's ribbon.
+        ribbonClassName="mx-0 mb-0 rounded-t-lg border-0 border-b"
+        onUndock={() => {
+          setCaptureBarVisible(false);
+          focusEditor();
+        }}
       >
-        {field}
+        {renderField}
       </CaptureDock>
     );
   }

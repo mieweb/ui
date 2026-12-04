@@ -2,8 +2,9 @@
 
 /**
  * The capture ribbon docked onto an editor surface: renders the ribbon above
- * `children`, the hidden file inputs, and the status line, and funnels every
- * capture through the host's `insertFiles`. Extracted from
+ * `children` (or where a render-prop child places it), the hidden file
+ * inputs, and the status line, and funnels every capture through the host's
+ * `insertFiles`. Extracted from
  * RichMediaCaptureEditor so TextAreaRichKerebron's `mediaCapture` opt-in
  * shares the exact behavior (mieweb/ui#734, epic mieweb/ui#728).
  */
@@ -16,6 +17,7 @@ import { cn } from '../../utils/cn';
 import { useMessages } from '../../utils/messages';
 import { CaptureRibbon } from './CaptureRibbon';
 import { useFileCaptures } from './useFileCaptures';
+import { useRecordingCaptures } from './useRecordingCaptures';
 import { useAnnotateTarget } from './useAnnotateTarget';
 import { AnnotateImageDialog } from './AnnotateImageDialog';
 import type { CaptureAction, ScanDocument } from './captureCore';
@@ -70,8 +72,16 @@ export interface CaptureDockProps extends MediaCaptureOptions {
    * dock's own wrapper.
    */
   annotateAnchorRef?: React.RefObject<HTMLElement | null>;
-  /** The editor surface the ribbon docks onto. */
-  children: React.ReactNode;
+  /** Renders an undock pin at the ribbon's end; the host hides the ribbon. */
+  onUndock?: () => void;
+  /** Classes for the ribbon, e.g. to attach it inside the surface's border. */
+  ribbonClassName?: string;
+  /**
+   * The editor surface the ribbon docks onto. By default the ribbon sits
+   * above it as a tab; pass a function to place the ribbon yourself (it
+   * receives `null` while the dock is locked).
+   */
+  children: React.ReactNode | ((ribbon: React.ReactNode) => React.ReactNode);
 }
 
 export function CaptureDock({
@@ -82,6 +92,8 @@ export function CaptureDock({
   scanDocument,
   extraCaptures = [],
   confirmScreenCapture,
+  onUndock,
+  ribbonClassName,
   children,
 }: CaptureDockProps) {
   const m = useMessages();
@@ -154,7 +166,7 @@ export function CaptureDock({
     );
   };
 
-  const { captures, inputs } = useFileCaptures({
+  const { captures, inputs, support } = useFileCaptures({
     onFiles: (files, message) => {
       void insert(files, message).catch(() =>
         setStatus(m('Attachment failed'))
@@ -165,15 +177,42 @@ export function CaptureDock({
     confirmScreenCapture,
   });
 
-  const visible = [...captures, ...extraCaptures].filter(
-    (c) => c.available !== false
+  const { recordings, cancelScreen } = useRecordingCaptures({
+    support,
+    onFile: (file) => {
+      void insert([file], m('Attached')).catch(() =>
+        setStatus(m('Attachment failed'))
+      );
+    },
+    onStatus: setStatus,
+    confirmScreenCapture,
+  });
+  // Locking discards a recording in progress rather than inserting it later.
+  React.useEffect(() => {
+    if (locked) cancelScreen();
+  }, [locked, cancelScreen]);
+
+  // Record screen only: Kerebron has no audio node, so insertMediaFiles
+  // would skip an audio clip.
+  const visible = [
+    ...recordings.filter((r) => r.id === 'record-screen'),
+    ...captures,
+    ...extraCaptures,
+  ].filter((c) => c.available !== false);
+
+  const ribbon = locked ? null : (
+    <CaptureRibbon
+      captures={visible}
+      onUndock={onUndock}
+      className={ribbonClassName}
+    />
   );
 
   return (
     <div>
-      {!locked && <CaptureRibbon captures={visible} />}
+      {typeof children !== 'function' && ribbon}
       <div ref={surfaceRef} className="relative">
-        {children}
+        {typeof children === 'function' ? children(ribbon) : children}
         {annotateEnabled &&
           target &&
           overlay &&

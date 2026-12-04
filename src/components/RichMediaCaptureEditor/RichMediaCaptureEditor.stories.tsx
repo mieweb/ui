@@ -51,7 +51,7 @@ const meta: Meta<typeof RichMediaCaptureEditor> = {
       description: {
         component: `### What it's for
 
-**[RichEditor](?path=/docs/editors-richeditor--docs) with a docked capture ribbon.** The ribbon offers **Capture image** (camera / photo picker), **Capture screen** (a still screenshot via \`getDisplayMedia\`), **Attach file** and **Scan document** (the native iOS/Android document camera through a Capacitor/Cordova plugin, or a \`scanDocument\` adapter) — and every capture lands **in the document as an image/video node at the cursor**, through \`RichEditorHandle.insertFiles\` and the editor's \`mediaUpload\` pipeline. Hosts append their own actions via \`extraCaptures\`; captures a runtime cannot perform (screen capture in WebViews, document scan on the plain web) are hidden, each action's \`available\` flag. All other props are \`RichEditorProps\`, forwarded as-is; the ref is a \`RichEditorHandle\`.
+**[RichEditor](?path=/docs/editors-richeditor--docs) with a docked capture ribbon.** The ribbon offers **Record screen** (a video clip via \`getDisplayMedia\` and \`MediaRecorder\`; there is no Record audio, because the document has no audio node), **Capture image** (camera / photo picker), **Capture screen** (a still screenshot via \`getDisplayMedia\`), **Attach file** and **Scan document** (the native iOS/Android document camera through a Capacitor/Cordova plugin, or a \`scanDocument\` adapter) — and every capture lands **in the document as an image/video node at the cursor**, through \`RichEditorHandle.insertFiles\` and the editor's \`mediaUpload\` pipeline. Hosts append their own actions via \`extraCaptures\`; captures a runtime cannot perform (screen capture in WebViews, document scan on the plain web) are hidden, each action's \`available\` flag. All other props are \`RichEditorProps\`, forwarded as-is; the ref is a \`RichEditorHandle\`.
 
 The ribbon shares capture controls with [ChatComposer](?path=/docs/chat-chatcomposer--docs), but targets a persistent rich document (mieweb/ui#733). **The component name is a working name pending stakeholder sign-off.**
 
@@ -134,7 +134,7 @@ Text notes have a full keyboard path: Tab to the canvas, press Enter with the te
         {
           type: 'composes with',
           target: 'editors-textarearich-kerebron',
-          why: 'TextAreaRich (Kerebron)’s mediaCapture opt-in docks this component’s capture ribbon above the comment field, through the shared CaptureDock and the same insertFiles pipeline.',
+          why: 'TextAreaRich (Kerebron)’s mediaCapture opt-in attaches this component’s capture ribbon inside the comment field, through the shared CaptureDock and the same insertFiles pipeline.',
         },
       ],
     },

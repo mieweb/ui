@@ -1,11 +1,12 @@
 'use client';
 
 /**
- * RichEditor with a docked capture ribbon: Capture image, Capture screen
- * (still), Attach file, Scan document — every capture lands in the document
- * as an image/video node at the cursor, through `RichEditorHandle.insertFiles`
- * and the editor's `mediaUpload` pipeline. Promoted from the ChatComposer
- * Action Ribbon POC (mieweb/ui#733, epic mieweb/ui#728).
+ * RichEditor with a docked capture ribbon: Record screen, Capture image,
+ * Capture screen (still), Attach file, Scan document — every capture lands
+ * in the document as an image/video node at the cursor, through
+ * `RichEditorHandle.insertFiles` and the editor's `mediaUpload` pipeline.
+ * Promoted from the ChatComposer Action Ribbon POC (mieweb/ui#733, epic
+ * mieweb/ui#728).
  *
  * Working name pending stakeholder sign-off — keep references localized to
  * this directory and the kerebron entry so a rename stays one small PR.

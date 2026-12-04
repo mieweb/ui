@@ -510,12 +510,7 @@ function focusMenuEdge(
   (edge === 'first' ? items[0] : items.at(-1))?.focus();
 }
 
-function moveMenuFocus(
-  event: React.KeyboardEvent,
-  items: HTMLButtonElement[],
-  previous = 'ArrowUp',
-  next = 'ArrowDown'
-) {
+function moveMenuFocus(event: React.KeyboardEvent, items: HTMLButtonElement[]) {
   if (!items.length) return;
   const index = items.findIndex(
     (item) => item === item.ownerDocument.activeElement
@@ -523,8 +518,8 @@ function moveMenuFocus(
   let destination: number;
   if (event.key === 'Home') destination = 0;
   else if (event.key === 'End') destination = items.length - 1;
-  else if (event.key === next) destination = (index + 1) % items.length;
-  else if (event.key === previous) {
+  else if (event.key === 'ArrowDown') destination = (index + 1) % items.length;
+  else if (event.key === 'ArrowUp') {
     destination = index <= 0 ? items.length - 1 : index - 1;
   } else return;
   event.preventDefault();
@@ -1978,16 +1973,6 @@ export const ChatComposer = React.forwardRef<
             className="mx-0 mb-0 rounded-t-2xl border-0 border-b"
             captures={capture.actions}
             onMouseDown={keepInputFocus}
-            onKeyDown={(event) => {
-              const toolbar = event.currentTarget;
-              const rtl = getComputedStyle(toolbar).direction === 'rtl';
-              moveMenuFocus(
-                event,
-                Array.from(toolbar.querySelectorAll('button')),
-                rtl ? 'ArrowRight' : 'ArrowLeft',
-                rtl ? 'ArrowLeft' : 'ArrowRight'
-              );
-            }}
             onUndock={() => changeCaptureDock(false)}
           />
         </div>

@@ -41,7 +41,7 @@ Since 0.12 this engine also powers the main barrel's [Textarea](?path=/docs/text
 
 ### Media capture opt-in
 
-Set \`mediaCapture\` to dock the capture ribbon from [RichMediaCaptureEditor](?path=/docs/editors-richmediacaptureeditor--docs) above the field — same actions, same \`RichEditorHandle.insertFiles\` pipeline, same conditional availability. Default **off**: without the prop nothing about the field changes. Pass \`true\` for the defaults or a \`MediaCaptureOptions\` object (\`scanDocument\`, \`extraCaptures\`); set \`mediaUpload.uploadHandler\` or captures embed as base64 \`data:\` URLs. The block (\`+\`) menu gains a "Hide/Show capture bar" toggle (labels via \`blockMenuLabels.hideCaptureBar\`/\`showCaptureBar\`), mirroring the toolbar toggle. Treat the prop as mount-time static — toggling it on a live field remounts the editor and resets undo history (the default-off DOM is kept byte-identical for existing consumers, so the dock wrapper cannot stay mounted).`,
+Set \`mediaCapture\` to attach the capture ribbon from [RichMediaCaptureEditor](?path=/docs/editors-richmediacaptureeditor--docs) inside the top of the field, styled like [ChatComposer](?path=/docs/chat-chatcomposer--docs)'s docked ribbon — same actions (**Record screen** plus the Capture group; no Record audio, since the document has no audio node), same \`RichEditorHandle.insertFiles\` pipeline, same conditional availability. Arrow keys, Home and End move between the ribbon's buttons. Default **off**: without the prop nothing about the field changes. Pass \`true\` for the defaults or a \`MediaCaptureOptions\` object (\`scanDocument\`, \`extraCaptures\`); set \`mediaUpload.uploadHandler\` or captures embed as base64 \`data:\` URLs. The block (\`+\`) menu gains a "Hide/Show capture bar" toggle (labels via \`blockMenuLabels.hideCaptureBar\`/\`showCaptureBar\`), mirroring the toolbar toggle; the ribbon's pin hides it too. Hiding the bar discards a screen recording in progress. Treat the prop as mount-time static — toggling it on a live field remounts the editor and resets undo history (the default-off DOM is kept byte-identical for existing consumers, so the dock wrapper cannot stay mounted).`,
       },
     },
     catalog: {
@@ -70,7 +70,7 @@ Set \`mediaCapture\` to dock the capture ribbon from [RichMediaCaptureEditor](?p
         {
           type: 'composes with',
           target: 'editors-richmediacaptureeditor',
-          why: 'The mediaCapture opt-in docks that component’s capture ribbon above the field, inserting captures through the same RichEditorHandle.insertFiles / mediaUpload pipeline.',
+          why: 'The mediaCapture opt-in attaches that component’s capture ribbon inside the top of the field, inserting captures through the same RichEditorHandle.insertFiles / mediaUpload pipeline.',
         },
       ],
     },
@@ -267,7 +267,7 @@ export const WithMediaCapture: Story = {
     docs: {
       description: {
         story:
-          'The `mediaCapture` opt-in docks the capture ribbon above the field; captures land at the caret as image/video nodes through the editor’s `mediaUpload` pipeline (here a mock `uploadHandler` — the `<pre>` echoes the HTML the field emits). Unavailable captures are hidden, and the ribbon disappears entirely while the field is `disabled`/`readOnly`. Hover a document image (or arrow the caret next to it) and a pencil button opens the annotate dialog: pen strokes and text notes are flattened into a new PNG that replaces the image through the same upload pipeline (mieweb/ui#735).',
+          'The `mediaCapture` opt-in attaches the capture ribbon inside the top of the field (Record screen plus the Capture group; its pin hides it, and the block menu brings it back); captures land at the caret as image/video nodes through the editor’s `mediaUpload` pipeline (here a mock `uploadHandler` — the `<pre>` echoes the HTML the field emits). Unavailable captures are hidden, and the ribbon disappears entirely while the field is `disabled`/`readOnly`. Hover a document image (or arrow the caret next to it) and a pencil button opens the annotate dialog: pen strokes and text notes are flattened into a new PNG that replaces the image through the same upload pipeline (mieweb/ui#735).',
       },
     },
   },

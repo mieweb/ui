@@ -509,6 +509,14 @@
   border-start-end-radius: calc(var(--mieweb-radius-lg, 0.75rem) - 1px);
 }
 
+/* With the mediaCapture ribbon attached above it, the ribbon owns the
+ * field's top corners and the toolbar butts squarely against it. */
+[data-slot='textarea-rich']:has(> [data-slot='capture-ribbon'])
+  .kb-custom-menu {
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+
 /* Disabled/readOnly: the toolbar is made `inert` (see TextAreaRichKerebron);
  * dim it so it also reads as unavailable. */
 [data-slot='textarea-rich'][data-inert] .kb-custom-menu {
