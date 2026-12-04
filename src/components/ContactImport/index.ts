@@ -8,6 +8,12 @@ export {
 export {
   parseScannedContact,
   normalizeContactDraft,
+  getContactMethods,
+  normalizeContactMethodValue,
+  MAX_CONTACT_ENTRIES,
+  type ContactMethod,
+  type ContactMethodField,
+  type ContactMethodMetadata,
   type ContactDraft,
   type ContactAddress,
   type ContactCaptureAdapter,

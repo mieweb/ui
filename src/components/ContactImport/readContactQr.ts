@@ -1,4 +1,4 @@
-import type { ContactDraft } from './contactImport';
+import type { ContactDraft, ContactMethodMetadata } from './contactDraft';
 
 // Tokenize first so escaped separators survive nested vCard name and address components.
 function components(value: string, separator: string) {
@@ -31,27 +31,70 @@ function plain(value: string) {
 function uri(value: string, scheme: 'tel' | 'mailto') {
   const prefix = scheme + ':';
   if (!value.toLowerCase().startsWith(prefix)) return value;
-  const address = value.slice(prefix.length);
-  if (/[?;]/u.test(address)) throw new Error('scanUnsupported');
+  let decoded: string;
   try {
-    return decodeURIComponent(address);
+    decoded = decodeURIComponent(value.slice(prefix.length));
   } catch {
     throw new Error('scanInvalid');
   }
+  // Keep the supported numeric extension in a form duplicate matching understands.
+  if (scheme === 'tel' && /^[^?;]+;ext=\d{1,10}$/iu.test(decoded))
+    return decoded;
+  if (/[?;]/u.test(decoded)) throw new Error('scanUnsupported');
+  return decoded;
 }
 
 function property(line: string) {
-  // A quoted parameter may contain a colon. The first unquoted colon starts the value.
+  // A quoted parameter may contain semicolons and colons.
+  const header: string[] = [];
+  let start = 0;
   let quoted = false;
   for (let i = 0; i < line.length; i++) {
     if (line[i] === '"') quoted = !quoted;
-    if (line[i] === ':' && !quoted && i > 0) {
-      const header = line.slice(0, i);
-      const name = header.split(';', 1)[0].split('.').at(-1)!.toUpperCase();
-      return { name, header, raw: line.slice(i + 1) };
-    }
+    if (quoted || (line[i] !== ';' && line[i] !== ':')) continue;
+    header.push(line.slice(start, i));
+    start = i + 1;
+    if (line[i] !== ':') continue;
+    const identifier = header[0];
+    if (!identifier) break;
+    const dot = identifier.lastIndexOf('.');
+    const group = dot === -1 ? '' : identifier.slice(0, dot).toLowerCase();
+    const name = identifier.slice(dot + 1).toUpperCase();
+    const parameters = header.slice(1).map((token) => {
+      const equals = token.indexOf('=');
+      return {
+        key: equals < 0 ? '' : token.slice(0, equals).toUpperCase(),
+        value: token.slice(equals + 1).replace(/^"|"$/gu, ''),
+      };
+    });
+    return { name, group, parameters, raw: line.slice(start) };
   }
   throw new Error('scanInvalid');
+}
+
+type CardProperty = ReturnType<typeof property>;
+
+function readMethodMetadata(
+  field: CardProperty,
+  labels: ReadonlyMap<string, string>
+): ContactMethodMetadata {
+  const metadata: ContactMethodMetadata = {};
+  for (const { key, value } of field.parameters) {
+    if (key === 'TYPE') {
+      // Cards use both repeated TYPE parameters and comma-separated lists.
+      for (const token of value.split(',')) {
+        const type = token.replace(/^"|"$/gu, '').toLowerCase();
+        if (type === 'pref') metadata.preference ??= 1;
+        else (metadata.types ??= []).push(type);
+      }
+    } else if (key === 'PREF' && /^\d{1,3}$/u.test(value)) {
+      const rank = Number(value);
+      if (rank >= 1 && rank <= 100) metadata.preference = rank;
+    }
+  }
+  const label = labels.get(field.group);
+  if (label) metadata.label = label;
+  return metadata;
 }
 
 function readVCard(input: string): ContactDraft {
@@ -70,9 +113,16 @@ function readVCard(input: string): ContactDraft {
   let version: string | undefined;
   let formattedName: string | undefined;
   let seenName = false;
-  for (const line of lines.slice(1, -1)) {
-    if (!line) continue;
-    const { name, header, raw } = property(line);
+  const properties = lines.slice(1, -1).filter(Boolean).map(property);
+  const labels = new Map<string, string>();
+  for (const { name, group, raw } of properties) {
+    if (name === 'X-ABLABEL' && group) {
+      const label = plain(raw).replace(/^_\$!<(.+)>!\$_$/u, '$1');
+      labels.set(group, label);
+    }
+  }
+  for (const field of properties) {
+    const { name, parameters, raw } = field;
     if (name === 'VERSION') {
       if (version !== undefined) throw new Error('scanInvalid');
       version = raw;
@@ -83,8 +133,11 @@ function readVCard(input: string): ContactDraft {
     )
       continue;
     if (
-      /;ENCODING=/iu.test(header) ||
-      /;CHARSET=(?!UTF-8(?:;|$))/iu.test(header)
+      parameters.some(
+        ({ key, value }) =>
+          key === 'ENCODING' ||
+          (key === 'CHARSET' && value.toUpperCase() !== 'UTF-8')
+      )
     )
       throw new Error('scanUnsupported');
     const value = plain(raw);
@@ -117,24 +170,43 @@ function readVCard(input: string): ContactDraft {
         draft.jobTitle ??= value;
         break;
       case 'TEL':
-        (draft.phones ??= []).push(uri(value, 'tel'));
-        break;
       case 'EMAIL':
-        (draft.emails ??= []).push(uri(value, 'mailto'));
+      case 'URL': {
+        const key = ({ TEL: 'phones', EMAIL: 'emails', URL: 'urls' } as const)[
+          name
+        ];
+        const methodValue =
+          name === 'URL'
+            ? value
+            : uri(value, name === 'TEL' ? 'tel' : 'mailto');
+        const methods = (draft.methods ??= {});
+        (methods[key] ??= []).push({
+          value: methodValue,
+          ...readMethodMetadata(field, labels),
+        });
         break;
-      case 'URL':
-        (draft.urls ??= []).push(value);
-        break;
+      }
       case 'ADR': {
         const parts = components(raw, ';').map(plain);
         if (parts.length !== 7) throw new Error('scanInvalid');
-        const [box, extended, street, city, state, postalCode, country] = parts;
-        (draft.addresses ??= []).push({
-          street: [box, extended, street].filter(Boolean).join(', '),
+        const [
+          poBox,
+          extendedAddress,
+          street,
           city,
           state,
           postalCode,
           country,
+        ] = parts;
+        (draft.addresses ??= []).push({
+          poBox,
+          extendedAddress,
+          street,
+          city,
+          state,
+          postalCode,
+          country,
+          ...readMethodMetadata(field, labels),
         });
         break;
       }

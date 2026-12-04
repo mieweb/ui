@@ -14,7 +14,25 @@ export type ScanResult = {
   value?: string;
 };
 
-export interface ContactAddress {
+export const MAX_CONTACT_ENTRIES = 8;
+export type ContactMethodField = 'phones' | 'emails' | 'urls';
+
+export interface ContactMethodMetadata {
+  /** vCard TYPE tokens, such as ["work", "voice"] or ["cell"]. */
+  types?: string[];
+  /** vCard PREF rank, from 1 (most preferred) through 100. */
+  preference?: number;
+  /** An optional display label supplied by the user or a grouped X-ABLabel. */
+  label?: string;
+}
+
+export interface ContactMethod extends ContactMethodMetadata {
+  value: string;
+}
+
+export interface ContactAddress extends ContactMethodMetadata {
+  poBox?: string;
+  extendedAddress?: string;
   street?: string;
   city?: string;
   state?: string;
@@ -30,6 +48,8 @@ export interface ContactDraft {
   nameSuffix?: string;
   company?: string;
   jobTitle?: string;
+  /** A present methods collection supersedes the corresponding flat values, including when empty. */
+  methods?: Partial<Record<ContactMethodField, ContactMethod[]>>;
   phones?: string[];
   emails?: string[];
   urls?: string[];
@@ -100,30 +120,91 @@ function contactWebsite(input: unknown) {
   }
 }
 
-function contactAddress(input: unknown) {
+const methodValidators = {
+  phones: contactPhone,
+  emails: contactEmail,
+  urls: contactWebsite,
+};
+
+export function normalizeContactMethodValue(
+  field: ContactMethodField,
+  value: unknown
+) {
+  return methodValidators[field](value);
+}
+
+/** Reads both legacy values and the richer entries used by the editor. */
+export function getContactMethods(
+  draft: ContactDraft,
+  field: ContactMethodField
+): ContactMethod[] {
+  return (
+    draft.methods?.[field] ?? (draft[field] ?? []).map((value) => ({ value }))
+  );
+}
+
+function contactMetadata(
+  input: Record<string, unknown>
+): ContactMethodMetadata {
+  const metadata: ContactMethodMetadata = {};
+  if (Array.isArray(input.types)) {
+    const types = new Set<string>();
+    for (const type of input.types.slice(0, 16)) {
+      if (typeof type === 'string' && /^[A-Za-z0-9-]{1,64}$/u.test(type))
+        types.add(type.toLowerCase());
+    }
+    if (types.size) metadata.types = [...types];
+  }
+  const rank = input.preference;
+  if (
+    typeof rank === 'number' &&
+    Number.isInteger(rank) &&
+    rank >= 1 &&
+    rank <= 100
+  )
+    metadata.preference = rank;
+  const label = cleanText(input.label, 100);
+  if (label) metadata.label = label;
+  return metadata;
+}
+
+function contactAddress(input: unknown): ContactAddress | undefined {
   if (!isRecord(input)) return;
   const address: ContactAddress = {};
   for (const field of [
+    'poBox',
+    'extendedAddress',
     'street',
     'city',
     'state',
     'postalCode',
     'country',
   ] as const) {
-    const value = cleanText(input[field], field === 'street' ? 300 : 100);
+    const value = cleanText(
+      input[field],
+      field === 'street' || field === 'extendedAddress' ? 300 : 100
+    );
     if (value) address[field] = value;
   }
-  return Object.keys(address).length ? address : undefined;
+  if (Object.keys(address).length)
+    return { ...address, ...contactMetadata(input) };
 }
 
-function list<T>(input: unknown, parse: (value: unknown) => T | undefined) {
-  if (!Array.isArray(input)) return;
-  const values = new Set<T>();
-  for (const raw of input.slice(0, 8)) {
-    const value = parse(raw);
-    if (value !== undefined) values.add(value);
+function contactMethods(
+  input: Record<string, unknown>,
+  field: ContactMethodField
+): ContactMethod[] {
+  const entries = isRecord(input.methods) ? input.methods[field] : undefined;
+  const source = Array.isArray(entries) ? entries : input[field];
+  if (!Array.isArray(source)) return [];
+  const methods: ContactMethod[] = [];
+  for (const raw of source.slice(0, MAX_CONTACT_ENTRIES)) {
+    const typed = Array.isArray(entries) && isRecord(raw) ? raw : undefined;
+    const value = normalizeContactMethodValue(field, typed ? typed.value : raw);
+    if (value)
+      methods.push(typed ? { value, ...contactMetadata(typed) } : { value });
   }
-  return values.size ? Array.from(values) : undefined;
+  return methods;
 }
 
 /** Builds a fresh allowlisted value at the editor boundary. Raw text and Notes are separate. */
@@ -142,13 +223,22 @@ export function normalizeContactDraft(input: unknown): ContactDraft {
     const value = cleanText(input[field], 200);
     if (value) draft[field] = value;
   }
-  const phones = list(input.phones, contactPhone);
-  const emails = list(input.emails, contactEmail);
-  const urls = list(input.urls, contactWebsite);
-  const addresses = list(input.addresses, contactAddress);
-  if (phones) draft.phones = phones;
-  if (emails) draft.emails = emails;
-  if (urls) draft.urls = urls;
-  if (addresses) draft.addresses = addresses;
+  for (const field of ['phones', 'emails', 'urls'] as const) {
+    const rows = contactMethods(input, field);
+    if (!rows.length) continue;
+    draft[field] = [...new Set(rows.map(({ value }) => value))];
+    if (
+      rows.some(({ types, label, preference }) => types || label || preference)
+    ) {
+      (draft.methods ??= {})[field] = rows;
+    }
+  }
+  if (Array.isArray(input.addresses)) {
+    const addresses = input.addresses
+      .slice(0, MAX_CONTACT_ENTRIES)
+      .map(contactAddress)
+      .filter((address) => address !== undefined);
+    if (addresses.length) draft.addresses = addresses;
+  }
   return draft;
 }

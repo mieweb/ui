@@ -7,6 +7,17 @@ const organization =
 const streetLine =
   /^\d{1,6}\s+.+\b(?:street|st|avenue|ave|road|rd|drive|dr|lane|ln|way|boulevard|blvd|court|ct)\b/iu;
 
+const phonePrefix =
+  /^(telephone|tel|phone|mobile|cell|fax|office|work|home|main|[tfmc])\s*[:.]?\s*/iu;
+const phoneTypes: Readonly<Record<string, string>> = {
+  mobile: 'cell',
+  cell: 'cell',
+  fax: 'fax',
+  office: 'work',
+  work: 'work',
+  home: 'home',
+};
+
 /** Conservative OCR suggestions for review. Unrecognized lines remain in the full scan. */
 export function readBusinessCard(text: string): ContactDraft {
   const draft: ContactDraft = {};
@@ -42,14 +53,15 @@ export function readBusinessCard(text: string): ContactDraft {
       continue;
     }
     if (emails || websites) continue;
-    const number = contactPhone(
-      line.replace(
-        /^(?:telephone|tel|phone|mobile|cell|fax|office|work|main|[tfmc])\s*[:.]?\s*/iu,
-        ''
-      )
-    );
-    if (number) (draft.phones ??= []).push(number);
-    else if (!draft.jobTitle && title.test(line)) draft.jobTitle = line;
+    const prefix = line.match(phonePrefix);
+    const number = contactPhone(line.slice(prefix?.[0].length ?? 0));
+    if (number) {
+      const type = prefix && phoneTypes[prefix[1].toLowerCase()];
+      const methods = (draft.methods ??= {});
+      (methods.phones ??= []).push(
+        type ? { value: number, types: [type] } : { value: number }
+      );
+    } else if (!draft.jobTitle && title.test(line)) draft.jobTitle = line;
     else if (!draft.company && organization.test(line)) draft.company = line;
     else if (
       !draft.firstName &&

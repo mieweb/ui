@@ -1,4 +1,4 @@
-import type { ContactDraft } from './contactDraft';
+import { getContactMethods, type ContactDraft } from './contactDraft';
 
 /** Supply only records and identifiers the current user can already read. */
 export interface DuplicateCandidate {
@@ -61,13 +61,13 @@ export function findContactDuplicates(
   now = Date.now()
 ): ContactDuplicate[] {
   const phones = new Set(
-    draft.phones
-      ?.map(phoneKey)
+    getContactMethods(draft, 'phones')
+      .map((method) => phoneKey(method.value))
       .filter((key): key is string => key !== undefined)
   );
   const emails = new Set(
-    draft.emails
-      ?.map(emailKey)
+    getContactMethods(draft, 'emails')
+      .map((method) => emailKey(method.value))
       .filter((key): key is string => key !== undefined)
   );
   const name = nameKey(

@@ -8,10 +8,18 @@ import {
   type ScanResult,
   type ContactDraft,
 } from './contactDraft';
-export { normalizeContactDraft } from './contactDraft';
+export {
+  normalizeContactDraft,
+  getContactMethods,
+  normalizeContactMethodValue,
+  MAX_CONTACT_ENTRIES,
+} from './contactDraft';
 export type {
   ContactDraft,
   ContactAddress,
+  ContactMethodField,
+  ContactMethod,
+  ContactMethodMetadata,
   ScanMode,
   ScanResult,
   ContactCaptureAdapter,

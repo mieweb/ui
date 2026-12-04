@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   parseScannedContact,
   normalizeContactDraft,
+  getContactMethods,
   type ScanMode,
   type ScanResult,
 } from './contactImport';
@@ -66,6 +67,88 @@ describe('contact QR suggestions', () => {
       company: 'Clinic',
     });
   });
+  it('keeps vCard types, ranked preference and grouped custom labels on the corresponding entries', () => {
+    const draft = draftForQr(
+      card([
+        'item1.TEL;TYPE="work,voice";PREF=2:tel:+16505550148',
+        'item2.X-ABLabel:After hours',
+        'ITEM2.TEL;TYPE=VOICE;TYPE=cell;PREF=1:tel:+16505550148',
+        'item1.X-ABLabel:_$!<Office>!$_',
+        'EMAIL;TYPE=work;PREF=3:ren@example.test',
+        'URL;TYPE=home:https://example.test',
+        'ADR;TYPE=home;PREF=1:PO Box 9;Unit 4;25 Marina St;Berkeley;CA;94710;US',
+      ])
+    );
+    expect(draft.methods).toEqual({
+      phones: [
+        {
+          value: '+16505550148',
+          types: ['work', 'voice'],
+          preference: 2,
+          label: 'Office',
+        },
+        {
+          value: '+16505550148',
+          types: ['voice', 'cell'],
+          preference: 1,
+          label: 'After hours',
+        },
+      ],
+      emails: [{ value: 'ren@example.test', types: ['work'], preference: 3 }],
+      urls: [{ value: 'https://example.test', types: ['home'] }],
+    });
+    expect(draft.phones).toEqual(['+16505550148']);
+    expect(draft.addresses).toEqual([
+      {
+        types: ['home'],
+        preference: 1,
+        poBox: 'PO Box 9',
+        extendedAddress: 'Unit 4',
+        street: '25 Marina St',
+        city: 'Berkeley',
+        state: 'CA',
+        postalCode: '94710',
+        country: 'US',
+      },
+    ]);
+    expect(normalizeContactDraft(draft)).toEqual(draft);
+  });
+  it.each([';ext=5555', '%3Bext%3D5555'])(
+    'preserves the extension, TYPE and PREF of a telephone URI (%s)',
+    (extension) => {
+      const draft = draftForQr(
+        card([
+          'TEL;VALUE=uri;PREF=1;TYPE="voice,home":tel:+1-555-555-5555' +
+            extension,
+        ])
+      );
+      expect(getContactMethods(draft, 'phones')).toEqual([
+        {
+          value: '+1-555-555-5555;ext=5555',
+          types: ['voice', 'home'],
+          preference: 1,
+        },
+      ]);
+    }
+  );
+  it('recognizes vCard 3 TYPE=pref and ignores unrelated parameters and unsupported type tokens', () => {
+    const draft = draftForQr(
+      card(
+        [
+          'TEL;TYPE=HOME,PREF,fax,HOME;X-OTHER="foo;TYPE=work:ignore":650-555-0148',
+          'EMAIL;TYPE="work:voice";PREF=101:ren@example.test',
+        ],
+        '3.0'
+      )
+    );
+    expect(getContactMethods(draft, 'phones')).toEqual([
+      { value: '650-555-0148', types: ['home', 'fax'], preference: 1 },
+    ]);
+    expect(getContactMethods(draft, 'emails')).toEqual([
+      { value: 'ren@example.test' },
+    ]);
+    expect(draft.methods?.emails).toBeUndefined();
+  });
   it.each([
     ['tel:%2B16505550148', { phones: ['+16505550148'] }],
     ['mailto:ren%40example.test', { emails: ['ren@example.test'] }],
@@ -77,7 +160,9 @@ describe('contact QR suggestions', () => {
     card(['FN;ENCODING=QUOTED-PRINTABLE:Ren']),
     card(['FN:Ren\\Q']),
     card(['FN:Ren']) + '\n' + card(['FN:Ada']),
-    'tel:+16505550148;ext=321',
+    'tel:+16505550148;phone-context=example.test',
+    'tel:+16505550148%3Bext%3Dnot-numeric',
+    'tel:+16505550148;ext=9;other=1',
     'mailto:r@example.test?subject=test',
     'BEGIN:VEVENT\nSUMMARY:Meeting\nEND:VEVENT',
     'https://example.test/sample.vcf',
@@ -187,6 +272,18 @@ describe('license and business card suggestions', () => {
       );
     }
   });
+  it('preserves phone types printed on a business card while keeping unlabelled lines untyped', () => {
+    const draft = parseScannedContact('businessCard', {
+      status: 'captured',
+      kind: 'text',
+      value: 'Mobile: 650-555-0148\nFax: 650-555-0149\n650-555-0150',
+    });
+    expect(getContactMethods(draft, 'phones')).toEqual([
+      { value: '650-555-0148', types: ['cell'] },
+      { value: '650-555-0149', types: ['fax'] },
+      { value: '650-555-0150' },
+    ]);
+  });
   it('suggests editable contact fields from OCR with a trailing city, region and postal code', () => {
     const raw =
       'Harbor Clinic\nRen Yamamoto\nNurse manager\nTel: 650-555-0148\nren@example.test\nwww.example.test\n25 Marina Street\nBerkeley, CA 94710\nUSA\nBadge 555010101';
@@ -249,6 +346,62 @@ describe('capture and editor boundaries', () => {
     expect(() => draftForQr(card(['NOTE:no mappable fields']))).toThrow(
       'scanNoContactDetails'
     );
+  });
+  it('reads legacy arrays, preserves edits and clears removed rows even when flat values exist', () => {
+    expect(getContactMethods({ phones: ['650-555-0148'] }, 'phones')).toEqual([
+      { value: '650-555-0148' },
+    ]);
+    const draft = normalizeContactDraft({
+      phones: ['650-555-0148'],
+      emails: ['old@example.test'],
+      methods: {
+        phones: [],
+        emails: [
+          {
+            value: ' new@example.test ',
+            types: ['WORK', 'work', 'not a type'],
+            label: ' New label ',
+            preference: 2,
+            uid: 'private',
+          },
+          { value: 'bad', label: 'orphaned label' },
+        ],
+      },
+      addresses: [
+        { label: 'orphaned label', preference: 1 },
+        { poBox: '9', types: ['HOME'], preference: 0, uid: 'private' },
+      ],
+    });
+    expect(draft).toEqual({
+      emails: ['new@example.test'],
+      methods: {
+        emails: [
+          {
+            value: 'new@example.test',
+            types: ['work'],
+            label: 'New label',
+            preference: 2,
+          },
+        ],
+      },
+      addresses: [{ poBox: '9', types: ['home'] }],
+    });
+  });
+  it('applies the field limit to labeled rows and rejects invalid types, ranks and labels', () => {
+    const phones = Array.from({ length: 9 }, (_, i) => ({
+      value: '650-555-014' + i,
+      types: ['bad label'],
+      preference: 101,
+      label: 'x'.repeat(101),
+    }));
+    const draft = normalizeContactDraft({ methods: { phones } });
+    expect(getContactMethods(draft, 'phones')).toHaveLength(8);
+    expect(draft.methods).toBeUndefined();
+    expect(
+      normalizeContactDraft({
+        methods: { phones: [{ label: 'only a label' }] },
+      })
+    ).toEqual({});
   });
   it('preserves full text, including unknown fields, with controls visible in optional Notes', () => {
     const raw = 'line\nnext\r\t\u202e\u{e0001}';
