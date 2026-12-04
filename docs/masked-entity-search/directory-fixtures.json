@@ -1,0 +1,1396 @@
+{
+  "contacts": [
+    {
+      "realm": "personal",
+      "source": "Mock device contacts",
+      "firstName": "Rachel",
+      "lastName": "Green",
+      "createdAt": "2026-07-01T00:00:00.000Z",
+      "modifiedAt": "2026-07-01T00:00:00.000Z",
+      "initials": "RG",
+      "phone": "+1 317-555-0100",
+      "email": "rachel.green@example.com",
+      "memories": [],
+      "policy": {
+        "exportAllowed": true,
+        "cacheAllowed": true
+      },
+      "id": "personal-rachel",
+      "name": "Rachel Green",
+      "photo": "/portraits/personal-rachel.jpg",
+      "role": "Friends"
+    },
+    {
+      "realm": "personal",
+      "source": "Mock device contacts",
+      "firstName": "Monica",
+      "lastName": "Geller",
+      "createdAt": "2026-07-08T00:00:00.000Z",
+      "modifiedAt": "2026-07-19T00:00:00.000Z",
+      "initials": "MG",
+      "phone": "+1 317-555-0101",
+      "email": "monica.geller@example.com",
+      "memories": [],
+      "policy": {
+        "exportAllowed": true,
+        "cacheAllowed": true
+      },
+      "id": "personal-monica",
+      "name": "Monica Geller",
+      "photo": "/portraits/personal-monica.jpg",
+      "role": "Friends"
+    },
+    {
+      "realm": "personal",
+      "source": "Mock device contacts",
+      "firstName": "Phoebe",
+      "lastName": "Buffay",
+      "createdAt": "2026-07-15T00:00:00.000Z",
+      "modifiedAt": "2026-08-06T00:00:00.000Z",
+      "initials": "PB",
+      "phone": "+1 317-555-0102",
+      "email": "phoebe.buffay@example.com",
+      "memories": [],
+      "policy": {
+        "exportAllowed": true,
+        "cacheAllowed": true
+      },
+      "id": "personal-phoebe",
+      "name": "Phoebe Buffay",
+      "photo": "/portraits/personal-phoebe.jpg",
+      "role": "Friends"
+    },
+    {
+      "realm": "personal",
+      "source": "Mock device contacts",
+      "firstName": "Joey",
+      "lastName": "Tribbiani",
+      "createdAt": "2026-07-22T00:00:00.000Z",
+      "modifiedAt": "2026-07-25T00:00:00.000Z",
+      "initials": "JT",
+      "phone": "+1 317-555-0103",
+      "email": "joey.tribbiani@example.com",
+      "memories": [],
+      "policy": {
+        "exportAllowed": true,
+        "cacheAllowed": true
+      },
+      "id": "personal-joey",
+      "name": "Joey Tribbiani",
+      "photo": "/portraits/personal-joey.jpg",
+      "role": "Friends"
+    },
+    {
+      "realm": "personal",
+      "source": "Mock device contacts",
+      "firstName": "Chandler",
+      "lastName": "Bing",
+      "createdAt": "2026-07-29T00:00:00.000Z",
+      "modifiedAt": "2026-08-12T00:00:00.000Z",
+      "initials": "CB",
+      "phone": "+1 317-555-0104",
+      "email": "chandler.bing@example.com",
+      "memories": [],
+      "policy": {
+        "exportAllowed": true,
+        "cacheAllowed": true
+      },
+      "id": "personal-chandler",
+      "name": "Chandler Bing",
+      "photo": "/portraits/personal-chandler.jpg",
+      "role": "Friends"
+    },
+    {
+      "realm": "personal",
+      "source": "Mock device contacts",
+      "firstName": "Ross",
+      "lastName": "Geller",
+      "createdAt": "2026-08-05T00:00:00.000Z",
+      "modifiedAt": "2026-08-30T00:00:00.000Z",
+      "initials": "RG",
+      "phone": "+1 317-555-0105",
+      "email": "ross.geller@example.com",
+      "memories": [],
+      "policy": {
+        "exportAllowed": true,
+        "cacheAllowed": true
+      },
+      "id": "personal-ross",
+      "name": "Ross Geller",
+      "photo": "/portraits/personal-ross.jpg",
+      "role": "Friends"
+    },
+    {
+      "realm": "personal",
+      "source": "Mock device contacts",
+      "firstName": "Claire",
+      "lastName": "Dunphy",
+      "createdAt": "2026-08-12T00:00:00.000Z",
+      "modifiedAt": "2026-08-18T00:00:00.000Z",
+      "initials": "CD",
+      "phone": "+1 317-555-0106",
+      "email": "claire.dunphy@example.com",
+      "memories": [],
+      "policy": {
+        "exportAllowed": true,
+        "cacheAllowed": true
+      },
+      "id": "personal-claire",
+      "name": "Claire Dunphy",
+      "photo": "/portraits/personal-claire.jpg",
+      "role": "Modern Family"
+    },
+    {
+      "realm": "personal",
+      "source": "Mock device contacts",
+      "firstName": "Phil",
+      "lastName": "Dunphy",
+      "createdAt": "2026-08-19T00:00:00.000Z",
+      "modifiedAt": "2026-09-05T00:00:00.000Z",
+      "initials": "PD",
+      "phone": "+1 317-555-0107",
+      "email": "phil.dunphy@example.com",
+      "memories": [],
+      "policy": {
+        "exportAllowed": true,
+        "cacheAllowed": true
+      },
+      "id": "personal-phil",
+      "name": "Phil Dunphy",
+      "photo": "/portraits/personal-phil.jpg",
+      "role": "Modern Family"
+    },
+    {
+      "realm": "personal",
+      "source": "Mock device contacts",
+      "firstName": "Gloria",
+      "lastName": "Pritchett",
+      "createdAt": "2026-08-26T00:00:00.000Z",
+      "modifiedAt": "2026-09-23T00:00:00.000Z",
+      "initials": "GP",
+      "phone": "+1 317-555-0108",
+      "email": "gloria.pritchett@example.com",
+      "memories": [],
+      "policy": {
+        "exportAllowed": true,
+        "cacheAllowed": true
+      },
+      "id": "personal-gloria",
+      "name": "Gloria Pritchett",
+      "photo": "/portraits/personal-gloria.jpg",
+      "role": "Modern Family"
+    },
+    {
+      "realm": "personal",
+      "source": "Mock device contacts",
+      "firstName": "Jay",
+      "lastName": "Pritchett",
+      "createdAt": "2026-09-02T00:00:00.000Z",
+      "modifiedAt": "2026-09-11T00:00:00.000Z",
+      "initials": "JP",
+      "phone": "+1 317-555-0109",
+      "email": "jay.pritchett@example.com",
+      "memories": [],
+      "policy": {
+        "exportAllowed": true,
+        "cacheAllowed": true
+      },
+      "id": "personal-jay",
+      "name": "Jay Pritchett",
+      "photo": "/portraits/personal-jay.jpg",
+      "role": "Modern Family"
+    },
+    {
+      "realm": "personal",
+      "source": "Mock device contacts",
+      "firstName": "Mitchell",
+      "lastName": "Pritchett",
+      "createdAt": "2026-09-09T00:00:00.000Z",
+      "modifiedAt": "2026-09-29T00:00:00.000Z",
+      "initials": "MP",
+      "phone": "+1 317-555-0110",
+      "email": "mitchell.pritchett@example.com",
+      "memories": [],
+      "policy": {
+        "exportAllowed": true,
+        "cacheAllowed": true
+      },
+      "id": "personal-mitchell",
+      "name": "Mitchell Pritchett",
+      "photo": "/portraits/personal-mitchell.jpg",
+      "role": "Modern Family"
+    },
+    {
+      "realm": "personal",
+      "source": "Mock device contacts",
+      "firstName": "Cameron",
+      "lastName": "Tucker",
+      "createdAt": "2026-09-16T00:00:00.000Z",
+      "modifiedAt": "2026-09-17T00:00:00.000Z",
+      "initials": "CT",
+      "phone": "+1 317-555-0111",
+      "email": "cameron.tucker@example.com",
+      "memories": [],
+      "policy": {
+        "exportAllowed": true,
+        "cacheAllowed": true
+      },
+      "id": "personal-cameron",
+      "name": "Cameron Tucker",
+      "photo": "/portraits/personal-cameron.jpg",
+      "role": "Modern Family"
+    },
+    {
+      "realm": "company",
+      "source": "Mock company directory",
+      "firstName": "Michael",
+      "lastName": "Scott",
+      "company": "Dunder Mifflin",
+      "createdAt": "2026-09-23T00:00:00.000Z",
+      "modifiedAt": "2026-10-05T00:00:00.000Z",
+      "initials": "MS",
+      "phone": "+1 317-555-0120",
+      "email": "michael.scott@example.com",
+      "memories": [
+        {
+          "id": "memory-michael-1",
+          "type": "preference",
+          "value": "Prefers a quick call before meetings.",
+          "timestamp": "2026-11-15T09:00:00Z",
+          "source": "Demo user",
+          "sharing": "personal"
+        }
+      ],
+      "policy": {
+        "exportAllowed": true,
+        "cacheAllowed": true
+      },
+      "id": "company-michael",
+      "name": "Michael Scott",
+      "photo": "/portraits/company-michael.jpg",
+      "role": "Regional Manager"
+    },
+    {
+      "realm": "company",
+      "source": "Mock company directory",
+      "firstName": "Jim",
+      "lastName": "Halpert",
+      "company": "Dunder Mifflin",
+      "createdAt": "2026-07-03T00:00:00.000Z",
+      "modifiedAt": "2026-07-26T00:00:00.000Z",
+      "initials": "JH",
+      "phone": "+1 317-555-0121",
+      "email": "jim.halpert@example.com",
+      "memories": [],
+      "policy": {
+        "exportAllowed": true,
+        "cacheAllowed": true
+      },
+      "id": "company-jim",
+      "name": "Jim Halpert",
+      "photo": "/portraits/company-jim.jpg",
+      "role": "Sales · Co-manager",
+      "managerId": "company-michael"
+    },
+    {
+      "realm": "company",
+      "source": "Mock company directory",
+      "firstName": "Dwight",
+      "lastName": "Schrute",
+      "company": "Dunder Mifflin",
+      "createdAt": "2026-07-10T00:00:00.000Z",
+      "modifiedAt": "2026-07-14T00:00:00.000Z",
+      "initials": "DS",
+      "phone": "+1 317-555-0122",
+      "email": "dwight.schrute@example.com",
+      "memories": [],
+      "policy": {
+        "exportAllowed": true,
+        "cacheAllowed": true
+      },
+      "id": "company-dwight",
+      "name": "Dwight Schrute",
+      "photo": "/portraits/company-dwight.jpg",
+      "role": "Sales · Assistant to the Regional Manager",
+      "managerId": "company-michael"
+    },
+    {
+      "realm": "company",
+      "source": "Mock company directory",
+      "firstName": "Pam",
+      "lastName": "Beesly",
+      "company": "Dunder Mifflin",
+      "createdAt": "2026-07-17T00:00:00.000Z",
+      "modifiedAt": "2026-08-01T00:00:00.000Z",
+      "initials": "PB",
+      "phone": "+1 317-555-0123",
+      "email": "pam.beesly@example.com",
+      "memories": [],
+      "policy": {
+        "exportAllowed": true,
+        "cacheAllowed": true
+      },
+      "id": "company-pam",
+      "name": "Pam Beesly",
+      "photo": "/portraits/company-pam.jpg",
+      "role": "Office Administrator",
+      "managerId": "company-michael"
+    },
+    {
+      "realm": "company",
+      "source": "Mock company directory",
+      "firstName": "Angela",
+      "lastName": "Martin",
+      "company": "Dunder Mifflin",
+      "createdAt": "2026-07-24T00:00:00.000Z",
+      "modifiedAt": "2026-08-19T00:00:00.000Z",
+      "initials": "AM",
+      "phone": "+1 317-555-0124",
+      "email": "angela.martin@example.com",
+      "memories": [],
+      "policy": {
+        "exportAllowed": true,
+        "cacheAllowed": true
+      },
+      "id": "company-angela",
+      "name": "Angela Martin",
+      "photo": "/portraits/company-angela.jpg",
+      "role": "Head of Accounting",
+      "managerId": "company-michael"
+    },
+    {
+      "realm": "company",
+      "source": "Mock company directory",
+      "firstName": "Oscar",
+      "lastName": "Martinez",
+      "company": "Dunder Mifflin",
+      "createdAt": "2026-07-31T00:00:00.000Z",
+      "modifiedAt": "2026-08-07T00:00:00.000Z",
+      "initials": "OM",
+      "phone": "+1 317-555-0125",
+      "email": "oscar.martinez@example.com",
+      "memories": [],
+      "policy": {
+        "exportAllowed": true,
+        "cacheAllowed": true
+      },
+      "id": "company-oscar",
+      "name": "Oscar Martinez",
+      "photo": "/portraits/company-oscar.jpg",
+      "role": "Accounting",
+      "managerId": "company-angela"
+    },
+    {
+      "realm": "company",
+      "source": "Mock company directory",
+      "firstName": "Kevin",
+      "lastName": "Malone",
+      "company": "Dunder Mifflin",
+      "createdAt": "2026-08-07T00:00:00.000Z",
+      "modifiedAt": "2026-08-25T00:00:00.000Z",
+      "initials": "KM",
+      "phone": "+1 317-555-0126",
+      "email": "kevin.malone@example.com",
+      "memories": [],
+      "policy": {
+        "exportAllowed": true,
+        "cacheAllowed": true
+      },
+      "id": "company-kevin",
+      "name": "Kevin Malone",
+      "photo": "/portraits/company-kevin.jpg",
+      "role": "Accounting",
+      "managerId": "company-angela"
+    },
+    {
+      "realm": "company",
+      "source": "Mock company directory",
+      "firstName": "Stanley",
+      "lastName": "Hudson",
+      "company": "Dunder Mifflin",
+      "createdAt": "2026-08-14T00:00:00.000Z",
+      "modifiedAt": "2026-09-12T00:00:00.000Z",
+      "initials": "SH",
+      "phone": "+1 317-555-0127",
+      "email": "stanley.hudson@example.com",
+      "memories": [],
+      "policy": {
+        "exportAllowed": true,
+        "cacheAllowed": true
+      },
+      "id": "company-stanley",
+      "name": "Stanley Hudson",
+      "photo": "/portraits/company-stanley.jpg",
+      "role": "Sales",
+      "managerId": "company-jim"
+    },
+    {
+      "realm": "company",
+      "source": "Mock company directory",
+      "firstName": "Phyllis",
+      "lastName": "Vance",
+      "company": "Dunder Mifflin",
+      "createdAt": "2026-08-21T00:00:00.000Z",
+      "modifiedAt": "2026-08-31T00:00:00.000Z",
+      "initials": "PV",
+      "phone": "+1 317-555-0128",
+      "email": "phyllis.vance@example.com",
+      "memories": [],
+      "policy": {
+        "exportAllowed": true,
+        "cacheAllowed": true
+      },
+      "id": "company-phyllis",
+      "name": "Phyllis Vance",
+      "photo": "/portraits/company-phyllis.jpg",
+      "role": "Sales",
+      "managerId": "company-jim"
+    },
+    {
+      "realm": "company",
+      "source": "Mock company directory",
+      "firstName": "Andy",
+      "lastName": "Bernard",
+      "company": "Dunder Mifflin",
+      "createdAt": "2026-08-28T00:00:00.000Z",
+      "modifiedAt": "2026-09-18T00:00:00.000Z",
+      "initials": "AB",
+      "phone": "+1 317-555-0129",
+      "email": "andy.bernard@example.com",
+      "memories": [],
+      "policy": {
+        "exportAllowed": true,
+        "cacheAllowed": true
+      },
+      "id": "company-andy",
+      "name": "Andy Bernard",
+      "photo": "/portraits/company-andy.jpg",
+      "role": "Sales",
+      "managerId": "company-jim"
+    },
+    {
+      "realm": "company",
+      "source": "Mock company directory",
+      "firstName": "Toby",
+      "lastName": "Flenderson",
+      "company": "Dunder Mifflin",
+      "createdAt": "2026-09-04T00:00:00.000Z",
+      "modifiedAt": "2026-09-06T00:00:00.000Z",
+      "initials": "TF",
+      "phone": "+1 317-555-0130",
+      "email": "toby.flenderson@example.com",
+      "memories": [],
+      "policy": {
+        "exportAllowed": true,
+        "cacheAllowed": true
+      },
+      "id": "company-toby",
+      "name": "Toby Flenderson",
+      "photo": "/portraits/company-toby.jpg",
+      "role": "Human Resources · Directory Steward",
+      "managerId": "company-michael"
+    },
+    {
+      "realm": "company",
+      "source": "Mock company directory",
+      "firstName": "Darryl",
+      "lastName": "Philbin",
+      "company": "Dunder Mifflin",
+      "createdAt": "2026-09-11T00:00:00.000Z",
+      "modifiedAt": "2026-09-24T00:00:00.000Z",
+      "initials": "DP",
+      "phone": "+1 317-555-0131",
+      "email": "darryl.philbin@example.com",
+      "memories": [],
+      "policy": {
+        "exportAllowed": true,
+        "cacheAllowed": true
+      },
+      "id": "company-darryl",
+      "name": "Darryl Philbin",
+      "photo": "/portraits/company-darryl.jpg",
+      "role": "Warehouse Manager",
+      "managerId": "company-michael"
+    },
+    {
+      "realm": "protected",
+      "source": "Mock Enterprise Health",
+      "firstName": "Doug",
+      "lastName": "Horner",
+      "createdAt": "2026-09-18T00:00:00.000Z",
+      "modifiedAt": "2026-10-12T00:00:00.000Z",
+      "initials": "DH",
+      "phone": "+1 317-555-0140",
+      "email": "doug.horner@example.com",
+      "memories": [],
+      "relationshipPrincipalId": "demo-care-user",
+      "policy": {
+        "exportAllowed": true,
+        "cacheAllowed": true
+      },
+      "id": "protected-001",
+      "partitionIds": ["country-us"],
+      "photo": "/portraits/protected-001.jpg",
+      "name": "Doug Horner",
+      "role": "Fictional demo patient",
+      "age": 48,
+      "appointment": "Monday 09:00",
+      "complaint": "Back pain",
+      "relationship": "appointment"
+    },
+    {
+      "realm": "protected",
+      "source": "Mock Enterprise Health",
+      "firstName": "Avery",
+      "lastName": "Reed",
+      "createdAt": "2026-09-25T00:00:00.000Z",
+      "modifiedAt": "2026-09-30T00:00:00.000Z",
+      "initials": "AR",
+      "phone": "+1 317-555-0141",
+      "email": "avery.reed@example.com",
+      "memories": [],
+      "relationshipPrincipalId": "demo-care-user",
+      "policy": {
+        "exportAllowed": true,
+        "cacheAllowed": false
+      },
+      "id": "protected-002",
+      "partitionIds": ["country-us"],
+      "photo": "/portraits/protected-002.jpg",
+      "name": "Avery Reed",
+      "role": "Fictional demo patient",
+      "age": 34,
+      "appointment": "Monday 09:30",
+      "complaint": "Back pain",
+      "relationship": "appointment"
+    },
+    {
+      "realm": "protected",
+      "source": "Mock Enterprise Health",
+      "firstName": "Jordan",
+      "lastName": "Ellis",
+      "createdAt": "2026-07-05T00:00:00.000Z",
+      "modifiedAt": "2026-07-21T00:00:00.000Z",
+      "initials": "JE",
+      "phone": "+1 317-555-0142",
+      "email": "jordan.ellis@example.com",
+      "memories": [],
+      "relationshipPrincipalId": "demo-care-user",
+      "policy": {
+        "exportAllowed": true,
+        "cacheAllowed": false
+      },
+      "id": "protected-003",
+      "partitionIds": ["country-gb"],
+      "photo": "/portraits/protected-003.jpg",
+      "name": "Jordan Ellis",
+      "role": "Fictional demo patient",
+      "age": 57,
+      "appointment": "Monday 10:00",
+      "complaint": "Follow-up visit",
+      "relationship": "encounter"
+    },
+    {
+      "realm": "protected",
+      "source": "Mock Enterprise Health",
+      "firstName": "Morgan",
+      "lastName": "Blake",
+      "createdAt": "2026-07-12T00:00:00.000Z",
+      "modifiedAt": "2026-08-08T00:00:00.000Z",
+      "initials": "MB",
+      "phone": "+1 317-555-0143",
+      "email": "morgan.blake@example.com",
+      "memories": [],
+      "relationshipPrincipalId": "demo-care-user",
+      "policy": {
+        "exportAllowed": true,
+        "cacheAllowed": false
+      },
+      "id": "protected-004",
+      "partitionIds": ["country-au"],
+      "photo": "/portraits/protected-004.jpg",
+      "name": "Morgan Blake",
+      "role": "Fictional demo patient",
+      "age": 42,
+      "appointment": "Monday 10:30",
+      "complaint": "Shoulder discomfort",
+      "relationship": "appointment"
+    },
+    {
+      "realm": "protected",
+      "source": "Mock Enterprise Health",
+      "firstName": "Taylor",
+      "lastName": "Brooks",
+      "createdAt": "2026-07-19T00:00:00.000Z",
+      "modifiedAt": "2026-07-27T00:00:00.000Z",
+      "initials": "TB",
+      "phone": "+1 317-555-0144",
+      "email": "taylor.brooks@example.com",
+      "memories": [],
+      "relationshipPrincipalId": "demo-care-user",
+      "policy": {
+        "exportAllowed": true,
+        "cacheAllowed": false
+      },
+      "id": "protected-005",
+      "partitionIds": ["country-de"],
+      "photo": "/portraits/protected-005.jpg",
+      "name": "Taylor Brooks",
+      "role": "Fictional demo patient",
+      "age": 29,
+      "appointment": "Monday 11:00",
+      "complaint": "Headache",
+      "relationship": "onCall"
+    },
+    {
+      "realm": "protected",
+      "source": "Mock Enterprise Health",
+      "firstName": "Casey",
+      "lastName": "Morgan",
+      "createdAt": "2026-07-26T00:00:00.000Z",
+      "modifiedAt": "2026-08-14T00:00:00.000Z",
+      "initials": "CM",
+      "phone": "+1 317-555-0145",
+      "email": "casey.morgan@example.com",
+      "memories": [],
+      "relationshipPrincipalId": "demo-care-user",
+      "policy": {
+        "exportAllowed": false,
+        "cacheAllowed": false
+      },
+      "id": "protected-006",
+      "partitionIds": ["country-de"],
+      "photo": "/portraits/protected-006.jpg",
+      "name": "Casey Morgan",
+      "role": "Fictional demo patient",
+      "age": 63,
+      "appointment": "Monday 11:30",
+      "complaint": "Follow-up visit",
+      "relationship": "appointment"
+    },
+    {
+      "realm": "protected",
+      "source": "Mock Enterprise Health",
+      "firstName": "Riley",
+      "lastName": "Chen",
+      "createdAt": "2026-08-02T00:00:00.000Z",
+      "modifiedAt": "2026-08-02T00:00:00.000Z",
+      "initials": "RC",
+      "phone": "+1 317-555-0146",
+      "email": "riley.chen@example.com",
+      "memories": [],
+      "relationshipPrincipalId": "demo-care-user",
+      "policy": {
+        "exportAllowed": true,
+        "cacheAllowed": false
+      },
+      "id": "protected-007",
+      "partitionIds": ["country-gb"],
+      "photo": "/portraits/protected-007.jpg",
+      "name": "Riley Chen",
+      "role": "Fictional demo patient",
+      "age": 38,
+      "appointment": "Tuesday 09:00",
+      "complaint": "Back pain",
+      "relationship": "appointment"
+    },
+    {
+      "realm": "protected",
+      "source": "Mock Enterprise Health",
+      "firstName": "Quinn",
+      "lastName": "Parker",
+      "createdAt": "2026-08-09T00:00:00.000Z",
+      "modifiedAt": "2026-08-20T00:00:00.000Z",
+      "initials": "QP",
+      "phone": "+1 317-555-0147",
+      "email": "quinn.parker@example.com",
+      "memories": [],
+      "relationshipPrincipalId": "demo-care-user",
+      "policy": {
+        "exportAllowed": true,
+        "cacheAllowed": false
+      },
+      "id": "protected-008",
+      "partitionIds": ["country-au"],
+      "photo": "/portraits/protected-008.jpg",
+      "name": "Quinn Parker",
+      "role": "Fictional demo patient",
+      "age": 51,
+      "appointment": "Tuesday 10:00",
+      "complaint": "Annual review",
+      "relationship": "encounter"
+    },
+    {
+      "realm": "protected",
+      "source": "Mock Enterprise Health",
+      "firstName": "Sage",
+      "lastName": "Rivera",
+      "createdAt": "2026-08-16T00:00:00.000Z",
+      "modifiedAt": "2026-09-07T00:00:00.000Z",
+      "initials": "SR",
+      "phone": "+1 317-555-0148",
+      "email": "sage.rivera@example.com",
+      "memories": [],
+      "relationshipPrincipalId": "demo-care-user",
+      "policy": {
+        "exportAllowed": true,
+        "cacheAllowed": false
+      },
+      "id": "protected-009",
+      "partitionIds": ["country-de"],
+      "photo": "/portraits/protected-009.jpg",
+      "name": "Sage Rivera",
+      "role": "Fictional demo patient",
+      "age": 46,
+      "appointment": "Tuesday 11:00",
+      "complaint": "Follow-up visit",
+      "relationship": "onCall"
+    },
+    {
+      "realm": "protected",
+      "source": "Mock Enterprise Health",
+      "firstName": "Alex",
+      "lastName": "Patel",
+      "createdAt": "2026-08-23T00:00:00.000Z",
+      "modifiedAt": "2026-08-26T00:00:00.000Z",
+      "initials": "AP",
+      "phone": "+1 317-555-0149",
+      "email": "alex.patel@example.com",
+      "memories": [],
+      "relationshipPrincipalId": "demo-care-user",
+      "policy": {
+        "exportAllowed": true,
+        "cacheAllowed": false
+      },
+      "id": "protected-010",
+      "partitionIds": ["country-us"],
+      "photo": "/portraits/protected-010.jpg",
+      "name": "Alex Patel",
+      "role": "Fictional demo patient",
+      "age": 36,
+      "complaint": "Restricted clinical context",
+      "relationship": null
+    },
+    {
+      "realm": "protected",
+      "source": "Mock Enterprise Health",
+      "firstName": "Drew",
+      "lastName": "Wilson",
+      "createdAt": "2026-08-30T00:00:00.000Z",
+      "modifiedAt": "2026-09-13T00:00:00.000Z",
+      "initials": "DW",
+      "phone": "+1 317-555-0150",
+      "email": "drew.wilson@example.com",
+      "memories": [],
+      "relationshipPrincipalId": "demo-care-user",
+      "policy": {
+        "exportAllowed": true,
+        "cacheAllowed": false
+      },
+      "id": "protected-011",
+      "partitionIds": ["country-gb"],
+      "photo": "/portraits/protected-011.jpg",
+      "name": "Drew Wilson",
+      "role": "Fictional demo patient",
+      "age": 55,
+      "complaint": "Restricted clinical context",
+      "relationship": null
+    },
+    {
+      "realm": "protected",
+      "source": "Mock Enterprise Health",
+      "firstName": "Sam",
+      "lastName": "Carter",
+      "createdAt": "2026-09-06T00:00:00.000Z",
+      "modifiedAt": "2026-10-01T00:00:00.000Z",
+      "initials": "SC",
+      "phone": "+1 317-555-0151",
+      "email": "sam.carter@example.com",
+      "memories": [],
+      "relationshipPrincipalId": "demo-care-user",
+      "policy": {
+        "exportAllowed": true,
+        "cacheAllowed": false
+      },
+      "id": "protected-012",
+      "partitionIds": ["country-au"],
+      "photo": "/portraits/protected-012.jpg",
+      "name": "Sam Carter",
+      "role": "Fictional demo patient",
+      "age": 44,
+      "complaint": "Restricted clinical context",
+      "relationship": null
+    }
+  ],
+  "documents": [
+    {
+      "id": "protected-001-appointment",
+      "contactId": "protected-001",
+      "titleKey": "docAppointmentTitle",
+      "bodyKey": "docAppointmentBody",
+      "allowedRoles": ["clinician", "coordinator"],
+      "relationshipRequired": false
+    },
+    {
+      "id": "protected-001-care-plan",
+      "contactId": "protected-001",
+      "titleKey": "docCarePlanTitle",
+      "bodyKey": "docCarePlanBody",
+      "allowedRoles": ["clinician"],
+      "relationshipRequired": true
+    },
+    {
+      "id": "protected-001-audit",
+      "contactId": "protected-001",
+      "titleKey": "docAuditTitle",
+      "bodyKey": "docAuditBody",
+      "allowedRoles": ["auditor"],
+      "relationshipRequired": false
+    },
+    {
+      "id": "protected-002-appointment",
+      "contactId": "protected-002",
+      "titleKey": "docAppointmentTitle",
+      "bodyKey": "docAppointmentBody",
+      "allowedRoles": ["clinician", "coordinator"],
+      "relationshipRequired": false
+    },
+    {
+      "id": "protected-002-care-plan",
+      "contactId": "protected-002",
+      "titleKey": "docCarePlanTitle",
+      "bodyKey": "docCarePlanBody",
+      "allowedRoles": ["clinician"],
+      "relationshipRequired": true
+    },
+    {
+      "id": "protected-002-audit",
+      "contactId": "protected-002",
+      "titleKey": "docAuditTitle",
+      "bodyKey": "docAuditBody",
+      "allowedRoles": ["auditor"],
+      "relationshipRequired": false
+    },
+    {
+      "id": "protected-003-appointment",
+      "contactId": "protected-003",
+      "titleKey": "docAppointmentTitle",
+      "bodyKey": "docAppointmentBody",
+      "allowedRoles": ["clinician", "coordinator"],
+      "relationshipRequired": false
+    },
+    {
+      "id": "protected-003-care-plan",
+      "contactId": "protected-003",
+      "titleKey": "docCarePlanTitle",
+      "bodyKey": "docCarePlanBody",
+      "allowedRoles": ["clinician"],
+      "relationshipRequired": true
+    },
+    {
+      "id": "protected-003-audit",
+      "contactId": "protected-003",
+      "titleKey": "docAuditTitle",
+      "bodyKey": "docAuditBody",
+      "allowedRoles": ["auditor"],
+      "relationshipRequired": false
+    },
+    {
+      "id": "protected-004-appointment",
+      "contactId": "protected-004",
+      "titleKey": "docAppointmentTitle",
+      "bodyKey": "docAppointmentBody",
+      "allowedRoles": ["clinician", "coordinator"],
+      "relationshipRequired": false
+    },
+    {
+      "id": "protected-004-care-plan",
+      "contactId": "protected-004",
+      "titleKey": "docCarePlanTitle",
+      "bodyKey": "docCarePlanBody",
+      "allowedRoles": ["clinician"],
+      "relationshipRequired": true
+    },
+    {
+      "id": "protected-004-audit",
+      "contactId": "protected-004",
+      "titleKey": "docAuditTitle",
+      "bodyKey": "docAuditBody",
+      "allowedRoles": ["auditor"],
+      "relationshipRequired": false
+    },
+    {
+      "id": "protected-005-appointment",
+      "contactId": "protected-005",
+      "titleKey": "docAppointmentTitle",
+      "bodyKey": "docAppointmentBody",
+      "allowedRoles": ["clinician", "coordinator"],
+      "relationshipRequired": false
+    },
+    {
+      "id": "protected-005-care-plan",
+      "contactId": "protected-005",
+      "titleKey": "docCarePlanTitle",
+      "bodyKey": "docCarePlanBody",
+      "allowedRoles": ["clinician"],
+      "relationshipRequired": true
+    },
+    {
+      "id": "protected-005-audit",
+      "contactId": "protected-005",
+      "titleKey": "docAuditTitle",
+      "bodyKey": "docAuditBody",
+      "allowedRoles": ["auditor"],
+      "relationshipRequired": false
+    },
+    {
+      "id": "protected-006-appointment",
+      "contactId": "protected-006",
+      "titleKey": "docAppointmentTitle",
+      "bodyKey": "docAppointmentBody",
+      "allowedRoles": ["clinician", "coordinator"],
+      "relationshipRequired": false
+    },
+    {
+      "id": "protected-006-care-plan",
+      "contactId": "protected-006",
+      "titleKey": "docCarePlanTitle",
+      "bodyKey": "docCarePlanBody",
+      "allowedRoles": ["clinician"],
+      "relationshipRequired": true
+    },
+    {
+      "id": "protected-006-audit",
+      "contactId": "protected-006",
+      "titleKey": "docAuditTitle",
+      "bodyKey": "docAuditBody",
+      "allowedRoles": ["auditor"],
+      "relationshipRequired": false
+    },
+    {
+      "id": "protected-007-appointment",
+      "contactId": "protected-007",
+      "titleKey": "docAppointmentTitle",
+      "bodyKey": "docAppointmentBody",
+      "allowedRoles": ["clinician", "coordinator"],
+      "relationshipRequired": false
+    },
+    {
+      "id": "protected-007-care-plan",
+      "contactId": "protected-007",
+      "titleKey": "docCarePlanTitle",
+      "bodyKey": "docCarePlanBody",
+      "allowedRoles": ["clinician"],
+      "relationshipRequired": true
+    },
+    {
+      "id": "protected-007-audit",
+      "contactId": "protected-007",
+      "titleKey": "docAuditTitle",
+      "bodyKey": "docAuditBody",
+      "allowedRoles": ["auditor"],
+      "relationshipRequired": false
+    },
+    {
+      "id": "protected-008-appointment",
+      "contactId": "protected-008",
+      "titleKey": "docAppointmentTitle",
+      "bodyKey": "docAppointmentBody",
+      "allowedRoles": ["clinician", "coordinator"],
+      "relationshipRequired": false
+    },
+    {
+      "id": "protected-008-care-plan",
+      "contactId": "protected-008",
+      "titleKey": "docCarePlanTitle",
+      "bodyKey": "docCarePlanBody",
+      "allowedRoles": ["clinician"],
+      "relationshipRequired": true
+    },
+    {
+      "id": "protected-008-audit",
+      "contactId": "protected-008",
+      "titleKey": "docAuditTitle",
+      "bodyKey": "docAuditBody",
+      "allowedRoles": ["auditor"],
+      "relationshipRequired": false
+    },
+    {
+      "id": "protected-009-appointment",
+      "contactId": "protected-009",
+      "titleKey": "docAppointmentTitle",
+      "bodyKey": "docAppointmentBody",
+      "allowedRoles": ["clinician", "coordinator"],
+      "relationshipRequired": false
+    },
+    {
+      "id": "protected-009-care-plan",
+      "contactId": "protected-009",
+      "titleKey": "docCarePlanTitle",
+      "bodyKey": "docCarePlanBody",
+      "allowedRoles": ["clinician"],
+      "relationshipRequired": true
+    },
+    {
+      "id": "protected-009-audit",
+      "contactId": "protected-009",
+      "titleKey": "docAuditTitle",
+      "bodyKey": "docAuditBody",
+      "allowedRoles": ["auditor"],
+      "relationshipRequired": false
+    },
+    {
+      "id": "protected-010-appointment",
+      "contactId": "protected-010",
+      "titleKey": "docAppointmentTitle",
+      "bodyKey": "docAppointmentBody",
+      "allowedRoles": ["clinician", "coordinator"],
+      "relationshipRequired": false
+    },
+    {
+      "id": "protected-010-care-plan",
+      "contactId": "protected-010",
+      "titleKey": "docCarePlanTitle",
+      "bodyKey": "docCarePlanBody",
+      "allowedRoles": ["clinician"],
+      "relationshipRequired": true
+    },
+    {
+      "id": "protected-010-audit",
+      "contactId": "protected-010",
+      "titleKey": "docAuditTitle",
+      "bodyKey": "docAuditBody",
+      "allowedRoles": ["auditor"],
+      "relationshipRequired": false
+    },
+    {
+      "id": "protected-011-appointment",
+      "contactId": "protected-011",
+      "titleKey": "docAppointmentTitle",
+      "bodyKey": "docAppointmentBody",
+      "allowedRoles": ["clinician", "coordinator"],
+      "relationshipRequired": false
+    },
+    {
+      "id": "protected-011-care-plan",
+      "contactId": "protected-011",
+      "titleKey": "docCarePlanTitle",
+      "bodyKey": "docCarePlanBody",
+      "allowedRoles": ["clinician"],
+      "relationshipRequired": true
+    },
+    {
+      "id": "protected-011-audit",
+      "contactId": "protected-011",
+      "titleKey": "docAuditTitle",
+      "bodyKey": "docAuditBody",
+      "allowedRoles": ["auditor"],
+      "relationshipRequired": false
+    },
+    {
+      "id": "protected-012-appointment",
+      "contactId": "protected-012",
+      "titleKey": "docAppointmentTitle",
+      "bodyKey": "docAppointmentBody",
+      "allowedRoles": ["clinician", "coordinator"],
+      "relationshipRequired": false
+    },
+    {
+      "id": "protected-012-care-plan",
+      "contactId": "protected-012",
+      "titleKey": "docCarePlanTitle",
+      "bodyKey": "docCarePlanBody",
+      "allowedRoles": ["clinician"],
+      "relationshipRequired": true
+    },
+    {
+      "id": "protected-012-audit",
+      "contactId": "protected-012",
+      "titleKey": "docAuditTitle",
+      "bodyKey": "docAuditBody",
+      "allowedRoles": ["auditor"],
+      "relationshipRequired": false
+    }
+  ],
+  "documentText": {
+    "en": {
+      "docAppointmentTitle": "Appointment instructions",
+      "docAppointmentBody": "Fictional scheduling document. Available to clinicians and coordinators through its own document permissions, even while the contact identity is masked.",
+      "docCarePlanTitle": "Care plan",
+      "docCarePlanBody": "Fictional care document. Its document permissions require the clinician role and a direct relationship. Contact Break Glass does not waive these requirements.",
+      "docAuditTitle": "Access review",
+      "docAuditBody": "Fictional document for the auditor role. Its document permissions do not provide contact information or clinical access."
+    },
+    "ar": {
+      "docAppointmentTitle": "تعليمات الموعد",
+      "docAppointmentBody": "مستند مواعيد خيالي. متاح للممارسين السريريين والمنسقين وفق أذونات المستند المستقلة حتى عندما تكون هوية جهة الاتصال مخفية.",
+      "docCarePlanTitle": "خطة الرعاية",
+      "docCarePlanBody": "مستند رعاية خيالي. تتطلب أذوناته دور الممارس السريري وعلاقة مباشرة. لا يلغي الوصول الاستثنائي لجهة الاتصال هذه المتطلبات.",
+      "docAuditTitle": "مراجعة الوصول",
+      "docAuditBody": "مستند خيالي لدور المدقّق. لا تمنح أذوناته معلومات الاتصال أو الوصول السريري."
+    }
+  },
+  "countryPartitions": [
+    {
+      "id": "country-us",
+      "labelKey": "us"
+    },
+    {
+      "id": "country-gb",
+      "labelKey": "uk"
+    },
+    {
+      "id": "country-au",
+      "labelKey": "australia"
+    },
+    {
+      "id": "country-de",
+      "labelKey": "germany"
+    }
+  ],
+  "partitionText": {
+    "en": {
+      "us": "United States",
+      "uk": "United Kingdom",
+      "australia": "Australia",
+      "germany": "Germany"
+    },
+    "ar": {
+      "us": "الولايات المتحدة",
+      "uk": "المملكة المتحدة",
+      "australia": "أستراليا",
+      "germany": "ألمانيا"
+    }
+  },
+  "demoPrincipal": {
+    "id": "demo-care-user",
+    "partitionIds": ["country-us"],
+    "role": "clinician"
+  },
+  "defaultAccessPolicy": {
+    "discovery": "enterprise",
+    "breakGlassDiscovery": "enterprise",
+    "breakGlassDetails": true
+  },
+  "accessExampleRefs": [
+    "protected-001",
+    "protected-010",
+    "protected-007",
+    "protected-011",
+    "protected-008",
+    "protected-005"
+  ],
+  "scenarios": [
+    {
+      "id": "mixed-directory",
+      "query": "Phil",
+      "scope": "all",
+      "principalId": "demo-care-user",
+      "policy": {
+        "discovery": "enterprise",
+        "breakGlassDiscovery": "enterprise",
+        "breakGlassDetails": true
+      },
+      "steps": [
+        {
+          "session": "ordinary",
+          "results": [
+            {
+              "ref": "personal-phil",
+              "state": "visible",
+              "label": "Phil Dunphy"
+            },
+            {
+              "ref": "company-darryl",
+              "state": "visible",
+              "label": "Darryl Philbin"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "masked-patient-directory",
+      "query": "patient",
+      "scope": "protected",
+      "principalId": "demo-care-user",
+      "policy": {
+        "discovery": "enterprise",
+        "breakGlassDiscovery": "enterprise",
+        "breakGlassDetails": true
+      },
+      "steps": [
+        {
+          "session": "ordinary",
+          "results": [
+            {
+              "ref": "protected-001",
+              "state": "masked",
+              "label": "Dou••• H."
+            },
+            {
+              "ref": "protected-002",
+              "state": "masked",
+              "label": "Ave••• R."
+            },
+            {
+              "ref": "protected-003",
+              "state": "masked",
+              "label": "Jor••• E."
+            },
+            {
+              "ref": "protected-004",
+              "state": "masked",
+              "label": "Mor••• B."
+            },
+            {
+              "ref": "protected-005",
+              "state": "masked",
+              "label": "Tay••• B."
+            },
+            {
+              "ref": "protected-006",
+              "state": "masked",
+              "label": "Cas••• M."
+            },
+            {
+              "ref": "protected-007",
+              "state": "masked",
+              "label": "Ril••• C."
+            },
+            {
+              "ref": "protected-008",
+              "state": "masked",
+              "label": "Qui••• P."
+            },
+            {
+              "ref": "protected-009",
+              "state": "masked",
+              "label": "Sag••• R."
+            },
+            {
+              "ref": "protected-010",
+              "state": "masked",
+              "label": "Ale••• P."
+            },
+            {
+              "ref": "protected-011",
+              "state": "masked",
+              "label": "Dre••• W."
+            },
+            {
+              "ref": "protected-012",
+              "state": "masked",
+              "label": "Sam••• C."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "partition-discovery-only",
+      "query": "Patel",
+      "scope": "protected",
+      "principalId": "demo-care-user",
+      "policy": {
+        "discovery": "relationship",
+        "breakGlassDiscovery": "partitions",
+        "breakGlassDetails": false
+      },
+      "steps": [
+        {
+          "session": "ordinary",
+          "results": []
+        },
+        {
+          "session": "active",
+          "results": [
+            {
+              "ref": "protected-010",
+              "state": "masked",
+              "label": "Ale••• P."
+            }
+          ]
+        },
+        {
+          "session": "ended",
+          "results": []
+        }
+      ]
+    },
+    {
+      "id": "covered-by-partition",
+      "query": "Patel",
+      "scope": "protected",
+      "principalId": "demo-care-user",
+      "policy": {
+        "discovery": "relationship",
+        "breakGlassDiscovery": "partitions",
+        "breakGlassDetails": true
+      },
+      "steps": [
+        {
+          "session": "ordinary",
+          "results": []
+        },
+        {
+          "session": "active",
+          "results": [
+            {
+              "ref": "protected-010",
+              "state": "visible",
+              "label": "Alex Patel"
+            }
+          ]
+        },
+        {
+          "session": "ended",
+          "results": []
+        }
+      ]
+    },
+    {
+      "id": "outside-partition-with-relationship",
+      "query": "Chen",
+      "scope": "protected",
+      "principalId": "demo-care-user",
+      "policy": {
+        "discovery": "relationship",
+        "breakGlassDiscovery": "partitions",
+        "breakGlassDetails": true
+      },
+      "steps": [
+        {
+          "session": "ordinary",
+          "results": [
+            {
+              "ref": "protected-007",
+              "state": "masked",
+              "label": "Ril••• C."
+            }
+          ]
+        },
+        {
+          "session": "active",
+          "results": [
+            {
+              "ref": "protected-007",
+              "state": "masked",
+              "label": "Ril••• C."
+            }
+          ]
+        },
+        {
+          "session": "ended",
+          "results": [
+            {
+              "ref": "protected-007",
+              "state": "masked",
+              "label": "Ril••• C."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
