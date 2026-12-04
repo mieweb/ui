@@ -11,6 +11,8 @@ export {
   type ContactDraft,
   type ContactAddress,
   type ContactCaptureAdapter,
+  type ContactScanCapabilities,
+  type ContactScanCapability,
   type ScanMode,
   type ScanResult,
 } from './contactImport';

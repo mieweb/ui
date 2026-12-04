@@ -1,4 +1,13 @@
 export type ScanMode = 'businessCard' | 'qr' | 'driversLicense';
+export type ContactScanCapability =
+  | 'available'
+  | 'requestable'
+  | 'denied'
+  | 'unavailable';
+/** Omit a mode while its support or permission is unknown. */
+export type ContactScanCapabilities = Readonly<
+  Partial<Record<ScanMode, ContactScanCapability>>
+>;
 export type ScanResult = {
   status: 'captured' | 'cancelled';
   kind?: 'text' | 'barcode';
@@ -29,7 +38,15 @@ export interface ContactDraft {
 
 /** The host owns recognition and its permissions. Only decoded text enters the review. */
 export interface ContactCaptureAdapter {
-  /** True permits opt-in Notes. False means unavailable. Null or omitted means unresolved. */
+  /** Mark a mode available only when its recognizer, camera and permission are ready. */
+  capabilities?: ContactScanCapabilities;
+  /** Emit the current snapshot on subscription and fresh snapshots when access changes. */
+  observeCapabilities?(
+    listener: (capabilities: ContactScanCapabilities) => void
+  ): () => void;
+  /** Request permission after a user gesture, then publish the new capabilities. */
+  requestCameraAccess?(signal: AbortSignal): Promise<void>;
+  /** False or unresolved (null) blocks Notes. Omit to defer to the destination. */
   contactNotes?: boolean | null;
   scan(
     mode: ScanMode,

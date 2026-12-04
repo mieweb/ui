@@ -285,7 +285,7 @@
     "prepare": "npm run build:datavis && npm run build:css && npm run copy:brand-css && npm run copy:style-css && npm run copy:markdown-css && npm run copy:kerebron-css",
     "dev": "tsup --watch",
     "prebuild": "npm run build:esheet && npm run build:datavis",
-    "build": "node --max-old-space-size=8192 ./node_modules/tsup/dist/cli-default.js && npm run build:dts && npm run build:css && npm run copy:brand-css && npm run copy:style-css && npm run copy:markdown-css && npm run copy:kerebron-css",
+    "build": "node --max-old-space-size=8192 ./node_modules/tsup/dist/cli-default.js && npm run build:dts && npm run build:css && npm run copy:brand-css && npm run copy:style-css && npm run copy:markdown-css && npm run copy:kerebron-css && node scripts/copy-contact-ocr.mjs dist/contact-ocr",
     "build:dts": "node scripts/build-dts.mjs",
     "build:esheet": "node scripts/build-esheet.mjs",
     "build:datavis": "node scripts/build-datavis.mjs",
@@ -466,6 +466,7 @@
     "@mieweb/templit": "0.2.0",
     "@swc/helpers": "^0.5.19",
     "@tanstack/react-virtual": "^3.14.2",
+    "@zxing/library": "^0.23.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "datavis-ace": "4.1.0",
@@ -481,6 +482,7 @@
     "prosemirror-state": "1.4.3",
     "prosemirror-view": "1.42.3",
     "tailwind-merge": "^2.6.1",
+    "tesseract-wasm": "0.11.0",
     "yaml": "^2.9.1"
   },
   "devDependencies": {
@@ -514,6 +516,8 @@
     "@storybook/test-runner": "0.24.3",
     "@tailwindcss/cli": "^4.2.1",
     "@tailwindcss/postcss": "^4.2.1",
+    "@tesseract.js-data/ara": "1.0.0",
+    "@tesseract.js-data/eng": "1.0.0",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
     "@testing-library/user-event": "^14.6.1",

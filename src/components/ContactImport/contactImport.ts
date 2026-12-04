@@ -15,6 +15,8 @@ export type {
   ScanMode,
   ScanResult,
   ContactCaptureAdapter,
+  ContactScanCapabilities,
+  ContactScanCapability,
 } from './contactDraft';
 
 export function captureText(mode: ScanMode, result: ScanResult): string {
