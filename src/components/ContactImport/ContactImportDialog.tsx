@@ -57,6 +57,26 @@ export type ContactImportCloseReason = 'cancel' | 'saved' | 'existing';
 const noCandidates: readonly DuplicateCandidate[] = [];
 
 type Outcome = void | boolean | Promise<void | boolean>;
+type CandidateRef = Pick<DuplicateCandidate, 'source' | 'ref'>;
+interface PendingRequest {
+  controller: AbortController;
+  nativeHandoff: boolean;
+  includesNotes?: boolean;
+  opening?: CandidateRef;
+}
+
+function readableCandidate(
+  candidates: readonly DuplicateCandidate[],
+  target: CandidateRef
+) {
+  return candidates.find(
+    (item) =>
+      item.source === target.source &&
+      item.ref === target.ref &&
+      item.state === 'visible' &&
+      (item.expiresAt === undefined || Date.parse(item.expiresAt) > Date.now())
+  );
+}
 
 export interface ContactImportDialogProps {
   locale?: string;
@@ -182,14 +202,8 @@ function ContactImportSession({
         ? null
         : adapter.contactNotes;
   const [clock, tick] = React.useReducer((n) => n + 1, 0);
-  const request = React.useRef<
-    | {
-        controller: AbortController;
-        nativeHandoff: boolean;
-        includesNotes: boolean;
-      }
-    | undefined
-  >(undefined);
+  const request = React.useRef<PendingRequest | undefined>(undefined);
+  const latestCandidates = React.useRef(candidates);
   const activity = React.useRef<'active' | 'inactive' | 'background'>('active');
   const [inactive, setInactive] = React.useState(false);
   const resume = React.useRef<(() => void) | undefined>(undefined);
@@ -199,6 +213,16 @@ function ContactImportSession({
     resume.current?.();
     resume.current = undefined;
   }, []);
+  const withdrawExisting = React.useCallback(() => {
+    cancelRequest();
+    setBusy(undefined);
+    setProblem('existingUnavailable');
+  }, [cancelRequest]);
+  React.useLayoutEffect(() => {
+    latestCandidates.current = candidates;
+    const opening = request.current?.opening;
+    if (opening && !readableCandidate(candidates, opening)) withdrawExisting();
+  }, [candidates, clock, withdrawExisting]);
   const clearNotes = React.useCallback(() => {
     setIncludeNotes(false);
     setScreen((current) =>
@@ -312,14 +336,14 @@ function ContactImportSession({
     task: NonNullable<typeof busy>,
     action: (signal: AbortSignal) => Promise<void>,
     failure: (reason: unknown) => Problem,
-    includesNotes = false
+    context?: Pick<PendingRequest, 'includesNotes' | 'opening'>
   ) {
     if (request.current || activity.current !== 'active') return;
     const controller = new AbortController();
     request.current = {
       controller,
       nativeHandoff: task === 'scanning' || task === 'saving',
-      includesNotes,
+      ...context,
     };
     setBusy(task);
     setProblem(undefined);
@@ -361,15 +385,8 @@ function ContactImportSession({
     const allowed = findContactDuplicates(screen.draft, candidates).some(
       (match) => match.contact.source === source && match.contact.ref === ref
     );
-    const candidate =
-      allowed &&
-      candidates.find(
-        (item) =>
-          item.source === source &&
-          item.ref === ref &&
-          item.state === 'visible' &&
-          (!item.expiresAt || Date.parse(item.expiresAt) > Date.now())
-      );
+    const target = { source, ref };
+    const candidate = allowed && readableCandidate(candidates, target);
     if (!candidate) {
       setProblem('existingUnavailable');
       return;
@@ -379,6 +396,10 @@ function ContactImportSession({
       async (signal) => {
         const ok = await onViewExisting(candidate, signal);
         if (signal.aborted) return;
+        if (!readableCandidate(latestCandidates.current, target)) {
+          withdrawExisting();
+          return;
+        }
         if (ok === false) {
           setUnavailable((current) => [
             ...current,
@@ -387,7 +408,8 @@ function ContactImportSession({
           setProblem('existingUnavailable');
         } else close('existing');
       },
-      () => 'existingUnavailable'
+      () => 'existingUnavailable',
+      { opening: target }
     );
   }
   function save(contact: NewContact) {
@@ -398,7 +420,7 @@ function ContactImportSession({
         if ((await canFinish(signal)) && ok !== false) close('saved');
       },
       (reason) => problemFor(reason, false),
-      contact.scanNotes !== undefined
+      { includesNotes: contact.scanNotes !== undefined }
     );
   }
   const formId = id + '-editor';
@@ -565,8 +587,8 @@ function ContactImportSession({
             <ContactDraftEditor
               formId={formId}
               initial={screen.draft}
-              notes={screen.notes}
-              canIncludeNotes={contactNotes === true}
+              notes={contactNotes === true ? screen.notes : undefined}
+              onNotesChange={(value) => setScreen({ ...screen, notes: value })}
               copy={copy}
               destinations={destinations}
               destination={destination}

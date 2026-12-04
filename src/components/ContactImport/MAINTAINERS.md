@@ -58,7 +58,7 @@ Set `adapter.contactNotes` to `true` when the host can write Notes, `false` when
 
 ## Duplicate review
 
-Pass up-to-date projections from the directories the user can read, including permitted secondary numbers and email addresses. Exact email or full phone matches, including extensions, produce a duplicate advisory. A full-name match is a weaker suggestion. Matching skips masked and expired candidates. Before opening an existing chart, the host rechecks its source and opaque reference against current access. Return `false` when it is no longer readable.
+Pass up-to-date projections from the directories the user can read, including permitted secondary numbers and email addresses. Exact email or full phone matches, including extensions, produce a duplicate advisory. A full-name match is a weaker suggestion. Matching skips masked and expired candidates. The dialog aborts a pending open if its candidate disappears, becomes masked, or expires. Honor the abort signal and recheck the source and opaque reference immediately before displaying the record. Return `false` when it is no longer readable. Honor the signal passed to `onViewExisting`. Removing or masking the candidate, or reaching its expiry, cancels an unfinished open.
 
 ## Verification
 

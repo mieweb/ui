@@ -579,3 +579,53 @@ it('edits one structured name field without flattening the imported name', async
     },
   });
 });
+
+it.each(['disappears', 'is masked', 'expires'] as const)(
+  'withdraws an in-flight duplicate open when the candidate %s',
+  async (change) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const pending = deferred<boolean>();
+    const match = {
+      source: 'ehr',
+      ref: 'opaque',
+      label: 'Allowed chart',
+      state: 'visible' as const,
+      emails: ['alex@example.com'],
+      expiresAt: new Date(Date.now() + 4000).toISOString(),
+    };
+    const host = props({
+      candidates: [match],
+      onViewExisting: vi.fn(() => pending.promise),
+    });
+    const { rerender } = render(<ContactImportDialog {...host} />);
+    await scan();
+    tap('View existing contact Allowed chart');
+    const signal = vi.mocked(host.onViewExisting!).mock.calls[0][1];
+    if (change === 'expires') {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(4001);
+      });
+    } else {
+      rerender(
+        <ContactImportDialog
+          {...host}
+          candidates={
+            change === 'disappears' ? [] : [{ ...match, state: 'masked' }]
+          }
+        />
+      );
+    }
+    expect(signal.aborted).toBe(true);
+    expect(screen.queryByText('Allowed chart')).not.toBeInTheDocument();
+    expect(screen.getByRole('alert')).toBeVisible();
+    expect(
+      screen.getByRole('button', { name: 'Continue to editor' })
+    ).toBeEnabled();
+    await act(async () => {
+      pending.resolve(true);
+      await pending.promise;
+    });
+    expect(host.onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Review scan' })).toBeVisible();
+  }
+);

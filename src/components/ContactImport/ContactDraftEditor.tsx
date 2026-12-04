@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { Button } from '../Button';
 import { Input, inputVariants } from '../Input';
 import { TextAreaPlain } from '../TextAreaPlain';
@@ -65,7 +65,7 @@ interface EditorProps {
   formId: string;
   initial: ContactDraft;
   notes?: string;
-  canIncludeNotes: boolean;
+  onNotesChange: (value: string) => void;
   copy: ContactImportLabels;
   destinations?: readonly ContactDestination[];
   destination?: string;
@@ -78,7 +78,7 @@ export function ContactDraftEditor({
   formId,
   initial,
   notes,
-  canIncludeNotes,
+  onNotesChange,
   copy,
   destinations,
   destination,
@@ -97,10 +97,6 @@ export function ContactDraftEditor({
       ? 'organization'
       : 'person'
   );
-  const [editorNotes, setEditorNotes] = useState(notes);
-  useEffect(() => {
-    if (!canIncludeNotes || notes === undefined) setEditorNotes(undefined);
-  }, [canIncludeNotes, notes]);
   const [invalid, setInvalid] = useState<
     'invalidDraft' | 'destinationUnavailable' | 'notesTooLong' | 'name'
   >();
@@ -153,9 +149,8 @@ export function ContactDraftEditor({
       }
     }
     if (
-      canIncludeNotes &&
-      editorNotes &&
-      new TextEncoder().encode(editorNotes).byteLength > MAX_SCAN_DETAILS_BYTES
+      notes &&
+      new TextEncoder().encode(notes).byteLength > MAX_SCAN_DETAILS_BYTES
     ) {
       setInvalid('notesTooLong');
       return;
@@ -174,7 +169,7 @@ export function ContactDraftEditor({
       name: label,
       draft: clean,
       ...(destination ? { destination } : {}),
-      ...(canIncludeNotes && editorNotes ? { scanNotes: editorNotes } : {}),
+      ...(notes ? { scanNotes: notes } : {}),
     });
   }
   return (
@@ -322,15 +317,15 @@ export function ContactDraftEditor({
             {copy.addAddress}
           </Button>
         )}
-        {canIncludeNotes && editorNotes !== undefined && (
+        {notes !== undefined && (
           <TextAreaPlain
             label={copy.notes}
             rows={3}
             autoResize={false}
-            value={editorNotes}
+            value={notes}
             onChange={(event) => {
               setInvalid(undefined);
-              setEditorNotes(event.target.value);
+              onNotesChange(event.target.value);
             }}
           />
         )}
