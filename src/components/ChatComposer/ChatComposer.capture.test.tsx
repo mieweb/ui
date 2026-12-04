@@ -357,6 +357,35 @@ describe('ChatComposer capture ribbon', () => {
     }
   );
 
+  it('keeps a recording when hosts change other actions, and stops it when its action is removed', async () => {
+    const { stop } = mockMedia();
+    const composer = (actions: ('record-audio' | 'file' | 'image')[]) => (
+      <ChatComposer
+        onSend={vi.fn()}
+        captureRibbon={{ defaultMode: 'docked', actions }}
+      />
+    );
+    const { rerender } = renderWithTheme(composer(['record-audio', 'file']));
+    fireEvent.click(
+      within(ribbon()).getByRole('button', { name: 'Record audio' })
+    );
+    await screen.findByRole('button', { name: /stop audio recording/i });
+
+    rerender(composer(['record-audio', 'image']));
+    expect(stop).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole('button', { name: /stop audio recording/i })
+    ).toBeVisible();
+
+    rerender(composer(['file']));
+    await act(async () => {});
+    expect(stop).toHaveBeenCalledOnce();
+    expect(
+      screen.queryByRole('button', { name: /stop audio recording/i })
+    ).toBeNull();
+    expect(screen.queryByText(/^audio-\d+\.webm$/)).toBeNull();
+  });
+
   it('releases a microphone granted after clearStaged without staging a recording', async () => {
     const { getUserMedia, stream, stop } = mockMedia();
     let grant!: (media: typeof stream) => void;

@@ -70,6 +70,7 @@ export function useComposerCapture({
   );
   const generation = React.useRef(0);
   const documentGeneration = React.useRef(0);
+  const actionGenerations = React.useRef<Record<string, number>>({});
   const latestAddFiles = React.useRef(addFiles);
   React.useLayoutEffect(() => {
     latestAddFiles.current = addFiles;
@@ -95,11 +96,13 @@ export function useComposerCapture({
   );
   const getCaptureGuard = (id: string) => {
     const startedIn = generation.current;
+    const actionStartedIn = actionGenerations.current[id] ?? 0;
     const documentStartedIn = documentGeneration.current;
     const allowed = selected.some((action) => action === id);
     return () =>
       allowed &&
       startedIn === generation.current &&
+      actionStartedIn === (actionGenerations.current[id] ?? 0) &&
       (id !== 'document' || documentStartedIn === documentGeneration.current);
   };
 
@@ -158,12 +161,28 @@ export function useComposerCapture({
     cancelScreen();
     announce('');
   }, [announce, cancelAudio, cancelScreen]);
+  // Only removed actions are discarded; an unrelated change keeps recordings.
+  const previousActions = React.useRef<string[]>([]);
   React.useLayoutEffect(() => {
-    cancel();
-    return () => {
+    const current = actionKey ? actionKey.split(',') : [];
+    const removed = previousActions.current.filter(
+      (id) => !current.includes(id)
+    );
+    previousActions.current = current;
+    if (removed.length === 0) return;
+    for (const id of removed) {
+      actionGenerations.current[id] = (actionGenerations.current[id] ?? 0) + 1;
+    }
+    if (removed.includes('record-audio')) cancelAudio();
+    if (removed.includes('record-screen')) cancelScreen();
+    announce('');
+  }, [actionKey, announce, cancelAudio, cancelScreen]);
+  React.useLayoutEffect(
+    () => () => {
       generation.current += 1;
-    };
-  }, [actionKey, cancel]);
+    },
+    []
+  );
 
   const iconClass = 'h-4 w-4';
   const recordings: CaptureAction[] = [
