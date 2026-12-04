@@ -19,6 +19,7 @@ import type {
   EntitySearchRemoteSource,
 } from '../entitySearchClient';
 import { ContactDetail } from './ContactDetail';
+import { SearchGuide } from './SearchGuide';
 import { AddContactPrompt, BreakGlassPrompt } from './DirectoryDialogs';
 import {
   createLocalRecord,
@@ -279,13 +280,24 @@ export function DirectoryWorkbench({
         ? `${copy.failed} · ${remote.failed.map((id) => copy[id]).join(', ')}`
         : undefined;
   return (
-    <main dir={language === 'ar' ? 'rtl' : 'ltr'} className="entity-workbench">
+    <main
+      lang={locale}
+      dir={language === 'ar' ? 'rtl' : 'ltr'}
+      className="entity-workbench"
+    >
       <header className="entity-workbench__masthead">
         <span aria-hidden="true" className="entity-workbench__mark">
           <BookUser />
         </span>
         <h1 className="entity-workbench__heading">{copy[host]}</h1>
       </header>
+      <SearchGuide
+        context={host}
+        locale={locale}
+        mayRevealIdentity={
+          session?.sessionPolicy.mayRevealIdentity ?? policy?.mayRevealIdentity
+        }
+      />
       {device &&
         includeLocal &&
         (permission === 'prompt' || permission === 'denied') && (

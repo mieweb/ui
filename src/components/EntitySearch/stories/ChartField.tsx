@@ -20,6 +20,7 @@ import type {
 } from '../entitySearchClient';
 import { createPersonFormatter } from '../personDemographics';
 import { AddContactPrompt, BreakGlassPrompt } from './DirectoryDialogs';
+import { SearchGuide } from './SearchGuide';
 import { useChartPicker } from './useChartPicker';
 import type { RecordRef } from './useDirectorySearch';
 import { copyForLocale, type WorkbenchCopy } from './workbenchLabels';
@@ -210,6 +211,7 @@ function ChartField({
             {copy.chart}
             {required && <RequiredMark />}
           </label>
+          <SearchGuide context={required ? 'form' : 'picker'} locale={locale} />
         </div>
         {(picker.bulkRunning || outcome) && (
           <p

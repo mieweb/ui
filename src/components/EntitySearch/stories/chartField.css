@@ -12,6 +12,15 @@
   gap: 0.25rem 0.875rem;
 }
 
+.chart-field__label {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 0.75rem;
+}
+
 .chart-field__unconfirmed summary {
   min-height: 2.75rem;
   padding: 0.7rem 0.5rem;

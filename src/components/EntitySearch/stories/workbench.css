@@ -60,6 +60,10 @@
   overflow-wrap: anywhere;
 }
 
+.entity-workbench > .entity-search-guide {
+  padding-inline: 1.5rem;
+}
+
 .entity-workbench__notice {
   display: flex;
   align-items: center;
@@ -355,6 +359,14 @@
   .entity-workbench__mark svg {
     width: 1.3rem;
     height: 1.3rem;
+  }
+
+  .entity-workbench > .entity-search-guide {
+    order: 1;
+    flex: none;
+    justify-content: center;
+    padding-inline: 0.75rem;
+    padding-block-end: env(safe-area-inset-bottom);
   }
 
   .entity-workbench__notice {

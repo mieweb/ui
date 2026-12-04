@@ -37,7 +37,7 @@ Native address book permission dialogs and device contact writes need an applica
 
 ### Example
 
-Save Monica in Device Address Book. Limit access to Rachel and open Saved. Grant access to Monica again and her bookmark resolves to the original contact.
+Open **Search guide** in the running example for names to try, what each permission allows, and a link to the fictional directory. Save Monica in Device Address Book. Limit access to Rachel and open Saved. Grant access to Monica again and her bookmark resolves to the original contact.
 
 ### Limitations
 

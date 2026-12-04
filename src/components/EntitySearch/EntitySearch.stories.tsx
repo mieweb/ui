@@ -45,7 +45,7 @@ For a simple local list of suggestions, use Autocomplete directly.
 
 ### Example
 
-Search All for **Phil** to find the local Phil Dunphy and the corporate Darryl Philbin. In Protected, search **Patel**, confirm Break Glass with a reason, and end the session. The discovery-only grant returns the masked row until it ends.
+Open **Search guide** in the running example for sample queries, expected matches, and the fictional directory behind the demo. Search All for **Phil** to find the local Phil Dunphy and the corporate Darryl Philbin. In Protected, search **Patel**, confirm Break Glass with a reason, and end the session. The discovery-only grant returns the masked row until it ends.
 
 ### Limitations
 
@@ -77,7 +77,7 @@ export const WebEHR: Story = {
   },
 };
 const exampleSearches =
-  'Use **Add local contact** (the person-plus button) to create and select a local person or organization. Search **Darryl** for a corporate chart. Search **Horner** and choose **Unmask** beside the masked result to reveal its permitted name, date of birth, and portrait. The suggestions stay open. With a keyboard, highlight a result with **Arrow Down**, move to its action with **Arrow Right** (**Arrow Left** in a right-to-left layout), and press **Enter**. Choose the name to select the chart, or choose **Mask again** in the same row. Search **patient** and choose **More options → Unmask all** to reveal eligible matches across all result pages. The chart stays unselected. Each temporary grant retains its own expiry. Search **Patel** for a zero-match example. Open **More options** (the ellipsis), choose **Break Glass**, enter a reason, and confirm the discovery-only scope to see a masked match. **End Break Glass** in the same menu restores ordinary discovery.';
+  'Open **Search guide** beside the chart field. Try **Horner** to unmask one matching chart, **patient** to unmask the eligible matches together, or **Patel** to try discovery-only Break Glass. With a keyboard, highlight a suggestion with **Arrow Down**, move to its action with **Arrow Right** (**Arrow Left** in a right-to-left layout), and press **Enter**. Choose the name to select the chart.';
 const checkPickerControls: Story['play'] = async ({
   canvasElement,
   globals,
