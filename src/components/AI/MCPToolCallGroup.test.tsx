@@ -293,7 +293,12 @@ describe('MCPToolCallGroup', () => {
       />
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Always allow' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'More approval options' })
+    );
+    fireEvent.click(
+      screen.getByRole('menuitem', { name: 'Allow this tool for this chat' })
+    );
     expect(onApprove).toHaveBeenCalledWith(pending, { always: true });
 
     // The row stays busy until the callback settles.
@@ -460,7 +465,12 @@ describe('MCPToolCallGroup', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: /tool_a/ }));
-    expect(screen.getByText(/"path": "\/"/)).toHaveAttribute('dir', 'ltr');
+    expect(screen.queryByText(/"path": "\/"/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show input' }));
+    expect(screen.getByText(/"path": "\/"/).closest('[dir]')).toHaveAttribute(
+      'dir',
+      'ltr'
+    );
     expect(screen.getByText('done')).toHaveAttribute('dir', 'auto');
   });
 
@@ -503,9 +513,7 @@ describe('MCPToolCallGroup', () => {
     expect(within(row).queryByText('tool_a')).toBeNull();
 
     fireEvent.click(within(row).getByRole('button', { name: /Read notes.md/ }));
-    expect(
-      row.querySelector('[data-slot="ai-tool-call-display-name"]')
-    ).toHaveTextContent('Read notes.md');
+    expect(within(row).getAllByText('Read notes.md')).toHaveLength(1);
     expect(within(row).getByText('Tool ID')).toBeInTheDocument();
     expect(within(row).getByText('tool_a')).toBeInTheDocument();
   });
