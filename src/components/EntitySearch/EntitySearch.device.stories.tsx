@@ -1,6 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, within } from 'storybook/test';
-import { openAddChooser } from './stories/addInteractions';
 import { directoryMockLoader } from './demo/browserMock';
 import { checkOrdinaryReveal } from './stories/accessInteractions';
 import { DirectoryWorkbench } from './stories/DirectoryWorkbench';
@@ -172,7 +171,4 @@ export const ContactCard: Story = {
 export const AddDeviceContact: Story = {
   ...ConnectedDevice,
   name: 'Add a device contact',
-  play: async ({ canvasElement, globals }) => {
-    await openAddChooser(canvasElement, globals.locale);
-  },
 };

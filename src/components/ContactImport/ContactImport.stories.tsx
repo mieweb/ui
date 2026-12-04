@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, userEvent, within } from 'storybook/test';
 import {
   ContactImportDialog,
   type ContactImportDialogProps,
@@ -23,7 +22,6 @@ import {
   type DemoImportScenario,
 } from '../EntitySearch/demo/contactImport';
 import { DirectoryWorkbench } from '../EntitySearch/stories/DirectoryWorkbench';
-import { openAddChooser } from '../EntitySearch/stories/addInteractions';
 
 type DemoArgs = ContactImportDialogProps & { scenario?: DemoImportScenario };
 
@@ -60,7 +58,7 @@ Use AddContactModal for a directory form with degree, sex, and custom fields. Us
 
 ### Example
 
-Choose **Scan a QR code** to review Monica Geller's fictional vCard. In the connected phone directory, choose **View existing** to open her contact or **Add anyway** to edit a new one. Try **Scan a business card** for a new contact. The license example suggests only a name and postal address. **View full scan details** shows the full decoded text. **Include full scan details in Notes** is off by default.
+Start in the directory and search for **Geller** to find Monica. To explore creating a contact, choose the **Add local contact** person-plus button. Choose **Scan a QR code** to review Monica Geller's fictional vCard. In the connected phone directory, choose **View existing** to open her contact or **Add anyway** to edit a new one. Try **Scan a business card** for a new contact. The license example suggests only a name and postal address. **View full scan details** shows the full decoded text. **Include full scan details in Notes** is off by default.
 
 Open [Writable destinations](?path=/story/records-contact-import--writable-destinations) to add an organization from an empty search and find its corporate entry by email. Local accepts people and organizations. Protected is a read-only search source.
 
@@ -87,38 +85,31 @@ export const AddContact: Story = {
       locale={String(globals.locale ?? 'en')}
     />
   ),
-  play: async ({ canvasElement, globals }) => {
-    await openAddChooser(canvasElement, globals.locale);
-  },
 };
 
 export const DuplicateReview: Story = {
   ...AddContact,
   name: 'Review a contact QR code',
-  play: async ({ canvasElement, globals }) => {
-    const labels = contactImportLabels(String(globals.locale ?? 'en'));
-    const chooser = await openAddChooser(canvasElement, globals.locale);
-    await userEvent.click(chooser.getByRole('button', { name: labels.qr }));
-    const review = await within(canvasElement.ownerDocument.body).findByRole(
-      'dialog',
-      { name: labels.review }
-    );
-    await expect(review).toHaveTextContent('Monica Geller');
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Choose Add local contact, then Scan a QR code to review the match for Monica Geller.',
+      },
+    },
   },
 };
 
 export const CameraDenied: Story = {
   ...AddContact,
   args: { scenario: 'camera-denied' },
-  play: async ({ canvasElement, globals }) => {
-    const labels = contactImportLabels(String(globals.locale ?? 'en'));
-    const chooser = await openAddChooser(canvasElement, globals.locale);
-    await userEvent.click(
-      chooser.getByRole('button', { name: labels.businessCard })
-    );
-    await expect(
-      await chooser.findByRole('button', { name: labels.settings })
-    ).toBeVisible();
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Choose Add local contact, then Scan a business card to try the camera permission recovery flow.',
+      },
+    },
   },
 };
 
@@ -213,60 +204,4 @@ export const WritableDestinations: Story = {
   render: (_, { globals }) => (
     <WritableDirectory locale={String(globals.locale ?? 'en')} />
   ),
-  play: async ({ canvasElement, globals }) => {
-    const locale = String(globals.locale ?? 'en');
-    const copy = copyForLocale(locale);
-    const labels = contactImportLabels(locale);
-    const page = within(canvasElement.ownerDocument.body);
-    const search = within(canvasElement).getByRole('combobox', {
-      name: copy.search,
-    });
-    const name = 'Lakeshore Care Cooperative';
-    const email = 'office@lakeshore.example';
-    await userEvent.type(search, 'Horner');
-    const protectedResult = await page.findByRole('option', {
-      name: /Dou••• H\./,
-    });
-    await expect(protectedResult).toHaveTextContent(copy.protected);
-    await userEvent.clear(search);
-    await userEvent.type(search, name);
-    const results = within(
-      await page.findByRole('listbox', { name: copy.results })
-    );
-    await expect(results.getAllByRole('option')).toHaveLength(1);
-    await userEvent.click(results.getByRole('option', { name: labels.title }));
-    const editor = within(
-      await page.findByRole('dialog', { name: labels.title })
-    );
-    await userEvent.click(editor.getByRole('button', { name: labels.manual }));
-    await expect(
-      editor.getByRole('textbox', { name: labels.name })
-    ).toHaveValue(name);
-    const destination = editor.getByRole('combobox', {
-      name: labels.destination,
-    });
-    await expect(within(destination).getAllByRole('option')).toHaveLength(2);
-    await expect(
-      within(destination).getByRole('option', { name: copy.local })
-    ).toHaveValue('local');
-    await expect(
-      within(destination).queryByRole('option', { name: copy.protected })
-    ).not.toBeInTheDocument();
-    const kind = editor.getByRole('combobox', { name: labels.kind });
-    await expect(within(kind).getAllByRole('option')).toHaveLength(2);
-    await userEvent.selectOptions(destination, 'corporate');
-    await expect(within(kind).getAllByRole('option')).toHaveLength(1);
-    await expect(kind).toHaveValue('organization');
-    await userEvent.type(
-      editor.getByRole('textbox', { name: labels.emails }),
-      email
-    );
-    await userEvent.click(editor.getByRole('button', { name: labels.save }));
-    await expect(search).toHaveValue(name);
-    await userEvent.clear(search);
-    await userEvent.type(search, email);
-    const saved = await page.findByRole('option', { name: new RegExp(name) });
-    await expect(saved).toHaveTextContent(copy.corporate);
-    await expect(saved).toHaveTextContent(email);
-  },
 };

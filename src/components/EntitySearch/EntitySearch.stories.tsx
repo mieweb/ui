@@ -1,7 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, within } from 'storybook/test';
 import { EntitySearch } from './EntitySearch';
-import { openAddChooser } from './stories/addInteractions';
 import { directoryMockLoader } from './demo/browserMock';
 import {
   checkOrdinaryReveal,
@@ -197,7 +196,4 @@ export const AuthorizedChart: Story = {
 export const AddChartContact: Story = {
   ...Playground,
   name: 'Add from chart lookup',
-  play: async ({ canvasElement, globals }) => {
-    await openAddChooser(canvasElement, globals.locale);
-  },
 };

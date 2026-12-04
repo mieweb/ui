@@ -20,6 +20,88 @@ const chooser = (page: Page) =>
 const review = (page: Page) =>
   page.getByRole('dialog', { name: 'Review scan' });
 
+for (const story of [
+  'records-entity-search--add-chart-contact',
+  'records-entity-search-device--add-device-contact',
+  'records-contact-import--add-contact',
+  'records-contact-import--duplicate-review',
+  'records-contact-import--camera-denied',
+]) {
+  test(`${story} keeps Add closed until the visitor opens it`, async ({
+    page,
+  }) => {
+    await openStory(page, story);
+    const search =
+      story === 'records-entity-search--add-chart-contact'
+        ? page.getByRole('combobox', { name: 'Chart' })
+        : page.getByRole('searchbox', { name: 'Search contacts' });
+    await expect(search).toBeEditable();
+    await expect(search).toHaveValue('');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await search.fill('Geller');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await add(page).click();
+    await chooser(page).getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(search).toHaveValue('Geller');
+    await expect(add(page)).toBeFocused();
+  });
+}
+
+test('writable destinations starts at search and creates a corporate organization on request', async ({
+  page,
+}) => {
+  await openStory(page, 'records-contact-import--writable-destinations');
+  const search = page.getByRole('combobox', { name: 'Search contacts' });
+  await expect(search).toBeEditable();
+  await expect(search).toHaveValue('');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await search.fill('Horner');
+  await expect(page.getByRole('option', { name: /Dou••• H\./ })).toContainText(
+    'Protected'
+  );
+
+  const name = 'Lakeshore Care Cooperative';
+  const email = 'office@lakeshore.example';
+  await search.fill(name);
+  const results = page.getByRole('listbox', { name: 'Search results' });
+  await expect(results.getByRole('option')).toHaveCount(1);
+  const create = results.getByRole('option', { name: 'Add contact' });
+  await create.click();
+  const dialog = page.getByRole('dialog', { name: 'Add contact', exact: true });
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(search).toHaveValue(name);
+  await expect(search).toBeFocused();
+
+  await search.press('ArrowDown');
+  await create.click();
+  await dialog.getByRole('button', { name: 'Enter manually' }).click();
+  await expect(
+    dialog.getByRole('textbox', { name: 'Name', exact: true })
+  ).toHaveValue(name);
+  const destination = dialog.getByRole('combobox', { name: 'Save to' });
+  const kind = dialog.getByRole('combobox', { name: 'Entity type' });
+  await expect(destination.getByRole('option')).toHaveCount(2);
+  await expect(destination.getByRole('option', { name: 'Local' })).toHaveValue(
+    'local'
+  );
+  await expect(
+    destination.getByRole('option', { name: 'Protected' })
+  ).toHaveCount(0);
+  await expect(kind.getByRole('option')).toHaveCount(2);
+  await destination.selectOption('corporate');
+  await expect(kind.getByRole('option')).toHaveCount(1);
+  await expect(kind).toHaveValue('organization');
+  await dialog.getByRole('textbox', { name: 'Email addresses' }).fill(email);
+  await dialog.getByRole('button', { name: 'Save contact' }).click();
+  await expect(search).toHaveValue(name);
+  await search.fill(email);
+  const saved = results.getByRole('option', { name: new RegExp(name) });
+  await expect(saved).toContainText('Corporate');
+  await expect(saved).toContainText(email);
+});
+
 for (const size of [
   { width: 320, height: 568 },
   { width: 390, height: 760 },
@@ -130,13 +212,21 @@ test('denied camera permission can be corrected and retried without losing the q
   page,
 }) => {
   await openStory(page, 'records-contact-import--camera-denied');
+  const search = page.getByRole('searchbox', { name: 'Search contacts' });
+  await search.fill('Jordan');
+  await add(page).click();
   const dialog = chooser(page);
+  await dialog.getByRole('button', { name: 'Scan a business card' }).click();
+  await expect(dialog.getByRole('alert')).toContainText(
+    'Camera access is denied'
+  );
   await dialog.getByRole('button', { name: 'Open settings' }).click();
   await dialog.getByRole('button', { name: 'Scan a business card' }).click();
   await expect(review(page)).toContainText('Jordan Ellis');
   await expect(review(page)).toContainText('jordan.ellis@example.com');
   await review(page).getByRole('button', { name: 'Cancel' }).click();
   await expect(add(page)).toBeFocused();
+  await expect(search).toHaveValue('Jordan');
 });
 
 test('Arabic review and editor keep the primary action reachable after scrolling enlarged text', async ({
@@ -149,6 +239,7 @@ test('Arabic review and editor keep the primary action reachable after scrolling
     'records-entity-search--add-chart-contact',
     'locale:ar;direction:rtl'
   );
+  await page.getByRole('button', { name: 'إضافة جهة اتصال محلية' }).click();
   await page.addStyleTag({ content: 'html { font-size: 20px }' });
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: 'مسح بطاقة عمل' }).click();
@@ -188,6 +279,7 @@ test('a short desktop canvas lets the keyboard scroll the Add instructions', asy
 }) => {
   await page.setViewportSize({ width: 860, height: 400 });
   await openStory(page, 'records-contact-import--add-contact');
+  await add(page).click();
   const body = chooser(page).getByRole('region', { name: 'Contact details' });
   await body.focus();
   await expect(body).toBeFocused();
