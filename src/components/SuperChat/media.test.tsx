@@ -1863,6 +1863,7 @@ describe('SuperChat media view', () => {
       expect(onMessageSent).toHaveBeenCalledWith('Reply @Bea', {
         conversation: second,
         mentions: ['bea'],
+        mentionRecords: [expect.objectContaining({ id: 'bea', label: 'Bea' })],
         attachments: [],
       })
     );

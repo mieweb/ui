@@ -80,27 +80,39 @@ interface Nested {
   type?: string;
   text?: string;
   tokens?: Nested[];
+  block?: boolean;
+  inLink?: boolean;
+  inRawBlock?: boolean;
   items?: Nested[];
-  header?: Nested[];
+  header?: Nested[] | boolean;
   rows?: Nested[][];
 }
 
-// The links in `tokens`, in order. Code holds no tokens and images are
-// skipped, so a link quoted in either never counts.
-function* linksIn(tokens: readonly Nested[]): Generator<Tokens.Link> {
+// A link owns its label and destination, and an image owns its alt text.
+// Walk other nested Markdown in source order, keeping separate paragraphs,
+// list items and table cells from joining into a single mention.
+function* contentTokens(tokens: readonly Nested[]): Generator<Nested> {
   for (const token of tokens) {
-    if (token.type === 'image') continue;
-    if (token.type === 'link') {
-      yield token as Tokens.Link;
-      continue;
-    }
-    for (const children of [
-      token.tokens,
-      token.items,
-      token.header,
-      ...(token.rows ?? []),
-    ]) {
-      if (Array.isArray(children)) yield* linksIn(children);
+    if (token.type === 'link' || token.type === 'image') {
+      yield token;
+    } else if (token.tokens || token.items || token.header || token.rows) {
+      for (const children of [
+        token.tokens,
+        token.items,
+        token.header,
+        ...(token.rows ?? []),
+      ]) {
+        if (Array.isArray(children)) yield* contentTokens(children);
+      }
+      if (
+        token.type !== 'strong' &&
+        token.type !== 'em' &&
+        token.type !== 'del'
+      ) {
+        yield { type: 'space' };
+      }
+    } else {
+      yield token;
     }
   }
 }
@@ -206,19 +218,41 @@ function plainText(tokens: readonly Nested[], amp: string): string {
 }
 
 /**
- * The references in Markdown `text`, in order, each once: every link one of
- * `triggers` claims. Links quoted in code and images don't count. Use it to
- * read what a saved post refers to; the host still checks the ids are valid.
+ * Read linked records and the surrounding prose in one Markdown parse. Only
+ * the prose is eligible for matching a bare @name. A link names its record
+ * by destination, even when its label matches another person's name.
  */
-export function referencesIn(
+export function readMentionContent(
   text: string,
-  triggers: readonly ReferenceTrigger[]
-): Reference[] {
+  triggers: readonly ReferenceTrigger[],
+  candidates: readonly MentionOption[] = []
+): { references: Reference[]; plainText: string } {
   const seen = new Set<string>();
-  const found: Reference[] = [];
+  const references: Reference[] = [];
+  const prose: string[] = [];
   const masked = maskEscapedAmpersands(text);
   const tokens = new Lexer().lex(masked.text);
-  for (const link of linksIn(tokens as Nested[])) {
+  let inHtmlLinkOrCode = false;
+  for (const token of contentTokens(tokens)) {
+    if (token.type === 'html') {
+      // Marked tracks raw inline <a>/<code> across their sibling tokens.
+      inHtmlLinkOrCode = !!(token.inLink || token.inRawBlock);
+      if (token.block || htmlBreak.test(token.text ?? '')) prose.push('\n');
+      continue;
+    }
+    if (token.type !== 'link' || inHtmlLinkOrCode) {
+      if (
+        !inHtmlLinkOrCode &&
+        (token.type === 'text' || token.type === 'escape')
+      ) {
+        prose.push(literal(token.text ?? '', masked.amp));
+      } else {
+        // Code, images, link definitions, and block breaks separate names.
+        prose.push('\n');
+      }
+      continue;
+    }
+    const link = token as Tokens.Link;
     // Marked resolves backslash escapes in a destination but keeps character
     // references as written; a Markdown renderer decodes them, so
     // `/people/u&#45;ann` is the link to `u-ann` here too — and, the escaped
@@ -229,15 +263,43 @@ export function referencesIn(
     const href = autolink
       ? literal(link.href, masked.amp)
       : unmask(link.href, masked.amp, decodeReferences);
-    const label = autolink
-      ? literal(link.text, masked.amp)
-      : plainText(link.tokens as Nested[], masked.amp);
     const match = matchReference(href, triggers);
+    // GFM splits an email handle into the @ sigil and a bare mailto link.
+    // Keep the address only for an ordinary option naming that whole handle.
+    if (
+      !match &&
+      href === `mailto:${link.raw}` &&
+      prose.at(-1)?.endsWith('@')
+    ) {
+      const address = link.raw.toLowerCase();
+      if (
+        candidates.some((o) => (o.value ?? o.label).toLowerCase() === address)
+      ) {
+        prose.push(link.raw);
+        continue;
+      }
+    }
+    prose.push('\n');
     if (!match) continue;
     const key = `${match.kind}\u0000${match.id}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    found.push({ ...match, label, href });
+    const label = autolink
+      ? literal(link.text, masked.amp)
+      : plainText(link.tokens as Nested[], masked.amp);
+    references.push({ ...match, label, href });
   }
-  return found;
+  return { references, plainText: prose.join('') };
+}
+
+/**
+ * The references in Markdown `text`, in order, each once: every link one of
+ * `triggers` claims. Links quoted in code and images don't count. Use it to
+ * read what a saved post refers to; the host still checks the ids are valid.
+ */
+export function referencesIn(
+  text: string,
+  triggers: readonly ReferenceTrigger[]
+): Reference[] {
+  return readMentionContent(text, triggers).references;
 }

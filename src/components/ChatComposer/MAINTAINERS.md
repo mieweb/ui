@@ -115,11 +115,12 @@ contract: keyboard priority in the textarea `onKeyDown` is host
 `textareaProps.onKeyDown` (preventDefault claims the event) → mention menu
 navigation → Enter-to-send. Don't reorder.
 
-With `onMentionSearch`, the options picked are kept by id until a send, which
-reports the ones still in the text as whole `@tokens` (`matchMentionTokens`)
-and forgets them all. A host that puts a failed send's text back puts its
-`mentions` back with `restoreMentions` too (SuperChat does, under the same
-guard as the text), or the retry reports none.
+At send, `NewMessage.mentions` includes ordinary mentions still present in
+the text and recognized record links, including people and tickets. A linked
+person is identified by the ID in the URL. With `onMentionSearch`, the
+composer remembers confirmed plain selections by ID until send. SuperChat
+uses `restoreMentions` when restoring a failed draft so those selections can
+be reported again. The restored Markdown supplies the linked mentions.
 
 ## Mobile keyboard behavior
 

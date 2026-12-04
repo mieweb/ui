@@ -39,9 +39,16 @@ describe('ChatComposer', () => {
     });
     fireEvent.keyDown(input, { key: 'Enter' });
 
-    expect(onSend.mock.calls[0][0].references).toEqual([
-      { kind: 'person', id: 'u-ann', label: '@Ann Lee', href: '/people/u-ann' },
-    ]);
+    const ann = {
+      kind: 'person',
+      id: 'u-ann',
+      label: '@Ann Lee',
+      href: '/people/u-ann',
+    };
+    expect(onSend.mock.calls[0][0]).toMatchObject({
+      mentions: [ann],
+      references: [ann],
+    });
   });
 
   it('inserts a # trigger pick in the textarea as a Markdown link', async () => {
@@ -122,14 +129,16 @@ describe('ChatComposer', () => {
     fireEvent.mouseDown(await screen.findByRole('option'));
     fireEvent.keyDown(input, { key: 'Enter' });
 
-    expect(onSend.mock.calls[0][0].references).toEqual([
-      {
-        kind: 'ticket',
-        id: 'issue) & <x>',
-        label: 'Fix *beta* `now` $5',
-        href: '/tickets/issue) & <x>',
-      },
-    ]);
+    const issue = {
+      kind: 'ticket',
+      id: 'issue) & <x>',
+      label: 'Fix *beta* `now` $5',
+      href: '/tickets/issue) & <x>',
+    };
+    expect(onSend.mock.calls[0][0]).toMatchObject({
+      mentions: [issue],
+      references: [issue],
+    });
   });
 
   it("never shows one trigger's results for another's query", async () => {
@@ -290,61 +299,110 @@ describe('ChatComposer', () => {
   });
 
   describe('an @ trigger beside mentionOptions', () => {
-    // A host may hand the same objects to both.
-    const shared = [
-      { id: 'u-ann', kind: 'person', label: 'Ann Lee', value: 'ann' },
+    const participants = [
+      { id: 'u-ann', label: 'Ann Lee' },
+      { id: 'u-anna', label: 'Anna Wu', value: 'anna' },
     ];
+    const ann = { id: 'u-ann', kind: 'person', label: '@Ann Lee' };
     const person = {
       kind: 'person',
       char: '@',
       label: 'People',
-      search: async () => shared,
+      search: async () => [ann],
       toHref: (id: string) => `/people/${id}`,
-      fromHref: () => null,
+      fromHref: (href: string) => href.match(/^\/people\/(.+)/)?.[1] ?? null,
     };
-    async function openList() {
+    async function openList(
+      props: Partial<React.ComponentProps<typeof ChatComposer>> = {}
+    ) {
       renderWithTheme(
         <ChatComposer
           onSend={vi.fn()}
-          mentionOptions={shared}
+          mentionOptions={participants}
           triggers={[person]}
+          {...props}
         />
       );
       const input = getInput();
       fireEvent.change(input, {
         target: { value: '@an', selectionStart: 3, selectionEnd: 3 },
       });
-      await vi.waitFor(() =>
-        expect(screen.getAllByRole('option')).toHaveLength(2)
-      );
+      await screen.findByRole('option', { name: '@Ann Lee' });
       return input;
     }
 
-    it('lists one person from both with distinct keys', async () => {
-      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-      try {
-        await openList();
-        expect(
-          error.mock.calls.some((call) => String(call[0]).includes('same key'))
-        ).toBe(false);
-      } finally {
-        error.mockRestore();
-      }
+    it('offers one linked mention for an ID supplied by both sources', async () => {
+      const onSend = vi.fn();
+      const input = await openList({ onSend });
+      expect(screen.getAllByRole('option')).toHaveLength(2);
+      fireEvent.mouseDown(screen.getByRole('option', { name: '@Ann Lee' }));
+      expect(input).toHaveValue('[@Ann Lee](/people/u-ann) ');
+      fireEvent.change(input, {
+        target: { value: '[@Ann Lee](/people/u-ann) and @Ann Lee' },
+      });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      const linked = { ...ann, href: '/people/u-ann' };
+      expect(onSend.mock.calls[0][0]).toMatchObject({
+        mentions: [linked],
+        references: [linked],
+      });
     });
 
-    it('inserts the listed entry as a mention, the result as a link', async () => {
-      const input = await openList();
-      fireEvent.mouseDown(screen.getAllByRole('option')[0]);
-      expect(input).toHaveValue('@ann ');
-
-      fireEvent.change(input, {
-        target: { value: '@an', selectionStart: 3, selectionEnd: 3 },
+    it('keeps an unlinked participant’s explicit handle and reports their ID', async () => {
+      const onSend = vi.fn();
+      const input = await openList({ onSend });
+      fireEvent.mouseDown(screen.getByRole('option', { name: 'Anna Wu' }));
+      expect(input).toHaveValue('@anna ');
+      fireEvent.keyDown(input, { key: 'Enter' });
+      expect(onSend.mock.calls[0][0]).toMatchObject({
+        mentions: [participants[1]],
+        references: [],
       });
-      await vi.waitFor(() =>
-        expect(screen.getAllByRole('option')).toHaveLength(2)
+    });
+
+    it('can still pick a directory mention if its record lookup fails', async () => {
+      const onSend = vi.fn();
+      let failLookup = () => {};
+      const lookup = vi.fn(
+        () =>
+          new Promise<ReferenceOption[]>((_, reject) => {
+            failLookup = () => reject(new Error('Lookup unavailable'));
+          })
       );
-      fireEvent.mouseDown(screen.getAllByRole('option')[1]);
-      expect(input).toHaveValue('[Ann Lee](/people/u-ann) ');
+      renderWithTheme(
+        <ChatComposer
+          onSend={onSend}
+          onMentionSearch={async () => participants}
+          triggers={[{ ...person, search: lookup }]}
+        />
+      );
+      const input = getInput();
+      fireEvent.change(input, { target: { value: '@an' } });
+      await act(async () => {});
+      expect(screen.queryByRole('option', { name: 'Ann Lee' })).toBeNull();
+      await act(async () => failLookup());
+      fireEvent.mouseDown(
+        await screen.findByRole('option', { name: 'Ann Lee' })
+      );
+      expect(lookup).toHaveBeenCalledWith('an');
+      expect(input).toHaveValue('@Ann Lee ');
+      fireEvent.keyDown(input, { key: 'Enter' });
+      expect(onSend.mock.calls[0][0]).toMatchObject({
+        mentions: [participants[0]],
+        references: [],
+      });
+    });
+
+    it('lets the host cancel the linked mention before inserting it', async () => {
+      const onMentionSelect = vi.fn(async () => false);
+      const input = await openList({ onMentionSelect });
+      await act(async () =>
+        fireEvent.mouseDown(screen.getByRole('option', { name: '@Ann Lee' }))
+      );
+      expect(onMentionSelect).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'u-ann' })
+      );
+      expect(input).toHaveValue('@an');
     });
 
     it('leaves Enter and the arrows to an IME while it composes', async () => {
@@ -1431,6 +1489,42 @@ describe('ChatComposer', () => {
       { id: 'u2', label: 'Sam Clerk' },
     ];
 
+    it.each([
+      { configuration: 'without triggers', triggers: undefined },
+      {
+        configuration: 'with a ticket trigger',
+        triggers: [
+          {
+            kind: 'ticket',
+            char: '#',
+            label: 'Tickets',
+            search: () => [],
+            toHref: (id: string) => `/tickets/${id}`,
+            fromHref: (href: string) =>
+              href.match(/^\/tickets\/(.+)$/)?.[1] ?? null,
+          },
+        ],
+      },
+    ])('resolves mentions only in prose $configuration', ({ triggers }) => {
+      const onSend = vi.fn();
+      renderWithTheme(
+        <ChatComposer
+          onSend={onSend}
+          mentionOptions={mentionOptions}
+          triggers={triggers}
+        />
+      );
+      const content =
+        'Ask @Trish Nurse about `@Triage Agent` and [@Sam Clerk](/wiki/team).';
+      const input = getInput();
+      fireEvent.change(input, { target: { value: content } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      expect(onSend.mock.calls[0][0]).toMatchObject({
+        content,
+        mentions: [mentionOptions[1]],
+      });
+    });
+
     it('does not expose combobox semantics when mentionOptions is absent', () => {
       renderWithTheme(<ChatComposer />);
       const input = getInput();
@@ -1472,7 +1566,7 @@ describe('ChatComposer', () => {
 
       fireEvent.keyDown(input, { key: 'Enter' });
       expect(onSend).not.toHaveBeenCalled();
-      expect(input).toHaveValue('Hi @Trish ');
+      expect(input).toHaveValue('Hi @Trish Nurse ');
       expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
     });
 
@@ -1503,16 +1597,23 @@ describe('ChatComposer', () => {
 
       fireEvent.keyDown(input, { key: 'Enter' });
       // Trish Nurse (index 1, the visible highlight) — not Triage Agent (0).
-      expect(input).toHaveValue('@Trish ');
+      expect(input).toHaveValue('@Trish Nurse ');
     });
 
-    it('inserts a mention on mouse down so the textarea keeps focus', () => {
+    it('places the caret immediately after the mouse-picked mention in the draft', () => {
       renderWithTheme(<ChatComposer mentionOptions={mentionOptions} />);
       const input = getInput();
-      fireEvent.change(input, { target: { value: '@sam' } });
+      fireEvent.change(input, {
+        target: { value: '@sam tomorrow', selectionStart: 4, selectionEnd: 4 },
+      });
 
       fireEvent.mouseDown(screen.getByRole('option', { name: /Sam Clerk/ }));
-      expect(input).toHaveValue('@Sam ');
+      expect(input).toHaveProperty(
+        'value',
+        expect.stringMatching(/^@Sam Clerk +tomorrow$/)
+      );
+      expect(input).toHaveFocus();
+      expect(input).toHaveProperty('selectionStart', '@Sam Clerk '.length);
     });
 
     it('closes the menu on Escape without clearing the draft', () => {
@@ -1616,17 +1717,28 @@ describe('ChatComposer', () => {
         expect(onMentionSearch).toHaveBeenLastCalledWith('sam');
       });
 
-      it('passes an email address through as the query', async () => {
-        const onMentionSearch = vi.fn(() => Promise.resolve([]));
-        renderWithTheme(<ChatComposer onMentionSearch={onMentionSearch} />);
+      it('looks up an email address and sends the picked email handle', async () => {
+        const jo = { id: 'jo', label: 'Jo Lee', value: 'jo@example.com' };
+        const onMentionSearch = vi.fn(() => Promise.resolve([jo]));
+        const onSend = vi.fn();
+        renderWithTheme(
+          <ChatComposer onMentionSearch={onMentionSearch} onSend={onSend} />
+        );
 
-        fireEvent.change(getInput(), {
+        const input = getInput();
+        fireEvent.change(input, {
           target: { value: 'invite @jo@example.com' },
         });
-
-        await vi.waitFor(() =>
-          expect(onMentionSearch).toHaveBeenLastCalledWith('jo@example.com')
+        fireEvent.mouseDown(
+          await screen.findByRole('option', { name: 'Jo Lee' })
         );
+        expect(onMentionSearch).toHaveBeenLastCalledWith('jo@example.com');
+        expect(input).toHaveValue('invite @jo@example.com ');
+        fireEvent.keyDown(input, { key: 'Enter' });
+        expect(onSend.mock.calls[0][0]).toMatchObject({
+          content: 'invite @jo@example.com',
+          mentions: [jo],
+        });
       });
 
       it('ignores a slow response for an older query', async () => {
@@ -1686,17 +1798,19 @@ describe('ChatComposer', () => {
         fireEvent.mouseDown(
           await screen.findByRole('option', { name: /Trish Nurse/ })
         );
-        fireEvent.change(input, { target: { value: '@Trish and @' } });
+        fireEvent.change(input, { target: { value: '@Trish Nurse and @' } });
         fireEvent.mouseDown(
           await screen.findByRole('option', { name: /Sam Clerk/ })
         );
-        expect(input).toHaveValue('@Trish and @Sam ');
-        // Sam's mention is deleted before sending.
-        fireEvent.change(input, { target: { value: '@Trish and Sam' } });
+        expect(input).toHaveValue('@Trish Nurse and @Sam Clerk ');
+        // Editing the surname removes Sam Clerk from the recipients.
+        fireEvent.change(input, {
+          target: { value: '@Trish Nurse and @Sam Cole' },
+        });
         fireEvent.keyDown(input, { key: 'Enter' });
 
         expect(onSend).toHaveBeenCalledWith({
-          content: '@Trish and Sam',
+          content: '@Trish Nurse and @Sam Cole',
           attachments: [],
           mentions: [mentionOptions[1]],
         });
@@ -1724,10 +1838,10 @@ describe('ChatComposer', () => {
         act(() => ref.current?.clearStaged());
 
         expect(screen.queryByText('photo.png')).toBeNull();
-        expect(input).toHaveValue('@Sam ');
+        expect(input).toHaveValue('@Sam Clerk ');
         fireEvent.keyDown(input, { key: 'Enter' });
         expect(onSend).toHaveBeenCalledWith({
-          content: '@Sam',
+          content: '@Sam Clerk',
           attachments: [],
         });
       });
@@ -1746,16 +1860,15 @@ describe('ChatComposer', () => {
         fireEvent.mouseDown(
           await screen.findByRole('option', { name: /Sam Clerk/ })
         );
-        expect(input).toHaveValue('@Sam ');
-        // The mention is edited into another name, and the token only
-        // survives inside an email address.
+        expect(input).toHaveValue('@Sam Clerk ');
+        // A longer surname and an embedded @ both fail the token boundaries.
         fireEvent.change(input, {
-          target: { value: '@Samuel, cc ann@Sam.org' },
+          target: { value: '@Sam Clerks, cc ann@Sam Clerk' },
         });
         fireEvent.keyDown(input, { key: 'Enter' });
 
         expect(onSend).toHaveBeenCalledWith({
-          content: '@Samuel, cc ann@Sam.org',
+          content: '@Sam Clerks, cc ann@Sam Clerk',
           attachments: [],
         });
       });
@@ -1797,7 +1910,7 @@ describe('ChatComposer', () => {
 
         await React.act(async () => confirm(true));
 
-        expect(input).toHaveValue('Hi @Sam ');
+        expect(input).toHaveValue('Hi @Sam Clerk ');
       });
 
       it('skips the insert when the token was edited while confirming', async () => {
