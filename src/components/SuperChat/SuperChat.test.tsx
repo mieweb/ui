@@ -2195,10 +2195,15 @@ describe('SuperChat', () => {
         { always: false }
       );
 
-      const [, alwaysAllow] = screen.getAllByRole('button', {
-        name: 'Always allow',
+      const [, moreOptions] = screen.getAllByRole('button', {
+        name: 'More approval options',
       });
-      await user.click(alwaysAllow);
+      await user.click(moreOptions);
+      await user.click(
+        await screen.findByRole('menuitem', {
+          name: 'Allow this tool for this chat',
+        })
+      );
       expect(onApprove).toHaveBeenCalledWith(
         expect.objectContaining({ id: 't2' }),
         { always: true }

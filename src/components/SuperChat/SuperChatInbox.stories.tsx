@@ -806,7 +806,7 @@ export const HostMentionsAndAttachments: Story = {
 };
 
 // Tool approval + reasoning: `toolCallGroup` groups the agent's consecutive
-// tool calls with Allow once / Always allow / Deny wired to host state, and
+// tool calls with Allow once (plus a menu for this tool or all tools for this chat) / Deny wired to host state, and
 // `thinking` blocks render as the collapsible reasoning pill. "Run again"
 // replays the turn: the reasoning streams, then the calls wait for approval.
 const toolTurnParticipants: SuperChatConversation['participants'] = [
@@ -950,7 +950,7 @@ export const ToolApprovalAndThinking: Story = {
     docs: {
       description: {
         story:
-          'Pass `toolCallGroup` to group an agent’s consecutive tool calls into one block with Allow once, Always allow and Deny wired to your callbacks (the same options `AIChat` takes). The group collapses to "Used N tools" once every call settles. `thinking` content blocks render as a collapsible reasoning pill that stays open while the model thinks and folds once the answer arrives.',
+          'Pass `toolCallGroup` to group an agent’s consecutive tool calls into one block with Allow once, a menu to allow this tool or all tools for this chat, and Deny wired to your callbacks (the same options `AIChat` takes). The group collapses to "Used N tools" once every call settles. `thinking` content blocks render as a collapsible reasoning pill that stays open while the model thinks and folds once the answer arrives.',
       },
     },
   },
