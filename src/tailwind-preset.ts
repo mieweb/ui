@@ -39,6 +39,37 @@
  * @deprecated For Tailwind CSS 4 users — use the `@source` directive instead.
  */
 export const miewebUISafelist = [
+  // EntitySearch: source picker, row metadata and mobile action placement.
+  'basis-full',
+  'flex-col-reverse',
+  'focus-within:border-ring',
+  'focus:ring-0',
+  'last:border-b-0',
+  'ring-2',
+  'max-h-[45dvh]',
+  'max-sm:bg-transparent',
+  'max-sm:border-0',
+  'max-sm:focus:ring-0',
+  'max-sm:px-2',
+  'max-sm:rounded-none',
+  'max-sm:mb-1',
+  'max-sm:self-end',
+  'min-w-11',
+  'order-last',
+  'peer-checked:bg-primary-800',
+  'peer-checked:border-primary-800',
+  'peer-checked:text-white',
+  'shadow-md',
+  'sm:hidden',
+  'items-baseline',
+  'dark:text-warning-100',
+  'motion-safe:animate-spin',
+  'pe-9',
+  'flex-[1_1_8rem]',
+  'flex-[2_1_12rem]',
+  'max-sm:min-h-[min(32rem,75dvh,var(--mieweb-visual-viewport-height,100dvh))]',
+  'max-w-[40%]',
+  'size-4',
   // ToolCallDisplay: labeled inputs and structured result fields.
   'grid-cols-[minmax(0,auto)_minmax(0,1fr)]',
   // MCPToolCallGroup: joined "Allow once" split button.

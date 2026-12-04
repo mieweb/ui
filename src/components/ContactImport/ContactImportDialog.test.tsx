@@ -1,0 +1,980 @@
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import {
+  ContactImportDialog,
+  type ContactImportDialogProps,
+} from './ContactImportDialog';
+import type {
+  ContactCaptureAdapter,
+  ContactScanCapabilities,
+  ScanResult,
+} from './contactImport';
+
+const vcard = [
+  'BEGIN:VCARD',
+  'VERSION:4.0',
+  'N:Example;Alex;;;',
+  'FN:Alex Example',
+  'EMAIL:alex@example.com',
+  'X-DEMO:Full scan detail',
+  'END:VCARD',
+].join('\n');
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+const qrAvailable = { qr: 'available' } as const;
+function props(
+  overrides: Partial<
+    ContactImportDialogProps & { adapter: ContactCaptureAdapter }
+  > = {}
+) {
+  return {
+    adapter: {
+      capabilities: qrAvailable,
+      contactNotes: true,
+      scan: vi.fn(
+        async (): Promise<ScanResult> => ({
+          status: 'captured',
+          kind: 'barcode',
+          value: vcard,
+        })
+      ),
+    },
+    onSave: vi.fn(),
+    onClose: vi.fn(),
+    ...overrides,
+  };
+}
+function tap(name: string | RegExp) {
+  fireEvent.click(screen.getByRole('button', { name }));
+}
+async function scan() {
+  tap('Scan a QR code');
+  await screen.findByRole('dialog', { name: 'Review scan' });
+}
+afterEach(() => vi.useRealTimers());
+
+it('can add manually when the browser has no camera', async () => {
+  const { onSave, onClose } = props();
+  render(<ContactImportDialog onSave={onSave} onClose={onClose} />);
+  expect(
+    screen.queryByRole('button', { name: /scan|camera/i })
+  ).not.toBeInTheDocument();
+  expect(screen.queryByText(/license barcode/i)).not.toBeInTheDocument();
+  tap('Enter manually');
+  fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), {
+    target: { value: 'Avery' },
+  });
+  tap('Save contact');
+  await waitFor(() => expect(onClose).toHaveBeenCalledWith('saved'));
+  expect(onSave).toHaveBeenCalledWith(
+    expect.objectContaining({ name: 'Avery' }),
+    expect.any(AbortSignal)
+  );
+});
+
+it('hides unsupported, unresolved and denied capture methods', () => {
+  const host = props();
+  const mounted = render(
+    <ContactImportDialog {...host} adapter={{ scan: host.adapter.scan }} />
+  );
+  expect(
+    screen.queryByRole('button', { name: /scan|camera/i })
+  ).not.toBeInTheDocument();
+  mounted.rerender(
+    <ContactImportDialog
+      {...host}
+      adapter={{
+        capabilities: {
+          businessCard: 'denied',
+          qr: 'available',
+          driversLicense: 'unavailable',
+        },
+        scan: host.adapter.scan,
+      }}
+    />
+  );
+  expect(screen.getByRole('button', { name: 'Scan a QR code' })).toBeVisible();
+  expect(
+    screen.queryByRole('button', {
+      name: /license|business card|enable camera/i,
+    })
+  ).not.toBeInTheDocument();
+  expect(host.adapter.scan).not.toHaveBeenCalled();
+});
+
+it('requests camera access only on demand and applies per-method permission changes', async () => {
+  let publish!: (value: ContactScanCapabilities) => void;
+  const unsubscribe = vi.fn();
+  const requestCameraAccess = vi.fn(async () => {
+    publish({ qr: 'available', driversLicense: 'available' });
+  });
+  const host = props({
+    adapter: {
+      scan: vi.fn(),
+      observeCapabilities(listener) {
+        publish = listener;
+        listener({
+          qr: 'available',
+          driversLicense: 'requestable',
+          businessCard: 'unavailable',
+        });
+        return unsubscribe;
+      },
+      requestCameraAccess,
+    },
+  });
+  const mounted = render(<ContactImportDialog {...host} />);
+  expect(requestCameraAccess).not.toHaveBeenCalled();
+  expect(
+    screen.queryByRole('button', { name: 'Scan a driver’s license' })
+  ).not.toBeInTheDocument();
+  tap('Enable camera');
+  expect(requestCameraAccess).toHaveBeenCalledWith(expect.any(AbortSignal));
+  expect(
+    await screen.findByRole('button', { name: 'Scan a driver’s license' })
+  ).toBeVisible();
+  expect(
+    screen.queryByRole('button', { name: /business card|enable camera/i })
+  ).not.toBeInTheDocument();
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Scan a QR code' })).toBeEnabled()
+  );
+  act(() => publish({ qr: 'denied', driversLicense: 'unavailable' }));
+  expect(
+    screen.queryByRole('button', { name: /scan|camera/i })
+  ).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Enter manually' })).toBeEnabled();
+  mounted.unmount();
+  expect(unsubscribe).toHaveBeenCalledOnce();
+});
+
+it('withdraws a stale permission prompt after denial and recovers on a new snapshot', async () => {
+  let publish!: (value: ContactScanCapabilities) => void;
+  const host = props({
+    adapter: {
+      scan: vi.fn(),
+      observeCapabilities(listener) {
+        publish = listener;
+        listener({ qr: 'requestable' });
+        return () => undefined;
+      },
+      requestCameraAccess: vi
+        .fn()
+        .mockRejectedValue(new Error('SCAN_PERMISSION')),
+      openSettings: () => publish({ qr: 'available' }),
+    },
+  });
+  render(<ContactImportDialog {...host} />);
+  tap('Enable camera');
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Camera access is denied'
+  );
+  expect(
+    screen.queryByRole('button', { name: /scan|enable camera/i })
+  ).not.toBeInTheDocument();
+  tap('Open settings');
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Scan a QR code' })).toBeEnabled()
+  );
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+it('aborts an in-flight scan on revocation and ignores a late capture and obsolete notifications', async () => {
+  const capture = deferred<ScanResult>();
+  let publish!: (value: ContactScanCapabilities) => void;
+  const scan = vi.fn<ContactCaptureAdapter['scan']>(() => capture.promise);
+  const host = props({
+    adapter: {
+      scan,
+      observeCapabilities(listener) {
+        publish = listener;
+        listener({ qr: 'available' });
+        return () => undefined;
+      },
+    },
+  });
+  const mounted = render(<ContactImportDialog {...host} />);
+  tap('Scan a QR code');
+  act(() => publish({ qr: 'denied' }));
+  expect(scan.mock.calls[0][2]?.aborted).toBe(true);
+  expect(
+    screen.queryByRole('button', { name: 'Scan a QR code' })
+  ).not.toBeInTheDocument();
+  await act(async () => {
+    capture.resolve({ status: 'captured', kind: 'barcode', value: vcard });
+    await capture.promise;
+  });
+  expect(
+    screen.queryByRole('dialog', { name: 'Review scan' })
+  ).not.toBeInTheDocument();
+  mounted.rerender(
+    <ContactImportDialog
+      {...host}
+      adapter={{ scan, capabilities: { driversLicense: 'available' } }}
+    />
+  );
+  act(() => publish({ qr: 'available' }));
+  expect(
+    screen.queryByRole('button', { name: 'Scan a QR code' })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.getByRole('button', { name: 'Scan a driver’s license' })
+  ).toBeEnabled();
+});
+
+it('hides a decoder that failed its runtime check and keeps other supported modes usable', async () => {
+  const host = props({
+    adapter: {
+      capabilities: { qr: 'available', driversLicense: 'available' },
+      scan: vi.fn().mockRejectedValue(new Error('SCAN_UNAVAILABLE')),
+    },
+  });
+  render(<ContactImportDialog {...host} />);
+  tap('Scan a QR code');
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'scanner is unavailable'
+  );
+  expect(
+    screen.queryByRole('button', { name: 'Scan a QR code' })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.getByRole('button', { name: 'Scan a driver’s license' })
+  ).toBeEnabled();
+});
+
+it.each([false, true])(
+  'requires a reviewed explicit save and includes full Notes only with opt-in %s',
+  async (include) => {
+    const host = props();
+    const outer = vi.fn();
+    render(
+      <form onSubmit={outer}>
+        <ContactImportDialog {...host} />
+      </form>
+    );
+    await scan();
+    const notes = screen.getByRole('checkbox', {
+      name: 'Include full scan details in Notes',
+    });
+    expect(notes).not.toBeChecked();
+    expect(host.onSave).not.toHaveBeenCalled();
+    if (include) fireEvent.click(notes);
+    tap('Continue to editor');
+    expect(screen.getByText('Alex Example')).toBeVisible();
+    expect(
+      screen.getByRole('textbox', { name: 'Email address 1' })
+    ).toHaveValue('alex@example.com');
+    fireEvent.click(screen.getByText('Company and job title'));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Job title' }), {
+      target: { value: 'Clinician' },
+    });
+    tap('Save contact');
+    await waitFor(() => expect(host.onClose).toHaveBeenCalledWith('saved'));
+    expect(host.onSave).toHaveBeenCalledOnce();
+    expect(outer).not.toHaveBeenCalled();
+    expect(vi.mocked(host.onSave).mock.calls[0][0]).toEqual({
+      name: 'Alex Example',
+      kind: 'person',
+      draft: {
+        firstName: 'Alex',
+        lastName: 'Example',
+        emails: ['alex@example.com'],
+        jobTitle: 'Clinician',
+      },
+      ...(include ? { scanNotes: vcard } : {}),
+    });
+  }
+);
+
+it('rechecks a duplicate, withdraws a denied match, and offers a new editable record', async () => {
+  const open = vi.fn().mockResolvedValue(false);
+  const host = props({
+    candidates: [
+      {
+        source: 'local',
+        ref: 'a',
+        label: 'Alex Example',
+        state: 'visible',
+        emails: ['alex@example.com'],
+      },
+      {
+        source: 'protected',
+        ref: 'b',
+        label: 'Masked record',
+        state: 'masked',
+        emails: ['alex@example.com'],
+      },
+    ],
+    onViewExisting: open,
+  });
+  render(<ContactImportDialog {...host} />);
+  await scan();
+  expect(screen.getByRole('button', { name: 'Add anyway' })).toBeVisible();
+  expect(screen.queryByText('Masked record')).not.toBeInTheDocument();
+  tap('View existing contact Alex Example');
+  await screen.findByRole('alert');
+  expect(open).toHaveBeenCalledOnce();
+  expect(
+    screen.queryByRole('button', { name: /View existing/ })
+  ).not.toBeInTheDocument();
+  expect(host.onClose).not.toHaveBeenCalled();
+  tap('Continue to editor');
+  tap('Save contact');
+  await waitFor(() => expect(host.onSave).toHaveBeenCalledOnce());
+});
+
+it('expires a duplicate that was visible while a scan is being reviewed', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  render(
+    <ContactImportDialog
+      {...props({
+        candidates: [
+          {
+            source: 'protected',
+            ref: 'a',
+            label: 'Authorized contact',
+            state: 'visible',
+            emails: ['alex@example.com'],
+            expiresAt: new Date(Date.now() + 4000).toISOString(),
+          },
+        ],
+        onViewExisting: vi.fn(),
+      })}
+    />
+  );
+  await scan();
+  expect(
+    screen.getByRole('button', {
+      name: 'View existing contact Authorized contact',
+    })
+  ).toBeVisible();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(4001);
+  });
+  expect(screen.queryByText('Authorized contact')).not.toBeInTheDocument();
+});
+
+it('opens full unsupported content for review and clears it when the document hides', async () => {
+  const host = props({
+    adapter: {
+      capabilities: qrAvailable,
+      contactNotes: false,
+      async scan() {
+        return {
+          status: 'captured',
+          kind: 'barcode',
+          value: 'Unmapped fictional QR text',
+        };
+      },
+    },
+  });
+  render(<ContactImportDialog {...host} />);
+  await scan();
+  expect(
+    screen.getByRole('region', { name: 'View full scan details' })
+  ).toHaveTextContent('Unmapped fictional QR text');
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+  const visibility = vi
+    .spyOn(document, 'visibilityState', 'get')
+    .mockReturnValue('hidden');
+  try {
+    fireEvent(document, new Event('visibilitychange'));
+  } finally {
+    visibility.mockRestore();
+    fireEvent(document, new Event('visibilitychange'));
+  }
+  expect(
+    screen.queryByText('Unmapped fictional QR text')
+  ).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Enter manually' })).toBeVisible();
+});
+
+it('aborts a pending scan and discards its late reply when cancelling', async () => {
+  const reply = deferred<ScanResult>();
+  const scanning = vi.fn(
+    (_mode: unknown, _locale: unknown, _signal?: AbortSignal) => reply.promise
+  );
+  const host = props({
+    adapter: { capabilities: qrAvailable, contactNotes: true, scan: scanning },
+  });
+  const mounted = render(<ContactImportDialog {...host} />);
+  tap('Scan a QR code');
+  expect(screen.getByRole('button', { name: 'Enter manually' })).toBeDisabled();
+  tap('Cancel');
+  expect(host.onClose).toHaveBeenCalledWith('cancel');
+  expect(scanning.mock.calls[0][2]?.aborted).toBe(true);
+  mounted.unmount();
+  await act(async () => {
+    reply.resolve({ status: 'captured', kind: 'barcode', value: vcard });
+    await reply.promise;
+  });
+  expect(host.onSave).not.toHaveBeenCalled();
+});
+
+it('retains invalid or declined drafts, supports a corrected retry, and coalesces duplicate saves', async () => {
+  const reply = deferred<void>();
+  const save = vi
+    .fn()
+    .mockResolvedValueOnce(false)
+    .mockRejectedValueOnce(new Error('CONTACT_PERMISSION'))
+    .mockReturnValue(reply.promise);
+  const host = props({ initialName: 'New clinic', onSave: save });
+  render(<ContactImportDialog {...host} />);
+  tap('Enter manually');
+  fireEvent.change(screen.getByRole('combobox', { name: 'Entity type' }), {
+    target: { value: 'organization' },
+  });
+  tap('Add email address');
+  const emails = screen.getByRole('textbox', { name: 'Email address 1' });
+  fireEvent.change(emails, { target: { value: 'invalid' } });
+  tap('Save contact');
+  expect(save).not.toHaveBeenCalled();
+  expect(screen.getByRole('alert')).toBeVisible();
+  fireEvent.change(emails, { target: { value: 'clinic@example.com' } });
+  tap('Save contact');
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Save contact' })).toBeEnabled()
+  );
+  tap('Save contact');
+  await screen.findByText(/Permission to save this contact was denied/);
+  expect(emails).toHaveValue('clinic@example.com');
+  tap('Save contact');
+  tap('Save contact');
+  expect(save).toHaveBeenCalledTimes(3);
+  await act(async () => {
+    reply.resolve();
+    await reply.promise;
+  });
+  expect(host.onClose).toHaveBeenCalledTimes(1);
+});
+
+it('discards an edited draft when the destination is withdrawn', async () => {
+  const host = props({
+    destinations: [{ id: 'desk', label: 'Front desk', kinds: ['person'] }],
+  });
+  const { rerender } = render(<ContactImportDialog {...host} />);
+  tap('Enter manually');
+  fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), {
+    target: { value: 'Discarded draft' },
+  });
+  rerender(<ContactImportDialog {...host} destinations={[]} />);
+  expect(screen.queryByDisplayValue('Discarded draft')).not.toBeInTheDocument();
+  rerender(<ContactImportDialog {...host} />);
+  tap('Enter manually');
+  expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('');
+});
+
+it('allows a destination to support Notes when the scanner defers to its policy', async () => {
+  const host = props({
+    destinations: [
+      { id: 'local', label: 'Local', kinds: ['person'], contactNotes: true },
+    ],
+  });
+  const view = (contactNotes?: boolean | null) => (
+    <ContactImportDialog
+      {...host}
+      adapter={{ ...host.adapter, contactNotes }}
+    />
+  );
+  const mounted = render(view());
+  await scan();
+  expect(
+    screen.getByRole('checkbox', { name: 'Include full scan details in Notes' })
+  ).not.toBeChecked();
+  mounted.rerender(view(null));
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+  mounted.rerender(view(false));
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+  expect(
+    screen.getByText('This contact destination cannot prefill Notes.')
+  ).toBeVisible();
+});
+
+it('keeps a scan while Notes capability resolves and removes opted-in Notes if it is withdrawn', async () => {
+  const host = props();
+  const dialog = (contactNotes: boolean | null) => (
+    <ContactImportDialog
+      {...host}
+      adapter={{ ...host.adapter, contactNotes }}
+    />
+  );
+  const { rerender } = render(dialog(null));
+  await scan();
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+  expect(screen.queryByText(/cannot prefill Notes/)).not.toBeInTheDocument();
+  rerender(dialog(true));
+  fireEvent.click(screen.getByRole('checkbox'));
+  rerender(dialog(true));
+  expect(screen.getByRole('checkbox')).toBeChecked();
+  tap('Continue to editor');
+  expect(screen.getByRole('textbox', { name: 'Notes' })).toHaveValue(vcard);
+  rerender(dialog(false));
+  rerender(dialog(true));
+  expect(
+    screen.queryByRole('textbox', { name: 'Notes' })
+  ).not.toBeInTheDocument();
+  expect(screen.getByText('Alex Example')).toBeVisible();
+  tap('Save contact');
+  await waitFor(() => expect(host.onClose).toHaveBeenCalledWith('saved'));
+  expect(vi.mocked(host.onSave).mock.calls[0][0]).not.toHaveProperty(
+    'scanNotes'
+  );
+});
+
+it('returns to the method chooser without saving or carrying scan text into manual entry', async () => {
+  const host = props({ initialName: 'Caller draft' });
+  render(<ContactImportDialog {...host} />);
+  await scan();
+  fireEvent.click(screen.getByRole('checkbox'));
+  tap('Continue to editor');
+  tap('Back to add options');
+  tap('Enter manually');
+  expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue(
+    'Caller draft'
+  );
+  expect(
+    screen.queryByRole('textbox', { name: 'Notes' })
+  ).not.toBeInTheDocument();
+  expect(host.onClose).not.toHaveBeenCalled();
+  expect(host.onSave).not.toHaveBeenCalled();
+});
+
+it('uses host labels and writing direction throughout the chooser and editor', () => {
+  render(
+    <ContactImportDialog
+      {...props()}
+      dir="rtl"
+      labels={{
+        manual: 'Custom manual',
+        name: 'Custom name',
+        save: 'Custom save',
+      }}
+    />
+  );
+  expect(screen.getByRole('dialog').closest('[dir]')).toHaveAttribute(
+    'dir',
+    'rtl'
+  );
+  tap('Custom manual');
+  expect(screen.getByRole('textbox', { name: 'Custom name' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Custom save' })).toBeVisible();
+});
+
+function nativeActivity() {
+  type Observer = NonNullable<ContactCaptureAdapter['observeActivity']>;
+  let listener: Parameters<Observer>[0] | undefined;
+  const observeActivity: Observer = (next) => {
+    listener = next;
+    next('active');
+    return () => {
+      listener = undefined;
+    };
+  };
+  return {
+    observeActivity,
+    set: (state: Parameters<NonNullable<typeof listener>>[0]) =>
+      act(() => listener?.(state)),
+  };
+}
+
+it('resumes native capture and save after temporary permission prompts', async () => {
+  const capture = deferred<ScanResult>();
+  const save = deferred<boolean>();
+  const activity = nativeActivity();
+  const host = props({
+    adapter: {
+      capabilities: qrAvailable,
+      ...activity,
+      scan: vi.fn(() => capture.promise),
+    },
+    onSave: vi.fn(() => save.promise),
+  });
+  render(<ContactImportDialog {...host} />);
+  tap('Scan a QR code');
+  activity.set('inactive');
+  await act(async () => {
+    capture.resolve({ status: 'captured', kind: 'barcode', value: vcard });
+    await capture.promise;
+  });
+  expect(screen.queryByText('alex@example.com')).not.toBeInTheDocument();
+  activity.set('active');
+  await screen.findByRole('dialog', { name: 'Review scan' });
+  tap('Continue to editor');
+  tap('Save contact');
+  const signal = vi.mocked(host.onSave).mock.calls[0][1];
+  activity.set('inactive');
+  expect(signal.aborted).toBe(false);
+  await act(async () => {
+    save.resolve(true);
+    await save.promise;
+  });
+  expect(host.onClose).not.toHaveBeenCalled();
+  activity.set('active');
+  await waitFor(() => expect(host.onClose).toHaveBeenCalledWith('saved'));
+});
+
+it('drops a displayed review on inactivity and invalidates a native capture when actually backgrounded', async () => {
+  const activity = nativeActivity();
+  const pending = deferred<ScanResult>();
+  const adapter: ContactCaptureAdapter = props().adapter;
+  const scanContact = vi
+    .fn(adapter.scan)
+    .mockImplementationOnce(adapter.scan)
+    .mockImplementationOnce(() => pending.promise);
+  const host = props({
+    adapter: {
+      capabilities: qrAvailable,
+      scan: scanContact,
+      observeActivity: activity.observeActivity,
+    },
+  });
+  render(<ContactImportDialog {...host} />);
+  await scan();
+  activity.set('inactive');
+  activity.set('active');
+  expect(screen.queryByText('alex@example.com')).not.toBeInTheDocument();
+  tap('Scan a QR code');
+  activity.set('inactive');
+  const captureSignal = vi.mocked(host.adapter.scan).mock.calls[1][2];
+  expect(captureSignal?.aborted).toBe(false);
+  activity.set('background');
+  activity.set('active');
+  expect(captureSignal?.aborted).toBe(true);
+  await act(async () => {
+    pending.resolve({ status: 'captured', kind: 'barcode', value: vcard });
+    await pending.promise;
+  });
+  expect(screen.getByRole('button', { name: 'Enter manually' })).toBeVisible();
+  expect(screen.queryByText('alex@example.com')).not.toBeInTheDocument();
+});
+
+it('clears a backgrounded save and ignores late native confirmation', async () => {
+  const activity = nativeActivity();
+  const pending = deferred<boolean>();
+  const host = props({
+    initialName: 'Temporary',
+    adapter: { ...props().adapter, observeActivity: activity.observeActivity },
+    onSave: vi.fn(() => pending.promise),
+  });
+  render(<ContactImportDialog {...host} />);
+  tap('Enter manually');
+  tap('Save contact');
+  const signal = vi.mocked(host.onSave).mock.calls[0][1];
+  activity.set('inactive');
+  activity.set('background');
+  activity.set('active');
+  expect(signal.aborted).toBe(true);
+  await act(async () => {
+    pending.resolve(true);
+    await pending.promise;
+  });
+  expect(host.onClose).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: 'Enter manually' })).toBeVisible();
+});
+
+it('aborts a Notes-bearing write on revocation and can retry without Notes before the old write resolves', async () => {
+  const pending = deferred<boolean>();
+  const write = vi
+    .fn()
+    .mockImplementationOnce(() => pending.promise)
+    .mockResolvedValue(true);
+  const host = props({ onSave: write });
+  const { rerender } = render(<ContactImportDialog {...host} />);
+  await scan();
+  fireEvent.click(screen.getByRole('checkbox'));
+  tap('Continue to editor');
+  tap('Save contact');
+  expect(write.mock.calls[0][0].scanNotes).toBe(vcard);
+  const first = write.mock.calls[0][1] as AbortSignal;
+  rerender(
+    <ContactImportDialog
+      {...host}
+      adapter={{ ...host.adapter, contactNotes: false }}
+    />
+  );
+  expect(first.aborted).toBe(true);
+  expect(screen.getByRole('alert')).toHaveTextContent('Notes access changed');
+  tap('Save contact');
+  await waitFor(() => expect(host.onClose).toHaveBeenCalledWith('saved'));
+  expect(write.mock.calls[1][0]).not.toHaveProperty('scanNotes');
+  await act(async () => {
+    pending.resolve(true);
+    await pending.promise;
+  });
+  expect(host.onClose).toHaveBeenCalledTimes(1);
+});
+
+it('requires Notes permission and separate consent for the chosen destination', async () => {
+  const host = props({
+    destinations: [
+      {
+        id: 'public',
+        label: 'Shared book',
+        kinds: ['person'],
+        contactNotes: false,
+      },
+      {
+        id: 'private',
+        label: 'Private book',
+        kinds: ['person'],
+        contactNotes: true,
+      },
+    ],
+  });
+  render(<ContactImportDialog {...host} />);
+  await scan();
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+  const select = (id: string) =>
+    fireEvent.change(screen.getByRole('combobox', { name: 'Save to' }), {
+      target: { value: id },
+    });
+  select('private');
+  fireEvent.click(screen.getByRole('checkbox'));
+  select('public');
+  select('private');
+  expect(screen.getByRole('checkbox')).not.toBeChecked();
+  fireEvent.click(screen.getByRole('checkbox'));
+  tap('Continue to editor');
+  expect(screen.getByRole('textbox', { name: 'Notes' })).toHaveValue(vcard);
+  select('public');
+  select('private');
+  expect(
+    screen.queryByRole('textbox', { name: 'Notes' })
+  ).not.toBeInTheDocument();
+  select('public');
+  tap('Save contact');
+  await waitFor(() => expect(host.onClose).toHaveBeenCalledWith('saved'));
+  expect(vi.mocked(host.onSave).mock.calls[0][0]).toHaveProperty(
+    'destination',
+    'public'
+  );
+  expect(vi.mocked(host.onSave).mock.calls[0][0]).not.toHaveProperty(
+    'scanNotes'
+  );
+});
+
+it('checks the UTF-8 bound on edited Notes and accepts a corrected draft at the limit', async () => {
+  const host = props();
+  render(<ContactImportDialog {...host} />);
+  await scan();
+  fireEvent.click(screen.getByRole('checkbox'));
+  tap('Continue to editor');
+  const notes = screen.getByRole('textbox', { name: 'Notes' });
+  const limit = '🌱'.repeat(8192);
+  fireEvent.change(notes, { target: { value: limit + 'é' } });
+  tap('Save contact');
+  expect(host.onSave).not.toHaveBeenCalled();
+  expect(screen.getByRole('alert')).toHaveTextContent('32 KiB');
+  expect(notes).toHaveValue(limit + 'é');
+  fireEvent.change(notes, { target: { value: limit } });
+  tap('Save contact');
+  await waitFor(() => expect(host.onClose).toHaveBeenCalledWith('saved'));
+  expect(vi.mocked(host.onSave).mock.calls[0][0].scanNotes).toBe(limit);
+});
+
+it('edits one structured name field without flattening the imported name', async () => {
+  const host = props({
+    adapter: {
+      capabilities: qrAvailable,
+      scan: async () => ({
+        status: 'captured',
+        kind: 'barcode',
+        value: vcard.replace(
+          'N:Example;Alex;;;',
+          'N:Example;Alex;Taylor;Dr.;Jr.'
+        ),
+      }),
+    },
+  });
+  render(<ContactImportDialog {...host} />);
+  await scan();
+  tap('Continue to editor');
+  expect(screen.getByText('Dr. Alex Taylor Example Jr.')).toBeVisible();
+  fireEvent.change(screen.getByRole('textbox', { name: 'First name' }), {
+    target: { value: 'Avery' },
+  });
+  tap('Save contact');
+  await waitFor(() => expect(host.onClose).toHaveBeenCalledWith('saved'));
+  expect(vi.mocked(host.onSave).mock.calls[0][0]).toMatchObject({
+    name: 'Dr. Avery Taylor Example Jr.',
+    draft: {
+      firstName: 'Avery',
+      middleName: 'Taylor',
+      namePrefix: 'Dr.',
+      nameSuffix: 'Jr.',
+      lastName: 'Example',
+    },
+  });
+});
+
+it.each(['disappears', 'is masked', 'expires'] as const)(
+  'withdraws an in-flight duplicate open when the candidate %s',
+  async (change) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const pending = deferred<boolean>();
+    const match = {
+      source: 'ehr',
+      ref: 'opaque',
+      label: 'Allowed chart',
+      state: 'visible' as const,
+      emails: ['alex@example.com'],
+      expiresAt: new Date(Date.now() + 4000).toISOString(),
+    };
+    const host = props({
+      candidates: [match],
+      onViewExisting: vi.fn(() => pending.promise),
+    });
+    const { rerender } = render(<ContactImportDialog {...host} />);
+    await scan();
+    tap('View existing contact Allowed chart');
+    const signal = vi.mocked(host.onViewExisting!).mock.calls[0][1];
+    if (change === 'expires') {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(4001);
+      });
+    } else {
+      rerender(
+        <ContactImportDialog
+          {...host}
+          candidates={
+            change === 'disappears' ? [] : [{ ...match, state: 'masked' }]
+          }
+        />
+      );
+    }
+    expect(signal.aborted).toBe(true);
+    expect(screen.queryByText('Allowed chart')).not.toBeInTheDocument();
+    expect(screen.getByRole('alert')).toBeVisible();
+    expect(
+      screen.getByRole('button', { name: 'Continue to editor' })
+    ).toBeEnabled();
+    await act(async () => {
+      pending.resolve(true);
+      await pending.promise;
+    });
+    expect(host.onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Review scan' })).toBeVisible();
+  }
+);
+
+it('creates labeled vCard properties and keeps preferred and custom metadata attached to the right values', async () => {
+  const host = props();
+  render(<ContactImportDialog {...host} />);
+  tap('Enter manually');
+  const value = (name: string, text: string) =>
+    fireEvent.change(screen.getByRole('textbox', { name }), {
+      target: { value: text },
+    });
+  const type = (name: string, kind: string) =>
+    fireEvent.change(screen.getByRole('combobox', { name }), {
+      target: { value: kind },
+    });
+  value('Phone number 1', '+1 317 555 0101');
+  tap('Add phone number');
+  expect(screen.getByRole('textbox', { name: 'Phone number 2' })).toHaveFocus();
+  type('Phone type 2', 'work,fax');
+  value('Phone number 2', '+1 317 555 0122');
+  tap('Options for phone number 2');
+  tap('Preferred phone number 2');
+  tap('Add email address');
+  type('Email type 1', '#custom');
+  expect(
+    screen.getByRole('textbox', { name: 'Custom label for email address 1' })
+  ).toHaveFocus();
+  value('Email address 1', 'billing@example.org');
+  tap('Save contact');
+  expect(host.onSave).not.toHaveBeenCalled();
+  expect(
+    screen.getByRole('textbox', { name: 'Custom label for email address 1' })
+  ).toHaveFocus();
+  expect(screen.getByRole('alert')).toHaveTextContent('Enter a custom label');
+  value('Custom label for email address 1', 'Billing');
+  tap('Add website');
+  value('Website 1', 'https://example.org');
+  tap('Add address');
+  type('Address type 1', 'work');
+  value('Street', '110 Example Ave');
+  value('Apartment, suite or unit', 'Suite 201');
+  value('PO box', 'Box 17');
+  value('City', 'Fort Wayne');
+  tap('Save contact');
+  await waitFor(() => expect(host.onClose).toHaveBeenCalledWith('saved'));
+  expect(vi.mocked(host.onSave).mock.calls[0][0]).toMatchObject({
+    name: '+1 317 555 0122',
+    draft: {
+      phones: ['+1 317 555 0101', '+1 317 555 0122'],
+      methods: {
+        phones: [
+          { value: '+1 317 555 0101', types: ['cell'] },
+          { value: '+1 317 555 0122', types: ['work', 'fax'], preference: 1 },
+        ],
+        emails: [{ value: 'billing@example.org', label: 'Billing' }],
+        urls: [{ value: 'https://example.org', types: ['work'] }],
+      },
+      addresses: [
+        {
+          types: ['work'],
+          street: '110 Example Ave',
+          extendedAddress: 'Suite 201',
+          poBox: 'Box 17',
+          city: 'Fort Wayne',
+        },
+      ],
+    },
+  });
+});
+
+it('retains compound types, Apple labels and preference ranks from a scanned vCard when another row changes', async () => {
+  const host = props({
+    adapter: {
+      capabilities: qrAvailable,
+      scan: async () => ({
+        status: 'captured',
+        kind: 'barcode',
+        value: vcard.replace(
+          'EMAIL:alex@example.com',
+          [
+            'item1.TEL;TYPE=work,voice;PREF=7:+1 317 555 0111',
+            'item1.X-ABLabel:Care team',
+            'TEL;TYPE=video;PREF=3:+1 317 555 0112',
+            'TEL;TYPE=cell:+1 317 555 0113',
+          ].join('\n')
+        ),
+      }),
+    },
+  });
+  render(<ContactImportDialog {...host} />);
+  await scan();
+  tap('Continue to editor');
+  tap('Options for phone number 3');
+  tap('Remove phone number 3');
+  expect(screen.getByRole('textbox', { name: 'Phone number 2' })).toHaveFocus();
+  fireEvent.change(screen.getByRole('textbox', { name: 'Phone number 2' }), {
+    target: { value: '+1 317 555 0114' },
+  });
+  tap('Save contact');
+  await waitFor(() => expect(host.onClose).toHaveBeenCalledWith('saved'));
+  expect(vi.mocked(host.onSave).mock.calls[0][0].draft.methods?.phones).toEqual(
+    [
+      {
+        value: '+1 317 555 0111',
+        types: ['work', 'voice'],
+        label: 'Care team',
+        preference: 7,
+      },
+      { value: '+1 317 555 0114', types: ['video'], preference: 3 },
+    ]
+  );
+});
