@@ -17,7 +17,11 @@ import {
   ModalTitle,
 } from '../Modal';
 import { useKeyboardInset } from '../../hooks/useKeyboardInset';
-import { ContactDraftEditor, draftName } from './ContactDraftEditor';
+import {
+  ContactDraftEditor,
+  ContactDestinationField,
+  draftName,
+} from './ContactDraftEditor';
 import {
   findContactDuplicates,
   type DuplicateCandidate,
@@ -46,6 +50,8 @@ export interface ContactDestination {
   id: string;
   label: string;
   kinds: readonly NewContact['kind'][];
+  /** Narrows the adapter’s Notes capability. Null is unresolved; omitted inherits. */
+  contactNotes?: boolean | null;
 }
 export type ContactImportCloseReason = 'cancel' | 'saved' | 'existing';
 const noCandidates: readonly DuplicateCandidate[] = [];
@@ -85,6 +91,7 @@ type Problem =
   | 'saveDenied'
   | 'saveUnavailable'
   | 'saveFailed'
+  | 'notesRevoked'
   | 'settingsFailed'
   | 'existingUnavailable';
 const modes = [
@@ -164,17 +171,56 @@ function ContactImportSession({
   const [busy, setBusy] = React.useState<'scanning' | 'saving' | 'checking'>();
   const [problem, setProblem] = React.useState<Problem>();
   const [unavailable, setUnavailable] = React.useState<string[]>([]);
-  React.useEffect(() => {
-    if (adapter.contactNotes === true) return;
+  const [destination, setDestination] = React.useState(destinations?.[0]?.id);
+  const destinationNotes = destinations?.find(
+    (entry) => entry.id === destination
+  )?.contactNotes;
+  const contactNotes =
+    destinationNotes === false || adapter.contactNotes === false
+      ? false
+      : destinationNotes === null
+        ? null
+        : adapter.contactNotes;
+  const [clock, tick] = React.useReducer((n) => n + 1, 0);
+  const request = React.useRef<
+    | {
+        controller: AbortController;
+        nativeHandoff: boolean;
+        includesNotes: boolean;
+      }
+    | undefined
+  >(undefined);
+  const activity = React.useRef<'active' | 'inactive' | 'background'>('active');
+  const [inactive, setInactive] = React.useState(false);
+  const resume = React.useRef<(() => void) | undefined>(undefined);
+  const cancelRequest = React.useCallback(() => {
+    request.current?.controller.abort();
+    request.current = undefined;
+    resume.current?.();
+    resume.current = undefined;
+  }, []);
+  const clearNotes = React.useCallback(() => {
     setIncludeNotes(false);
     setScreen((current) =>
       current.stage === 'edit' && current.notes !== undefined
         ? { ...current, notes: undefined }
         : current
     );
-  }, [adapter.contactNotes]);
-  const [clock, tick] = React.useReducer((n) => n + 1, 0);
-  const request = React.useRef<AbortController | undefined>(undefined);
+  }, []);
+  React.useLayoutEffect(() => {
+    if (contactNotes === true) return;
+    clearNotes();
+    if (request.current?.includesNotes) {
+      cancelRequest();
+      setBusy(undefined);
+      setProblem('notesRevoked');
+    }
+  }, [contactNotes, cancelRequest, clearNotes]);
+  function changeDestination(id: string) {
+    if (id === destination) return;
+    clearNotes();
+    setDestination(id);
+  }
   const heading = React.useRef<HTMLHeadingElement>(null);
   const id = React.useId();
   const previousStage = React.useRef(screen.stage);
@@ -187,22 +233,45 @@ function ContactImportSession({
     setProblem(undefined);
     setBusy(undefined);
   }, []);
+  // Native permission sheets may suspend an unfinished camera or save operation.
+  // A real background transition always invalidates both the request and its UI.
   React.useEffect(() => {
-    function invalidate() {
-      request.current?.abort();
-      request.current = undefined;
+    function update(state: typeof activity.current) {
+      activity.current = state;
+      setInactive(state !== 'active');
+      if (state === 'active') {
+        resume.current?.();
+        resume.current = undefined;
+      } else if (state === 'background' || !request.current?.nativeHandoff) {
+        cancelRequest();
+        reset();
+      }
     }
-    function visibility() {
-      if (document.visibilityState !== 'hidden') return;
-      invalidate();
-      reset();
+    if (adapter.observeActivity) {
+      let subscribed = true;
+      const unsubscribe = adapter.observeActivity((state) => {
+        if (subscribed) update(state);
+      });
+      return () => {
+        subscribed = false;
+        unsubscribe();
+      };
     }
+    const visibility = () =>
+      update(document.visibilityState === 'hidden' ? 'background' : 'active');
+    visibility();
     document.addEventListener('visibilitychange', visibility);
-    return () => {
-      document.removeEventListener('visibilitychange', visibility);
-      invalidate();
-    };
-  }, [reset]);
+    return () => document.removeEventListener('visibilitychange', visibility);
+  }, [adapter, cancelRequest, reset]);
+  React.useEffect(() => cancelRequest, [cancelRequest]);
+  async function canFinish(signal: AbortSignal) {
+    if (!signal.aborted && activity.current === 'inactive') {
+      await new Promise<void>((resolve) => {
+        resume.current = resolve;
+      });
+    }
+    return !signal.aborted && activity.current === 'active';
+  }
   React.useEffect(() => {
     if (previousStage.current !== screen.stage)
       heading.current?.focus({ preventScroll: true });
@@ -234,7 +303,7 @@ function ContactImportSession({
       : [];
   const strong = matches.some((match) => match.strength === 'strong');
   function close(reason: ContactImportCloseReason = 'cancel') {
-    if (reason === 'cancel') request.current?.abort();
+    if (reason === 'cancel') cancelRequest();
     request.current = undefined;
     reset();
     onClose(reason);
@@ -242,19 +311,24 @@ function ContactImportSession({
   async function perform(
     task: NonNullable<typeof busy>,
     action: (signal: AbortSignal) => Promise<void>,
-    failure: (reason: unknown) => Problem
+    failure: (reason: unknown) => Problem,
+    includesNotes = false
   ) {
-    if (request.current || document.visibilityState === 'hidden') return;
+    if (request.current || activity.current !== 'active') return;
     const controller = new AbortController();
-    request.current = controller;
+    request.current = {
+      controller,
+      nativeHandoff: task === 'scanning' || task === 'saving',
+      includesNotes,
+    };
     setBusy(task);
     setProblem(undefined);
     try {
       await action(controller.signal);
     } catch (error) {
-      if (!controller.signal.aborted) setProblem(failure(error));
+      if (await canFinish(controller.signal)) setProblem(failure(error));
     } finally {
-      if (request.current === controller) {
+      if (request.current?.controller === controller) {
         request.current = undefined;
         setBusy(undefined);
       }
@@ -265,7 +339,7 @@ function ContactImportSession({
       'scanning',
       async (signal) => {
         const result = await adapter.scan(mode, locale, signal);
-        if (signal.aborted || result.status === 'cancelled') return;
+        if (!(await canFinish(signal)) || result.status === 'cancelled') return;
         const { displayText } = formatScanDetails(mode, result);
         let draft: ContactDraft = {};
         try {
@@ -321,9 +395,10 @@ function ContactImportSession({
       'saving',
       async (signal) => {
         const ok = await onSave(contact, signal);
-        if (ok !== false && !signal.aborted) close('saved');
+        if ((await canFinish(signal)) && ok !== false) close('saved');
       },
-      (reason) => problemFor(reason, false)
+      (reason) => problemFor(reason, false),
+      contact.scanNotes !== undefined
     );
   }
   const formId = id + '-editor';
@@ -360,6 +435,7 @@ function ContactImportSession({
       className="contact-import"
       dir={dir ?? (locale.startsWith('ar') ? 'rtl' : 'ltr')}
       lang={locale}
+      hidden={inactive}
       onSubmit={(e) => e.stopPropagation()}
     >
       <Modal
@@ -454,7 +530,17 @@ function ContactImportSession({
               >
                 <pre dir="ltr">{screen.text}</pre>
               </section>
-              {adapter.contactNotes ? (
+              {destinations && destinations.length > 1 && (
+                <fieldset disabled={!!busy} className="contact-import__fields">
+                  <ContactDestinationField
+                    destinations={destinations}
+                    value={destination}
+                    label={copy.destination}
+                    onChange={changeDestination}
+                  />
+                </fieldset>
+              )}
+              {contactNotes ? (
                 <div className="contact-import__notes">
                   <label>
                     <input
@@ -470,7 +556,7 @@ function ContactImportSession({
                   </label>
                   <p id={id + '-notes-hint'}>{copy.notesHint}</p>
                 </div>
-              ) : adapter.contactNotes === false ? (
+              ) : contactNotes === false ? (
                 <p className="text-muted-foreground">{copy.notesUnavailable}</p>
               ) : null}
             </>
@@ -480,9 +566,11 @@ function ContactImportSession({
               formId={formId}
               initial={screen.draft}
               notes={screen.notes}
-              canIncludeNotes={adapter.contactNotes === true}
+              canIncludeNotes={contactNotes === true}
               copy={copy}
               destinations={destinations}
+              destination={destination}
+              onDestinationChange={changeDestination}
               disabled={!!busy}
               onSave={save}
             />
@@ -581,9 +669,7 @@ function ContactImportSession({
                     stage: 'edit',
                     draft: screen.draft,
                     notes:
-                      adapter.contactNotes && includeNotes
-                        ? screen.text
-                        : undefined,
+                      contactNotes && includeNotes ? screen.text : undefined,
                   });
                   setIncludeNotes(false);
                   setExpanded(false);

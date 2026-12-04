@@ -36,6 +36,12 @@ export interface ContactCaptureAdapter {
     locale: string,
     signal?: AbortSignal
   ): Promise<ScanResult>;
+  /** A native host reports permission sheets as inactive and actual backgrounding separately.
+   * Emit the current state on subscription. Web hosts can use the default document visibility.
+   */
+  observeActivity?(
+    listener: (state: 'active' | 'inactive' | 'background') => void
+  ): () => void;
   openSettings?(): void | Promise<void>;
 }
 

@@ -30,6 +30,8 @@ const english = {
   notesHint:
     'Full details may include license numbers and dates of birth. Notes may sync with your contact account.',
   notesUnavailable: 'This contact destination cannot prefill Notes.',
+  notesTooLong: 'Notes exceed the 32 KiB limit. Shorten them before saving.',
+  notesRevoked: 'Notes access changed. Review the contact and save again.',
   notes: 'Notes',
   back: 'Back',
   backToOptions: 'Back to add options',
@@ -117,6 +119,8 @@ const arabic: typeof english = {
   notesHint:
     'قد تتضمن التفاصيل الكاملة أرقام الرخص وتواريخ الميلاد. قد تتم مزامنة الملاحظات مع حساب جهات الاتصال.',
   notesUnavailable: 'لا تدعم هذه الوجهة تعبئة الملاحظات مسبقًا.',
+  notesTooLong: 'تتجاوز الملاحظات حد ٣٢ كيبيبايت. اختصرها قبل الحفظ.',
+  notesRevoked: 'تغيّر إذن الملاحظات. راجع جهة الاتصال واحفظها مجددًا.',
   notes: 'الملاحظات',
   back: 'رجوع',
   backToOptions: 'الرجوع إلى خيارات الإضافة',

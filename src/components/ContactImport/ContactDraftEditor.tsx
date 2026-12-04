@@ -3,6 +3,7 @@ import { Button } from '../Button';
 import { Input, inputVariants } from '../Input';
 import { TextAreaPlain } from '../TextAreaPlain';
 import type { ContactDraft } from './contactImport';
+import { MAX_SCAN_DETAILS_BYTES } from './scanDetails';
 import { normalizeContactDraft } from './contactImport';
 import type { ContactImportLabels } from './contactImportLabels';
 import type { ContactDestination, NewContact } from './ContactImportDialog';
@@ -31,6 +32,35 @@ export function draftName(draft: ContactDraft) {
     .join(' ');
 }
 
+export function ContactDestinationField({
+  destinations,
+  value,
+  onChange,
+  label,
+}: {
+  destinations: readonly ContactDestination[];
+  value?: string;
+  onChange: (id: string) => void;
+  label: string;
+}) {
+  return (
+    <label className="contact-import__field">
+      <span>{label}</span>
+      <select
+        className={inputVariants()}
+        value={value ?? ''}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        {destinations.map((item) => (
+          <option key={item.id} value={item.id}>
+            {item.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 interface EditorProps {
   formId: string;
   initial: ContactDraft;
@@ -38,6 +68,8 @@ interface EditorProps {
   canIncludeNotes: boolean;
   copy: ContactImportLabels;
   destinations?: readonly ContactDestination[];
+  destination?: string;
+  onDestinationChange: (id: string) => void;
   disabled: boolean;
   onSave: (contact: NewContact) => void;
 }
@@ -49,11 +81,12 @@ export function ContactDraftEditor({
   canIncludeNotes,
   copy,
   destinations,
+  destination,
+  onDestinationChange,
   disabled,
   onSave,
 }: EditorProps) {
   const [draft, setDraft] = useState(initial);
-  const [destination, setDestination] = useState(destinations?.[0]?.id);
   const allowedKinds = destinations
     ? (destinations.find((item) => item.id === destination)?.kinds ?? [])
     : bothKinds;
@@ -66,16 +99,21 @@ export function ContactDraftEditor({
   );
   const [editorNotes, setEditorNotes] = useState(notes);
   useEffect(() => {
-    if (!canIncludeNotes) setEditorNotes(undefined);
-  }, [canIncludeNotes]);
+    if (!canIncludeNotes || notes === undefined) setEditorNotes(undefined);
+  }, [canIncludeNotes, notes]);
   const [invalid, setInvalid] = useState<
-    'invalidDraft' | 'destinationUnavailable' | 'name'
+    'invalidDraft' | 'destinationUnavailable' | 'notesTooLong' | 'name'
   >();
   const hintId = useId();
   const name =
     kind === 'organization'
       ? (draft.company ?? draftName(draft))
       : draftName(draft);
+  const structured =
+    kind === 'person' &&
+    Boolean(
+      draft.namePrefix || draft.middleName || draft.lastName || draft.nameSuffix
+    );
   const addresses = draft.addresses ?? [];
 
   function update(fields: Partial<ContactDraft>) {
@@ -84,14 +122,7 @@ export function ContactDraftEditor({
   }
   function changeName(value: string) {
     if (kind === 'organization') update({ company: value });
-    else
-      update({
-        firstName: value,
-        namePrefix: undefined,
-        middleName: undefined,
-        lastName: undefined,
-        nameSuffix: undefined,
-      });
+    else update({ firstName: value });
   }
   function changeKind(next: NewContact['kind']) {
     if (next === 'organization' && !draft.company) update({ company: name });
@@ -121,6 +152,14 @@ export function ContactDraftEditor({
         return;
       }
     }
+    if (
+      canIncludeNotes &&
+      editorNotes &&
+      new TextEncoder().encode(editorNotes).byteLength > MAX_SCAN_DETAILS_BYTES
+    ) {
+      setInvalid('notesTooLong');
+      return;
+    }
     const clean = normalizeContactDraft(draft);
     if (kind === 'organization' && !clean.company && name.trim())
       clean.company = name.trim();
@@ -147,37 +186,34 @@ export function ContactDraftEditor({
     >
       <fieldset disabled={disabled} className="contact-import__fields">
         {destinations && (
-          <label className="contact-import__field">
-            <span>{copy.destination}</span>
-            <select
-              className={inputVariants()}
-              value={destination ?? ''}
-              onChange={(event) => {
-                const id = event.target.value;
-                setDestination(id);
-                const kinds = destinations.find(
-                  (item) => item.id === id
-                )?.kinds;
-                if (kinds?.length && !kinds.includes(kind))
-                  changeKind(kinds[0]);
-                setInvalid(undefined);
-              }}
-            >
-              {destinations.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <ContactDestinationField
+            destinations={destinations}
+            value={destination}
+            label={copy.destination}
+            onChange={(id) => {
+              onDestinationChange(id);
+              const kinds = destinations.find((item) => item.id === id)?.kinds;
+              if (kinds?.length && !kinds.includes(kind)) changeKind(kinds[0]);
+              setInvalid(undefined);
+            }}
+          />
         )}
-        <Input
-          label={copy.name}
-          value={name}
-          maxLength={200}
-          onChange={(event) => changeName(event.target.value)}
-          error={invalid === 'name' ? copy.nameRequired : undefined}
-        />
+        {structured ? (
+          <div className="contact-import__field">
+            <span>{copy.name}</span>
+            <strong>
+              <bdi>{name}</bdi>
+            </strong>
+          </div>
+        ) : (
+          <Input
+            label={copy.name}
+            value={name}
+            maxLength={200}
+            onChange={(event) => changeName(event.target.value)}
+            error={invalid === 'name' ? copy.nameRequired : undefined}
+          />
+        )}
         <label className="contact-import__field">
           <span>{copy.kind}</span>
           <select
@@ -195,7 +231,10 @@ export function ContactDraftEditor({
           </select>
         </label>
         {kind === 'person' && (
-          <details className="contact-import__name-details">
+          <details
+            className="contact-import__name-details"
+            open={structured || undefined}
+          >
             <summary>{copy.nameParts}</summary>
             <div className="contact-import__fields">
               {nameParts.map((key) => (
@@ -289,7 +328,10 @@ export function ContactDraftEditor({
             rows={3}
             autoResize={false}
             value={editorNotes}
-            onChange={(event) => setEditorNotes(event.target.value)}
+            onChange={(event) => {
+              setInvalid(undefined);
+              setEditorNotes(event.target.value);
+            }}
           />
         )}
         {invalid && invalid !== 'name' && <p role="alert">{copy[invalid]}</p>}

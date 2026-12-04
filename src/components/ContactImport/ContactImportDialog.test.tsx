@@ -10,7 +10,7 @@ import {
   ContactImportDialog,
   type ContactImportDialogProps,
 } from './ContactImportDialog';
-import type { ScanResult } from './contactImport';
+import type { ContactCaptureAdapter, ScanResult } from './contactImport';
 
 const vcard = [
   'BEGIN:VCARD',
@@ -73,9 +73,7 @@ it.each([false, true])(
     expect(host.onSave).not.toHaveBeenCalled();
     if (include) fireEvent.click(notes);
     tap('Continue to editor');
-    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue(
-      'Alex Example'
-    );
+    expect(screen.getByText('Alex Example')).toBeVisible();
     expect(
       screen.getByRole('textbox', { name: 'Email addresses' })
     ).toHaveValue('alex@example.com');
@@ -194,6 +192,7 @@ it('opens full unsupported content for review and clears it when the document hi
     fireEvent(document, new Event('visibilitychange'));
   } finally {
     visibility.mockRestore();
+    fireEvent(document, new Event('visibilitychange'));
   }
   expect(
     screen.queryByText('Unmapped fictional QR text')
@@ -296,9 +295,7 @@ it('keeps a scan while Notes capability resolves and removes opted-in Notes if i
   expect(
     screen.queryByRole('textbox', { name: 'Notes' })
   ).not.toBeInTheDocument();
-  expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue(
-    'Alex Example'
-  );
+  expect(screen.getByText('Alex Example')).toBeVisible();
   tap('Save contact');
   await waitFor(() => expect(host.onClose).toHaveBeenCalledWith('saved'));
   expect(vi.mocked(host.onSave).mock.calls[0][0]).not.toHaveProperty(
@@ -343,4 +340,242 @@ it('uses host labels and writing direction throughout the chooser and editor', (
   tap('Custom manual');
   expect(screen.getByRole('textbox', { name: 'Custom name' })).toBeVisible();
   expect(screen.getByRole('button', { name: 'Custom save' })).toBeVisible();
+});
+
+function nativeActivity() {
+  type Observer = NonNullable<ContactCaptureAdapter['observeActivity']>;
+  let listener: Parameters<Observer>[0] | undefined;
+  const observeActivity: Observer = (next) => {
+    listener = next;
+    next('active');
+    return () => {
+      listener = undefined;
+    };
+  };
+  return {
+    observeActivity,
+    set: (state: Parameters<NonNullable<typeof listener>>[0]) =>
+      act(() => listener?.(state)),
+  };
+}
+
+it('resumes native capture and save after temporary permission prompts', async () => {
+  const capture = deferred<ScanResult>();
+  const save = deferred<boolean>();
+  const activity = nativeActivity();
+  const host = props({
+    adapter: { ...activity, scan: vi.fn(() => capture.promise) },
+    onSave: vi.fn(() => save.promise),
+  });
+  render(<ContactImportDialog {...host} />);
+  tap('Scan a QR code');
+  activity.set('inactive');
+  await act(async () => {
+    capture.resolve({ status: 'captured', kind: 'barcode', value: vcard });
+    await capture.promise;
+  });
+  expect(screen.queryByText('alex@example.com')).not.toBeInTheDocument();
+  activity.set('active');
+  await screen.findByRole('dialog', { name: 'Review scan' });
+  tap('Continue to editor');
+  tap('Save contact');
+  const signal = vi.mocked(host.onSave).mock.calls[0][1];
+  activity.set('inactive');
+  expect(signal.aborted).toBe(false);
+  await act(async () => {
+    save.resolve(true);
+    await save.promise;
+  });
+  expect(host.onClose).not.toHaveBeenCalled();
+  activity.set('active');
+  await waitFor(() => expect(host.onClose).toHaveBeenCalledWith('saved'));
+});
+
+it('drops a displayed review on inactivity and invalidates a native capture when actually backgrounded', async () => {
+  const activity = nativeActivity();
+  const pending = deferred<ScanResult>();
+  const adapter = props().adapter;
+  const scanContact = vi
+    .fn(adapter.scan)
+    .mockImplementationOnce(adapter.scan)
+    .mockImplementationOnce(() => pending.promise);
+  const host = props({
+    adapter: { scan: scanContact, observeActivity: activity.observeActivity },
+  });
+  render(<ContactImportDialog {...host} />);
+  await scan();
+  activity.set('inactive');
+  activity.set('active');
+  expect(screen.queryByText('alex@example.com')).not.toBeInTheDocument();
+  tap('Scan a QR code');
+  activity.set('inactive');
+  const captureSignal = vi.mocked(host.adapter.scan).mock.calls[1][2];
+  expect(captureSignal?.aborted).toBe(false);
+  activity.set('background');
+  activity.set('active');
+  expect(captureSignal?.aborted).toBe(true);
+  await act(async () => {
+    pending.resolve({ status: 'captured', kind: 'barcode', value: vcard });
+    await pending.promise;
+  });
+  expect(screen.getByRole('button', { name: 'Enter manually' })).toBeVisible();
+  expect(screen.queryByText('alex@example.com')).not.toBeInTheDocument();
+});
+
+it('clears a backgrounded save and ignores late native confirmation', async () => {
+  const activity = nativeActivity();
+  const pending = deferred<boolean>();
+  const host = props({
+    initialName: 'Temporary',
+    adapter: { ...props().adapter, observeActivity: activity.observeActivity },
+    onSave: vi.fn(() => pending.promise),
+  });
+  render(<ContactImportDialog {...host} />);
+  tap('Enter manually');
+  tap('Save contact');
+  const signal = vi.mocked(host.onSave).mock.calls[0][1];
+  activity.set('inactive');
+  activity.set('background');
+  activity.set('active');
+  expect(signal.aborted).toBe(true);
+  await act(async () => {
+    pending.resolve(true);
+    await pending.promise;
+  });
+  expect(host.onClose).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: 'Enter manually' })).toBeVisible();
+});
+
+it('aborts a Notes-bearing write on revocation and can retry without Notes before the old write resolves', async () => {
+  const pending = deferred<boolean>();
+  const write = vi
+    .fn()
+    .mockImplementationOnce(() => pending.promise)
+    .mockResolvedValue(true);
+  const host = props({ onSave: write });
+  const { rerender } = render(<ContactImportDialog {...host} />);
+  await scan();
+  fireEvent.click(screen.getByRole('checkbox'));
+  tap('Continue to editor');
+  tap('Save contact');
+  expect(write.mock.calls[0][0].scanNotes).toBe(vcard);
+  const first = write.mock.calls[0][1] as AbortSignal;
+  rerender(
+    <ContactImportDialog
+      {...host}
+      adapter={{ ...host.adapter, contactNotes: false }}
+    />
+  );
+  expect(first.aborted).toBe(true);
+  expect(screen.getByRole('alert')).toHaveTextContent('Notes access changed');
+  tap('Save contact');
+  await waitFor(() => expect(host.onClose).toHaveBeenCalledWith('saved'));
+  expect(write.mock.calls[1][0]).not.toHaveProperty('scanNotes');
+  await act(async () => {
+    pending.resolve(true);
+    await pending.promise;
+  });
+  expect(host.onClose).toHaveBeenCalledTimes(1);
+});
+
+it('requires Notes permission and separate consent for the chosen destination', async () => {
+  const host = props({
+    destinations: [
+      {
+        id: 'public',
+        label: 'Shared book',
+        kinds: ['person'],
+        contactNotes: false,
+      },
+      {
+        id: 'private',
+        label: 'Private book',
+        kinds: ['person'],
+        contactNotes: true,
+      },
+    ],
+  });
+  render(<ContactImportDialog {...host} />);
+  await scan();
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+  const select = (id: string) =>
+    fireEvent.change(screen.getByRole('combobox', { name: 'Save to' }), {
+      target: { value: id },
+    });
+  select('private');
+  fireEvent.click(screen.getByRole('checkbox'));
+  select('public');
+  select('private');
+  expect(screen.getByRole('checkbox')).not.toBeChecked();
+  fireEvent.click(screen.getByRole('checkbox'));
+  tap('Continue to editor');
+  expect(screen.getByRole('textbox', { name: 'Notes' })).toHaveValue(vcard);
+  select('public');
+  select('private');
+  expect(
+    screen.queryByRole('textbox', { name: 'Notes' })
+  ).not.toBeInTheDocument();
+  select('public');
+  tap('Save contact');
+  await waitFor(() => expect(host.onClose).toHaveBeenCalledWith('saved'));
+  expect(vi.mocked(host.onSave).mock.calls[0][0]).toHaveProperty(
+    'destination',
+    'public'
+  );
+  expect(vi.mocked(host.onSave).mock.calls[0][0]).not.toHaveProperty(
+    'scanNotes'
+  );
+});
+
+it('checks the UTF-8 bound on edited Notes and accepts a corrected draft at the limit', async () => {
+  const host = props();
+  render(<ContactImportDialog {...host} />);
+  await scan();
+  fireEvent.click(screen.getByRole('checkbox'));
+  tap('Continue to editor');
+  const notes = screen.getByRole('textbox', { name: 'Notes' });
+  const limit = '🌱'.repeat(8192);
+  fireEvent.change(notes, { target: { value: limit + 'é' } });
+  tap('Save contact');
+  expect(host.onSave).not.toHaveBeenCalled();
+  expect(screen.getByRole('alert')).toHaveTextContent('32 KiB');
+  expect(notes).toHaveValue(limit + 'é');
+  fireEvent.change(notes, { target: { value: limit } });
+  tap('Save contact');
+  await waitFor(() => expect(host.onClose).toHaveBeenCalledWith('saved'));
+  expect(vi.mocked(host.onSave).mock.calls[0][0].scanNotes).toBe(limit);
+});
+
+it('edits one structured name field without flattening the imported name', async () => {
+  const host = props({
+    adapter: {
+      scan: async () => ({
+        status: 'captured',
+        kind: 'barcode',
+        value: vcard.replace(
+          'N:Example;Alex;;;',
+          'N:Example;Alex;Taylor;Dr.;Jr.'
+        ),
+      }),
+    },
+  });
+  render(<ContactImportDialog {...host} />);
+  await scan();
+  tap('Continue to editor');
+  expect(screen.getByText('Dr. Alex Taylor Example Jr.')).toBeVisible();
+  fireEvent.change(screen.getByRole('textbox', { name: 'First name' }), {
+    target: { value: 'Avery' },
+  });
+  tap('Save contact');
+  await waitFor(() => expect(host.onClose).toHaveBeenCalledWith('saved'));
+  expect(vi.mocked(host.onSave).mock.calls[0][0]).toMatchObject({
+    name: 'Dr. Avery Taylor Example Jr.',
+    draft: {
+      firstName: 'Avery',
+      middleName: 'Taylor',
+      namePrefix: 'Dr.',
+      nameSuffix: 'Jr.',
+      lastName: 'Example',
+    },
+  });
 });
