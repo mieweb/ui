@@ -10,6 +10,11 @@ module.exports = {
   // Safelist classes used by @mieweb/ui components that may not be detected
   // when components are imported from node_modules (especially with Tailwind CSS 4)
   safelist: [
+    // ToolCallDisplay: labeled inputs and structured result fields.
+    'grid-cols-[minmax(0,auto)_minmax(0,1fr)]',
+    // MCPToolCallGroup: joined "Allow once" split button.
+    'rounded-e-none',
+    'border-s-white/40',
     // EncounterVisit: report layout, expanding narratives, and coordinated vitals.
     'z-40',
     'sm:inset-8',
@@ -441,6 +446,8 @@ module.exports = {
     'me-auto',
     'ms-auto',
     '-end-1',
+    '-end-1.5',
+    '-top-1.5',
     'start-0',
     'end-0',
     'ps-4',
@@ -703,6 +710,9 @@ module.exports = {
     'mb-1',
     'mb-1.5',
     'mt-2',
+    'mt-4',
+    'px-0.5',
+    'm-auto',
     'normal-case',
     'outline-none',
     'p-0',

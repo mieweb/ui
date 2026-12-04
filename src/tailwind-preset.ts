@@ -39,6 +39,11 @@
  * @deprecated For Tailwind CSS 4 users — use the `@source` directive instead.
  */
 export const miewebUISafelist = [
+  // ToolCallDisplay: labeled inputs and structured result fields.
+  'grid-cols-[minmax(0,auto)_minmax(0,1fr)]',
+  // MCPToolCallGroup: joined "Allow once" split button.
+  'rounded-e-none',
+  'border-s-white/40',
   // EncounterVisit: report layout, expanding narratives, and coordinated vitals.
   'z-40',
   'sm:inset-8',
@@ -812,6 +817,8 @@ export const miewebUISafelist = [
   'me-auto',
   'ms-auto',
   '-end-1',
+  '-end-1.5',
+  '-top-1.5',
   'start-0',
   'end-0',
   'ps-4',
@@ -1201,6 +1208,9 @@ export const miewebUISafelist = [
   'leading-snug',
   'mb-1',
   'mt-2',
+  'mt-4',
+  'px-0.5',
+  'm-auto',
   'normal-case',
   'outline-none',
   'p-0',

@@ -16,10 +16,23 @@ import {
   attachmentMarkdown,
   attachmentCache,
 } from './plugins';
-import type { SuperChatConversation } from './index';
+import type {
+  MCPToolCall,
+  SuperChatComposerHandle,
+  SuperChatConversation,
+} from './index';
 import { richConversation, secondConversation, registry } from './storyData';
+import { Badge } from '../Badge';
 import { Button } from '../Button';
 import { ButtonGroup } from '../ButtonGroup';
+import {
+  Modal,
+  ModalBody,
+  ModalClose,
+  ModalFooter,
+  ModalHeader,
+  ModalTitle,
+} from '../Modal';
 import { getSampleVideo } from '../AudioPlayer/sampleVideo';
 import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 import { createMediaConversations } from './mediaStoryData';
@@ -608,6 +621,376 @@ export const CustomComposer: Story = {
       }}
     />
   ),
+};
+
+// A directory the host searches on each `@query` (a server call in an app),
+// including people outside the conversation.
+const directory = [
+  { id: 'u2', label: 'Sam Carter', description: 'In this conversation' },
+  { id: 'a1', label: 'Triage Agent', description: 'In this conversation' },
+  { id: 'u7', label: 'Jordan Lee', description: 'Cardiology' },
+  { id: 'u8', label: 'Priya Shah', description: 'Pharmacy' },
+];
+const inConversation = new Set(['u2', 'a1']);
+
+// One kind of attachment at a time: images stack, a document replaces
+// whatever is staged.
+function oneKindAtATime(incoming: File[], staged: File[]) {
+  const isImage = (file: File) => file.type.startsWith('image/');
+  const images = incoming.filter(isImage);
+  if (images.length === 0) return incoming.slice(0, 1);
+  return staged.length > 0 && staged.every(isImage)
+    ? [...staged, ...images]
+    : images;
+}
+
+function HostRulesInbox() {
+  const composerRef = React.useRef<SuperChatComposerHandle>(null);
+  const [pending, setPending] = React.useState<{
+    name: string;
+    answer: (add: boolean) => void;
+  } | null>(null);
+  const answer = (add: boolean) => {
+    pending?.answer(add);
+    setPending(null);
+  };
+
+  return (
+    <>
+      <InteractiveInbox
+        className="w-full"
+        initial={[richConversation, secondConversation]}
+        currentParticipantId="u1"
+        defaultActiveConversationId="c1"
+        composerRef={composerRef}
+        composerProps={{
+          placeholder: 'Type @ to mention anyone in the directory…',
+          onMentionSearch: (query) =>
+            new Promise((resolve) =>
+              setTimeout(
+                () =>
+                  resolve(
+                    directory.filter((person) =>
+                      person.label.toLowerCase().includes(query.toLowerCase())
+                    )
+                  ),
+                250
+              )
+            ),
+          onMentionSelect: (option) =>
+            inConversation.has(option.id) ||
+            new Promise<boolean>((resolve) =>
+              setPending({ name: option.label, answer: resolve })
+            ),
+          resolveAttachments: oneKindAtATime,
+          leadingSlot: (
+            <button
+              type="button"
+              className="rounded-full border border-neutral-300 px-3 py-1 text-xs text-neutral-600 dark:border-neutral-600 dark:text-neutral-300"
+              onClick={() =>
+                composerRef.current?.setDraft('Please review the rhythm strip.')
+              }
+            >
+              Insert template
+            </button>
+          ),
+        }}
+      />
+      <Modal
+        open={pending !== null}
+        onOpenChange={(open) => !open && answer(false)}
+        size="sm"
+      >
+        <ModalHeader>
+          <ModalTitle>Add {pending?.name}?</ModalTitle>
+          <ModalClose />
+        </ModalHeader>
+        <ModalBody>
+          {pending?.name} is not in this conversation yet. Add them so they see
+          the mention.
+        </ModalBody>
+        <ModalFooter>
+          <Button variant="outline" onClick={() => answer(false)}>
+            Cancel
+          </Button>
+          <Button onClick={() => answer(true)}>Add and mention</Button>
+        </ModalFooter>
+      </Modal>
+    </>
+  );
+}
+
+export const HostMentionsAndAttachments: Story = {
+  name: 'Host mentions & attachment rules',
+  decorators: [fullHeightChat],
+  parameters: {
+    githubSourceFooter: false,
+    docs: {
+      source: { type: 'code' },
+      description: {
+        story:
+          "An app's own rules on the built-in message box, through `composerProps` and `composerRef`. `onMentionSearch` looks up each `@query` (here a directory with people outside the conversation, after a short delay); `onMentionSelect` asks before adding someone new, and Cancel leaves the text as it was. `resolveAttachments` keeps one kind of attachment at a time: images stack, a document replaces them. **Insert template** fills the draft through `composerRef.setDraft`.",
+      },
+    },
+  },
+  render: () => <HostRulesInbox />,
+};
+
+// Tool approval + reasoning: `toolCallGroup` groups the agent's consecutive
+// tool calls with Allow once (plus a menu for this tool or all tools for this chat) / Deny wired to host state, and
+// `thinking` blocks render as the collapsible reasoning pill. "Run again"
+// replays the turn: the reasoning streams, then the calls wait for approval.
+const toolTurnParticipants: SuperChatConversation['participants'] = [
+  { id: 'u1', kind: 'human', name: 'Dr. Patel', role: 'Physician' },
+  {
+    id: 'ozwell',
+    kind: 'agent',
+    name: 'Ozwell',
+    role: 'Assistant',
+    color: '#7c3aed',
+  },
+];
+
+const initialToolCalls = (): MCPToolCall[] => [
+  {
+    id: 'call-labs',
+    toolName: 'get_lab_results',
+    displayName: 'Look up lab results',
+    serverName: 'EHR',
+    parameters: [{ name: 'patient', type: 'string', value: 'Jordan Lee' }],
+    status: 'awaiting-approval',
+    startedAt: new Date().toISOString(),
+  },
+  {
+    id: 'call-meds',
+    toolName: 'get_medications',
+    displayName: 'List active medications',
+    serverName: 'EHR',
+    parameters: [{ name: 'patient', type: 'string', value: 'Jordan Lee' }],
+    status: 'awaiting-approval',
+    startedAt: new Date().toISOString(),
+  },
+];
+
+function ToolApprovalInbox() {
+  const [phase, setPhase] = React.useState<'thinking' | 'tools'>('thinking');
+  const [calls, setCalls] = React.useState(initialToolCalls);
+  const [run, setRun] = React.useState(0);
+
+  React.useEffect(() => {
+    setPhase('thinking');
+    setCalls(initialToolCalls());
+    const timer = window.setTimeout(() => setPhase('tools'), 1800);
+    return () => window.clearTimeout(timer);
+  }, [run]);
+
+  const settle = (id: string, status: MCPToolCall['status']) =>
+    setCalls((prev) =>
+      prev.map((c) =>
+        c.id === id
+          ? {
+              ...c,
+              status,
+              duration: 600,
+              ...(status === 'success'
+                ? {
+                    result: {
+                      type: 'text' as const,
+                      data: 'OK',
+                      summary: 'Read from the chart',
+                    },
+                  }
+                : {}),
+            }
+          : c
+      )
+    );
+
+  const settled = calls.every((c) => c.status !== 'awaiting-approval');
+  const conversation: SuperChatConversation = {
+    id: 'tool-turn',
+    title: 'Jordan Lee — pre-visit review',
+    participants: toolTurnParticipants,
+    thread: [
+      {
+        id: 'q',
+        participantId: 'u1',
+        text: 'Summarize Jordan’s recent labs and current medications.',
+        time: '2026-06-07T09:00:00Z',
+      },
+      {
+        id: `a-${run}`,
+        participantId: 'ozwell',
+        time: '2026-06-07T09:00:05Z',
+        status: settled ? 'complete' : 'streaming',
+        content: [
+          {
+            type: 'thinking',
+            text: 'I need the latest lab panel and the active medication list before summarizing. Both live in the EHR, so I will request read access for each.',
+          },
+          ...(phase === 'tools'
+            ? calls.map((toolCall) => ({
+                type: 'tool_use' as const,
+                toolCall,
+              }))
+            : []),
+          ...(settled
+            ? [
+                {
+                  type: 'text' as const,
+                  text: calls.some((c) => c.status === 'success')
+                    ? 'Labs are within range; A1c is 6.1%. Active medications: metformin 500 mg BID and lisinopril 10 mg daily.'
+                    : 'I could not read the chart without approval.',
+                },
+              ]
+            : []),
+        ],
+      },
+    ],
+  };
+
+  return (
+    <div className="flex h-full w-full flex-col gap-2">
+      <ButtonGroup>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => setRun((n) => n + 1)}
+        >
+          Run again
+        </Button>
+      </ButtonGroup>
+      <SuperChatInbox
+        className="min-h-0 w-full flex-1"
+        conversations={[conversation]}
+        currentParticipantId="u1"
+        toolCallGroup={{
+          onApprove: (call) => settle(call.id, 'success'),
+          onDeny: (call) => settle(call.id, 'denied'),
+        }}
+      />
+    </div>
+  );
+}
+
+export const ToolApprovalAndThinking: Story = {
+  name: 'Tool approval & thinking',
+  decorators: [fullHeightChat],
+  parameters: {
+    githubSourceFooter: false,
+    docs: {
+      description: {
+        story:
+          'Pass `toolCallGroup` to group an agent’s consecutive tool calls into one block with Allow once, a menu to allow this tool or all tools for this chat, and Deny wired to your callbacks (the same options `AIChat` takes). The group collapses to "Used N tools" once every call settles. `thinking` content blocks render as a collapsible reasoning pill that stays open while the model thinks and folds once the answer arrives.',
+      },
+    },
+  },
+  render: () => <ToolApprovalInbox />,
+};
+
+// Per-message host controls: `renderMessageFooter` renders under every
+// message, from people and agents. Here agents get a model badge and
+// thumbs feedback held in host state; the local user's messages get a
+// version switcher. Copy/Edit stay in the gutter as usual.
+function MessageFooterInbox() {
+  const [feedback, setFeedback] = React.useState<Record<string, 'up' | 'down'>>(
+    {}
+  );
+  const [versions, setVersions] = React.useState<Record<string, number>>({});
+
+  const rate = (id: string, value: 'up' | 'down') =>
+    setFeedback((prev) => {
+      const next = { ...prev };
+      if (next[id] === value) delete next[id];
+      else next[id] = value;
+      return next;
+    });
+
+  const footerButton =
+    'rounded px-1.5 py-0.5 text-xs text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 aria-pressed:text-primary-700 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:aria-pressed:text-primary-300';
+
+  return (
+    <SuperChatInbox
+      className="w-full"
+      conversations={[richConversation, secondConversation]}
+      defaultActiveConversationId={richConversation.id}
+      currentParticipantId="u1"
+      onMessageEdited={() => {}}
+      renderMessageFooter={(message, { participant, isSelf, streaming }) => {
+        if (streaming) return null;
+        if (isSelf) {
+          const version = versions[message.id] ?? 2;
+          return (
+            <div className="flex items-center gap-1 text-xs text-neutral-500">
+              <button
+                type="button"
+                className={footerButton}
+                aria-label="Previous version"
+                disabled={version === 1}
+                onClick={() =>
+                  setVersions((prev) => ({ ...prev, [message.id]: 1 }))
+                }
+              >
+                ‹
+              </button>
+              <span>{version} / 2</span>
+              <button
+                type="button"
+                className={footerButton}
+                aria-label="Next version"
+                disabled={version === 2}
+                onClick={() =>
+                  setVersions((prev) => ({ ...prev, [message.id]: 2 }))
+                }
+              >
+                ›
+              </button>
+            </div>
+          );
+        }
+        if (participant?.kind !== 'agent') return null;
+        return (
+          <div className="flex items-center gap-1">
+            <Badge variant="secondary" size="sm">
+              gpt-4o
+            </Badge>
+            <button
+              type="button"
+              className={footerButton}
+              aria-label="Good response"
+              aria-pressed={feedback[message.id] === 'up'}
+              onClick={() => rate(message.id, 'up')}
+            >
+              👍
+            </button>
+            <button
+              type="button"
+              className={footerButton}
+              aria-label="Bad response"
+              aria-pressed={feedback[message.id] === 'down'}
+              onClick={() => rate(message.id, 'down')}
+            >
+              👎
+            </button>
+          </div>
+        );
+      }}
+    />
+  );
+}
+
+export const MessageFooter: Story = {
+  decorators: [fullHeightChat],
+  parameters: {
+    githubSourceFooter: false,
+    docs: {
+      description: {
+        story:
+          '`renderMessageFooter(message, { conversation, participant, isSelf, streaming })` renders your own controls under each message — the counterpart of `AIChat`’s `renderMessageFooter`. Use it for feedback, version arrows, model badges or "Continue". The built-in Copy/Edit actions are unchanged, and a fresh inline renderer refreshes footers without re-rendering the message bodies.',
+      },
+    },
+  },
+  render: () => <MessageFooterInbox />,
 };
 
 export const SourcesAndGuards: Story = {

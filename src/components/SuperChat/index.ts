@@ -16,6 +16,7 @@ export {
   SuperChat,
   type SuperChatProps,
   type SuperChatComposerProps,
+  type SuperChatComposerHandle,
 } from './SuperChat';
 
 export {
@@ -62,6 +63,8 @@ export type {
   SuperChatCopyFormat,
   SuperChatRef,
   SuperChatLinkBuilder,
+  SuperChatMessageFooterContext,
+  SuperChatRenderMessageFooter,
   ComposerAttachment,
   AttachmentKind,
   // render pipeline
@@ -81,4 +84,7 @@ export type {
   AIMessageContent,
   AIMessageStatus,
   MCPResourceLink,
+  MCPToolCall,
+  MCPToolCallGroupOptions,
+  MCPToolCallGroupLabelOverrides,
 } from './types';
