@@ -6,7 +6,9 @@ Create a fresh permitted projection whenever the actor, source, query or access 
 
 For a person, supply `age` in completed years when the caller can see it, including zero for an infant. Supply `birthDate` as a full calendar date (`YYYY-MM-DD`) only when the person is unmasked and the caller may read it. The provider projects these fields independently for each result and detail read. The host can display a known age while the date is missing or withheld. Re-masking or expiry must replace both the selected detail and its result row.
 
-Pass `onAdd` for destinations that allow creation. The host chooses the destination and opens its editor. Supply host-owned access controls through `actions` and reauthorize the reference returned to `onSelect` before rendering a detail view. Supply a safe error message and `onRetry` if a source failed. Partial results can coexist with that message.
+Pass `contactImport` to enable the built-in Add workflow. The component handles method selection, scan review, duplicate checks, editing and confirmation. The host supplies capture and persistence adapters, writable destinations and currently readable candidates. Existing integrations can pass `onAdd` to open their own editor. [Contact import adapter and examples](../ContactImport/MAINTAINERS.md)
+
+Supply host-owned access controls through `actions` and reauthorize the reference returned to `onSelect` before rendering a detail view. Supply a safe error message and `onRetry` if a source failed. Partial results can coexist with that message.
 
 In directory mode the phone bar keeps the query, optional Add icon and **More options** within thumb reach. More options contains the source selector and the controls supplied through `actions`. Opening it does not start an access session. At 1024 CSS pixels and wider, a directory with two to six sources shows them as one-click radio choices. Larger source lists use a select. Desktop users can open the labeled host actions directly. Source changes go through `onSourceChange` at every width.
 
@@ -28,7 +30,7 @@ import { EntitySearch } from '@mieweb/ui/components/EntitySearch';
   <EntitySearch
     mode="picker"
     pickerAppearance="pill"
-    onAdd={openLocalContactEditor}
+    contactImport={contactImport}
     actions={breakGlassAction}
     inputProps={{ id: chartInputId }}
     selected={selectedChart}
@@ -49,9 +51,9 @@ import { EntitySearch } from '@mieweb/ui/components/EntitySearch';
 
 Start the lookup when the user enters a search term. Discard older responses when the term changes. When a user selects a protected match, call the provider’s `read` operation with its source-scoped reference. A masked selection is a valid form value.
 
-Set `pickerAppearance="pill"` on a chart field to share one rounded bar across screen sizes. It contains the search input, an optional person-plus button for `onAdd` and a horizontal **More options** button for host actions. The suggestions anchor to the width of the bar. A form can also supply `popupBoundaryRef` when it needs to constrain the suggestion list.
+Set `pickerAppearance="pill"` on a chart field to share one rounded bar across screen sizes. It contains the search input, an optional person-plus button for Add and a horizontal **More options** button for host actions. The suggestions anchor to the width of the bar. A form can also supply `popupBoundaryRef` when it needs to constrain the suggestion list.
 
-- **Add local contact** opens the host editor from the person-plus button. The examples allow a person or organization, select the saved local record, and let the user find it again during the story. The form submits its local source and reference.
+- **Add local contact** opens from the person-plus button. Enter a person or organization manually, or review and edit a business card, contact QR code or driver’s license before saving. The standalone lookup and encounter form connect the same workflow to the local directory. A successful save selects the new chart when it is readable. The encounter keeps its other field values and submits the source and reference on its own Save action.
 - **Break Glass** is the first action under **More options**, including with an empty query or zero matches. Show the source’s offered scope, collect a reason and confirm before starting a session. Refresh the retained query with the session ID. End or expiry removes temporary views and rechecks the selected reference under ordinary access.
 - **Unmask** can appear on a suggestion before selection. When a search row offers `ordinaryAction: "reveal"`, request the grant and refresh the search. Display only the name, portrait and demographics permitted in the new search response. Keep the popup open and the typed query intact. Selecting the result is a separate action. Offer **Mask again** when the row returns `ordinaryAction: "remask"`. Each grant has its own deadline.
 - **Unmask all** in **More options** uses the same ordinary reveal operation. Take the distinct protected references offering `"reveal"` from every page of the current search. The provider checks access for each request. Skip existing grants so their deadlines stay intact. Refresh the search to display permitted identities and leave selection to the user. If only some requests succeed, retry the failed references that the current search still marks eligible.

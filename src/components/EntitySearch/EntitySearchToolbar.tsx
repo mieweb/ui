@@ -53,6 +53,7 @@ type Props = Pick<
   picker: boolean;
   pill: boolean;
   barRef: React.RefObject<HTMLDivElement | null>;
+  addOpensDialog?: boolean;
   className?: string;
   children: (inputClassName: string) => React.ReactNode;
 };
@@ -62,6 +63,7 @@ export function EntitySearchToolbar({
   source,
   onSourceChange,
   onAdd,
+  addOpensDialog,
   query,
   actions,
   labels,
@@ -262,6 +264,7 @@ export function EntitySearchToolbar({
             type="button"
             data-action="add"
             aria-label={labels.add}
+            aria-haspopup={addOpensDialog ? 'dialog' : undefined}
             title={disclosure ? labels.add : undefined}
             variant={disclosure ? 'ghost' : 'primary'}
             size={disclosure ? 'icon' : 'md'}

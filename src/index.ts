@@ -1,5 +1,6 @@
 // Components
 export * from './components/AddContactModal';
+export type { ContactAddress } from './components/AddContactModal';
 export * from './components/Accordion';
 export * from './components/ActionPlan';
 export * from './components/ActivityFeed';
@@ -23,6 +24,8 @@ export * from './components/AudioRecorder';
 export * from './components/AuthDialog';
 export * from './components/Autocomplete';
 export * from './components/EntitySearch';
+export * from './components/ContactImport';
+export type { ContactAddress as ContactImportAddress } from './components/ContactImport';
 export * from './components/Avatar';
 export * from './components/AvatarGroup';
 export * from './components/Badge';

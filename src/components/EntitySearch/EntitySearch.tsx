@@ -15,6 +15,12 @@ import { Avatar } from '../Avatar';
 import { Badge } from '../Badge';
 import { Button } from '../Button';
 import { Input } from '../Input';
+import {
+  ContactImportDialog,
+  type ContactImportDialogProps,
+  type ContactImportCloseReason,
+} from '../ContactImport/ContactImportDialog';
+import { contactEmail, contactPhone } from '../ContactImport/contactDraft';
 import { EntitySearchToolbar } from './EntitySearchToolbar';
 import { createPersonFormatter } from './personDemographics';
 
@@ -35,6 +41,8 @@ export interface EntitySearchItem {
   age?: number;
   /** A visible person's permitted full civil date, in YYYY-MM-DD form. */
   birthDate?: string;
+  /** Deadline of a temporarily authorized identity, including during duplicate review. */
+  expiresAt?: string;
 }
 
 export interface EntitySearchSource {
@@ -77,6 +85,13 @@ export const defaultEntitySearchLabels: EntitySearchLabels = {
 
 export type EntitySearchSlot = 'controls' | 'results' | 'item' | 'status';
 
+/** Configure the built-in Add workflow with the host's capture and save operations. */
+export type EntitySearchContactImport = Omit<
+  ContactImportDialogProps,
+  'initialName' | 'onClose'
+> &
+  Pick<Partial<ContactImportDialogProps>, 'onClose'>;
+
 export interface EntitySearchProps extends Omit<
   React.HTMLAttributes<HTMLElement>,
   'children' | 'onSelect'
@@ -118,7 +133,9 @@ export interface EntitySearchProps extends Omit<
   /** May accompany successful rows when only some sources responded. */
   error?: React.ReactNode;
   onRetry?: () => void;
-  /** Supplied only when an authorized creation destination is available. */
+  /** Open the shared manual-entry and scanned-contact workflow from Add. Takes precedence over onAdd. */
+  contactImport?: EntitySearchContactImport;
+  /** Use a host-owned Add flow when contactImport is omitted. */
   onAdd?: (query: string) => void;
   /** Host controls such as starting or ending a Break Glass session. */
   actions?: React.ReactNode;
@@ -153,6 +170,7 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
       error,
       onRetry,
       onAdd,
+      contactImport,
       actions,
       renderItem,
       getItemAction,
@@ -177,6 +195,82 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
     } = inputProps ?? {};
     // A host label associated via htmlFor must take precedence over the fallback name.
     const fieldLabel = ariaLabel ?? (nativeProps.id ? undefined : text.search);
+    const [importDraft, setImportDraft] = React.useState<{
+      name: string;
+      opener: 'add' | 'query';
+    }>();
+    const canImport =
+      !!contactImport &&
+      !disabled &&
+      (contactImport.destinations === undefined ||
+        contactImport.destinations.some(({ kinds }) => kinds.length > 0));
+    // Discard the workflow when a host withdraws creation permission.
+    React.useEffect(() => {
+      if (!canImport) setImportDraft(undefined);
+    }, [canImport]);
+    function openImport(value: string, opener: 'add' | 'query') {
+      setImportDraft({
+        name: selected ? '' : value,
+        opener,
+      });
+    }
+    function addFrom(opener: 'add' | 'query') {
+      if (!contactImport) return onAdd;
+      return canImport
+        ? (value: string) => openImport(value, opener)
+        : undefined;
+    }
+    const add = addFrom('add');
+    const candidates = React.useMemo(() => {
+      if (!importDraft || contactImport?.candidates)
+        return contactImport?.candidates;
+      return items
+        .filter((item) => item.state === 'visible')
+        .map((item) => {
+          const phone = contactPhone(item.secondary);
+          const email = contactEmail(item.secondary);
+          return {
+            ...item,
+            phones: phone ? [phone] : undefined,
+            emails: email ? [email] : undefined,
+          };
+        });
+    }, [importDraft, contactImport?.candidates, items]);
+
+    function closeImport(reason: ContactImportCloseReason) {
+      setImportDraft(undefined);
+      contactImport?.onClose?.(reason);
+      const bar = barRef.current;
+      if (!bar) return;
+      const button = bar.querySelector<HTMLButtonElement>(
+        '[data-action="add"]'
+      );
+      const input = bar.querySelector<HTMLInputElement>('input');
+      requestAnimationFrame(() => {
+        if (!bar.isConnected || bar.ownerDocument.visibilityState === 'hidden')
+          return;
+        // Leave a newly opened detail dialog, or the user's next control, in focus.
+        const active = bar.ownerDocument.activeElement;
+        if (
+          active &&
+          active !== bar.ownerDocument.body &&
+          active !== button &&
+          active !== input
+        )
+          return;
+        const overlays = bar.ownerDocument.querySelectorAll(
+          '[role="dialog"][aria-modal="true"], dialog[open]'
+        );
+        if (Array.from(overlays).some((overlay) => !overlay.contains(bar)))
+          return;
+        (reason === 'cancel' && importDraft?.opener === 'add' && button
+          ? button
+          : input
+        )?.focus({
+          preventScroll: true,
+        });
+      });
+    }
     const pickerEligible = !selected && query.trim().length >= minQueryLength;
     const popupError = error && !onRetry && items.length === 0;
     let pickerFeedback: React.ReactNode;
@@ -343,7 +437,8 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
           sources={sources}
           source={source}
           onSourceChange={onSourceChange}
-          onAdd={onAdd}
+          onAdd={add}
+          addOpensDialog={canImport}
           query={query}
           actions={actions}
           labels={text}
@@ -374,10 +469,10 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
                 placeholder={text.placeholder ?? text.search}
                 inputClassName={inputClassName}
                 inputProps={{ dir: 'auto', spellCheck: false, ...nativeProps }}
-                createLabel={onAdd ? () => text.add : undefined}
+                createLabel={add ? () => text.add : undefined}
                 onCreate={
                   !pill && pickerEligible && !loading && !error
-                    ? onAdd
+                    ? addFrom('query')
                     : undefined
                 }
               />
@@ -399,6 +494,33 @@ export const EntitySearch = React.forwardRef<HTMLElement, EntitySearchProps>(
             )
           }
         </EntitySearchToolbar>
+        {canImport && contactImport && importDraft !== undefined && (
+          <ContactImportDialog
+            {...contactImport}
+            locale={contactImport.locale ?? lang}
+            dir={contactImport.dir ?? dir}
+            title={contactImport.title ?? text.add}
+            initialName={importDraft.name}
+            candidates={candidates}
+            onViewExisting={
+              contactImport.onViewExisting ??
+              ((candidate) => {
+                const match = items.find(
+                  (item) =>
+                    item.source === candidate.source &&
+                    item.ref === candidate.ref &&
+                    item.state === 'visible' &&
+                    (item.expiresAt === undefined ||
+                      Date.parse(item.expiresAt) > Date.now())
+                );
+                if (!match) return false;
+                onSelect(match);
+                return true;
+              })
+            }
+            onClose={closeImport}
+          />
+        )}
         {!picker && (
           <div
             data-slot="entity-search-summary"

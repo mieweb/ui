@@ -1,0 +1,610 @@
+import * as React from 'react';
+import { createPortal } from 'react-dom';
+import {
+  ChevronDown,
+  ChevronUp,
+  ContactRound,
+  IdCard,
+  QrCode,
+  UserPlus,
+} from 'lucide-react';
+import { Button } from '../Button';
+import {
+  Modal,
+  ModalBody,
+  ModalFooter,
+  ModalHeader,
+  ModalTitle,
+} from '../Modal';
+import { useKeyboardInset } from '../../hooks/useKeyboardInset';
+import { ContactDraftEditor, draftName } from './ContactDraftEditor';
+import {
+  findContactDuplicates,
+  type DuplicateCandidate,
+} from './contactDuplicates';
+import {
+  parseScannedContact,
+  type ContactCaptureAdapter,
+  type ContactDraft,
+  type ScanMode,
+} from './contactImport';
+import {
+  contactImportLabels,
+  type ContactImportLabels,
+} from './contactImportLabels';
+import { formatScanDetails } from './scanDetails';
+
+export interface NewContact {
+  name: string;
+  kind: 'person' | 'organization';
+  draft: ContactDraft;
+  /** Included only when the user elected to copy the full scan into Notes. */
+  scanNotes?: string;
+  destination?: string;
+}
+export interface ContactDestination {
+  id: string;
+  label: string;
+  kinds: readonly NewContact['kind'][];
+}
+export type ContactImportCloseReason = 'cancel' | 'saved' | 'existing';
+const noCandidates: readonly DuplicateCandidate[] = [];
+
+type Outcome = void | boolean | Promise<void | boolean>;
+
+export interface ContactImportDialogProps {
+  locale?: string;
+  dir?: React.HTMLAttributes<HTMLDivElement>['dir'];
+  labels?: Partial<ContactImportLabels>;
+  title?: string;
+  initialName?: string;
+  adapter: ContactCaptureAdapter;
+  /** Currently visible records. Supply refreshed projections when permission changes. */
+  candidates?: readonly DuplicateCandidate[];
+  destinations?: readonly ContactDestination[];
+  captureHint?: string;
+  /** Resolve false on cancellation. Reject with CONTACT_PERMISSION or CONTACT_RESTRICTED on denial. */
+  onSave: (contact: NewContact, signal: AbortSignal) => Outcome;
+  /** Check current permission before showing this contact; false leaves the review open. */
+  onViewExisting?: (
+    candidate: DuplicateCandidate,
+    signal: AbortSignal
+  ) => Outcome;
+  onClose: (reason: ContactImportCloseReason) => void;
+}
+
+type Screen =
+  | { stage: 'choose' }
+  | { stage: 'review'; draft: ContactDraft; text: string; unmapped: boolean }
+  | { stage: 'edit'; draft: ContactDraft; notes?: string };
+type Problem =
+  | 'cameraDenied'
+  | 'cameraUnavailable'
+  | 'emptyScan'
+  | 'scanFailed'
+  | 'saveDenied'
+  | 'saveUnavailable'
+  | 'saveFailed'
+  | 'settingsFailed'
+  | 'existingUnavailable';
+const modes = [
+  { mode: 'manual', hint: 'manualHint', Icon: UserPlus },
+  { mode: 'businessCard', hint: 'businessCardHint', Icon: ContactRound },
+  { mode: 'qr', hint: 'qrHint', Icon: QrCode },
+  { mode: 'driversLicense', hint: 'driversLicenseHint', Icon: IdCard },
+] as const;
+
+function problemFor(reason: unknown, capture: boolean): Problem {
+  const code =
+    typeof reason === 'object' && reason && 'code' in reason
+      ? reason.code
+      : reason instanceof Error
+        ? reason.message
+        : reason;
+  if (capture) {
+    if (code === 'SCAN_PERMISSION') return 'cameraDenied';
+    if (code === 'SCAN_UNAVAILABLE') return 'cameraUnavailable';
+    if (
+      [
+        'SCAN_EMPTY',
+        'scanInvalid',
+        'scanUnsupported',
+        'scanNoContactDetails',
+      ].includes(String(code))
+    )
+      return 'emptyScan';
+    return 'scanFailed';
+  }
+  if (
+    [
+      'CONTACT_PERMISSION',
+      'CONTACT_DENIED',
+      'CONTACT_RESTRICTED',
+      'denied',
+      'restricted',
+    ].includes(String(code))
+  )
+    return 'saveDenied';
+  if (code === 'CONTACT_UNAVAILABLE' || code === 'unavailable')
+    return 'saveUnavailable';
+  return 'saveFailed';
+}
+
+/** Mount while adding. A change in the host’s writable scope discards the current draft. */
+export function ContactImportDialog(props: ContactImportDialogProps) {
+  const scope = JSON.stringify([
+    props.initialName,
+    props.destinations?.map(({ id, kinds }) => [id, kinds]),
+  ]);
+  // The dialog portals into the owning document after hydration.
+  const [mounted, setMounted] = React.useState(false);
+  React.useEffect(() => setMounted(true), []);
+  return mounted ? <ContactImportSession key={scope} {...props} /> : null;
+}
+
+function ContactImportSession({
+  locale = 'en',
+  dir,
+  labels,
+  title,
+  initialName = '',
+  adapter,
+  candidates = noCandidates,
+  destinations,
+  captureHint,
+  onViewExisting,
+  onSave,
+  onClose,
+}: ContactImportDialogProps) {
+  useKeyboardInset();
+  const copy = { ...contactImportLabels(locale), ...labels };
+  const [screen, setScreen] = React.useState<Screen>({ stage: 'choose' });
+  const [expanded, setExpanded] = React.useState(false);
+  const [includeNotes, setIncludeNotes] = React.useState(false);
+  const [busy, setBusy] = React.useState<'scanning' | 'saving' | 'checking'>();
+  const [problem, setProblem] = React.useState<Problem>();
+  const [unavailable, setUnavailable] = React.useState<string[]>([]);
+  React.useEffect(() => {
+    if (adapter.contactNotes === true) return;
+    setIncludeNotes(false);
+    setScreen((current) =>
+      current.stage === 'edit' && current.notes !== undefined
+        ? { ...current, notes: undefined }
+        : current
+    );
+  }, [adapter.contactNotes]);
+  const [clock, tick] = React.useReducer((n) => n + 1, 0);
+  const request = React.useRef<AbortController | undefined>(undefined);
+  const heading = React.useRef<HTMLHeadingElement>(null);
+  const id = React.useId();
+  const previousStage = React.useRef(screen.stage);
+  const detailRegion = React.useRef<HTMLElement>(null);
+  const reset = React.useCallback(() => {
+    setScreen({ stage: 'choose' });
+    setIncludeNotes(false);
+    setUnavailable([]);
+    setExpanded(false);
+    setProblem(undefined);
+    setBusy(undefined);
+  }, []);
+  React.useEffect(() => {
+    function invalidate() {
+      request.current?.abort();
+      request.current = undefined;
+    }
+    function visibility() {
+      if (document.visibilityState !== 'hidden') return;
+      invalidate();
+      reset();
+    }
+    document.addEventListener('visibilitychange', visibility);
+    return () => {
+      document.removeEventListener('visibilitychange', visibility);
+      invalidate();
+    };
+  }, [reset]);
+  React.useEffect(() => {
+    if (previousStage.current !== screen.stage)
+      heading.current?.focus({ preventScroll: true });
+    previousStage.current = screen.stage;
+  }, [screen.stage]);
+  React.useEffect(() => {
+    if (expanded) detailRegion.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [expanded]);
+  React.useEffect(() => {
+    if (screen.stage !== 'review') return;
+    const now = Date.now();
+    const earliest = candidates.reduce((deadline, candidate) => {
+      const expiry = Date.parse(candidate.expiresAt ?? '');
+      return expiry > now ? Math.min(deadline, expiry) : deadline;
+    }, Infinity);
+    if (!Number.isFinite(earliest)) return;
+    const timer = window.setTimeout(
+      tick,
+      Math.min(earliest - now, 2_147_483_647)
+    );
+    return () => window.clearTimeout(timer);
+  }, [candidates, screen.stage, clock]);
+  const matches =
+    screen.stage === 'review'
+      ? findContactDuplicates(screen.draft, candidates).filter(
+          ({ contact }) =>
+            !unavailable.includes(JSON.stringify([contact.source, contact.ref]))
+        )
+      : [];
+  const strong = matches.some((match) => match.strength === 'strong');
+  function close(reason: ContactImportCloseReason = 'cancel') {
+    if (reason === 'cancel') request.current?.abort();
+    request.current = undefined;
+    reset();
+    onClose(reason);
+  }
+  async function perform(
+    task: NonNullable<typeof busy>,
+    action: (signal: AbortSignal) => Promise<void>,
+    failure: (reason: unknown) => Problem
+  ) {
+    if (request.current || document.visibilityState === 'hidden') return;
+    const controller = new AbortController();
+    request.current = controller;
+    setBusy(task);
+    setProblem(undefined);
+    try {
+      await action(controller.signal);
+    } catch (error) {
+      if (!controller.signal.aborted) setProblem(failure(error));
+    } finally {
+      if (request.current === controller) {
+        request.current = undefined;
+        setBusy(undefined);
+      }
+    }
+  }
+  function capture(mode: ScanMode) {
+    void perform(
+      'scanning',
+      async (signal) => {
+        const result = await adapter.scan(mode, locale, signal);
+        if (signal.aborted || result.status === 'cancelled') return;
+        const { displayText } = formatScanDetails(mode, result);
+        let draft: ContactDraft = {};
+        try {
+          draft = parseScannedContact(mode, result);
+        } catch {
+          /* Unsupported content remains available as inert text for review. */
+        }
+        const unmapped = Object.keys(draft).length === 0;
+        setIncludeNotes(false);
+        setUnavailable([]);
+        setExpanded(unmapped);
+        setScreen({ stage: 'review', draft, text: displayText, unmapped });
+      },
+      (reason) => problemFor(reason, true)
+    );
+  }
+  function view(source: string, ref: string) {
+    if (screen.stage !== 'review' || !onViewExisting) return;
+    const allowed = findContactDuplicates(screen.draft, candidates).some(
+      (match) => match.contact.source === source && match.contact.ref === ref
+    );
+    const candidate =
+      allowed &&
+      candidates.find(
+        (item) =>
+          item.source === source &&
+          item.ref === ref &&
+          item.state === 'visible' &&
+          (!item.expiresAt || Date.parse(item.expiresAt) > Date.now())
+      );
+    if (!candidate) {
+      setProblem('existingUnavailable');
+      return;
+    }
+    void perform(
+      'checking',
+      async (signal) => {
+        const ok = await onViewExisting(candidate, signal);
+        if (signal.aborted) return;
+        if (ok === false) {
+          setUnavailable((current) => [
+            ...current,
+            JSON.stringify([source, ref]),
+          ]);
+          setProblem('existingUnavailable');
+        } else close('existing');
+      },
+      () => 'existingUnavailable'
+    );
+  }
+  function save(contact: NewContact) {
+    void perform(
+      'saving',
+      async (signal) => {
+        const ok = await onSave(contact, signal);
+        if (ok !== false && !signal.aborted) close('saved');
+      },
+      (reason) => problemFor(reason, false)
+    );
+  }
+  const formId = id + '-editor';
+  const detailsId = id + '-details';
+  const summary =
+    screen.stage === 'review'
+      ? [
+          [copy.name, draftName(screen.draft)],
+          [copy.company, screen.draft.company],
+          [copy.jobTitle, screen.draft.jobTitle],
+          [copy.phones, screen.draft.phones?.join('\n')],
+          [copy.emails, screen.draft.emails?.join('\n')],
+          [copy.urls, screen.draft.urls?.join('\n')],
+          [
+            copy.address,
+            screen.draft.addresses
+              ?.map((address) =>
+                [
+                  address.street,
+                  address.city,
+                  address.state,
+                  address.postalCode,
+                  address.country,
+                ]
+                  .filter(Boolean)
+                  .join(', ')
+              )
+              .join('\n'),
+          ],
+        ].filter((row): row is [string, string] => !!row[1])
+      : [];
+  return createPortal(
+    <div
+      className="contact-import"
+      dir={dir ?? (locale.startsWith('ar') ? 'rtl' : 'ltr')}
+      lang={locale}
+      onSubmit={(e) => e.stopPropagation()}
+    >
+      <Modal
+        open
+        size="lg"
+        className="contact-import__dialog"
+        onOpenChange={(next) => {
+          if (!next) close();
+        }}
+      >
+        <ModalHeader className="contact-import__header">
+          <ModalTitle
+            className="contact-import__title"
+            tabIndex={-1}
+            ref={heading}
+          >
+            {screen.stage === 'review' ? copy.review : (title ?? copy.title)}
+          </ModalTitle>
+        </ModalHeader>
+        <ModalBody className="contact-import__body">
+          {screen.stage === 'choose' && (
+            <div className="contact-import__intro">
+              {captureHint && <p>{captureHint}</p>}
+              <p>{copy.beforeSave}</p>
+              <p className="text-muted-foreground">{copy.licenseHint}</p>
+            </div>
+          )}
+          {screen.stage === 'review' && (
+            <>
+              <p className="text-muted-foreground">{copy.coverage}</p>
+              {strong && (
+                <p role="status" className="contact-import__advisory">
+                  <strong>{copy.duplicate}</strong> {copy.duplicateHint}
+                </p>
+              )}
+              {matches.length > 0 && (
+                <section
+                  className="contact-import__matches"
+                  aria-label={copy.existing}
+                >
+                  {matches.map(({ contact, strength }) => (
+                    <div
+                      className="contact-import__match"
+                      key={JSON.stringify([contact.source, contact.ref])}
+                    >
+                      <div className="contact-import__identity">
+                        <strong>
+                          <bdi>{contact.label}</bdi>
+                        </strong>
+                        <small>
+                          {strength === 'strong' ? copy.matching : copy.similar}{' '}
+                          · <bdi>{contact.source}</bdi>
+                        </small>
+                      </div>
+                      {onViewExisting && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          aria-label={copy.viewNamed(contact.label)}
+                          disabled={!!busy}
+                          onClick={() => view(contact.source, contact.ref)}
+                        >
+                          {copy.view}
+                        </Button>
+                      )}
+                    </div>
+                  ))}
+                </section>
+              )}
+              {screen.unmapped && <p role="status">{copy.noFields}</p>}
+              {summary.length > 0 && (
+                <dl className="contact-import__summary">
+                  {summary.map(([label, value]) => (
+                    <div className="contact-import__summary-field" key={label}>
+                      <dt>{label}</dt>
+                      <dd>
+                        <bdi>{value}</bdi>
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+              <section
+                className="contact-import__details"
+                ref={detailRegion}
+                id={detailsId}
+                // Keyboard users must be able to scroll the decoded text independently.
+                // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+                tabIndex={0}
+                hidden={!expanded}
+                aria-label={copy.fullDetails}
+              >
+                <pre dir="ltr">{screen.text}</pre>
+              </section>
+              {adapter.contactNotes ? (
+                <div className="contact-import__notes">
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={includeNotes}
+                      disabled={!!busy}
+                      onChange={(event) =>
+                        setIncludeNotes(event.target.checked)
+                      }
+                      aria-describedby={id + '-notes-hint'}
+                    />
+                    {copy.includeNotes}
+                  </label>
+                  <p id={id + '-notes-hint'}>{copy.notesHint}</p>
+                </div>
+              ) : adapter.contactNotes === false ? (
+                <p className="text-muted-foreground">{copy.notesUnavailable}</p>
+              ) : null}
+            </>
+          )}
+          {screen.stage === 'edit' && (
+            <ContactDraftEditor
+              formId={formId}
+              initial={screen.draft}
+              notes={screen.notes}
+              canIncludeNotes={adapter.contactNotes === true}
+              copy={copy}
+              destinations={destinations}
+              disabled={!!busy}
+              onSave={save}
+            />
+          )}
+          {busy && <p role="status">{copy[busy]}</p>}
+          {problem && (
+            <p role="alert" className="contact-import__advisory">
+              {copy[problem]}
+            </p>
+          )}
+        </ModalBody>
+        <ModalFooter className="contact-import__footer">
+          {screen.stage === 'choose' && (
+            <div className="contact-import__choices">
+              {modes.map(({ mode, hint, Icon }) => (
+                <Button
+                  type="button"
+                  className="contact-import__choice"
+                  key={mode}
+                  variant="outline"
+                  aria-label={copy[mode]}
+                  aria-describedby={id + '-' + mode}
+                  leftIcon={<Icon size={19} aria-hidden="true" />}
+                  disabled={!!busy}
+                  onClick={() => {
+                    if (mode === 'manual') {
+                      setProblem(undefined);
+                      setScreen({
+                        stage: 'edit',
+                        draft: initialName ? { firstName: initialName } : {},
+                      });
+                    } else capture(mode);
+                  }}
+                >
+                  <strong>{copy[mode]}</strong>
+                  <small id={id + '-' + mode}>{copy[hint]}</small>
+                </Button>
+              ))}
+            </div>
+          )}
+          {screen.stage === 'review' && (
+            <Button
+              className="contact-import__details-toggle"
+              type="button"
+              variant="outline"
+              aria-expanded={expanded}
+              aria-controls={detailsId}
+              rightIcon={
+                expanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />
+              }
+              onClick={() => setExpanded(!expanded)}
+            >
+              {copy.fullDetails}
+            </Button>
+          )}
+          {adapter.openSettings &&
+            (problem === 'cameraDenied' || problem === 'saveDenied') && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  void perform(
+                    'checking',
+                    async () => {
+                      await adapter.openSettings?.();
+                    },
+                    () => 'settingsFailed'
+                  );
+                }}
+              >
+                {copy.settings}
+              </Button>
+            )}
+          <div className="contact-import__actions">
+            {screen.stage !== 'choose' && (
+              <Button
+                type="button"
+                variant="ghost"
+                aria-label={copy.backToOptions}
+                disabled={!!busy}
+                onClick={reset}
+              >
+                {copy.back}
+              </Button>
+            )}
+            <Button type="button" variant="outline" onClick={() => close()}>
+              {copy.cancel}
+            </Button>
+            {screen.stage === 'review' && (
+              <Button
+                type="button"
+                disabled={!!busy}
+                onClick={() => {
+                  setProblem(undefined);
+                  setScreen({
+                    stage: 'edit',
+                    draft: screen.draft,
+                    notes:
+                      adapter.contactNotes && includeNotes
+                        ? screen.text
+                        : undefined,
+                  });
+                  setIncludeNotes(false);
+                  setExpanded(false);
+                }}
+              >
+                {strong ? copy.addAnyway : copy.continue}
+              </Button>
+            )}
+            {screen.stage === 'edit' && (
+              <Button
+                form={formId}
+                type="submit"
+                disabled={!!busy || destinations?.length === 0}
+              >
+                {copy.save}
+              </Button>
+            )}
+          </div>
+        </ModalFooter>
+      </Modal>
+    </div>,
+    document.body
+  );
+}

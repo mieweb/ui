@@ -585,3 +585,106 @@ describe('embedded chart picker', () => {
     expect(screen.getByRole('option', { name: /Phil Dunphy/ })).toBeVisible();
   });
 });
+
+describe('built-in contact import', () => {
+  const adapter = {
+    contactNotes: true,
+    scan: vi.fn(async () => ({
+      status: 'captured' as const,
+      kind: 'barcode' as const,
+      value: 'mailto:visible@example.test',
+    })),
+  };
+
+  it('opens from the public picker create option, prefills the query and returns the edited draft to the caller', async () => {
+    const input = { ...props(), onAdd: vi.fn() };
+    const save = vi.fn();
+    const close = vi.fn();
+    render(
+      <EntitySearch
+        {...input}
+        items={[]}
+        mode="picker"
+        query="Northside"
+        contactImport={{ adapter, onSave: save, onClose: close }}
+      />
+    );
+    const field = screen.getByRole('combobox', { name: 'Search contacts' });
+    fireEvent.focus(field);
+    fireEvent.keyDown(field, { key: 'ArrowDown' });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    const sheet = within(
+      await screen.findByRole('dialog', { name: 'Add contact' })
+    );
+    fireEvent.click(sheet.getByRole('button', { name: 'Enter manually' }));
+    expect(sheet.getByRole('textbox', { name: 'Name' })).toHaveValue(
+      'Northside'
+    );
+    fireEvent.click(sheet.getByRole('button', { name: 'Save contact' }));
+    await vi.waitFor(() => expect(close).toHaveBeenCalledWith('saved'));
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'Northside', kind: 'person' }),
+      expect.any(AbortSignal)
+    );
+    expect(input.onAdd).not.toHaveBeenCalled();
+  });
+
+  it('checks visible search fields for duplicate contact methods; opening one uses the host selection callback', async () => {
+    const input = props();
+    const visible = {
+      ...local,
+      label: 'Practice front desk',
+      secondary: 'visible@example.test',
+    };
+    render(
+      <EntitySearch
+        {...input}
+        items={[
+          visible,
+          { ...protectedRow, secondary: 'visible@example.test' },
+        ]}
+        contactImport={{ adapter, onSave: vi.fn() }}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Add contact' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Scan a QR code' }));
+    const review = within(
+      await screen.findByRole('dialog', { name: 'Review scan' })
+    );
+    expect(review.getByText('Possible duplicate')).toBeVisible();
+    expect(review.queryByText(protectedRow.label)).toBeNull();
+    fireEvent.click(
+      review.getByRole('button', {
+        name: 'View existing contact Practice front desk',
+      })
+    );
+    expect(input.onSelect).toHaveBeenCalledWith(visible);
+  });
+
+  it('removing the last writable destination closes the editor and discards its draft', async () => {
+    const input = props();
+    const config = { adapter, onSave: vi.fn() };
+    const { rerender } = render(
+      <EntitySearch {...input} query="Initial" contactImport={config} />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Add contact' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Enter manually' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), {
+      target: { value: 'Abandoned draft' },
+    });
+    rerender(
+      <EntitySearch
+        {...input}
+        query="Next"
+        contactImport={{ ...config, destinations: [] }}
+      />
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add contact' })).toBeNull();
+    rerender(<EntitySearch {...input} query="Next" contactImport={config} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add contact' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Enter manually' }));
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Next');
+    expect(config.onSave).not.toHaveBeenCalled();
+  });
+});

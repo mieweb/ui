@@ -4,6 +4,7 @@ export {
   type EntitySearchItem,
   type EntitySearchLabels,
   type EntitySearchProps,
+  type EntitySearchContactImport,
   type EntitySearchSlot,
   type EntitySearchSource,
 } from './EntitySearch';

@@ -17,7 +17,6 @@ export interface EntitySearchCapabilities {
 export interface EntitySearchRow extends EntitySearchItem {
   /** Permitted ordinary action on this search result. The provider rechecks it on mutation. */
   ordinaryAction?: 'reveal' | 'remask';
-  expiresAt?: string;
 }
 export interface EntitySearchDetail extends Omit<
   EntitySearchRow,

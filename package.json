@@ -261,6 +261,10 @@
       "style": "./dist/styles/init.css",
       "default": "./dist/styles/init.css"
     },
+    "./components/ContactImport/styles.css": {
+      "style": "./dist/components/ContactImport/contactImport.css",
+      "default": "./dist/components/ContactImport/contactImport.css"
+    },
     "./components/Markdown/styles.css": {
       "style": "./dist/components/Markdown/styles.css",
       "default": "./dist/components/Markdown/styles.css"
@@ -287,7 +291,7 @@
     "build:datavis": "node scripts/build-datavis.mjs",
     "build:css": "mkdir -p dist && npx @tailwindcss/cli -i ./src/styles/base.css -o ./dist/styles.css --minify",
     "copy:brand-css": "mkdir -p dist/brands && cp src/brands/*.css dist/brands/",
-    "copy:style-css": "mkdir -p dist/styles && cp src/styles/init.css src/styles/effects.css dist/styles/ 2>/dev/null || true",
+    "copy:style-css": "mkdir -p dist/styles dist/components/ContactImport && cp src/styles/init.css src/styles/effects.css dist/styles/ && cp src/components/ContactImport/contactImport.css dist/components/ContactImport/",
     "copy:markdown-css": "mkdir -p dist/components/Markdown && cp src/components/Markdown/styles.css dist/components/Markdown/ 2>/dev/null || true",
     "copy:kerebron-css": "mkdir -p dist && cp src/styles/kerebron.css dist/kerebron.css",
     "typecheck": "tsc --noEmit && tsc -p .storybook/tsconfig.mobile.json",

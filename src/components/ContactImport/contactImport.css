@@ -1,0 +1,224 @@
+.contact-import .contact-import__dialog {
+  overflow: hidden;
+  max-block-size: min(
+    52rem,
+    calc(var(--mieweb-visual-viewport-height, 100dvh) - 2rem)
+  );
+  color: var(--mieweb-foreground);
+}
+
+.contact-import__header {
+  flex: none;
+  background: var(--mieweb-muted);
+}
+
+.contact-import .contact-import__title {
+  font-size: 1.375rem;
+  line-height: 1.25;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.contact-import__body {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.contact-import__intro,
+.contact-import__identity,
+.contact-import__field,
+.contact-import__address,
+.contact-import__fields,
+.contact-import__notes {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.contact-import__fields {
+  gap: 0.875rem;
+  min-inline-size: 0;
+}
+
+.contact-import__fields :is(input, select),
+.contact-import button,
+.contact-import summary,
+.contact-import__notes label {
+  min-block-size: 44px;
+}
+
+.contact-import__field > span,
+.contact-import__address legend {
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.contact-import__address {
+  min-inline-size: 0;
+  border: 1px solid var(--mieweb-border);
+  border-radius: 0.625rem;
+  padding: 0.75rem;
+}
+
+.contact-import__name-details summary {
+  cursor: pointer;
+  padding-block: 0.7rem;
+}
+
+.contact-import__advisory {
+  border-inline-start: 0.25rem solid var(--mieweb-warning-600);
+  padding: 0.625rem 0.875rem;
+  background: color-mix(
+    in srgb,
+    var(--mieweb-warning-500) 10%,
+    var(--mieweb-card)
+  );
+}
+
+.contact-import__match,
+.contact-import__summary-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-block: 0.5rem;
+  border-block-end: 1px solid var(--mieweb-border);
+}
+
+.contact-import__summary-field {
+  display: grid;
+  grid-template-columns: minmax(5rem, 30%) minmax(0, 1fr);
+  align-items: start;
+}
+
+.contact-import__summary-field dt,
+.contact-import__identity small,
+.contact-import__notes p,
+.contact-import__choice small {
+  color: var(--mieweb-muted-foreground);
+}
+
+.contact-import__summary-field dd {
+  white-space: pre-wrap;
+}
+
+.contact-import__details {
+  max-block-size: 14rem;
+  overflow: auto;
+  padding: 0.875rem;
+  border-radius: 0.5rem;
+  background: var(--mieweb-muted);
+}
+
+.contact-import__details pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-align: start;
+  unicode-bidi: isolate;
+  font-size: 0.8125rem;
+}
+
+.contact-import__notes label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  cursor: pointer;
+}
+
+.contact-import__notes input {
+  flex: none;
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+}
+
+.contact-import .contact-import__footer {
+  display: grid;
+  justify-content: stretch;
+  gap: 0.625rem;
+}
+
+.contact-import__choices,
+.contact-import__actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.contact-import button {
+  height: auto;
+}
+
+.contact-import button [data-slot='button-label'] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.contact-import .contact-import__choice {
+  justify-content: start;
+  text-align: start;
+  padding: 0.75rem;
+}
+
+.contact-import__choice small {
+  display: block;
+  margin-block-start: 0.2rem;
+  line-height: 1.25;
+}
+
+.contact-import__actions:has(> button:nth-child(3)) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.contact-import__actions > button:only-child {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 639px) {
+  .contact-import [data-slot='modal-root'] > .fixed {
+    inset-block-start: var(--mieweb-visual-viewport-offset-top, 0px);
+    inset-block-end: auto;
+    block-size: var(--mieweb-visual-viewport-height, 100dvh);
+  }
+
+  .contact-import .contact-import__dialog {
+    align-self: end;
+    max-block-size: calc(
+      var(--mieweb-visual-viewport-height, 100dvh) -
+        max(0.5rem, env(safe-area-inset-top))
+    );
+    padding: 0;
+    border-radius: 1.25rem 1.25rem 0 0;
+  }
+
+  .contact-import .contact-import__body,
+  .contact-import .contact-import__header,
+  .contact-import .contact-import__footer {
+    padding: 0.875rem 1rem;
+  }
+
+  .contact-import .contact-import__footer {
+    max-block-size: calc(var(--mieweb-visual-viewport-height, 100dvh) / 2);
+    overflow: auto;
+    align-content: start;
+    padding-block-end: max(0.625rem, env(safe-area-inset-bottom));
+    gap: 0.375rem;
+  }
+
+  .contact-import__choices {
+    min-block-size: 0;
+    padding-block: 1px;
+    overflow: auto;
+  }
+
+  .contact-import .contact-import__choice {
+    padding: 0.35rem 0.5rem;
+    gap: 0.4rem;
+  }
+
+  .contact-import__choice small {
+    display: none;
+  }
+}

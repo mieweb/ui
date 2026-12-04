@@ -32,6 +32,7 @@ export const entries = {
   'components/AudioPlayer/index': 'src/components/AudioPlayer/index.ts',
   'components/AudioRecorder/index': 'src/components/AudioRecorder/index.ts',
   'components/Autocomplete/index': 'src/components/Autocomplete/index.ts',
+  'components/ContactImport/index': 'src/components/ContactImport/index.ts',
   'components/EntitySearch/index': 'src/components/EntitySearch/index.ts',
   'components/Avatar/index': 'src/components/Avatar/index.ts',
   'components/Badge/index': 'src/components/Badge/index.ts',
