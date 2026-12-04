@@ -27,6 +27,8 @@ Use Node 24 and the pnpm version declared in `package.json`. Run `pnpm install` 
 
 Serve `storybook-static-ehr/` or `storybook-static-device/` on HTTPS to use the browser’s service worker on another device. The underlying React module also runs in a host application's web view. The phone Storybook simulates the device address book in memory.
 
+For a walkthrough, open **Search guide** beside the search in the standalone lookup, encounter form, or directory. It lists queries for that story, describes what to expect, and links to the [fictional sample directory](docs/masked-entity-search/directory-fixtures.json). [See the guide on a phone](docs/masked-entity-search/chart-search-guide-open.png)
+
 The standalone lookup and the chart field in the encounter form use the same rounded search bar. The magnifier identifies the field, the person-plus button adds a local contact and the horizontal ellipsis opens **More options**. The form keeps the encounter reason as you search or change access. [Standalone chart lookup](http://localhost:6007/?path=/story/records-entity-search--playground) · [Chart field in a form](http://localhost:6007/?path=/story/records-entity-search--chart-field-in-a-form)
 
 | Try in either example | What the clinician sees |
@@ -140,7 +142,7 @@ Work through the phases in order. Start with the supplied directory and put its 
 - [ ] Load the complete fixture file. Map its personal, company and protected realms to Local, Corporate and Protected. Preserve original IDs and cross-references inside the adapters. Check every manager, document and access-example reference resolves. Compare the results of the supplied search scenarios with their recorded expectations. The corporate records already identify their employer, Dunder Mifflin. For the organization-chart story, expose that employer as its own entity through the adapter and exercise visible and masked views. Give it a reference distinct from its employees.
 - [x] Give the corporate directory and the phone dedicated contact-card stories that open a record with a decoded portrait, phone and email. Recheck the portrait in ordinary reveal, re-mask, denial and expiry tests.
 - [x] Ship a standalone chart lookup and an embedded encounter-form example. Open suggestions as the user types, support keyboard selection and dismissal, and submit only the selected chart’s source and reference alongside the other form fields.
-- [x] Build the web EHR workbench with one search field, scopes **All / Local / Corporate / Protected / Saved**, selectable results and a host-rendered detail panel. Reset the fictional actor, clock, permissions, records and grants at the start of each story. Use synthetic data throughout so the workbench can run without an account, device contacts or a live directory. Include a short set of steps in the story so a reviewer can reproduce the example.
+- [x] Build the web EHR workbench with one search field, scopes **All / Local / Corporate / Protected / Saved**, selectable results and a host-rendered detail panel. Reset the fictional actor, clock, permissions, records and grants at the start of each story. Use synthetic data throughout so the workbench can run without an account, device contacts or a live directory. Provide an in-canvas search guide with sample queries, expected results, and a link to the shared fixture in the EHR and device stories.
 
 - [ ] Add interactive controls for source availability, actor, policy and clock as the remaining scenarios are implemented.
 
