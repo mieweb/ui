@@ -560,6 +560,32 @@
 }
 
 /*
+ * RichMediaCaptureEditor: like TextAreaRich, the component's card supplies
+ * the frame (border, radius, focus ring) so the capture ribbon can dock
+ * inside it. Kerebron's own frame is neutralized; its padding and the
+ * toolbar's matching overhang stay, so the toolbar butts against the ribbon.
+ */
+[data-slot='rich-media-capture-editor'] .kb-component,
+[data-slot='rich-media-capture-editor'] .kb-component:focus-within {
+  border: 0;
+  box-shadow: none;
+  border-radius: calc(var(--mieweb-radius-lg, 0.75rem) - 1px);
+}
+[data-slot='rich-media-capture-editor']:has(> [data-slot='capture-ribbon'])
+  .kb-component {
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+/* Without a ribbon (editor locked), the toolbar follows the card's corners. */
+[data-slot='rich-media-capture-editor']:not(
+    :has(> [data-slot='capture-ribbon'])
+  )
+  .kb-custom-menu {
+  border-start-start-radius: calc(var(--mieweb-radius-lg, 0.75rem) - 1px);
+  border-start-end-radius: calc(var(--mieweb-radius-lg, 0.75rem) - 1px);
+}
+
+/*
  * ChatComposer's rich input (`editor="rich"`): the composer card is the
  * frame, so the editor drops its own border, padding and toolbar space and
  * sizes to its text, like the plain textarea.

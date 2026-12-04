@@ -17,6 +17,7 @@ import {
   type RichEditorHandle,
   type RichEditorProps,
 } from '../RichEditor';
+import { cn } from '../../utils/cn';
 import { CaptureDock, type MediaCaptureOptions } from './CaptureDock';
 
 export interface RichMediaCaptureEditorProps
@@ -59,8 +60,22 @@ export const RichMediaCaptureEditor = React.forwardRef<
       scanDocument={scanDocument}
       extraCaptures={extraCaptures}
       confirmScreenCapture={confirmScreenCapture}
+      // Attached inside the card's border, like ChatComposer and
+      // TextAreaRich. No undock pin: there is no `+` menu here to redock from.
+      ribbonClassName="mx-0 mb-0 rounded-t-lg border-0 border-b"
     >
-      <RichEditor ref={editorRef} {...editorProps} />
+      {(ribbon) => (
+        <div
+          data-slot="rich-media-capture-editor"
+          className={cn(
+            'border-input rounded-lg border transition-colors duration-200',
+            'focus-within:ring-ring focus-within:border-transparent focus-within:ring-2'
+          )}
+        >
+          {ribbon}
+          <RichEditor ref={editorRef} {...editorProps} />
+        </div>
+      )}
     </CaptureDock>
   );
 });
