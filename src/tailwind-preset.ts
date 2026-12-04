@@ -72,6 +72,9 @@ export const miewebUISafelist = [
   'size-4',
   // ToolCallDisplay: labeled inputs and structured result fields.
   'grid-cols-[minmax(0,auto)_minmax(0,1fr)]',
+  // MCPToolCallGroup: joined "Allow once" split button.
+  'rounded-e-none',
+  'border-s-white/40',
   // EncounterVisit: report layout, expanding narratives, and coordinated vitals.
   'z-40',
   'sm:inset-8',
