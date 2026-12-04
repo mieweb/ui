@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { createPortal } from 'react-dom';
 import {
+  Camera,
   ChevronDown,
   ChevronUp,
   ContactRound,
@@ -29,6 +30,7 @@ import {
 import {
   parseScannedContact,
   type ContactCaptureAdapter,
+  type ContactScanCapabilities,
   type ContactDraft,
   type ScanMode,
 } from './contactImport';
@@ -37,6 +39,7 @@ import {
   type ContactImportLabels,
 } from './contactImportLabels';
 import { formatScanDetails } from './scanDetails';
+import { useBrowserContactCapture } from './useBrowserContactCapture';
 
 export interface NewContact {
   name: string;
@@ -50,10 +53,11 @@ export interface ContactDestination {
   id: string;
   label: string;
   kinds: readonly NewContact['kind'][];
-  /** Narrows the adapter’s Notes capability. Null is unresolved; omitted inherits. */
+  /** Allows opt-in Notes at this destination, subject to the adapter’s permission. */
   contactNotes?: boolean | null;
 }
 export type ContactImportCloseReason = 'cancel' | 'saved' | 'existing';
+const unknownCapabilities: ContactScanCapabilities = {};
 const noCandidates: readonly DuplicateCandidate[] = [];
 
 type Outcome = void | boolean | Promise<void | boolean>;
@@ -61,6 +65,8 @@ type CandidateRef = Pick<DuplicateCandidate, 'source' | 'ref'>;
 interface PendingRequest {
   controller: AbortController;
   nativeHandoff: boolean;
+  captureAdapter?: ContactCaptureAdapter;
+  mode?: ScanMode;
   includesNotes?: boolean;
   opening?: CandidateRef;
 }
@@ -84,7 +90,10 @@ export interface ContactImportDialogProps {
   labels?: Partial<ContactImportLabels>;
   title?: string;
   initialName?: string;
-  adapter: ContactCaptureAdapter;
+  /** Omit to discover camera and recognition support in the browser. */
+  adapter?: ContactCaptureAdapter;
+  /** URL of the host’s local OCR assets for browser business-card recognition. */
+  ocrAssetRoot?: string;
   /** Currently visible records. Supply refreshed projections when permission changes. */
   candidates?: readonly DuplicateCandidate[];
   destinations?: readonly ContactDestination[];
@@ -175,7 +184,8 @@ function ContactImportSession({
   labels,
   title,
   initialName = '',
-  adapter,
+  adapter: hostAdapter,
+  ocrAssetRoot,
   candidates = noCandidates,
   destinations,
   captureHint,
@@ -185,6 +195,15 @@ function ContactImportSession({
 }: ContactImportDialogProps) {
   useKeyboardInset();
   const copy = { ...contactImportLabels(locale), ...labels };
+  const [cameraActions, setCameraActions] =
+    React.useState<HTMLDivElement | null>(null);
+  const browser = useBrowserContactCapture({
+    enabled: !hostAdapter,
+    labels: copy,
+    actionContainer: cameraActions,
+    ocrAssetRoot,
+  });
+  const adapter = hostAdapter ?? browser.adapter;
   const [screen, setScreen] = React.useState<Screen>({ stage: 'choose' });
   const [expanded, setExpanded] = React.useState(false);
   const [includeNotes, setIncludeNotes] = React.useState(false);
@@ -198,9 +217,9 @@ function ContactImportSession({
   const contactNotes =
     destinationNotes === false || adapter.contactNotes === false
       ? false
-      : destinationNotes === null
+      : destinationNotes === null || adapter.contactNotes === null
         ? null
-        : adapter.contactNotes;
+        : (destinationNotes ?? adapter.contactNotes);
   const [clock, tick] = React.useReducer((n) => n + 1, 0);
   const request = React.useRef<PendingRequest | undefined>(undefined);
   const latestCandidates = React.useRef(candidates);
@@ -213,6 +232,59 @@ function ContactImportSession({
     resume.current?.();
     resume.current = undefined;
   }, []);
+  const [observed, setObserved] = React.useState<{
+    owner: ContactCaptureAdapter;
+    initial?: ContactScanCapabilities;
+    value: ContactScanCapabilities;
+  }>();
+  const initial = adapter.capabilities;
+  const capabilities =
+    observed?.owner === adapter &&
+    (adapter.observeCapabilities || observed.initial === initial)
+      ? observed.value
+      : (initial ?? unknownCapabilities);
+  const checkCapture = React.useCallback(
+    (value: ContactScanCapabilities) => {
+      const pending = request.current;
+      if (!pending?.captureAdapter) return;
+      if (
+        pending.captureAdapter !== adapter ||
+        (pending.mode && value[pending.mode] !== 'available')
+      ) {
+        cancelRequest();
+        setBusy(undefined);
+        setProblem(
+          pending.mode && value[pending.mode] === 'denied'
+            ? 'cameraDenied'
+            : 'cameraUnavailable'
+        );
+      }
+    },
+    [adapter, cancelRequest]
+  );
+  React.useLayoutEffect(() => {
+    let subscribed = true;
+    const unsubscribe = adapter.observeCapabilities?.((value) => {
+      if (!subscribed) return;
+      if (Object.values(value).includes('available')) {
+        setProblem((current) =>
+          current === 'cameraDenied' || current === 'cameraUnavailable'
+            ? undefined
+            : current
+        );
+      }
+      checkCapture(value);
+      setObserved({ owner: adapter, initial: adapter.capabilities, value });
+    });
+    return () => {
+      subscribed = false;
+      unsubscribe?.();
+    };
+  }, [adapter, checkCapture]);
+  React.useLayoutEffect(
+    () => checkCapture(capabilities),
+    [capabilities, checkCapture]
+  );
   const withdrawExisting = React.useCallback(() => {
     cancelRequest();
     setBusy(undefined);
@@ -248,6 +320,8 @@ function ContactImportSession({
   const heading = React.useRef<HTMLHeadingElement>(null);
   const id = React.useId();
   const previousStage = React.useRef(screen.stage);
+  const previousBusy = React.useRef(busy);
+  const scanMode = React.useRef<ScanMode | undefined>(undefined);
   const detailRegion = React.useRef<HTMLElement>(null);
   const reset = React.useCallback(() => {
     setScreen({ stage: 'choose' });
@@ -297,10 +371,26 @@ function ContactImportSession({
     return !signal.aborted && activity.current === 'active';
   }
   React.useEffect(() => {
-    if (previousStage.current !== screen.stage)
-      heading.current?.focus({ preventScroll: true });
+    // Permission and preview controls can disappear while they own keyboard focus.
+    const lostCaptureFocus =
+      previousBusy.current && !busy && document.activeElement === document.body;
+    if (!inactive) {
+      if (
+        previousBusy.current === 'scanning' &&
+        !busy &&
+        screen.stage === 'choose'
+      ) {
+        const method =
+          document.getElementById(id + '-choice-' + scanMode.current) ??
+          document.getElementById(id + '-choice-manual');
+        method?.focus();
+      } else if (previousStage.current !== screen.stage || lostCaptureFocus) {
+        heading.current?.focus({ preventScroll: true });
+      }
+    }
     previousStage.current = screen.stage;
-  }, [screen.stage]);
+    previousBusy.current = busy;
+  }, [screen.stage, busy, inactive, id]);
   React.useEffect(() => {
     if (expanded) detailRegion.current?.scrollIntoView?.({ block: 'nearest' });
   }, [expanded]);
@@ -336,7 +426,7 @@ function ContactImportSession({
     task: NonNullable<typeof busy>,
     action: (signal: AbortSignal) => Promise<void>,
     failure: (reason: unknown) => Problem,
-    context?: Pick<PendingRequest, 'includesNotes' | 'opening'>
+    context?: Partial<Omit<PendingRequest, 'controller'>>
   ) {
     if (request.current || activity.current !== 'active') return;
     const controller = new AbortController();
@@ -358,7 +448,35 @@ function ContactImportSession({
       }
     }
   }
+  function captureProblem(reason: unknown, mode?: ScanMode): Problem {
+    const issue = problemFor(reason, true);
+    if (issue === 'cameraDenied' || issue === 'cameraUnavailable') {
+      const status = issue === 'cameraDenied' ? 'denied' : 'unavailable';
+      const value: ContactScanCapabilities =
+        issue === 'cameraUnavailable' && mode
+          ? { ...capabilities, [mode]: status }
+          : { qr: status, businessCard: status, driversLicense: status };
+      setObserved({ owner: adapter, initial: adapter.capabilities, value });
+    }
+    return issue;
+  }
+  const canRequestCamera =
+    !!adapter.requestCameraAccess &&
+    Object.values(capabilities).includes('requestable');
+  function enableCamera() {
+    if (!canRequestCamera) return;
+    void perform(
+      'checking',
+      async (signal) => {
+        await adapter.requestCameraAccess?.(signal);
+      },
+      (reason) => captureProblem(reason),
+      { captureAdapter: adapter, nativeHandoff: true }
+    );
+  }
   function capture(mode: ScanMode) {
+    if (capabilities[mode] !== 'available') return;
+    scanMode.current = mode;
     void perform(
       'scanning',
       async (signal) => {
@@ -377,7 +495,8 @@ function ContactImportSession({
         setExpanded(unmapped);
         setScreen({ stage: 'review', draft, text: displayText, unmapped });
       },
-      (reason) => problemFor(reason, true)
+      (reason) => captureProblem(reason, mode),
+      { captureAdapter: adapter, mode }
     );
   }
   function view(source: string, ref: string) {
@@ -423,6 +542,7 @@ function ContactImportSession({
       { includesNotes: contact.scanNotes !== undefined }
     );
   }
+  const preview = !hostAdapter && busy === 'scanning' ? browser.preview : null;
   const formId = id + '-editor';
   const detailsId = id + '-details';
   const summary =
@@ -483,11 +603,13 @@ function ContactImportSession({
           aria-label={copy.contactDetails}
           tabIndex={0}
         >
-          {screen.stage === 'choose' && (
+          {screen.stage === 'choose' && !preview && (
             <div className="contact-import__intro">
               {captureHint && <p>{captureHint}</p>}
               <p>{copy.beforeSave}</p>
-              <p className="text-muted-foreground">{copy.licenseHint}</p>
+              {capabilities.driversLicense === 'available' && (
+                <p className="text-muted-foreground">{copy.licenseHint}</p>
+              )}
             </div>
           )}
           {screen.stage === 'review' && (
@@ -602,7 +724,7 @@ function ContactImportSession({
               onSave={save}
             />
           )}
-          {busy && <p role="status">{copy[busy]}</p>}
+          {preview ?? (busy && <p role="status">{copy[busy]}</p>)}
           {problem && (
             <p role="alert" className="contact-import__advisory">
               {copy[problem]}
@@ -610,32 +732,50 @@ function ContactImportSession({
           )}
         </ModalBody>
         <ModalFooter className="contact-import__footer">
-          {screen.stage === 'choose' && (
+          {screen.stage === 'choose' && !preview && (
             <div className="contact-import__choices">
-              {modes.map(({ mode, hint, Icon }) => (
+              {modes
+                .filter(
+                  ({ mode }) =>
+                    mode === 'manual' || capabilities[mode] === 'available'
+                )
+                .map(({ mode, hint, Icon }) => (
+                  <Button
+                    type="button"
+                    className="contact-import__choice"
+                    key={mode}
+                    id={id + '-choice-' + mode}
+                    variant="outline"
+                    aria-label={copy[mode]}
+                    aria-describedby={id + '-' + mode}
+                    leftIcon={<Icon size={19} aria-hidden="true" />}
+                    disabled={!!busy}
+                    onClick={() => {
+                      if (mode === 'manual') {
+                        setProblem(undefined);
+                        setScreen({
+                          stage: 'edit',
+                          draft: initialName ? { firstName: initialName } : {},
+                        });
+                      } else capture(mode);
+                    }}
+                  >
+                    <strong>{copy[mode]}</strong>
+                    <small id={id + '-' + mode}>{copy[hint]}</small>
+                  </Button>
+                ))}
+              {canRequestCamera && (
                 <Button
                   type="button"
                   className="contact-import__choice"
-                  key={mode}
                   variant="outline"
-                  aria-label={copy[mode]}
-                  aria-describedby={id + '-' + mode}
-                  leftIcon={<Icon size={19} aria-hidden="true" />}
+                  leftIcon={<Camera size={19} aria-hidden="true" />}
                   disabled={!!busy}
-                  onClick={() => {
-                    if (mode === 'manual') {
-                      setProblem(undefined);
-                      setScreen({
-                        stage: 'edit',
-                        draft: initialName ? { firstName: initialName } : {},
-                      });
-                    } else capture(mode);
-                  }}
+                  onClick={enableCamera}
                 >
-                  <strong>{copy[mode]}</strong>
-                  <small id={id + '-' + mode}>{copy[hint]}</small>
+                  <strong>{copy.enableCamera}</strong>
                 </Button>
-              ))}
+              )}
             </div>
           )}
           {screen.stage === 'review' && (
@@ -671,7 +811,11 @@ function ContactImportSession({
                 {copy.settings}
               </Button>
             )}
-          <div className="contact-import__actions">
+          <div
+            className="contact-import__actions"
+            data-camera-actions={preview ? true : undefined}
+            ref={setCameraActions}
+          >
             {screen.stage !== 'choose' && (
               <Button
                 type="button"
@@ -683,9 +827,11 @@ function ContactImportSession({
                 {copy.back}
               </Button>
             )}
-            <Button type="button" variant="outline" onClick={() => close()}>
-              {copy.cancel}
-            </Button>
+            {!preview && (
+              <Button type="button" variant="outline" onClick={() => close()}>
+                {copy.cancel}
+              </Button>
+            )}
             {screen.stage === 'review' && (
               <Button
                 type="button"

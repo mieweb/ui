@@ -589,6 +589,7 @@ describe('embedded chart picker', () => {
 describe('built-in contact import', () => {
   const adapter = {
     contactNotes: true,
+    capabilities: { qr: 'available' as const },
     scan: vi.fn(async () => ({
       status: 'captured' as const,
       kind: 'barcode' as const,

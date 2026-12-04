@@ -10,7 +10,11 @@ import {
   ContactImportDialog,
   type ContactImportDialogProps,
 } from './ContactImportDialog';
-import type { ContactCaptureAdapter, ScanResult } from './contactImport';
+import type {
+  ContactCaptureAdapter,
+  ContactScanCapabilities,
+  ScanResult,
+} from './contactImport';
 
 const vcard = [
   'BEGIN:VCARD',
@@ -29,9 +33,15 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-function props(overrides: Partial<ContactImportDialogProps> = {}) {
+const qrAvailable = { qr: 'available' } as const;
+function props(
+  overrides: Partial<
+    ContactImportDialogProps & { adapter: ContactCaptureAdapter }
+  > = {}
+) {
   return {
     adapter: {
+      capabilities: qrAvailable,
       contactNotes: true,
       scan: vi.fn(
         async (): Promise<ScanResult> => ({
@@ -54,6 +64,195 @@ async function scan() {
   await screen.findByRole('dialog', { name: 'Review scan' });
 }
 afterEach(() => vi.useRealTimers());
+
+it('can add manually when the browser has no camera', async () => {
+  const { onSave, onClose } = props();
+  render(<ContactImportDialog onSave={onSave} onClose={onClose} />);
+  expect(
+    screen.queryByRole('button', { name: /scan|camera/i })
+  ).not.toBeInTheDocument();
+  expect(screen.queryByText(/license barcode/i)).not.toBeInTheDocument();
+  tap('Enter manually');
+  fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), {
+    target: { value: 'Avery' },
+  });
+  tap('Save contact');
+  await waitFor(() => expect(onClose).toHaveBeenCalledWith('saved'));
+  expect(onSave).toHaveBeenCalledWith(
+    expect.objectContaining({ name: 'Avery' }),
+    expect.any(AbortSignal)
+  );
+});
+
+it('hides unsupported, unresolved and denied capture methods', () => {
+  const host = props();
+  const mounted = render(
+    <ContactImportDialog {...host} adapter={{ scan: host.adapter.scan }} />
+  );
+  expect(
+    screen.queryByRole('button', { name: /scan|camera/i })
+  ).not.toBeInTheDocument();
+  mounted.rerender(
+    <ContactImportDialog
+      {...host}
+      adapter={{
+        capabilities: {
+          businessCard: 'denied',
+          qr: 'available',
+          driversLicense: 'unavailable',
+        },
+        scan: host.adapter.scan,
+      }}
+    />
+  );
+  expect(screen.getByRole('button', { name: 'Scan a QR code' })).toBeVisible();
+  expect(
+    screen.queryByRole('button', {
+      name: /license|business card|enable camera/i,
+    })
+  ).not.toBeInTheDocument();
+  expect(host.adapter.scan).not.toHaveBeenCalled();
+});
+
+it('requests camera access only on demand and applies per-method permission changes', async () => {
+  let publish!: (value: ContactScanCapabilities) => void;
+  const unsubscribe = vi.fn();
+  const requestCameraAccess = vi.fn(async () => {
+    publish({ qr: 'available', driversLicense: 'available' });
+  });
+  const host = props({
+    adapter: {
+      scan: vi.fn(),
+      observeCapabilities(listener) {
+        publish = listener;
+        listener({
+          qr: 'available',
+          driversLicense: 'requestable',
+          businessCard: 'unavailable',
+        });
+        return unsubscribe;
+      },
+      requestCameraAccess,
+    },
+  });
+  const mounted = render(<ContactImportDialog {...host} />);
+  expect(requestCameraAccess).not.toHaveBeenCalled();
+  expect(
+    screen.queryByRole('button', { name: 'Scan a driver’s license' })
+  ).not.toBeInTheDocument();
+  tap('Enable camera');
+  expect(requestCameraAccess).toHaveBeenCalledWith(expect.any(AbortSignal));
+  expect(
+    await screen.findByRole('button', { name: 'Scan a driver’s license' })
+  ).toBeVisible();
+  expect(
+    screen.queryByRole('button', { name: /business card|enable camera/i })
+  ).not.toBeInTheDocument();
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Scan a QR code' })).toBeEnabled()
+  );
+  act(() => publish({ qr: 'denied', driversLicense: 'unavailable' }));
+  expect(
+    screen.queryByRole('button', { name: /scan|camera/i })
+  ).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Enter manually' })).toBeEnabled();
+  mounted.unmount();
+  expect(unsubscribe).toHaveBeenCalledOnce();
+});
+
+it('withdraws a stale permission prompt after denial and recovers on a new snapshot', async () => {
+  let publish!: (value: ContactScanCapabilities) => void;
+  const host = props({
+    adapter: {
+      scan: vi.fn(),
+      observeCapabilities(listener) {
+        publish = listener;
+        listener({ qr: 'requestable' });
+        return () => undefined;
+      },
+      requestCameraAccess: vi
+        .fn()
+        .mockRejectedValue(new Error('SCAN_PERMISSION')),
+      openSettings: () => publish({ qr: 'available' }),
+    },
+  });
+  render(<ContactImportDialog {...host} />);
+  tap('Enable camera');
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Camera access is denied'
+  );
+  expect(
+    screen.queryByRole('button', { name: /scan|enable camera/i })
+  ).not.toBeInTheDocument();
+  tap('Open settings');
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Scan a QR code' })).toBeEnabled()
+  );
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+it('aborts an in-flight scan on revocation and ignores a late capture and obsolete notifications', async () => {
+  const capture = deferred<ScanResult>();
+  let publish!: (value: ContactScanCapabilities) => void;
+  const scan = vi.fn<ContactCaptureAdapter['scan']>(() => capture.promise);
+  const host = props({
+    adapter: {
+      scan,
+      observeCapabilities(listener) {
+        publish = listener;
+        listener({ qr: 'available' });
+        return () => undefined;
+      },
+    },
+  });
+  const mounted = render(<ContactImportDialog {...host} />);
+  tap('Scan a QR code');
+  act(() => publish({ qr: 'denied' }));
+  expect(scan.mock.calls[0][2]?.aborted).toBe(true);
+  expect(
+    screen.queryByRole('button', { name: 'Scan a QR code' })
+  ).not.toBeInTheDocument();
+  await act(async () => {
+    capture.resolve({ status: 'captured', kind: 'barcode', value: vcard });
+    await capture.promise;
+  });
+  expect(
+    screen.queryByRole('dialog', { name: 'Review scan' })
+  ).not.toBeInTheDocument();
+  mounted.rerender(
+    <ContactImportDialog
+      {...host}
+      adapter={{ scan, capabilities: { driversLicense: 'available' } }}
+    />
+  );
+  act(() => publish({ qr: 'available' }));
+  expect(
+    screen.queryByRole('button', { name: 'Scan a QR code' })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.getByRole('button', { name: 'Scan a driver’s license' })
+  ).toBeEnabled();
+});
+
+it('hides a decoder that failed its runtime check and keeps other supported modes usable', async () => {
+  const host = props({
+    adapter: {
+      capabilities: { qr: 'available', driversLicense: 'available' },
+      scan: vi.fn().mockRejectedValue(new Error('SCAN_UNAVAILABLE')),
+    },
+  });
+  render(<ContactImportDialog {...host} />);
+  tap('Scan a QR code');
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'scanner is unavailable'
+  );
+  expect(
+    screen.queryByRole('button', { name: 'Scan a QR code' })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.getByRole('button', { name: 'Scan a driver’s license' })
+  ).toBeEnabled();
+});
 
 it.each([false, true])(
   'requires a reviewed explicit save and includes full Notes only with opt-in %s',
@@ -169,6 +368,7 @@ it('expires a duplicate that was visible while a scan is being reviewed', async 
 it('opens full unsupported content for review and clears it when the document hides', async () => {
   const host = props({
     adapter: {
+      capabilities: qrAvailable,
       contactNotes: false,
       async scan() {
         return {
@@ -205,7 +405,9 @@ it('aborts a pending scan and discards its late reply when cancelling', async ()
   const scanning = vi.fn(
     (_mode: unknown, _locale: unknown, _signal?: AbortSignal) => reply.promise
   );
-  const host = props({ adapter: { contactNotes: true, scan: scanning } });
+  const host = props({
+    adapter: { capabilities: qrAvailable, contactNotes: true, scan: scanning },
+  });
   const mounted = render(<ContactImportDialog {...host} />);
   tap('Scan a QR code');
   expect(screen.getByRole('button', { name: 'Enter manually' })).toBeDisabled();
@@ -270,6 +472,32 @@ it('discards an edited draft when the destination is withdrawn', async () => {
   rerender(<ContactImportDialog {...host} />);
   tap('Enter manually');
   expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('');
+});
+
+it('allows a destination to support Notes when the scanner defers to its policy', async () => {
+  const host = props({
+    destinations: [
+      { id: 'local', label: 'Local', kinds: ['person'], contactNotes: true },
+    ],
+  });
+  const view = (contactNotes?: boolean | null) => (
+    <ContactImportDialog
+      {...host}
+      adapter={{ ...host.adapter, contactNotes }}
+    />
+  );
+  const mounted = render(view());
+  await scan();
+  expect(
+    screen.getByRole('checkbox', { name: 'Include full scan details in Notes' })
+  ).not.toBeChecked();
+  mounted.rerender(view(null));
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+  mounted.rerender(view(false));
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+  expect(
+    screen.getByText('This contact destination cannot prefill Notes.')
+  ).toBeVisible();
 });
 
 it('keeps a scan while Notes capability resolves and removes opted-in Notes if it is withdrawn', async () => {
@@ -364,7 +592,11 @@ it('resumes native capture and save after temporary permission prompts', async (
   const save = deferred<boolean>();
   const activity = nativeActivity();
   const host = props({
-    adapter: { ...activity, scan: vi.fn(() => capture.promise) },
+    adapter: {
+      capabilities: qrAvailable,
+      ...activity,
+      scan: vi.fn(() => capture.promise),
+    },
     onSave: vi.fn(() => save.promise),
   });
   render(<ContactImportDialog {...host} />);
@@ -394,13 +626,17 @@ it('resumes native capture and save after temporary permission prompts', async (
 it('drops a displayed review on inactivity and invalidates a native capture when actually backgrounded', async () => {
   const activity = nativeActivity();
   const pending = deferred<ScanResult>();
-  const adapter = props().adapter;
+  const adapter: ContactCaptureAdapter = props().adapter;
   const scanContact = vi
     .fn(adapter.scan)
     .mockImplementationOnce(adapter.scan)
     .mockImplementationOnce(() => pending.promise);
   const host = props({
-    adapter: { scan: scanContact, observeActivity: activity.observeActivity },
+    adapter: {
+      capabilities: qrAvailable,
+      scan: scanContact,
+      observeActivity: activity.observeActivity,
+    },
   });
   render(<ContactImportDialog {...host} />);
   await scan();
@@ -549,6 +785,7 @@ it('checks the UTF-8 bound on edited Notes and accepts a corrected draft at the 
 it('edits one structured name field without flattening the imported name', async () => {
   const host = props({
     adapter: {
+      capabilities: qrAvailable,
       scan: async () => ({
         status: 'captured',
         kind: 'barcode',

@@ -4,7 +4,7 @@ Use `EntitySearch.contactImport` to open the shared Add workflow from a director
 
 ## Connect a host
 
-The host supplies its capture bridge, writable destinations, readable duplicate candidates, and save operation. In this example `scanner` and `directory` are application adapters. `searchProps` includes the controlled query, items and selection callback.
+The host supplies writable destinations, readable duplicate candidates and a save operation. The following web example uses the built-in camera and a directory adapter. `searchProps` includes the controlled query, items and selection callback.
 
 ```tsx
 import {
@@ -13,15 +13,10 @@ import {
 } from '@mieweb/ui/components/EntitySearch';
 
 const contactImport: EntitySearchContactImport = {
-  adapter: {
-    contactNotes: scanner.canWriteNotes,
-    scan: (mode, locale, signal) => scanner.capture(mode, locale, signal),
-    openSettings: () => scanner.openSettings(),
-    observeActivity: (notify) => scanner.subscribeToAppActivity(notify),
-  },
+  ocrAssetRoot: '/contact-ocr/',
   candidates: directory.readableCandidates,
   destinations: [
-    { id: 'local', label: 'Local', kinds: ['person', 'organization'] },
+    { id: 'local', label: 'Local', kinds: ['person', 'organization'], contactNotes: true },
   ],
   onSave: async (contact, signal) => {
     const saved = await directory.save(contact, signal);
@@ -42,7 +37,32 @@ An empty destination list disables creation. Recheck the selected destination an
 
 ## Capture and review
 
-Request camera access on a scan action. Return `{ status: 'captured', kind: 'text' | 'barcode', value }` with the decoded string or `{ status: 'cancelled' }`. Honor the optional abort signal to stop native capture. Use `SCAN_PERMISSION`, `SCAN_UNAVAILABLE`, or `SCAN_EMPTY` to distinguish capture failures. Use `CONTACT_PERMISSION`, `CONTACT_RESTRICTED`, or `CONTACT_UNAVAILABLE` for a failed save. If the platform offers a settings shortcut, supply `openSettings` for permission recovery.
+The browser checks the camera when Add opens. Manual entry is always visible. A detected camera awaiting permission gets an **Enable camera** action. Once authorized, the chooser displays the formats it can read. On a phone each method gets a full-width row. Opening Add never activates the camera. An HTTPS origin (or localhost) and a document allowed to use the camera are required. An embedding application must delegate camera access to a cross-origin frame when applicable.
+
+- **Contact QR and driver’s license** read live video frames locally using ZXing. Point the camera at a contact QR or the PDF417 barcode on a supported license. A decoded value goes directly into the shared review.
+- **Business card** opens a viewfinder. **Capture card** takes one frame and releases the camera. The component uses the browser's text detector where available. To enable local OCR on other browsers, copy `node_modules/@mieweb/ui/dist/contact-ocr/` to a same-origin static directory, then pass its URL as `ocrAssetRoot`. Keep the worker, both WASM files, language data and notices together. Allow same-origin workers and WebAssembly in the site's content security policy. The component fetches the English or Arabic model on capture. A browser without either recognizer omits the method.
+- **Cancel**, closing the dialog, or leaving the page stops active capture. Camera frames stay on the device. The host receives reviewed fields only when the user saves.
+
+The Storybook defaults to this browser path. To test a fixed payload without a camera, choose **Sample captures** under **Contact capture** in Controls. The named permission-denial example exercises recovery with a simulated adapter. Contact storage in the examples is in memory.
+
+### Native capture bridge
+
+Supply `adapter` to use a platform scanner, for example VisionKit on iOS. Report per-format support from the platform scanner, camera authorization and availability. Publish again after a settings change, permission request, or a return to the foreground. The component uses capabilities independent of the operating system name.
+
+```ts
+const adapter: ContactCaptureAdapter = {
+  get capabilities() { return scanner.capabilities; },
+  observeCapabilities: (notify) => scanner.subscribeToCapabilities(notify),
+  requestCameraAccess: (signal) => scanner.requestAuthorization(signal),
+  scan: (mode, locale, signal) => scanner.capture(mode, locale, signal),
+  openSettings: () => scanner.openSettings(),
+  observeActivity: (notify) => scanner.subscribeToAppActivity(notify),
+};
+```
+
+`capabilities` maps `businessCard`, `qr` and `driversLicense` to `available`, `requestable`, `denied` or `unavailable`. Omit an unresolved mode. Only `available` produces a scan action. Supply `requestCameraAccess` to offer permission for `requestable` modes. When migrating an older adapter, add a capability snapshot or subscription to expose its supported actions. Its presence alone cannot establish access.
+
+Return `{ status: 'captured', kind: 'text' | 'barcode', value }` with decoded text, or `{ status: 'cancelled' }`. Honor the abort signal. Use `SCAN_PERMISSION`, `SCAN_UNAVAILABLE` or `SCAN_EMPTY` for capture failures and `CONTACT_PERMISSION`, `CONTACT_RESTRICTED` or `CONTACT_UNAVAILABLE` for a failed save. Supply `openSettings` when the platform offers recovery.
 
 Native bridges can implement `observeActivity`. Emit the current state on subscription and return an unsubscribe callback. Report a permission sheet as `inactive` and the return to the app as `active` so pending capture and save operations can resume. Inactivity outside a capture or save handoff clears the visible review. Report actual backgrounding as `background` to abort pending operations and clear the draft. In a web host, document visibility provides the default signal. Dismissing the dialog also aborts pending work.
 
@@ -54,7 +74,7 @@ Native bridges can implement `observeActivity`. Emit the current state on subscr
 
 Manual entry opens an editable draft directly. Capture puts the decoded text in transient review. Calendar events, unsupported card versions and other unrecognized content open full-text review with a blank draft. The typed draft holds only the allowlisted fields. Full details preserve unmapped fields and show control characters as visible escapes. Structured parsing accepts up to 16,384 characters. The original text, the display text and the final edited Notes each have a 32 KiB UTF-8 limit. The capture adapter sends no images to the component.
 
-Set `adapter.contactNotes` to `true` when the host can write Notes, `false` when unavailable, or `null` while checking. Each destination can narrow this capability through its own `contactNotes` value. Omit it to inherit the adapter setting, use `false` to disable Notes or `null` while checking destination access. Even when a destination supports Notes, the adapter must also allow them. A user must opt in for the selected destination and confirm the editor before the save callback receives `scanNotes` separately from the draft. Changing destinations clears that choice. Revoking Notes access clears the staged Notes and aborts a pending save that includes them. Honor the save signal and recheck permission when writing. Treat it as sensitive because license numbers and other unmapped data can appear there.
+Declare Notes support with `contactNotes: true` on the writable destination or the capture adapter. An omitted value defers to the other capability. An explicit `false` disables Notes and `null` leaves access unresolved. If both omit the capability, the review does not offer Notes. A user must opt in for the selected destination and confirm the editor before the save callback receives `scanNotes` separately from the draft. Changing destinations clears that choice. Revoking Notes access clears the staged Notes and aborts a pending save that includes them. Honor the save signal and recheck permission when writing. Treat it as sensitive because license numbers and other unmapped data can appear there.
 
 ## Duplicate review
 
@@ -62,4 +82,4 @@ Pass up-to-date projections from the directories the user can read, including pe
 
 ## Verification
 
-Run `pnpm exec vitest run src/components/ContactImport` for format, bounds and duplicate tests. Run `pnpm build` to generate the published ESM, CommonJS, declarations and CSS. The full `@mieweb/ui/styles.css` and Tailwind 4 `@mieweb/ui/init.css` include the dialog layout. A Tailwind 3 host that compiles its own utilities can load `@mieweb/ui/components/ContactImport/styles.css` alongside its preset.
+Run `pnpm exec vitest run src/components/ContactImport` for format, bounds and duplicate tests. Run `pnpm exec playwright test tests/visual/contact-camera.spec.ts` against a built Storybook to exercise actual recognition from fictional camera frames. Run `pnpm build` to generate the published ESM, CommonJS, declarations and CSS. The full `@mieweb/ui/styles.css` and Tailwind 4 `@mieweb/ui/init.css` include the dialog layout. A Tailwind 3 host that compiles its own utilities can load `@mieweb/ui/components/ContactImport/styles.css` alongside its preset.

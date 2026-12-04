@@ -213,6 +213,10 @@
     align-items: stretch;
   }
 
+  .contact-import__actions[data-camera-actions] {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8em), 1fr));
+  }
+
   .contact-import__choices {
     grid-template-columns: minmax(0, 1fr);
     grid-auto-rows: max-content;

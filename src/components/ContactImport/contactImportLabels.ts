@@ -1,8 +1,12 @@
+import { browserCameraLabels } from './browserCameraLabels';
+
 const english = {
+  ...browserCameraLabels('en'),
   title: 'Add contact',
   contactDetails: 'Contact details',
   review: 'Review scan',
   manual: 'Enter manually',
+  enableCamera: 'Enable camera',
   manualHint: 'Start with an editable contact.',
   businessCard: 'Scan a business card',
   businessCardHint: 'Capture printed names and contact details.',
@@ -90,10 +94,12 @@ const english = {
 };
 
 const arabic: typeof english = {
+  ...browserCameraLabels('ar'),
   title: 'إضافة جهة اتصال',
   contactDetails: 'تفاصيل جهة الاتصال',
   review: 'مراجعة المسح',
   manual: 'إدخال يدوي',
+  enableCamera: 'تفعيل الكاميرا',
   manualHint: 'ابدأ بجهة اتصال يمكنك تعديلها.',
   businessCard: 'مسح بطاقة عمل',
   businessCardHint: 'التقط الاسم وبيانات الاتصال المطبوعة.',
