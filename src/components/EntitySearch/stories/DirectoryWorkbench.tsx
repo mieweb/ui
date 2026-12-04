@@ -46,7 +46,7 @@ interface Props {
   locale?: string;
   initialQuery?: string;
   initialPermission?: DevicePermission;
-  importScenario?: DemoImportScenario;
+  scenario?: DemoImportScenario;
 }
 
 export function DirectoryWorkbench({
@@ -54,7 +54,7 @@ export function DirectoryWorkbench({
   locale = 'en',
   initialQuery = '',
   initialPermission,
-  importScenario,
+  scenario,
 }: Props) {
   useKeyboardInset();
   const language = locale.startsWith('ar') ? 'ar' : 'en';
@@ -284,7 +284,7 @@ export function DirectoryWorkbench({
     local,
     remote: remote.items,
     sessionId: session?.id,
-    scenario: importScenario,
+    scenario,
     onSave: createLocal,
     onExisting(row) {
       setSavedOutsideAccess(false);

@@ -1,14 +1,20 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { checkA11y, injectAxe } from 'axe-playwright';
+import { contactImportLabels } from '../../src/components/ContactImport/contactImportLabels';
 import { waitForStoryPlay } from './helpers';
 
-async function openStory(page: Page, id: string, globals?: string) {
+async function openStory(
+  page: Page,
+  id: string,
+  { globals, sample = false }: { globals?: string; sample?: boolean } = {}
+) {
   const query = new URLSearchParams({
     id,
     viewMode: 'story',
     mobilePreview: 'fullscreen',
   });
   if (globals) query.set('globals', globals);
+  if (sample) query.set('args', 'scenario:sample');
   await page.goto('/iframe.html?' + query, { waitUntil: 'domcontentloaded' });
   await waitForStoryPlay(page, id);
 }
@@ -19,6 +25,45 @@ const chooser = (page: Page) =>
   page.getByRole('dialog', { name: 'Add local contact', exact: true });
 const review = (page: Page) =>
   page.getByRole('dialog', { name: 'Review scan' });
+
+async function expectReadableMethodTitles(
+  dialog: Locator,
+  locale = 'en',
+  { allowWrapping = false } = {}
+) {
+  const { manual, businessCard, qr, driversLicense } =
+    contactImportLabels(locale);
+  await dialog.page().evaluate(() => document.fonts.ready);
+  for (const title of [manual, businessCard, qr, driversLicense]) {
+    const button = dialog.getByRole('button', { name: title, exact: true });
+    await button.scrollIntoViewIfNeeded();
+    await expect(button).toBeInViewport({ ratio: 1 });
+    const label = button.getByText(title, { exact: true });
+    const { singleLine, fits } = await label.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      // Bidirectional text can have several glyph runs on the same physical line.
+      const runs = [...range.getClientRects()];
+      const singleLine =
+        Math.max(...runs.map((run) => run.top)) <
+        Math.min(...runs.map((run) => run.bottom));
+      const bounds = element.closest('button')!.getBoundingClientRect();
+      const fits =
+        runs.length > 0 &&
+        runs.every(
+          (run) =>
+            run.width > 0 &&
+            run.left >= bounds.left - 1 &&
+            run.right <= bounds.right + 1 &&
+            run.top >= bounds.top - 1 &&
+            run.bottom <= bounds.bottom + 1
+        );
+      return { singleLine, fits };
+    });
+    if (!allowWrapping) expect(singleLine, title).toBe(true);
+    expect(fits, title).toBe(true);
+  }
+}
 
 for (const story of [
   'records-entity-search--add-chart-contact',
@@ -47,6 +92,28 @@ for (const story of [
     await expect(add(page)).toBeFocused();
   });
 }
+
+test('ordinary Add offers manual entry alone when the browser has no camera API', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: undefined,
+    });
+  });
+  await openStory(page, 'records-entity-search--playground');
+  await add(page).click();
+  const dialog = chooser(page);
+  await expect(
+    dialog.getByRole('button', { name: /scan|camera/i })
+  ).toHaveCount(0);
+  await expect(dialog.getByText(/license barcode/i)).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Enter manually' }).click();
+  await expect(
+    dialog.getByRole('textbox', { name: 'Name', exact: true })
+  ).toBeEditable();
+});
 
 test('writable destinations starts at search and creates a corporate organization on request', async ({
   page,
@@ -105,6 +172,7 @@ test('writable destinations starts at search and creates a corporate organizatio
 for (const size of [
   { width: 320, height: 568 },
   { width: 390, height: 760 },
+  { width: 402, height: 874 },
 ]) {
   test(
     'all four Add methods are reachable from an empty chart at ' +
@@ -112,8 +180,13 @@ for (const size of [
       'px',
     async ({ page }) => {
       await page.setViewportSize(size);
-      await openStory(page, 'records-entity-search--playground');
+      await openStory(page, 'records-entity-search--playground', {
+        sample: true,
+      });
       await add(page).click();
+      await expectReadableMethodTitles(chooser(page));
+      let firstBox: { x: number; width: number } | undefined;
+      let lastBottom = size.height / 2;
       for (const name of [
         'Enter manually',
         'Scan a business card',
@@ -126,7 +199,13 @@ for (const size of [
         const box = (await method.boundingBox())!;
         expect(box.height).toBeGreaterThanOrEqual(44);
         expect(box.width).toBeGreaterThanOrEqual(44);
-        expect(box.y).toBeGreaterThanOrEqual(size.height / 2 - 1);
+        expect(box.y).toBeGreaterThanOrEqual(lastBottom - 1);
+        if (firstBox && name !== 'Cancel') {
+          expect(box.x).toBeCloseTo(firstBox.x, 0);
+          expect(box.width).toBeCloseTo(firstBox.width, 0);
+        }
+        firstBox ??= box;
+        lastBottom = box.y + box.height;
       }
       await injectAxe(page);
       await checkA11y(page, '[role="dialog"]');
@@ -136,10 +215,32 @@ for (const size of [
   );
 }
 
+test('all Add methods remain readable and operable at 200% text size on a narrow phone', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await openStory(page, 'records-entity-search--playground', { sample: true });
+  await page.addStyleTag({ content: 'html { font-size: 200% }' });
+  await add(page).click();
+  const dialog = chooser(page);
+  await expectReadableMethodTitles(dialog, 'en', { allowWrapping: true });
+  const cancel = dialog.getByRole('button', { name: 'Cancel' });
+  await expect(cancel).toBeInViewport({ ratio: 1 });
+  const license = dialog.getByRole('button', {
+    name: 'Scan a driver’s license',
+  });
+  await license.focus();
+  await expect(license).toBeFocused();
+  await license.press('Enter');
+  await expect(review(page)).toContainText('Casey Sample');
+});
+
 test('review a license and confirm a local chart without submitting its encounter', async ({
   page,
 }) => {
-  await openStory(page, 'records-entity-search--chart-field-in-a-form');
+  await openStory(page, 'records-entity-search--chart-field-in-a-form', {
+    sample: true,
+  });
   const form = page.getByRole('form', { name: 'Encounter details' });
   const reason = form.getByRole('textbox', { name: 'Encounter reason' });
   await reason.fill('Annual visit');
@@ -181,7 +282,9 @@ test('on-device QR review offers opening the existing authorized contact or edit
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 760 });
-  await openStory(page, 'records-entity-search-device--connected-device');
+  await openStory(page, 'records-entity-search-device--connected-device', {
+    sample: true,
+  });
   await add(page).click();
   await chooser(page).getByRole('button', { name: 'Scan a QR code' }).click();
   await expect(review(page)).toContainText('Possible duplicate');
@@ -216,7 +319,8 @@ test('denied camera permission can be corrected and retried without losing the q
   await search.fill('Jordan');
   await add(page).click();
   const dialog = chooser(page);
-  await dialog.getByRole('button', { name: 'Scan a business card' }).click();
+  await expect(dialog.getByRole('button', { name: /^Scan/ })).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Enable camera' }).click();
   await expect(dialog.getByRole('alert')).toContainText(
     'Camera access is denied'
   );
@@ -234,14 +338,14 @@ test('Arabic review and editor keep the primary action reachable after scrolling
 }) => {
   const size = { width: 320, height: 600 };
   await page.setViewportSize(size);
-  await openStory(
-    page,
-    'records-entity-search--add-chart-contact',
-    'locale:ar;direction:rtl'
-  );
+  await openStory(page, 'records-entity-search--add-chart-contact', {
+    globals: 'locale:ar;direction:rtl',
+    sample: true,
+  });
   await page.getByRole('button', { name: 'إضافة جهة اتصال محلية' }).click();
   await page.addStyleTag({ content: 'html { font-size: 20px }' });
   const dialog = page.getByRole('dialog');
+  await expectReadableMethodTitles(dialog, 'ar');
   await dialog.getByRole('button', { name: 'مسح بطاقة عمل' }).click();
   await expect(dialog).toHaveAccessibleName('مراجعة المسح');
   await expect(dialog).toContainText('Jordan Ellis');
@@ -278,8 +382,11 @@ test('a short desktop canvas lets the keyboard scroll the Add instructions', asy
   page,
 }) => {
   await page.setViewportSize({ width: 860, height: 400 });
-  await openStory(page, 'records-contact-import--add-contact');
+  await openStory(page, 'records-contact-import--add-contact', {
+    sample: true,
+  });
   await add(page).click();
+  await expectReadableMethodTitles(chooser(page));
   const body = chooser(page).getByRole('region', { name: 'Contact details' });
   await body.focus();
   await expect(body).toBeFocused();

@@ -5,8 +5,10 @@
 />
 <!-- Microsoft Clarity Analytics - Production only -->
 <script type="text/javascript">
-  // Only load Clarity in production (when not on localhost)
-  if (window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+  // These stories can display the visitor's own camera-recognized contact details.
+  const storyId = new URLSearchParams(location.search).get('id') || '';
+  const contactStory = /^records-(entity-search(?:-device)?|contact-import)--/.test(storyId);
+  if (!contactStory && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
     (function(c,l,a,r,i,t,y){
       c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
       t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;

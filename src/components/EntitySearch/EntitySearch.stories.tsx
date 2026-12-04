@@ -1,6 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, within } from 'storybook/test';
-import { EntitySearch } from './EntitySearch';
+import { EntitySearch, type EntitySearchProps } from './EntitySearch';
+import {
+  captureScenarioControl,
+  type DemoImportScenario,
+} from './demo/contactImport';
 import { directoryMockLoader } from './demo/browserMock';
 import {
   checkOrdinaryReveal,
@@ -21,7 +25,8 @@ import {
 } from './stories/workbenchInteractions';
 import portraitCredits from './demo/portraits/README.md?url';
 
-const meta: Meta<typeof EntitySearch> = {
+type SearchArgs = EntitySearchProps & { scenario?: DemoImportScenario };
+const meta: Meta<SearchArgs> = {
   id: 'records-entity-search',
   title: 'Modules/Records/EntitySearch',
   component: EntitySearch,
@@ -33,7 +38,7 @@ const meta: Meta<typeof EntitySearch> = {
       description: {
         component: `### What it's for
 
-A controlled directory and compact picker for searching person and organization charts. The web EHR workbench searches the shared fictional directory and can request time-limited access to protected results. The person-plus button opens the shared contact import workflow for manual entry, business cards, QR codes, and driver’s licenses.
+A controlled directory and compact picker for searching person and organization charts. The web EHR workbench searches the shared fictional directory and can request time-limited access to protected results. The person-plus button opens the shared contact import workflow for manual entry and the scan methods supported by the current camera and browser.
 
 ### Use it when
 
@@ -55,12 +60,19 @@ The Storybook host simulates directory HTTP requests in the browser. Protected s
   },
 };
 export default meta;
-type Story = StoryObj<typeof EntitySearch>;
+type Story = StoryObj<SearchArgs>;
+const captureControls = {
+  args: { scenario: 'live' as const },
+  argTypes: { scenario: captureScenarioControl },
+};
 const workbench = (host: 'ehr' | 'connected'): Story => ({
+  ...captureControls,
   loaders: [directoryMockLoader()],
-  render: (_args, context) => (
+  render: ({ scenario }, context) => (
     <DirectoryWorkbench
+      key={scenario}
       host={host}
+      scenario={scenario}
       locale={String(context.globals.locale ?? 'en')}
     />
   ),
@@ -97,18 +109,28 @@ const checkPickerControls: Story['play'] = async ({
 export const Playground: Story = {
   name: 'Standalone chart lookup',
   play: checkPickerControls,
+  ...captureControls,
   loaders: [directoryMockLoader()],
-  render: (_args, context) => (
-    <StandaloneChartLookup locale={String(context.globals.locale ?? 'en')} />
+  render: ({ scenario }, context) => (
+    <StandaloneChartLookup
+      key={scenario}
+      locale={String(context.globals.locale ?? 'en')}
+      importScenario={scenario}
+    />
   ),
   parameters: { docs: { description: { story: exampleSearches } } },
 };
 export const ChartFieldInAForm: Story = {
   name: 'Chart field in a form',
   play: checkPickerControls,
+  ...captureControls,
   loaders: [directoryMockLoader()],
-  render: (_args, context) => (
-    <EncounterChartForm locale={String(context.globals.locale ?? 'en')} />
+  render: ({ scenario }, context) => (
+    <EncounterChartForm
+      key={scenario}
+      locale={String(context.globals.locale ?? 'en')}
+      importScenario={scenario}
+    />
   ),
   parameters: {
     docs: {

@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, within } from 'storybook/test';
 import { directoryMockLoader } from './demo/browserMock';
+import { captureScenarioControl } from './demo/contactImport';
 import { checkOrdinaryReveal } from './stories/accessInteractions';
 import { DirectoryWorkbench } from './stories/DirectoryWorkbench';
 import { copyForLocale } from './stories/workbenchLabels';
@@ -15,6 +16,8 @@ const meta: Meta<typeof DirectoryWorkbench> = {
   id: 'records-entity-search-device',
   title: 'Modules/Records/Device contacts',
   component: DirectoryWorkbench,
+  args: { scenario: 'live' },
+  argTypes: { scenario: captureScenarioControl },
   globals: { viewport: { value: 'mobile2', isRotated: false } },
   tags: ['autodocs', 'scope:application-local', 'maturity:experimental'],
   parameters: {
@@ -29,7 +32,7 @@ A phone host for the shared EntitySearch module. The local and device sources dr
 
 ### Use it when
 
-Choose the person-plus button to add a contact manually or review a fictional business card, contact QR code, or driver’s license. Use Device Address Book to try changing permission while searching or viewing Saved. Connected Device also queries the protected EHR through the same HTTP adapter as the web workbench.
+Choose the person-plus button to enter a contact manually or scan with your camera. Available methods depend on camera access and the formats your device can read. Use Device Address Book to try changing permission while searching or viewing Saved. Connected Device also queries the protected EHR through the same HTTP adapter as the web workbench.
 
 ### Don't use it when
 
@@ -54,6 +57,7 @@ export const ConnectedDevice: Story = {
   render: (args, context) => (
     <DirectoryWorkbench
       {...args}
+      key={args.scenario}
       locale={String(context.globals.locale ?? 'en')}
     />
   ),
@@ -83,6 +87,7 @@ export const PersonalContacts: Story = {
   render: (args, context) => (
     <DirectoryWorkbench
       {...args}
+      key={args.scenario}
       locale={String(context.globals.locale ?? 'en')}
     />
   ),
@@ -98,6 +103,7 @@ export const DeviceAddressBook: Story = {
   render: (args, context) => (
     <DirectoryWorkbench
       {...args}
+      key={args.scenario}
       locale={String(context.globals.locale ?? 'en')}
     />
   ),

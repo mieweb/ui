@@ -160,7 +160,13 @@ it('revokes ordinary Unmask after leaving the detail and withholds protected row
 it('can save to the device without granting read access or sending a directory request', async () => {
   const requests = vi.fn();
   vi.stubGlobal('fetch', requests);
-  render(<DirectoryWorkbench host="device" initialPermission="denied" />);
+  render(
+    <DirectoryWorkbench
+      host="device"
+      initialPermission="denied"
+      scenario="sample"
+    />
+  );
   const permission = screen.getByRole('combobox', {
     name: 'Device contacts access',
   });

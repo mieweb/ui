@@ -1,8 +1,16 @@
-import type { ContactCaptureAdapter } from '../../ContactImport';
+import { useMemo } from 'react';
+import type {
+  ContactCaptureAdapter,
+  ContactDestination,
+  ContactScanCapabilities,
+  ContactScanCapability,
+} from '../../ContactImport';
+import { copyForLocale } from '../stories/workbenchLabels';
 import directory from '../../../../docs/masked-entity-search/directory-fixtures.json';
 
 export const demoImportScenarios = [
-  'ready',
+  'live',
+  'sample',
   'camera-denied',
   'camera-unavailable',
   'cancelled',
@@ -13,6 +21,28 @@ export const demoImportScenarios = [
   'save-unavailable',
 ] as const;
 export type DemoImportScenario = (typeof demoImportScenarios)[number];
+
+export const captureScenarioControl = {
+  name: 'Contact capture',
+  control: {
+    type: 'select',
+    labels: {
+      live: 'Device camera',
+      sample: 'Sample captures',
+      'camera-denied': 'Simulated camera denial',
+      'camera-unavailable': 'Simulated missing camera',
+      cancelled: 'Simulated cancellation',
+      empty: 'Simulated empty scan',
+      'unmapped-qr': 'Sample QR with unmapped fields',
+      'no-notes': 'Sample destination without Notes',
+      'save-denied': 'Simulated save denial',
+      'save-unavailable': 'Simulated unavailable destination',
+    },
+  },
+  options: [...demoImportScenarios],
+  description:
+    'Use the device camera or explicitly choose a simulated capture or save outcome.',
+} as const;
 
 const monica = directory.contacts.find(
   (contact) => contact.id === 'personal-monica'
@@ -56,23 +86,49 @@ const driversLicense =
   licenseData;
 const capturedText = { businessCard, qr, driversLicense };
 
-export function importCaptureHint(locale: string) {
-  return locale.startsWith('ar')
-    ? 'يستخدم هذا المثال مسحًا تجريبيًا ويحفظ جهات الاتصال داخل القصة.'
-    : 'This demo uses sample scans and saves contacts in this story.';
+type SampleScenario = Exclude<DemoImportScenario, 'live'>;
+
+function sampleCapabilities(
+  status: ContactScanCapability
+): ContactScanCapabilities {
+  return { businessCard: status, qr: status, driversLicense: status };
 }
 
-export function createDemoContactImport(
-  scenario: DemoImportScenario = 'ready'
-) {
-  let cameraDenied = scenario === 'camera-denied';
+export function createDemoContactImport(scenario: SampleScenario) {
+  let camera = sampleCapabilities(
+    scenario === 'camera-denied'
+      ? 'requestable'
+      : scenario === 'camera-unavailable'
+        ? 'unavailable'
+        : 'available'
+  );
   let saveDenied = scenario === 'save-denied';
+  const listeners = new Set<(value: ContactScanCapabilities) => void>();
+  function changeCamera(status: ContactScanCapability) {
+    camera = sampleCapabilities(status);
+    for (const listener of listeners) listener(camera);
+  }
   const adapter: ContactCaptureAdapter = {
     contactNotes: scenario !== 'no-notes',
+    get capabilities() {
+      return camera;
+    },
+    observeCapabilities(listener) {
+      listeners.add(listener);
+      listener(camera);
+      return () => listeners.delete(listener);
+    },
+    async requestCameraAccess(signal) {
+      if (signal.aborted) return;
+      if (scenario === 'camera-denied') {
+        changeCamera('denied');
+        throw new Error('SCAN_PERMISSION');
+      }
+    },
     async scan(mode) {
-      if (cameraDenied) throw new Error('SCAN_PERMISSION');
-      if (scenario === 'camera-unavailable')
-        throw new Error('SCAN_UNAVAILABLE');
+      if (camera[mode] === 'denied' || camera[mode] === 'requestable')
+        throw new Error('SCAN_PERMISSION');
+      if (camera[mode] === 'unavailable') throw new Error('SCAN_UNAVAILABLE');
       if (scenario === 'cancelled') return { status: 'cancelled' };
       let value = capturedText[mode];
       if (scenario === 'empty') value = '';
@@ -85,7 +141,7 @@ export function createDemoContactImport(
       };
     },
     async openSettings() {
-      cameraDenied = false;
+      if (scenario === 'camera-denied') changeCamera('available');
       saveDenied = false;
     },
   };
@@ -94,4 +150,34 @@ export function createDemoContactImport(
     if (scenario === 'save-unavailable') throw new Error('CONTACT_UNAVAILABLE');
   }
   return { adapter, checkSave };
+}
+
+export function useStoryContactCapture(
+  locale: string,
+  scenario: DemoImportScenario = 'live'
+) {
+  const sample = useMemo(
+    () => (scenario === 'live' ? undefined : createDemoContactImport(scenario)),
+    [scenario]
+  );
+  const ar = locale.startsWith('ar');
+  const captureHint = sample
+    ? ar
+      ? 'يستخدم هذا المثال بيانات مسح تجريبية. تبقى جهات الاتصال المحفوظة ضمن هذه القصة.'
+      : 'Sample capture is enabled. Contacts you save stay in this story.'
+    : ar
+      ? 'تبقى جهات الاتصال المحفوظة ضمن هذه القصة.'
+      : 'Contacts you save stay in this story.';
+  return {
+    adapter: sample?.adapter,
+    ocrAssetRoot: '/contact-ocr/',
+    localDestination: {
+      id: 'local',
+      label: copyForLocale(locale).local,
+      kinds: ['person', 'organization'],
+      contactNotes: true,
+    } as const satisfies ContactDestination,
+    checkSave: sample?.checkSave,
+    captureHint,
+  };
 }

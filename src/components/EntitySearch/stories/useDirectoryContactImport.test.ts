@@ -45,7 +45,14 @@ it('checks only permitted identities and reauthorizes a remote match before open
       onExisting,
     })
   );
-  const captured = await result.current.adapter.scan('qr', 'en');
+  expect(result.current.adapter).toBeUndefined();
+  expect(result.current.destinations).toMatchObject([
+    { id: 'local', contactNotes: true },
+  ]);
+  const captured = await createDemoContactImport('sample').adapter.scan(
+    'qr',
+    'en'
+  );
   const matches = findContactDuplicates(
     parseScannedContact('qr', captured),
     result.current.candidates
@@ -61,6 +68,32 @@ it('checks only permitted identities and reauthorizes a remote match before open
   read.mockResolvedValue({ ...visible, canReveal: false });
   expect(await result.current.onViewExisting(visible, signal)).toBe(true);
   expect(onExisting).toHaveBeenCalledWith({ ...visible, canReveal: false });
+});
+
+it('requires permission before simulated scans and publishes the recovered formats', async () => {
+  const { adapter } = createDemoContactImport('camera-denied');
+  const signal = new AbortController().signal;
+  const update = vi.fn();
+  const unsubscribe = adapter.observeCapabilities!(update);
+  expect(update).toHaveBeenLastCalledWith(
+    expect.objectContaining({ qr: 'requestable' })
+  );
+  await expect(adapter.requestCameraAccess!(signal)).rejects.toThrow(
+    'SCAN_PERMISSION'
+  );
+  expect(update).toHaveBeenLastCalledWith(
+    expect.objectContaining({ qr: 'denied' })
+  );
+  await expect(adapter.scan('qr', 'en')).rejects.toThrow('SCAN_PERMISSION');
+  await adapter.openSettings!();
+  expect(update).toHaveBeenLastCalledWith(
+    expect.objectContaining({ qr: 'available' })
+  );
+  expect(await adapter.scan('qr', 'en')).toMatchObject({
+    status: 'captured',
+    kind: 'barcode',
+  });
+  unsubscribe();
 });
 
 it('drops a delayed view result if permission disappears during the read', async () => {
@@ -102,7 +135,7 @@ it('drops a delayed view result if permission disappears during the read', async
 });
 
 it('keeps an imported secondary number/address searchable and excludes raw license data by default', async () => {
-  const { adapter } = createDemoContactImport();
+  const { adapter } = createDemoContactImport('sample');
   const license = await adapter.scan('driversLicense', 'en');
   const draft = parseScannedContact('driversLicense', license);
   expect(draft).toMatchObject({

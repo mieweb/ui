@@ -16,9 +16,8 @@ import {
 import { copyForLocale } from '../EntitySearch/stories/workbenchLabels';
 import { directoryMockLoader } from '../EntitySearch/demo/browserMock';
 import {
-  createDemoContactImport,
-  demoImportScenarios,
-  importCaptureHint,
+  captureScenarioControl,
+  useStoryContactCapture,
   type DemoImportScenario,
 } from '../EntitySearch/demo/contactImport';
 import { DirectoryWorkbench } from '../EntitySearch/stories/DirectoryWorkbench';
@@ -30,15 +29,8 @@ const meta = {
   title: 'Modules/Records/ContactImport',
   component: ContactImportDialog,
   tags: ['autodocs', 'scope:general-purpose', 'maturity:experimental'],
-  args: { scenario: 'ready' },
-  argTypes: {
-    scenario: {
-      control: 'select',
-      options: [...demoImportScenarios],
-      description:
-        'Choose the simulated capture or save outcome, then open Add local contact.',
-    },
-  },
+  args: { scenario: 'live' },
+  argTypes: { scenario: captureScenarioControl },
   parameters: {
     catalog: { entry: '@mieweb/ui' },
     docs: {
@@ -46,7 +38,7 @@ const meta = {
       description: {
         component: `### What it's for
 
-**ContactImportDialog** lets someone enter a person or organization, or review contact information from a business card, contact QR code, or driver's license. A host supplies the capture adapter and decides where it can save the reviewed contact.
+**ContactImportDialog** lets someone enter a person or organization, or review contact information from a business card, contact QR code, or driver's license. The browser can capture supported formats with its camera. A host supplies writable destinations and may provide a native capture adapter.
 
 ### Use it when
 
@@ -58,13 +50,13 @@ Use AddContactModal for a directory form with degree, sex, and custom fields. Us
 
 ### Example
 
-Start in the directory and search for **Geller** to find Monica. To explore creating a contact, choose the **Add local contact** person-plus button. Choose **Scan a QR code** to review Monica Geller's fictional vCard. In the connected phone directory, choose **View existing** to open her contact or **Add anyway** to edit a new one. Try **Scan a business card** for a new contact. The license example suggests only a name and postal address. **View full scan details** shows the full decoded text. **Include full scan details in Notes** is off by default.
+Start in the directory and search for **Geller** to find Monica. To explore creating a contact, choose the **Add local contact** person-plus button. Choose **Enable camera** if offered, then choose a supported scan method. For a QR duplicate, scan a contact QR containing Monica’s fictional email **monica.geller@example.com**. Review the match and choose **View existing** or **Add anyway**. To try the same workflow with fictional captures, select **Sample captures** in the **Contact capture** Storybook control. A license scan suggests a name and postal address. **View full scan details** shows the full decoded text. **Include full scan details in Notes** is off by default.
 
 Open [Writable destinations](?path=/story/records-contact-import--writable-destinations) to add an organization from an empty search and find its corporate entry by email. Local accepts people and organizations. Protected is a read-only search source.
 
 ### Limitations
 
-Storybook uses fictional captures and an in-memory address book. An installed host supplies camera recognition, QR and PDF417 decoding, settings, and any native contact-store handoff. The host separately controls read, creation, and Notes access. Canceling a scan or editor leaves the address book unchanged. [Chart lookup](?path=/story/records-entity-search--playground) · [Connected phone](?path=/story/records-entity-search-device--connected-device)`,
+The default examples use the browser camera and an in-memory address book. Scan methods appear when camera access and the required decoder are available. Manual entry is always available. A host can supply its own scanner, system settings, or native contact store. The host separately controls read, creation, and Notes access. Canceling a scan or editor leaves the address book unchanged. [Chart lookup](?path=/story/records-entity-search--playground) · [Connected phone](?path=/story/records-entity-search-device--connected-device)`,
       },
     },
   },
@@ -81,7 +73,7 @@ export const AddContact: Story = {
       key={scenario}
       host="connected"
       initialPermission="full"
-      importScenario={scenario}
+      scenario={scenario}
       locale={String(globals.locale ?? 'en')}
     />
   ),
@@ -94,7 +86,7 @@ export const DuplicateReview: Story = {
     docs: {
       description: {
         story:
-          'Choose Add local contact, then Scan a QR code to review the match for Monica Geller.',
+          'Choose Add local contact. With camera access and QR support, scan a contact QR containing monica.geller@example.com to review the match for Monica Geller. Choose Sample captures in Controls to use a fictional QR instead.',
       },
     },
   },
@@ -102,22 +94,29 @@ export const DuplicateReview: Story = {
 
 export const CameraDenied: Story = {
   ...AddContact,
+  name: 'Simulated camera denial',
   args: { scenario: 'camera-denied' },
   parameters: {
     docs: {
       description: {
         story:
-          'Choose Add local contact, then Scan a business card to try the camera permission recovery flow.',
+          'Choose Add local contact, then Enable camera to simulate a permission denial. Open the simulated settings to recover access.',
       },
     },
   },
 };
 
-function WritableDirectory({ locale }: { locale: string }) {
+function WritableDirectory({
+  locale,
+  scenario,
+}: {
+  locale: string;
+  scenario?: DemoImportScenario;
+}) {
   const copy = copyForLocale(locale);
   const labels = contactImportLabels(locale);
   const [directory] = useState(() => createFixtureDirectory());
-  const [capture] = useState(() => createDemoContactImport());
+  const capture = useStoryContactCapture(locale, scenario);
   const [records, setRecords] = useState(() =>
     localRecords('personal', 'full')
   );
@@ -125,7 +124,7 @@ function WritableDirectory({ locale }: { locale: string }) {
   const [selected, setSelected] = useState<EntitySearchItem>();
   const [remote, setRemote] = useState<EntitySearchItem[]>([]);
   const destinations = [
-    { id: 'local', label: copy.local, kinds: ['person', 'organization'] },
+    capture.localDestination,
     {
       id: 'corporate',
       label: copy.corporate,
@@ -171,7 +170,8 @@ function WritableDirectory({ locale }: { locale: string }) {
       }}
       contactImport={{
         adapter: capture.adapter,
-        captureHint: importCaptureHint(locale),
+        ocrAssetRoot: capture.ocrAssetRoot,
+        captureHint: capture.captureHint,
         destinations,
         onSave(contact, signal) {
           if (signal.aborted) return false;
@@ -181,6 +181,7 @@ function WritableDirectory({ locale }: { locale: string }) {
           if (!destination?.kinds.some((kind) => kind === contact.kind)) {
             throw new Error('CONTACT_PERMISSION');
           }
+          capture.checkSave?.();
           const row = createLocalRecord(contact, destination.id);
           setRecords((previous) => [...previous, row]);
           select(row);
@@ -193,7 +194,6 @@ function WritableDirectory({ locale }: { locale: string }) {
 export const WritableDestinations: Story = {
   name: 'Writable destinations',
   parameters: {
-    controls: { exclude: ['scenario'] },
     docs: {
       description: {
         story:
@@ -201,7 +201,11 @@ export const WritableDestinations: Story = {
       },
     },
   },
-  render: (_, { globals }) => (
-    <WritableDirectory locale={String(globals.locale ?? 'en')} />
+  render: ({ scenario }, { globals }) => (
+    <WritableDirectory
+      key={scenario}
+      locale={String(globals.locale ?? 'en')}
+      scenario={scenario}
+    />
   ),
 };

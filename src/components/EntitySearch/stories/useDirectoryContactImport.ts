@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useRef } from 'react';
 import {
   type ContactImportDialogProps,
   type DuplicateCandidate,
@@ -9,8 +9,7 @@ import type {
   EntitySearchRow,
 } from '../entitySearchClient';
 import {
-  createDemoContactImport,
-  importCaptureHint,
+  useStoryContactCapture,
   type DemoImportScenario,
 } from '../demo/contactImport';
 import { sameRecord, type LocalRecord } from './localDirectory';
@@ -60,7 +59,7 @@ interface Props {
 
 export function useDirectoryContactImport(props: Props) {
   const { locale, local, remote, sessionId, scenario } = props;
-  const demo = useMemo(() => createDemoContactImport(scenario), [scenario]);
+  const capture = useStoryContactCapture(locale, scenario);
   const latest = useRef(props);
   latest.current = props;
   const available = [...local, ...remote].filter(visibleNow);
@@ -96,13 +95,15 @@ export function useDirectoryContactImport(props: Props) {
   }
   return {
     locale,
-    adapter: demo.adapter,
-    captureHint: importCaptureHint(locale),
+    adapter: capture.adapter,
+    ocrAssetRoot: capture.ocrAssetRoot,
+    captureHint: capture.captureHint,
+    destinations: [capture.localDestination],
     candidates: available.map(candidate),
     onViewExisting: viewExisting,
     onSave(contact, signal) {
       if (!active(signal)) return false;
-      demo.checkSave();
+      capture.checkSave?.();
       latest.current.onSave(contact);
     },
   } satisfies Omit<ContactImportDialogProps, 'initialName' | 'onClose'>;
