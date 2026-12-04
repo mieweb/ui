@@ -9,6 +9,7 @@ import {
   useComposerCapture,
   type ChatComposerCaptureRibbonOptions,
 } from './useComposerCapture';
+import { ChatComposerEditorDefault } from './editorDefault';
 import {
   ComposerModelSelector,
   type ComposerModelSelectorProps,
@@ -671,14 +672,15 @@ export const ChatComposer = React.forwardRef<
     replyingToLabel = 'Replying to',
     cancelReplyLabel = 'Cancel reply',
     removeAttachmentLabel,
-    editor = 'plain',
+    editor,
     triggers,
     className,
   },
   ref
 ) {
   const richEditorRef = React.useRef<RichEditorHandle | null>(null);
-  const rich = editor === 'rich';
+  const editorDefault = React.useContext(ChatComposerEditorDefault);
+  const rich = (editor ?? editorDefault) === 'rich';
   // A focus asked for before the lazy rich editor is ready, replayed from its
   // `onReady`: its `focus()` is a no-op until its setup has started, which is
   // after the ref attaches.
@@ -1542,7 +1544,7 @@ export const ChatComposer = React.forwardRef<
           {rich ? (
             <div
               data-slot="chat-composer-rich-input"
-              className={cn('min-w-0', cells.textarea)}
+              className={cn('relative min-w-0', cells.textarea)}
               style={{
                 maxHeight:
                   typeof maxHeight === 'number' ? `${maxHeight}px` : maxHeight,
@@ -1588,6 +1590,19 @@ export const ChatComposer = React.forwardRef<
                   disabled={disabled}
                   aria-label={inputLabel}
                 />
+                {!value && placeholder && (
+                  // Laid over the editor's first line, in its padding box.
+                  <div
+                    aria-hidden="true"
+                    data-slot="chat-composer-rich-placeholder"
+                    className={cn(
+                      'text-muted-foreground pointer-events-none absolute inset-0 truncate text-base leading-[1.6]',
+                      cells.textarea
+                    )}
+                  >
+                    {placeholder}
+                  </div>
+                )}
               </React.Suspense>
             </div>
           ) : (

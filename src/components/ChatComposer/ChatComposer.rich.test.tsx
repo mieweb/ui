@@ -9,6 +9,7 @@ import * as React from 'react';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { renderWithTheme } from '../../test/test-utils';
 import { ChatComposer, type ChatComposerHandle } from './ChatComposer';
+import { ChatComposerEditorDefault } from './editorDefault';
 import type {
   RichEditorHandle,
   RichEditorProps,
@@ -417,5 +418,52 @@ describe('ChatComposer rich input', () => {
     editor.focus.mockClear();
     fireEvent.click(screen.getByRole('button', { name: 'Retry clip.mp4' }));
     expect(editor.focus).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the placeholder over an empty editor, hidden from assistive tech', async () => {
+    const { container, rerender } = await renderRich({
+      placeholder: 'Say hi',
+      value: '',
+      onValueChange: vi.fn(),
+    });
+    const overlay = () =>
+      container.querySelector('[data-slot="chat-composer-rich-placeholder"]');
+    expect(overlay()).toHaveTextContent('Say hi');
+    expect(overlay()).toHaveAttribute('aria-hidden', 'true');
+    rerender(
+      <ChatComposer
+        editor="rich"
+        onSend={vi.fn()}
+        placeholder="Say hi"
+        value="Hello"
+        onValueChange={vi.fn()}
+      />
+    );
+    expect(overlay()).toBeNull();
+  });
+});
+
+describe('ChatComposer editor default', () => {
+  const richInput = (container: HTMLElement) =>
+    container.querySelector('[data-slot="chat-composer-rich-input"]');
+
+  it('is plain without a provider', () => {
+    const { container } = renderWithTheme(<ChatComposer onSend={vi.fn()} />);
+    expect(richInput(container)).toBeNull();
+  });
+
+  it('follows the Storybook provider, and an explicit editor prop wins', () => {
+    const { container, rerender } = renderWithTheme(
+      <ChatComposerEditorDefault.Provider value="rich">
+        <ChatComposer onSend={vi.fn()} />
+      </ChatComposerEditorDefault.Provider>
+    );
+    expect(richInput(container)).toBeInTheDocument();
+    rerender(
+      <ChatComposerEditorDefault.Provider value="rich">
+        <ChatComposer editor="plain" onSend={vi.fn()} />
+      </ChatComposerEditorDefault.Provider>
+    );
+    expect(richInput(container)).toBeNull();
   });
 });

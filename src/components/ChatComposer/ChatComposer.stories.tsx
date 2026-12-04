@@ -150,7 +150,9 @@ SuperChat gets the default menu without configuration. To customize it, pass \`c
 
 \`triggers\` (one \`ReferenceTrigger\` per kind — \`@\` people, \`#\` tickets; the contract is on [ReferenceChip](?path=/docs/editors-referencechip--docs)) let the writer name records while typing. In the default textarea a pick is inserted as a Markdown link (\`[@Ann Lee](/people/u-ann)\`); with \`editor="rich"\` (**experimental**) the textarea becomes a compact [RichEditor](?path=/docs/editors-richeditor--docs) and a pick is an atomic chip. Either way \`onSend\` gets the Markdown in \`content\` and the records it names in \`references\` (\`referencesIn\` over the sent text).
 
-\`editor="rich"\` needs RichEditor's setup in the host, as the [RichEditor docs](?path=/docs/editors-richeditor--docs) describe: the \`@kerebron/*\` peers (and the Kerebron patches listed there), \`@mieweb/ui/kerebron.css\` beside \`@mieweb/ui/styles.css\`, and \`@kerebron/wasm\`'s \`assets/\` served at \`/kerebron-wasm\`. Without the CSS the editor is unstyled; without the WASM it does not start. The editor is lazy-loaded, so a composer without \`editor="rich"\` never downloads Kerebron. Not yet in rich mode: \`mentionOptions\`, paste-to-attach and the placeholder.
+\`editor="rich"\` needs RichEditor's setup in the host, as the [RichEditor docs](?path=/docs/editors-richeditor--docs) describe: the \`@kerebron/*\` peers (and the Kerebron patches listed there), \`@mieweb/ui/kerebron.css\` beside \`@mieweb/ui/styles.css\`, and \`@kerebron/wasm\`'s \`assets/\` served at \`/kerebron-wasm\`. Without the CSS the editor is unstyled; without the WASM it does not start. The editor is lazy-loaded, so a composer without \`editor="rich"\` never downloads Kerebron. Not yet in rich mode: \`mentionOptions\` and paste-to-attach.
+
+In this Storybook, composers that do not set \`editor\` (including the ones inside SuperChat and MessageThread) show the rich input; use the **Chat composer input** toolbar control to compare with the textarea. The package default is still \`'plain'\`. Stories that demonstrate textarea-only behavior (\`mentionOptions\`, plain-text \`triggers\`, the mobile keyboard shell) stay on the textarea.
 
 Choose the **rich composer** for a chat message that is sent and cleared — Enter sends, there is no formatting toolbar, and attachments, send options and the selector rows still apply. Choose **RichEditor** itself for a document that is written and saved — headings, lists, tables, a toolbar, live collaboration.
 
@@ -422,6 +424,8 @@ export const WithMentions: Story = {
     />
   ),
   parameters: {
+    // `mentionOptions` is textarea-only for now.
+    composerEditor: 'plain',
     docs: {
       description: {
         story:
@@ -480,6 +484,8 @@ export const ReferenceTriggers: Story = {
     />
   ),
   parameters: {
+    // Demonstrates triggers in the textarea, plus textarea-only `mentionOptions`.
+    composerEditor: 'plain',
     docs: {
       description: {
         story:
@@ -500,7 +506,7 @@ export const RichReferences: Story = {
     docs: {
       description: {
         story:
-          'Experimental. `editor="rich"` loads a compact RichEditor (Kerebron) on first use; `triggers` (`@` people, `#` tickets) insert references as atomic chips. Enter sends unless the list is open (then it picks); Shift+Enter is a new line. `onSend` receives the Markdown in `content` and the references in `references`. Not yet in rich mode: `mentionOptions`, paste-to-attach and the placeholder.',
+          'Experimental. `editor="rich"` loads a compact RichEditor (Kerebron) on first use; `triggers` (`@` people, `#` tickets) insert references as atomic chips. Enter sends unless the list is open (then it picks); Shift+Enter is a new line. `onSend` receives the Markdown in `content` and the references in `references`. Not yet in rich mode: `mentionOptions` and paste-to-attach.',
       },
     },
   },
@@ -757,6 +763,8 @@ export const MobileKeyboardShell: StoryObj<typeof MobileKeyboardShellDemo> = {
     layout: 'fullscreen',
     mobilePreview: { mode: 'standalone' },
     githubSourceFooter: false,
+    // Reference wiring for the keyboard inset, verified against the textarea.
+    composerEditor: 'plain',
     docs: {
       description: {
         story:
