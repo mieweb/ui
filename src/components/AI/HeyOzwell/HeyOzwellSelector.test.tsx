@@ -31,6 +31,25 @@ describe('HeyOzwellSelector', () => {
     ).not.toBeNull();
   });
 
+  it('pulses the listening icon with the speech level', () => {
+    const { rerender } = render(
+      <HeyOzwellSelector phase="listening" level={0.5} onChange={() => {}} />
+    );
+    const pulse = () =>
+      screen
+        .getByRole('button')
+        .querySelector<HTMLElement>('[data-slot="hey-ozwell-level"]');
+    expect(pulse()?.style.transform).toBe('scale(1.2)');
+
+    rerender(
+      <HeyOzwellSelector phase="listening" level={3} onChange={() => {}} />
+    );
+    expect(pulse()?.style.transform).toBe('scale(1.4)');
+
+    rerender(<HeyOzwellSelector phase="off" level={0.5} onChange={() => {}} />);
+    expect(pulse()).toBeNull();
+  });
+
   it('reports a changed choice and ignores the current one', () => {
     const onChange = vi.fn();
     render(<HeyOzwellSelector phase="listening" onChange={onChange} />);

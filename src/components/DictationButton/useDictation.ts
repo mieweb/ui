@@ -13,6 +13,11 @@ export interface UseDictationOptions {
   onText: (text: string) => void;
   /** Transcription provider. Defaults to on-device Whisper (audio never leaves the browser). */
   transcribe?: DictationTranscribe;
+  /**
+   * Called with each non-empty take before it is transcribed, so the host can offer playback even
+   * when transcription fails. Not called after cancel.
+   */
+  onAudio?: (audio: Blob) => void;
   /** Called with the underlying error (permission denied, provider failure, …). */
   onError?: (error: Error) => void;
   /** Auto-stop after this many seconds. `0` disables the limit. Default 300. */
@@ -29,6 +34,8 @@ export interface UseDictationResult {
   error: Error | null;
   /** Milliseconds recorded so far in the current session. */
   elapsedMs: number;
+  /** The stream being recorded while `status` is `recording`, else null. For level meters. */
+  stream: MediaStream | null;
   start: () => Promise<void>;
   /** Stop recording and transcribe. */
   stop: () => void;
@@ -70,6 +77,7 @@ function liveAudio(stream: MediaStream | null | undefined) {
 export function useDictation({
   onText,
   transcribe,
+  onAudio,
   onError,
   maxDurationSeconds = 300,
   getStream,
@@ -77,9 +85,18 @@ export function useDictation({
   const [status, setStatus] = React.useState<DictationStatus>('idle');
   const [error, setError] = React.useState<Error | null>(null);
   const [elapsedMs, setElapsedMs] = React.useState(0);
+  const [activeStream, setActiveStream] = React.useState<MediaStream | null>(
+    null
+  );
 
-  const callbacksRef = React.useRef({ onText, onError, transcribe, getStream });
-  callbacksRef.current = { onText, onError, transcribe, getStream };
+  const callbacksRef = React.useRef({
+    onText,
+    onAudio,
+    onError,
+    transcribe,
+    getStream,
+  });
+  callbacksRef.current = { onText, onAudio, onError, transcribe, getStream };
   const maxMsRef = React.useRef(maxDurationSeconds * 1000);
   maxMsRef.current = maxDurationSeconds * 1000;
 
@@ -97,6 +114,7 @@ export function useDictation({
     timerRef.current = null;
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
+    if (mountedRef.current) setActiveStream(null);
   }, []);
 
   const fail = React.useCallback(
@@ -127,6 +145,8 @@ export function useDictation({
         if (mountedRef.current) setStatus('idle');
         return;
       }
+
+      callbacksRef.current.onAudio?.(audio);
 
       const controller = new AbortController();
       abortRef.current = controller;
@@ -257,6 +277,7 @@ export function useDictation({
       fail(err);
       return;
     }
+    setActiveStream(stream);
     setStatus('recording');
 
     const startedAt = Date.now();
@@ -277,5 +298,13 @@ export function useDictation({
     };
   }, [cancel]);
 
-  return { status, error, elapsedMs, start, stop, cancel };
+  return {
+    status,
+    error,
+    elapsedMs,
+    stream: activeStream,
+    start,
+    stop,
+    cancel,
+  };
 }

@@ -292,6 +292,60 @@ describe('useDictation', () => {
     expect(mic.track.stop).toHaveBeenCalled();
   });
 
+  it('exposes the recorded stream only while recording', async () => {
+    const mic = fakeStream();
+    getUserMedia.mockResolvedValue(mic.stream);
+    const { result } = setup({ transcribe: vi.fn(async () => 'text') });
+    expect(result.current.stream).toBeNull();
+
+    await act(() => result.current.start());
+    expect(result.current.stream).toBe(mic.stream);
+
+    act(() => result.current.stop());
+    await waitFor(() => expect(result.current.status).toBe('idle'));
+    expect(result.current.stream).toBeNull();
+  });
+
+  it('clears the exposed stream on cancel', async () => {
+    getUserMedia.mockResolvedValue(fakeStream().stream);
+    const { result } = setup();
+
+    await act(() => result.current.start());
+    act(() => result.current.cancel());
+
+    expect(result.current.stream).toBeNull();
+  });
+
+  it('hands the take to onAudio before transcription, even when transcription fails', async () => {
+    getUserMedia.mockResolvedValue(fakeStream().stream);
+    const onAudio = vi.fn();
+    const { result } = setup({
+      onAudio,
+      transcribe: vi.fn(async () => {
+        throw new Error('server down');
+      }),
+    });
+
+    await act(() => result.current.start());
+    act(() => result.current.stop());
+    await waitFor(() => expect(result.current.status).toBe('error'));
+    expect(onAudio).toHaveBeenCalledOnce();
+    expect(onAudio.mock.calls[0][0]).toBeInstanceOf(Blob);
+    expect((onAudio.mock.calls[0][0] as Blob).type).toBe('audio/webm');
+  });
+
+  it('does not call onAudio for an empty take', async () => {
+    getUserMedia.mockResolvedValue(fakeStream().stream);
+    nextChunk = new Blob([]);
+    const onAudio = vi.fn();
+    const { result } = setup({ onAudio });
+
+    await act(() => result.current.start());
+    await act(async () => result.current.stop());
+
+    expect(onAudio).not.toHaveBeenCalled();
+  });
+
   it('ignores blank transcripts', async () => {
     getUserMedia.mockResolvedValue(fakeStream().stream);
     const { result, onText } = setup({ transcribe: vi.fn(async () => '   ') });

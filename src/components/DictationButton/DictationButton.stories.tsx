@@ -145,7 +145,7 @@ const meta: Meta<typeof DictationButton> = {
       description: {
         component: `### What it's for
 
-**Speech to editable text for one speaker.** \`DictationButton\` records the microphone, transcribes the take, and calls \`onText(text)\` with the trimmed result. It **never sends anything**: the host decides where the text goes (usually appended to a composer value) and the user reviews it before sending. Transcription defaults to **on-device Whisper**, so audio stays in the browser; pass \`transcribe(audio, signal)\` to use a server instead. The visuals are a controlled \`RecordButton\` (idle → recording → processing → error). Also exported: the headless \`useDictation\` hook (\`status\`, \`error\`, \`elapsedMs\`, \`start\`, \`stop\`, \`cancel\`) for custom UIs, plus \`DictationTranscribe\`, \`DictationStatus\` and \`defaultDictationLabels\`.
+**Speech to editable text for one speaker.** \`DictationButton\` records the microphone, transcribes the take, and calls \`onText(text)\` with the trimmed result. It **never sends anything**: the host decides where the text goes (usually appended to a composer value) and the user reviews it before sending. Transcription defaults to **on-device Whisper**, so audio stays in the browser; pass \`transcribe(audio, signal)\` to use a server instead. The visuals are a controlled \`RecordButton\` (idle → recording → processing → error). Also exported: the headless \`useDictation\` hook (\`status\`, \`error\`, \`elapsedMs\`, \`stream\`, \`start\`, \`stop\`, \`cancel\`; pass \`onAudio\` to receive each take's \`Blob\` for playback) for custom UIs, plus \`DictationTranscribe\`, \`DictationStatus\` and \`defaultDictationLabels\`.
 
 ### Use it when
 
