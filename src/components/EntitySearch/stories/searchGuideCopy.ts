@@ -92,7 +92,7 @@ const labels = {
     newTab: 'Opens in a new tab',
     close: 'Close guide',
     addTip:
-      'Choose the person-plus button to enter a contact. Enable the camera if prompted. Available scan methods depend on which formats your device can read. Review the details before saving.',
+      'Choose the person-plus button, then Enter manually. Add a mobile and a work number, pick a preferred number and save. Search for either number to find the contact again. For a scan, enable the camera if prompted.',
     examples: 'Searches to try',
     hint: (first: string, second: string) => `Try ${first} or ${second}.`,
     pickerIntro:
@@ -131,7 +131,7 @@ const labels = {
     newTab: 'يفتح في علامة تبويب جديدة',
     close: 'إغلاق الدليل',
     addTip:
-      'اختر رمز الشخص مع علامة الجمع لإدخال جهة اتصال. فعّل الكاميرا إذا طُلب منك ذلك. تعتمد خيارات المسح على الصيغ التي يستطيع جهازك قراءتها. راجع البيانات قبل الحفظ.',
+      'اختر رمز الشخص مع علامة الجمع ثم «إدخال يدوي». أضف رقم هاتف محمول ورقم عمل، وحدد الرقم المفضل ثم احفظ جهة الاتصال. ابحث بأي من الرقمين للعثور عليها مجددًا. للمسح، فعّل الكاميرا إذا طُلب منك ذلك.',
     examples: 'عمليات بحث يمكنك تجربتها',
     hint: (first: string, second: string) => `جرّب ${first} أو ${second}.`,
     pickerIntro:

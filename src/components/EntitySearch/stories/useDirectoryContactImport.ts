@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import {
+  getContactMethods,
   type ContactImportDialogProps,
   type DuplicateCandidate,
   type NewContact,
@@ -39,8 +40,16 @@ function candidate(
     source: row.source,
     label: row.label,
     state: 'visible',
-    phones: fields?.phones ?? (phone ? [phone] : []),
-    emails: fields?.emails ?? (email ? [email] : []),
+    phones: fields
+      ? getContactMethods(fields, 'phones').map(({ value }) => value)
+      : phone
+        ? [phone]
+        : [],
+    emails: fields
+      ? getContactMethods(fields, 'emails').map(({ value }) => value)
+      : email
+        ? [email]
+        : [],
     firstName: fields?.firstName,
     lastName: fields?.lastName,
     expiresAt: 'expiresAt' in row ? row.expiresAt : undefined,

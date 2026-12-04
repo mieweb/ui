@@ -50,7 +50,9 @@ Use AddContactModal for a directory form with degree, sex, and custom fields. Us
 
 ### Example
 
-Start in the directory and search for **Geller** to find Monica. To explore creating a contact, choose the **Add local contact** person-plus button. Choose **Enable camera** if offered, then choose a supported scan method. For a QR duplicate, scan a contact QR containing Monica’s fictional email **monica.geller@example.com**. Review the match and choose **View existing** or **Add anyway**. To try the same workflow with fictional captures, select **Sample captures** in the **Contact capture** Storybook control. A license scan suggests a name and postal address. **View full scan details** shows the full decoded text. **Include full scan details in Notes** is off by default.
+Start in the directory and search for **Geller** to find Monica. To explore creating a contact, choose the **Add local contact** person-plus button. Choose **Enter manually** to enter a name, a mobile number and a work number. Mark the work number as preferred and save. Search for either number in the same story and open the contact to see both labels.
+
+For a scan, choose **Enable camera** if offered, then choose a supported method. For a QR duplicate, scan a contact QR containing Monica’s fictional email **monica.geller@example.com**. Review the match and choose **View existing** or **Add anyway**. To try the same workflow with fictional captures, select **Sample captures** in the **Contact capture** Storybook control. A license scan suggests a name and postal address. **View full scan details** shows the full decoded text. **Include full scan details in Notes** is off by default.
 
 Open [Writable destinations](?path=/story/records-contact-import--writable-destinations) to add an organization from an empty search and find its corporate entry by email. Local accepts people and organizations. Protected is a read-only search source.
 

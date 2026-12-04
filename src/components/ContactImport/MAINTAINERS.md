@@ -76,6 +76,32 @@ Manual entry opens an editable draft directly. Capture puts the decoded text in 
 
 Declare Notes support with `contactNotes: true` on the writable destination or the capture adapter. An omitted value defers to the other capability. An explicit `false` disables Notes and `null` leaves access unresolved. If both omit the capability, the review does not offer Notes. A user must opt in for the selected destination and confirm the editor before the save callback receives `scanNotes` separately from the draft. Changing destinations clears that choice. Revoking Notes access clears the staged Notes and aborts a pending save that includes them. Honor the save signal and recheck permission when writing. Treat it as sensitive because license numbers and other unmapped data can appear there.
 
+## Manual entry and vCard fields
+
+Manual entry and **Continue to editor** open the same contact editor. Each telephone number, email address, website and postal address has its own row. A person can have both a mobile number and a work number, multiple work emails, or different home and work addresses. Select the type beside each value. Row options let the user choose a preferred entry or remove an entry. A host receives the reviewed values through `onSave`.
+
+### Reading a saved draft
+
+A contact with two numbers can supply the following data in `contact.draft`.
+
+```json
+{
+  "firstName": "Avery",
+  "lastName": "Jordan",
+  "phones": ["+1 317-555-0132", "+1 317-555-0178"],
+  "methods": {
+    "phones": [
+      { "value": "+1 317-555-0132", "types": ["cell"] },
+      { "value": "+1 317-555-0178", "types": ["work"], "preference": 1 }
+    ]
+  }
+}
+```
+
+Use `getContactMethods(draft, 'phones')` when mapping a draft to a contact store. It reads the structured entries when present and accepts older drafts that supply only `phones`. The same helper supports `emails` and `urls`. Set a category in `methods` to replace its entries, including an empty array to clear it. `normalizeContactDraft` also projects the values into the existing string arrays for hosts that consume those.
+
+Preserve the list of types when writing a vCard or native contact. For example, a work mobile number can carry both `work` and `cell`. A custom display label is separate from the standard type identifiers. In vCard 4.0 the lowest numeric `PREF` wins, with 1 the highest preference and 100 the lowest. The importer also recognizes vCard 3.0’s `TYPE=PREF`. Postal entries carry their own type, label and preference alongside their structured address components. [vCard 4.0 preference and type parameters](https://www.rfc-editor.org/rfc/rfc6350#section-5.3) · [Postal addresses](https://www.rfc-editor.org/rfc/rfc6350#section-6.3.1) · [Phone numbers and email addresses](https://www.rfc-editor.org/rfc/rfc6350#section-6.4.1) · [vCard 3.0 telephone types](https://www.rfc-editor.org/rfc/rfc2426#section-3.3.1)
+
 ## Duplicate review
 
 Pass up-to-date projections from the directories the user can read, including permitted secondary numbers and email addresses. Exact email or full phone matches, including extensions, produce a duplicate advisory. A full-name match is a weaker suggestion. Matching skips masked and expired candidates. The dialog aborts a pending open if its candidate disappears, becomes masked, or expires. Honor the abort signal and recheck the source and opaque reference immediately before displaying the record. Return `false` when it is no longer readable. Honor the signal passed to `onViewExisting`. Removing or masking the candidate, or reaching its expiry, cancels an unfinished open.

@@ -11,6 +11,8 @@ import {
   UnlockKeyhole,
   type LucideIcon,
 } from 'lucide-react';
+import { contactImportLabels } from '../../ContactImport/contactImportLabels';
+import { contactDetailFields } from '../../ContactImport/contactMethodLabels';
 import { Avatar } from '../../Avatar';
 import { Button } from '../../Button';
 import './contactDialogs.css';
@@ -170,35 +172,12 @@ export function ContactDetail({
     },
     {
       label: copy.methods,
-      fields: [
-        [
-          copy.telephone,
-          contactFields?.phones?.join('\n') ??
-            (visible ? detail?.phone : undefined),
-        ],
-        [
-          copy.email,
-          contactFields?.emails?.join('\n') ??
-            (visible ? detail?.email : undefined),
-        ],
-        [
-          copy.address,
-          contactFields?.addresses
-            ?.map((address) =>
-              [
-                address.street,
-                address.city,
-                address.state,
-                address.postalCode,
-                address.country,
-              ]
-                .filter(Boolean)
-                .join(', ')
-            )
-            .join('\n'),
-        ],
-        [copy.website, contactFields?.urls?.join('\n')],
-      ],
+      fields: contactFields
+        ? contactDetailFields(contactFields, contactImportLabels(locale))
+        : [
+            [copy.telephone, visible ? detail?.phone : undefined],
+            [copy.email, visible ? detail?.email : undefined],
+          ],
     },
     {
       label: copy.clinical,
@@ -306,8 +285,8 @@ export function ContactDetail({
                 <section className="entity-contact-detail__section" key={label}>
                   <h3>{label}</h3>
                   <dl>
-                    {shown.map(([name, value]) => (
-                      <div key={name}>
+                    {shown.map(([name, value], index) => (
+                      <div key={index}>
                         <dt>{name}</dt>
                         <dd dir="auto" className="whitespace-pre-line">
                           {value}

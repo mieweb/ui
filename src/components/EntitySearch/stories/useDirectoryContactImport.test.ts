@@ -4,6 +4,8 @@ import {
   findContactDuplicates,
   parseScannedContact,
 } from '../../ContactImport';
+import { contactImportLabels } from '../../ContactImport/contactImportLabels';
+import { contactDetailFields } from '../../ContactImport/contactMethodLabels';
 import { createDemoContactImport } from '../demo/contactImport';
 import type {
   EntitySearchDetail,
@@ -155,4 +157,107 @@ it('keeps an imported secondary number/address searchable and excludes raw licen
   expect(searchLocal([contact], 'Example Street')[0].ref).toBe(contact.ref);
   expect(JSON.stringify(contact)).not.toContain('DEMO-ONLY');
   expect(contact.notes).toBeUndefined();
+});
+
+it('keeps labeled methods searchable and uses preference for the directory summary', () => {
+  const draft = {
+    firstName: 'Nora',
+    methods: {
+      phones: [
+        { value: '+1 317-555-0100', types: ['work', 'voice'], preference: 4 },
+        {
+          value: '+1 317-555-0154',
+          types: ['cell'],
+          label: 'After hours',
+          preference: 1,
+        },
+      ],
+      emails: [
+        { value: 'office@example.test', types: ['work'] },
+        { value: 'nora@example.test', types: ['home'], preference: 2 },
+      ],
+    },
+    urls: ['https://example.test'],
+    addresses: [
+      {
+        poBox: 'Box 47',
+        extendedAddress: 'Suite 6',
+        city: 'Muncie',
+        types: ['work'],
+      },
+    ],
+  };
+  const record = createLocalRecord(
+    { name: 'Nora', kind: 'person', draft },
+    'device'
+  );
+  expect(record).toMatchObject({
+    secondary: '+1 317-555-0154',
+    phone: '+1 317-555-0154',
+    email: 'nora@example.test',
+    contactFields: draft,
+  });
+  for (const query of [
+    '0100',
+    '0154',
+    'After hours',
+    'office@',
+    'nora@',
+    'Box 47',
+    'Suite 6',
+    'https://example.test',
+  ]) {
+    const [row] = searchLocal([record], query);
+    expect(row).toMatchObject({
+      ref: record.ref,
+      secondary: '+1 317-555-0154',
+    });
+    expect(row).not.toHaveProperty('contactFields');
+  }
+
+  const { result } = renderHook(() =>
+    useDirectoryContactImport({
+      locale: 'en',
+      local: [record],
+      remote: [],
+      onSave: vi.fn(),
+      onExisting: vi.fn(),
+    })
+  );
+  const [match] = findContactDuplicates(
+    {
+      methods: { phones: [{ value: '317-555-0100', types: ['home'] }] },
+      emails: ['OFFICE@example.test'],
+    },
+    result.current.candidates
+  );
+  expect(match).toMatchObject({
+    contact: { ref: record.ref },
+    strength: 'strong',
+    reasons: ['phone', 'email'],
+  });
+});
+
+it('carries the sample QR labels through scan review and into the saved contact card', async () => {
+  const scan = await createDemoContactImport('sample').adapter.scan('qr', 'en');
+  const draft = parseScannedContact('qr', scan);
+  const record = createLocalRecord({
+    name: 'Monica Geller',
+    kind: 'person',
+    draft,
+  });
+  const fields = contactDetailFields(
+    record.contactFields!,
+    contactImportLabels('en')
+  );
+  expect(fields).toContainEqual([
+    'Phone number · Mobile · Preferred',
+    record.phone,
+  ]);
+  expect(fields).toContainEqual(['Email address · Home', record.email]);
+  const arabic = contactImportLabels('ar');
+  expect(contactDetailFields(record.contactFields!, arabic)).toContainEqual([
+    [arabic.phone, arabic.mobile, arabic.preferred].join(' · '),
+    record.phone,
+  ]);
 });

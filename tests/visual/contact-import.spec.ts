@@ -160,7 +160,10 @@ test('writable destinations starts at search and creates a corporate organizatio
   await destination.selectOption('corporate');
   await expect(kind.getByRole('option')).toHaveCount(1);
   await expect(kind).toHaveValue('organization');
-  await dialog.getByRole('textbox', { name: 'Email addresses' }).fill(email);
+  await dialog.getByRole('button', { name: 'Add email address' }).click();
+  await dialog
+    .getByRole('textbox', { name: 'Email address 1', exact: true })
+    .fill(email);
   await dialog.getByRole('button', { name: 'Save contact' }).click();
   await expect(search).toHaveValue(name);
   await search.fill(email);
@@ -276,6 +279,81 @@ test('review a license and confirm a local chart without submitting its encounte
       new FormData(el as HTMLFormElement).get('chart.source')
     )
   ).toBe('local');
+});
+
+test('manual contact preserves two typed numbers and a preferred work number on a phone', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await openStory(page, 'records-entity-search-device--connected-device');
+  await add(page).click();
+  const editor = chooser(page);
+  await editor.getByRole('button', { name: 'Enter manually' }).click();
+  const name = 'Avery Jordan';
+  const mobile = '+1 317-555-0132';
+  const work = '+1 317-555-0178';
+  await editor.getByRole('textbox', { name: 'Name', exact: true }).fill(name);
+  await editor
+    .getByRole('textbox', { name: 'Phone number 1', exact: true })
+    .fill(mobile);
+  await editor
+    .getByRole('button', { name: 'Add phone number', exact: true })
+    .click();
+  const second = editor.getByRole('textbox', {
+    name: 'Phone number 2',
+    exact: true,
+  });
+  await expect(second).toBeFocused();
+  await second.fill(work);
+  await editor
+    .getByRole('combobox', { name: 'Phone type 2', exact: true })
+    .selectOption('work');
+  await editor
+    .getByRole('button', { name: 'Options for phone number 2' })
+    .click();
+  await editor
+    .getByRole('button', { name: 'Preferred phone number 2' })
+    .click();
+  await editor.getByRole('button', { name: 'Add email address' }).click();
+  await editor
+    .getByRole('textbox', { name: 'Email address 1', exact: true })
+    .fill('avery@example.org');
+
+  const save = editor.getByRole('button', {
+    name: 'Save contact',
+    exact: true,
+  });
+  await expect(save).toBeInViewport({ ratio: 1 });
+  const size = await save.boundingBox();
+  expect(size!.height).toBeGreaterThanOrEqual(44);
+  const saveLines = await save.evaluate((button) => {
+    const range = document.createRange();
+    range.selectNodeContents(
+      button.querySelector('[data-slot="button-label"]')!
+    );
+    return range.getClientRects().length;
+  });
+  expect(saveLines).toBe(1);
+  expect(size!.y).toBeGreaterThanOrEqual(568 / 2);
+  expect(await editor.evaluate((node) => node.scrollWidth)).toBeLessThanOrEqual(
+    320
+  );
+  await injectAxe(page);
+  await checkA11y(page, '[role="dialog"]');
+  await save.click();
+  const detail = page.getByRole('dialog', { name, exact: true });
+  const methodValue = (label: string) =>
+    detail.getByText(label, { exact: true }).locator('+ dd');
+  await expect(methodValue('Phone number · Mobile')).toHaveText(mobile);
+  await expect(methodValue('Phone number · Work · Preferred')).toHaveText(work);
+  await expect(methodValue('Email address · Home')).toHaveText(
+    'avery@example.org'
+  );
+  await detail.getByRole('button', { name: 'Back to results' }).click();
+  const lookup = page.getByRole('searchbox', { name: 'Search contacts' });
+  await lookup.fill(mobile);
+  await page.getByRole('button', { name: new RegExp(name) }).click();
+  await expect(detail).toContainText(work);
 });
 
 test('on-device QR review offers opening the existing authorized contact or editing a new one', async ({

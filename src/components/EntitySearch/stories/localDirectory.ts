@@ -1,5 +1,11 @@
 import directory from '../../../../docs/masked-entity-search/directory-fixtures.json';
-import type { ContactDraft, NewContact } from '../../ContactImport';
+import {
+  getContactMethods,
+  type ContactDraft,
+  type NewContact,
+} from '../../ContactImport';
+import { preferredContactMethodValue } from '../../ContactImport/contactDraft';
+import { formatContactAddress } from '../../ContactImport/contactMethodLabels';
 import { portraitForFixture } from '../demo/portraitAssets';
 import type { EntitySearchItem } from '../EntitySearch';
 import type { EntitySearchDetail } from '../entitySearchClient';
@@ -25,7 +31,11 @@ export function createLocalRecord(
   location: 'local' | 'device' | 'corporate' = 'local'
 ): LocalRecord {
   const { name, kind, draft, scanNotes } = contact;
-  const { phones = [], emails = [], urls = [], addresses = [] } = draft;
+  const phones = getContactMethods(draft, 'phones');
+  const emails = getContactMethods(draft, 'emails');
+  const urls = getContactMethods(draft, 'urls');
+  const phone = preferredContactMethodValue(phones);
+  const email = preferredContactMethodValue(emails);
   const terms = [
     name,
     draft.namePrefix,
@@ -35,10 +45,16 @@ export function createLocalRecord(
     draft.nameSuffix,
     draft.company,
     draft.jobTitle,
-    ...phones,
-    ...emails,
-    ...urls,
-    ...addresses.flatMap((address) => Object.values(address)),
+    ...[...phones, ...emails, ...urls].flatMap((method) => [
+      method.value,
+      method.label,
+      ...(method.types ?? []),
+    ]),
+    ...(draft.addresses ?? []).flatMap((address) => [
+      formatContactAddress(address),
+      address.label,
+      ...(address.types ?? []),
+    ]),
   ].filter((value): value is string => Boolean(value));
   return {
     ref: location + ':' + globalThis.crypto.randomUUID(),
@@ -48,9 +64,9 @@ export function createLocalRecord(
     label: name,
     terms,
     context: draft.jobTitle ?? draft.company,
-    secondary: phones[0] ?? emails[0],
-    phone: phones[0],
-    email: emails[0],
+    secondary: phone ?? email,
+    phone,
+    email,
     company: draft.company,
     role: draft.jobTitle,
     contactFields: draft,
