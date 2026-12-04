@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { flushSync } from 'react-dom';
-import { Pin } from 'lucide-react';
+import { Pin, Type } from 'lucide-react';
 import { cn } from '../../utils/cn';
 import { useMessages } from '../../utils/messages';
 import { Dropdown, DropdownItem, DropdownSeparator } from '../Dropdown';
@@ -459,7 +459,8 @@ export interface ChatComposerProps {
 
   /**
    * The text input. `'rich'` is a compact Markdown editor (Kerebron, loaded
-   * on first use) in which {@link triggers} insert references as chips;
+   * on first use) in which {@link triggers} insert references as chips, with
+   * a formatting toolbar the writer shows from the `+` menu;
    * `'plain'` is the textarea. Experimental. @default 'plain'
    */
   editor?: 'plain' | 'rich';
@@ -480,7 +481,6 @@ export interface ChatComposerProps {
 const LazyRichEditor = React.lazy(() =>
   import('../RichEditor/RichEditor').then((m) => ({ default: m.RichEditor }))
 );
-const NO_MENU = () => [];
 // Pasted or dropped media would embed in the message (a data: URL, or a
 // sender-local blob: URL for video) and skip the attachment checks; until the
 // rich input attaches files the way the textarea does, it takes none.
@@ -567,6 +567,7 @@ const CARD_INTERACTIVE_SELECTOR = [
   '[role="listbox"]',
   // The rich input: the editor and its toolbar take their own clicks.
   '[data-slot="chat-composer-rich-input"]',
+  '[data-slot="chat-composer-rich-toolbar"]',
   '[role="menu"]',
   '[data-slot="chat-composer-reply-preview"]',
   '[data-slot="chat-composer-attachments"]',
@@ -735,6 +736,23 @@ export const ChatComposer = React.forwardRef<
     attachFilesLabel ?? (captureEnabled ? m('Attach files') : 'Attach files');
 
   const [addMenuOpen, setAddMenuOpen] = React.useState(false);
+  // The rich input's formatting toolbar: chrome the writer shows from `+`.
+  // Kerebron mounts it inside the editor; it moves up to its own row across
+  // the top of the card (below a docked ribbon), so the input keeps its place
+  // between `+` and the actions.
+  const [richToolbar, setRichToolbar] = React.useState(false);
+  const toolbarShown = rich && richToolbar && !disabled;
+  const richInputRef = React.useRef<HTMLDivElement>(null);
+  const richToolbarRef = React.useRef<HTMLDivElement>(null);
+  React.useLayoutEffect(() => {
+    const slot = richToolbarRef.current;
+    const field = richInputRef.current;
+    const menu = field?.querySelector('.kb-custom-menu');
+    if (!toolbarShown || !slot || !menu) return;
+    // The "…" overflow popup positions against the toolbar's container.
+    const overflow = field?.querySelector('.kb-custom-menu__overflow-menu');
+    slot.replaceChildren(menu, ...(overflow ? [overflow] : []));
+  }, [toolbarShown]);
   const [sendMenuOpen, setSendMenuOpen] = React.useState(false);
   const sendMenuRef = React.useRef<HTMLDivElement>(null);
   const sendMenuTriggerRef = React.useRef<HTMLButtonElement>(null);
@@ -1037,6 +1055,7 @@ export const ChatComposer = React.forwardRef<
     allowAttachments &&
     (!captureRibbon || (captureRibbon.actions?.includes('file') ?? true));
   const showAddMenu =
+    rich ||
     legacyAttach ||
     disabledFileMenu ||
     menuCaptures.length > 0 ||
@@ -1432,6 +1451,15 @@ export const ChatComposer = React.forwardRef<
 
   const composerCard = (
     <>
+      {rich && (
+        // Filled with Kerebron's toolbar when first shown (see richToolbarRef).
+        <div
+          ref={richToolbarRef}
+          data-slot="chat-composer-rich-toolbar"
+          hidden={!toolbarShown}
+          className="relative"
+        />
+      )}
       {replyTo && (
         <div
           data-slot="chat-composer-reply-preview"
@@ -1538,6 +1566,7 @@ export const ChatComposer = React.forwardRef<
           />
           {rich ? (
             <div
+              ref={richInputRef}
               data-slot="chat-composer-rich-input"
               className={cn('relative min-w-0', cells.textarea)}
               style={{
@@ -1581,7 +1610,6 @@ export const ChatComposer = React.forwardRef<
                   // semantics: an edit the host rejects reverts on screen too.
                   strictValue={isControlled}
                   triggers={triggers}
-                  modifyMenu={NO_MENU}
                   disabled={disabled}
                   aria-label={inputLabel}
                 />
@@ -1741,7 +1769,21 @@ export const ChatComposer = React.forwardRef<
                     {m('Dock capture ribbon')}
                   </DropdownItem>
                 )}
-                {(legacyAttach || menuCaptures.length > 0) &&
+                {rich && (
+                  <DropdownItem
+                    icon={<Type className="h-4 w-4" aria-hidden="true" />}
+                    onClick={() => {
+                      setAddMenuOpen(false);
+                      setRichToolbar((shown) => !shown);
+                      focusInput();
+                    }}
+                  >
+                    {richToolbar
+                      ? m('Hide formatting toolbar')
+                      : m('Show formatting toolbar')}
+                  </DropdownItem>
+                )}
+                {(rich || legacyAttach || menuCaptures.length > 0) &&
                   addMenuItems &&
                   addMenuItems.length > 0 && <DropdownSeparator />}
                 {addMenuItems?.map((item) => (

@@ -575,8 +575,23 @@
 [data-slot='chat-composer-rich-input'] .ProseMirror {
   padding-bottom: 0 !important;
 }
-[data-slot='chat-composer-rich-input'] .kb-custom-menu {
+/* Kerebron mounts the formatting toolbar inside the editor; the composer
+ * moves it to its own row across the top of the card the first time the
+ * writer shows it from `+`. Until then it stays hidden in the input. */
+[data-slot='chat-composer-rich-input'] .kb-custom-menu,
+[data-slot='chat-composer-rich-input'] .kb-custom-menu__overflow-menu {
   display: none;
+}
+/* Without Kerebron's top overhang; first in the card (no docked ribbon
+ * above it), it follows the card's top corners. */
+[data-slot='chat-composer-rich-toolbar'] .kb-custom-menu {
+  margin-top: 0;
+}
+[data-slot='chat-composer-card']
+  > [data-slot='chat-composer-rich-toolbar']:first-child
+  .kb-custom-menu {
+  border-start-start-radius: calc(1rem - 1px);
+  border-start-end-radius: calc(1rem - 1px);
 }
 [data-slot='chat-composer-rich-input'] .ProseMirror {
   min-height: 1.5rem;

@@ -154,7 +154,7 @@ SuperChat gets the default menu without configuration. To customize it, pass \`c
 
 In this Storybook, composers that do not set \`editor\` (including the ones inside SuperChat and MessageThread) show the rich input; use the **Chat composer input** toolbar control to compare with the textarea. The package default is still \`'plain'\`. Stories that demonstrate textarea-only behavior (\`mentionOptions\`, plain-text \`triggers\`, the mobile keyboard shell) stay on the textarea.
 
-Choose the **rich composer** for a chat message that is sent and cleared — Enter sends, there is no formatting toolbar, and attachments, send options and the selector rows still apply. Choose **RichEditor** itself for a document that is written and saved — headings, lists, tables, a toolbar, live collaboration.
+Choose the **rich composer** for a chat message that is sent and cleared — Enter sends, the formatting toolbar stays hidden until the writer picks **Show formatting toolbar** from \`+\`, and attachments, send options and the selector rows still apply. Choose **RichEditor** itself for a document that is written and saved — a toolbar always in view, tables, live collaboration.
 
 ### Use it when
 

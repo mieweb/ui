@@ -291,6 +291,42 @@ describe('ChatComposer rich input', () => {
     expect(onSend.mock.calls[0][0]).toMatchObject({ content: 'hello' });
   });
 
+  it('shows and hides the formatting toolbar from the + menu', async () => {
+    const { container } = await renderRich();
+    const field = container.querySelector<HTMLElement>(
+      '[data-slot="chat-composer-rich-input"]'
+    )!;
+    const toolbar = container.querySelector<HTMLElement>(
+      '[data-slot="chat-composer-rich-toolbar"]'
+    )!;
+    const addButton = container.querySelector<HTMLElement>(
+      '[data-slot="chat-composer-add-button"]'
+    )!;
+    // Kerebron mounts its toolbar and overflow popup inside the editor.
+    const menu = document.createElement('div');
+    menu.className = 'kb-custom-menu';
+    const overflow = document.createElement('div');
+    overflow.className = 'kb-custom-menu__overflow-menu';
+    field.append(menu, overflow);
+    expect(toolbar).not.toBeVisible();
+
+    fireEvent.click(addButton);
+    fireEvent.click(
+      await screen.findByRole('menuitem', { name: 'Show formatting toolbar' })
+    );
+    // Moved up to its own row; the input stays where it was.
+    expect(toolbar).toBeVisible();
+    expect(menu.parentElement).toBe(toolbar);
+    expect(overflow.parentElement).toBe(toolbar);
+    await waitFor(() => expect(editor.focus).toHaveBeenCalled());
+
+    fireEvent.click(addButton);
+    fireEvent.click(
+      await screen.findByRole('menuitem', { name: 'Hide formatting toolbar' })
+    );
+    expect(toolbar).not.toBeVisible();
+  });
+
   describe('attachments changed while the draft is read', () => {
     function holdRead() {
       let release = () => {};
