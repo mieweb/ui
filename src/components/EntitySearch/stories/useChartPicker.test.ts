@@ -207,7 +207,13 @@ it('keeps completed grants when the user searches again and withdraws only an ab
 
 it('uses the same local reference after creating and searching for an organization', async () => {
   const { result, read } = await setup();
-  act(() => result.current.addLocal('River Clinic', 'organization'));
+  act(() =>
+    result.current.addLocal({
+      name: 'River Clinic',
+      kind: 'organization',
+      draft: { company: 'River Clinic' },
+    })
+  );
   const reference = result.current.formReference;
   expect(reference).toEqual({
     source: 'local',

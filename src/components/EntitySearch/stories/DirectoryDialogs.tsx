@@ -1,7 +1,6 @@
 import * as React from 'react';
-import { LockKeyhole, ShieldPlus, UserRoundPlus } from 'lucide-react';
+import { LockKeyhole, ShieldPlus } from 'lucide-react';
 import { Button } from '../../Button';
-import { Input, inputVariants } from '../../Input';
 import {
   Modal,
   ModalBody,
@@ -99,78 +98,6 @@ export function BreakGlassPrompt({
             isLoading={pending}
           >
             {copy.confirm}
-          </Button>
-        </ModalFooter>
-      </form>
-    </Modal>
-  );
-}
-
-export function AddContactPrompt({
-  query,
-  copy,
-  onSave,
-  onClose,
-}: {
-  query: string;
-  copy: WorkbenchCopy;
-  onClose: () => void;
-  onSave: (name: string, kind: 'person' | 'organization') => void;
-}) {
-  const [name, setName] = React.useState(query);
-  const [kind, setKind] = React.useState<'person' | 'organization'>('person');
-  const titleId = React.useId();
-  return (
-    <Modal
-      open
-      aria-labelledby={titleId}
-      size="md"
-      className="entity-dialog"
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-    >
-      <ModalHeader className="entity-dialog__header">
-        <span className="entity-dialog__symbol">
-          <UserRoundPlus aria-hidden="true" />
-        </span>
-        <ModalTitle className="entity-dialog__title" id={titleId}>
-          {copy.add}
-        </ModalTitle>
-      </ModalHeader>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (name.trim()) onSave(name.trim(), kind);
-        }}
-      >
-        <ModalBody className="entity-dialog__fields">
-          <Input
-            label={copy.name}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            required
-          />
-          <label className="block space-y-1">
-            <span>{copy.kind}</span>
-            <select
-              className={inputVariants()}
-              value={kind}
-              onChange={(e) =>
-                setKind(e.target.value === 'person' ? 'person' : 'organization')
-              }
-            >
-              <option value="person">{copy.person}</option>
-              <option value="organization">{copy.organization}</option>
-            </select>
-          </label>
-        </ModalBody>
-        <ModalFooter className="entity-dialog__footer">
-          <Button type="button" variant="outline" onClick={onClose}>
-            {copy.cancel}
-          </Button>
-          <Button type="submit" disabled={!name.trim()}>
-            {copy.create}
           </Button>
         </ModalFooter>
       </form>

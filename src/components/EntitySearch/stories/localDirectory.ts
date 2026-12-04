@@ -1,4 +1,5 @@
 import directory from '../../../../docs/masked-entity-search/directory-fixtures.json';
+import type { ContactDraft, NewContact } from '../../ContactImport';
 import { portraitForFixture } from '../demo/portraitAssets';
 import type { EntitySearchItem } from '../EntitySearch';
 import type { EntitySearchDetail } from '../entitySearchClient';
@@ -16,20 +17,44 @@ export interface LocalRecord
     EntitySearchItem,
     Pick<EntitySearchDetail, 'phone' | 'email' | 'role' | 'company' | 'notes'> {
   terms: string[];
+  contactFields?: ContactDraft;
 }
 
 export function createLocalRecord(
-  name: string,
-  kind: 'person' | 'organization',
-  location: 'local' | 'device' = 'local'
+  contact: NewContact,
+  location: 'local' | 'device' | 'corporate' = 'local'
 ): LocalRecord {
+  const { name, kind, draft, scanNotes } = contact;
+  const { phones = [], emails = [], urls = [], addresses = [] } = draft;
+  const terms = [
+    name,
+    draft.namePrefix,
+    draft.firstName,
+    draft.middleName,
+    draft.lastName,
+    draft.nameSuffix,
+    draft.company,
+    draft.jobTitle,
+    ...phones,
+    ...emails,
+    ...urls,
+    ...addresses.flatMap((address) => Object.values(address)),
+  ].filter((value): value is string => Boolean(value));
   return {
     ref: location + ':' + globalThis.crypto.randomUUID(),
-    source: 'local',
+    source: location === 'device' ? 'local' : location,
     kind,
     state: 'visible',
     label: name,
-    terms: [name],
+    terms,
+    context: draft.jobTitle ?? draft.company,
+    secondary: phones[0] ?? emails[0],
+    phone: phones[0],
+    email: emails[0],
+    company: draft.company,
+    role: draft.jobTitle,
+    contactFields: draft,
+    notes: scanNotes ? [scanNotes] : undefined,
   };
 }
 

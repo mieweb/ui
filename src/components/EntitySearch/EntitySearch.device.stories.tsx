@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, within } from 'storybook/test';
+import { openAddChooser } from './stories/addInteractions';
 import { directoryMockLoader } from './demo/browserMock';
 import { checkOrdinaryReveal } from './stories/accessInteractions';
 import { DirectoryWorkbench } from './stories/DirectoryWorkbench';
@@ -29,7 +30,7 @@ A phone host for the shared EntitySearch module. The local and device sources dr
 
 ### Use it when
 
-Use Device Address Book to try changing permission while searching or viewing Saved. Connected Device also queries the protected EHR through the same HTTP adapter as the web workbench.
+Choose the person-plus button to add a contact manually or review a fictional business card, contact QR code, or driver’s license. Use Device Address Book to try changing permission while searching or viewing Saved. Connected Device also queries the protected EHR through the same HTTP adapter as the web workbench.
 
 ### Don't use it when
 
@@ -165,5 +166,13 @@ export const ContactCard: Story = {
       name: 'Monica Geller',
       email: 'monica.geller@example.com',
     });
+  },
+};
+
+export const AddDeviceContact: Story = {
+  ...ConnectedDevice,
+  name: 'Add a device contact',
+  play: async ({ canvasElement, globals }) => {
+    await openAddChooser(canvasElement, globals.locale);
   },
 };

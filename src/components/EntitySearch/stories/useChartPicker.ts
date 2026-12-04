@@ -1,3 +1,4 @@
+import type { NewContact } from '../../ContactImport';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { EntitySearchItem } from '../EntitySearch';
 import {
@@ -304,9 +305,8 @@ export function useChartPicker(onChange?: () => void, pendingRowLabel = '…') {
     )
       commit(row);
   }
-  function addLocal(name: string, kind: 'person' | 'organization') {
-    if (!name.trim()) return;
-    const row = createLocalRecord(name.trim(), kind);
+  function addLocal(contact: NewContact) {
+    const row = createLocalRecord(contact);
     setAdditions((records) => [...records, row]);
     setDraft('');
     commit(row);
@@ -613,6 +613,12 @@ export function useChartPicker(onChange?: () => void, pendingRowLabel = '…') {
           )
         : undefined,
     addLocal,
+    localContacts: foreground ? additions : [],
+    duplicateRows: [
+      ...items.filter((row) => row.source !== 'local'),
+      ...(detail ? [detail] : []),
+    ],
+    selectExisting: commit,
     edit,
     accept,
     refresh,

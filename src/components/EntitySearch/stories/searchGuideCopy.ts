@@ -91,10 +91,12 @@ const labels = {
     link: 'View fictional sample data (JSON)',
     newTab: 'Opens in a new tab',
     close: 'Close guide',
+    addTip:
+      'Use the person-plus button for manual entry or a fictional scan. The QR example uses Monica Geller. If her contact is available, you can open it or continue with a new contact.',
     examples: 'Searches to try',
     hint: (first: string, second: string) => `Try ${first} or ${second}.`,
     pickerIntro:
-      'Type in the Chart field to see matching people and organizations in the fictional directory. Local starts empty. Use Add local contact (the person-plus button) to create and select a local chart.',
+      'Type in the Chart field to see matching people and organizations in the fictional directory. Local starts empty. Choose the person-plus button to enter a local contact or import a sample business card, QR code, or driver’s license. Review the fields before saving.',
     formEnd:
       'To save the encounter, choose a chart name, enter an encounter reason and select Save encounter.',
     directoryIntro:
@@ -128,10 +130,12 @@ const labels = {
     link: 'عرض البيانات التجريبية بصيغة JSON',
     newTab: 'يفتح في علامة تبويب جديدة',
     close: 'إغلاق الدليل',
+    addTip:
+      'استخدم رمز الشخص مع علامة الجمع للإدخال اليدوي أو تجربة مسح بيانات وهمية. يستخدم مثال QR بيانات Monica Geller. إذا كانت جهة الاتصال متاحة، يمكنك فتحها أو متابعة إنشاء جهة اتصال جديدة.',
     examples: 'عمليات بحث يمكنك تجربتها',
     hint: (first: string, second: string) => `جرّب ${first} أو ${second}.`,
     pickerIntro:
-      'اكتب في حقل الملف لعرض الأشخاص والمؤسسات المطابقين في الدليل التجريبي. يبدأ الدليل المحلي فارغًا. استخدم «إضافة جهة اتصال محلية» (رمز الشخص مع علامة الجمع) لإنشاء ملف محلي وتحديده.',
+      'اكتب في حقل الملف لعرض الأشخاص والمؤسسات المطابقين في الدليل التجريبي. يبدأ الدليل المحلي فارغًا. اختر رمز الشخص مع علامة الجمع لإدخال جهة اتصال محلية أو استيراد بطاقة عمل أو رمز QR أو رخصة قيادة تجريبية. راجع الحقول قبل الحفظ.',
     formEnd:
       'لحفظ الزيارة، اختر اسم الملف وأدخل سبب الزيارة ثم اختر «حفظ الزيارة».',
     directoryIntro:

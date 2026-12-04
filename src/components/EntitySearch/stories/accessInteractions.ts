@@ -1,4 +1,5 @@
 import { expect, userEvent, waitFor, within } from 'storybook/test';
+import { contactImportLabels } from '../../ContactImport/contactImportLabels';
 import { copyForLocale } from './workbenchLabels';
 import { directoryToolbar } from './toolbarInteractions';
 
@@ -195,15 +196,17 @@ export async function checkPickerAccess(
   await userEvent.type(reason, 'Care coordination');
   await userEvent.click(await canvas.findByRole('button', { name: copy.add }));
   const editor = within(await page.findByRole('dialog', { name: copy.add }));
+  const labels = contactImportLabels(String(locale ?? 'en'));
+  await userEvent.click(editor.getByRole('button', { name: labels.manual }));
   await userEvent.type(
-    editor.getByRole('textbox', { name: copy.name }),
+    editor.getByRole('textbox', { name: labels.name }),
     'Northside Care'
   );
   await userEvent.selectOptions(
-    editor.getByRole('combobox', { name: copy.kind }),
+    editor.getByRole('combobox', { name: labels.kind }),
     'organization'
   );
-  await userEvent.click(editor.getByRole('button', { name: copy.create }));
+  await userEvent.click(editor.getByRole('button', { name: labels.save }));
   await waitFor(() => expect(chart).toHaveValue('Northside Care'));
   await expect(reason).toHaveValue('Care coordination');
   await userEvent.clear(chart);

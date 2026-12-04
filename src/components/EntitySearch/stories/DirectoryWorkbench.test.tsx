@@ -156,3 +156,42 @@ it('revokes ordinary Unmask after leaving the detail and withholds protected row
     visibility.mockRestore();
   }
 });
+
+it('can save to the device without granting read access or sending a directory request', async () => {
+  const requests = vi.fn();
+  vi.stubGlobal('fetch', requests);
+  render(<DirectoryWorkbench host="device" initialPermission="denied" />);
+  const permission = screen.getByRole('combobox', {
+    name: 'Device contacts access',
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Add local contact' }));
+  const chooser = await screen.findByRole('dialog', {
+    name: 'Add local contact',
+  });
+  fireEvent.click(
+    within(chooser).getByRole('button', { name: 'Scan a business card' })
+  );
+  const review = await screen.findByRole('dialog', { name: 'Review scan' });
+  fireEvent.click(
+    within(review).getByRole('button', { name: 'Continue to editor' })
+  );
+  const editor = await screen.findByRole('dialog', {
+    name: 'Add local contact',
+  });
+  fireEvent.click(within(editor).getByRole('button', { name: 'Save contact' }));
+  await screen.findByText(/Contact saved on device/);
+  expect(permission).toHaveValue('denied');
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole('button', { name: /Jordan Ellis/ })
+  ).not.toBeInTheDocument();
+  fireEvent.change(permission, { target: { value: 'full' } });
+  fireEvent.change(screen.getByRole('searchbox'), {
+    target: { value: 'jordan.ellis@example.com' },
+  });
+  fireEvent.click(await screen.findByRole('button', { name: /Jordan Ellis/ }));
+  const card = await screen.findByRole('dialog', { name: 'Jordan Ellis' });
+  expect(within(card).getByText('jordan.ellis@example.com')).toBeVisible();
+  expect(within(card).getByText('https://northline.example.com')).toBeVisible();
+  expect(requests).not.toHaveBeenCalled();
+});

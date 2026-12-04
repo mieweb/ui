@@ -20,7 +20,10 @@ import type {
 } from '../entitySearchClient';
 import { ContactDetail } from './ContactDetail';
 import { SearchGuide } from './SearchGuide';
-import { AddContactPrompt, BreakGlassPrompt } from './DirectoryDialogs';
+import { useDirectoryContactImport } from './useDirectoryContactImport';
+import type { DemoImportScenario } from '../demo/contactImport';
+import type { NewContact } from '../../ContactImport';
+import { BreakGlassPrompt } from './DirectoryDialogs';
 import {
   createLocalRecord,
   localRecords,
@@ -43,6 +46,7 @@ interface Props {
   locale?: string;
   initialQuery?: string;
   initialPermission?: DevicePermission;
+  importScenario?: DemoImportScenario;
 }
 
 export function DirectoryWorkbench({
@@ -50,6 +54,7 @@ export function DirectoryWorkbench({
   locale = 'en',
   initialQuery = '',
   initialPermission,
+  importScenario,
 }: Props) {
   useKeyboardInset();
   const language = locale.startsWith('ar') ? 'ar' : 'en';
@@ -64,7 +69,7 @@ export function DirectoryWorkbench({
   const [additions, setAdditions] = React.useState<LocalRecord[]>([]);
   const [bookmarks, setBookmarks] = React.useState<RecordRef[]>([]);
   const [selected, setSelected] = React.useState<RecordRef>();
-  const [addOpen, setAddOpen] = React.useState(false);
+  const [savedOutsideAccess, setSavedOutsideAccess] = React.useState(false);
   const [promptOpen, setPromptOpen] = React.useState(false);
   const [pending, setPending] = React.useState(false);
   const [actionError, setActionError] = React.useState(false);
@@ -101,7 +106,6 @@ export function DirectoryWorkbench({
     function visibility() {
       if (document.visibilityState === 'hidden') {
         expire();
-        setAddOpen(false);
         setForeground(false);
       } else {
         setForeground(true);
@@ -190,20 +194,18 @@ export function DirectoryWorkbench({
       : undefined;
   const selectedAvailable =
     selected && (selected.source !== 'local' || !!localDetail);
-  function restoreFocus(action?: 'add' | 'access') {
+  function restoreFocus(action?: 'access') {
     requestAnimationFrame(() => {
       const toolbar = searchRef.current;
       if (!toolbar) return;
       // The phone access command lives inside a disclosure that closes before its dialog opens.
-      const selector =
-        action === 'access'
-          ? '[data-action="access"], [data-action="more"]'
-          : '[data-action="add"]';
       const trigger =
         action &&
-        Array.from(toolbar.querySelectorAll<HTMLButtonElement>(selector)).find(
-          (button) => button.getClientRects().length > 0
-        );
+        Array.from(
+          toolbar.querySelectorAll<HTMLButtonElement>(
+            '[data-action="access"], [data-action="more"]'
+          )
+        ).find((button) => button.getClientRects().length > 0);
       (
         trigger ||
         toolbar.querySelector<HTMLInputElement>(
@@ -224,7 +226,7 @@ export function DirectoryWorkbench({
   function changePermission(value: DevicePermission) {
     setSelected(undefined);
     setPermission(value);
-    setAddOpen(false);
+    setSavedOutsideAccess(false);
   }
   function openPrompt() {
     setSelected(undefined);
@@ -266,13 +268,30 @@ export function DirectoryWorkbench({
         : [...list, { ref: selected.ref, source: selected.source }]
     );
   }
-  function createLocal(name: string, kind: 'person' | 'organization') {
-    const record = createLocalRecord(name, kind, device ? 'device' : 'local');
+  function createLocal(contact: NewContact) {
+    const record = createLocalRecord(contact, device ? 'device' : 'local');
     setAdditions((records) => [...records, record]);
-    setAddOpen(false);
+    if (device && permission !== 'full') {
+      setSavedOutsideAccess(true);
+      return;
+    }
+    setSavedOutsideAccess(false);
     setSource('local');
     setSelected({ ref: record.ref, source: record.source });
   }
+  const contactImport = useDirectoryContactImport({
+    locale,
+    local,
+    remote: remote.items,
+    sessionId: session?.id,
+    scenario: importScenario,
+    onSave: createLocal,
+    onExisting(row) {
+      setSavedOutsideAccess(false);
+      setSource(row.source);
+      setSelected({ source: row.source, ref: row.ref });
+    },
+  });
   const warning =
     closeStatus === 'failed'
       ? copy.rejected
@@ -298,6 +317,12 @@ export function DirectoryWorkbench({
           session?.sessionPolicy.mayRevealIdentity ?? policy?.mayRevealIdentity
         }
       />
+      {savedOutsideAccess && (
+        <p role="status" className="entity-workbench__notice">
+          <Info aria-hidden="true" />
+          {copy.savedOutsideAccess}
+        </p>
+      )}
       {device &&
         includeLocal &&
         (permission === 'prompt' || permission === 'denied') && (
@@ -338,9 +363,7 @@ export function DirectoryWorkbench({
         onSelect={({ source: origin, ref }) =>
           setSelected({ source: origin, ref })
         }
-        onAdd={
-          !device || permission === 'full' ? () => setAddOpen(true) : undefined
-        }
+        contactImport={contactImport}
         labels={{
           search: copy.search,
           placeholder: copy.searchPlaceholder,
@@ -454,17 +477,6 @@ export function DirectoryWorkbench({
             restoreFocus('access');
           }}
           onConfirm={start}
-        />
-      )}
-      {addOpen && (
-        <AddContactPrompt
-          query={query}
-          copy={copy}
-          onSave={createLocal}
-          onClose={() => {
-            setAddOpen(false);
-            restoreFocus('add');
-          }}
         />
       )}
     </main>

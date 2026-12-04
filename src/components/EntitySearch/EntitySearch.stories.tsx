@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, within } from 'storybook/test';
 import { EntitySearch } from './EntitySearch';
+import { openAddChooser } from './stories/addInteractions';
 import { directoryMockLoader } from './demo/browserMock';
 import {
   checkOrdinaryReveal,
@@ -33,7 +34,7 @@ const meta: Meta<typeof EntitySearch> = {
       description: {
         component: `### What it's for
 
-A controlled directory and compact picker for searching person and organization charts. The web EHR workbench searches the shared fictional directory and can request time-limited access to protected results.
+A controlled directory and compact picker for searching person and organization charts. The web EHR workbench searches the shared fictional directory and can request time-limited access to protected results. The person-plus button opens the shared contact import workflow for manual entry, business cards, QR codes, and driver’s licenses.
 
 ### Use it when
 
@@ -190,5 +191,13 @@ export const AuthorizedChart: Story = {
   ...workbench('ehr'),
   play: async ({ canvasElement, globals }) => {
     await openAuthorizedChart(canvasElement, globals.locale);
+  },
+};
+
+export const AddChartContact: Story = {
+  ...Playground,
+  name: 'Add from chart lookup',
+  play: async ({ canvasElement, globals }) => {
+    await openAddChooser(canvasElement, globals.locale);
   },
 };

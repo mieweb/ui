@@ -428,9 +428,10 @@ async function createLocalChart(
   await bar.chart.fill('Northside Care');
   await bar.add.click();
   const editor = page.getByRole('dialog', { name: 'Add local contact' });
-  await expect(editor.getByRole('textbox', { name: 'Name' })).toHaveValue(
-    'Northside Care'
-  );
+  await editor.getByRole('button', { name: 'Enter manually' }).click();
+  await expect(
+    editor.getByRole('textbox', { name: 'Name', exact: true })
+  ).toHaveValue('Northside Care');
   await editor
     .getByRole('combobox', { name: 'Entity type' })
     .selectOption('organization');

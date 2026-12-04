@@ -472,7 +472,7 @@ test('on-device address book changes permission in the phone menu and keeps sear
   );
   await expect(
     page.getByRole('button', { name: 'Add local contact' })
-  ).toHaveCount(0);
+  ).toBeEnabled();
   await expect(
     page.getByText('No matching contacts', { exact: true })
   ).toBeVisible();

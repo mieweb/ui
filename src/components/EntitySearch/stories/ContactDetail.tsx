@@ -144,10 +144,26 @@ export function ContactDetail({
     ? localDirectory
     : (record.source as EntitySearchRemoteSource);
   const SourceIcon = sourceIcons[directory];
+  const contactFields = isLocal && visible ? local?.contactFields : undefined;
+  const structuredName =
+    contactFields &&
+    [
+      contactFields.namePrefix,
+      contactFields.firstName,
+      contactFields.middleName,
+      contactFields.lastName,
+      contactFields.nameSuffix,
+    ]
+      .filter(Boolean)
+      .join(' ');
   const groups = [
     {
       label: copy.personalDetails,
       fields: [
+        [
+          copy.name,
+          structuredName !== detail?.label ? structuredName : undefined,
+        ],
         [copy.age, age],
         [copy.birthDate, birthDate],
       ],
@@ -155,8 +171,33 @@ export function ContactDetail({
     {
       label: copy.methods,
       fields: [
-        [copy.telephone, visible ? detail?.phone : undefined],
-        [copy.email, visible ? detail?.email : undefined],
+        [
+          copy.telephone,
+          contactFields?.phones?.join('\n') ??
+            (visible ? detail?.phone : undefined),
+        ],
+        [
+          copy.email,
+          contactFields?.emails?.join('\n') ??
+            (visible ? detail?.email : undefined),
+        ],
+        [
+          copy.address,
+          contactFields?.addresses
+            ?.map((address) =>
+              [
+                address.street,
+                address.city,
+                address.state,
+                address.postalCode,
+                address.country,
+              ]
+                .filter(Boolean)
+                .join(', ')
+            )
+            .join('\n'),
+        ],
+        [copy.website, contactFields?.urls?.join('\n')],
       ],
     },
     {
@@ -169,7 +210,9 @@ export function ContactDetail({
   ];
   // A row summary may repeat a labeled detail (e.g. the appointment or phone).
   const values = new Set(
-    groups.flatMap((group) => group.fields.map((field) => field[1]))
+    groups.flatMap((group) =>
+      group.fields.flatMap(([, value]) => value?.split('\n') ?? [])
+    )
   );
   const summary = [
     ...new Set([
@@ -266,7 +309,9 @@ export function ContactDetail({
                     {shown.map(([name, value]) => (
                       <div key={name}>
                         <dt>{name}</dt>
-                        <dd dir="auto">{value}</dd>
+                        <dd dir="auto" className="whitespace-pre-line">
+                          {value}
+                        </dd>
                       </div>
                     ))}
                   </dl>
@@ -278,7 +323,9 @@ export function ContactDetail({
                 <h3>{copy.notes}</h3>
                 <ul className="entity-contact-detail__notes">
                   {notes.map((note, index) => (
-                    <li key={index}>{note}</li>
+                    <li key={index} className="whitespace-pre-wrap">
+                      {note}
+                    </li>
                   ))}
                 </ul>
               </section>

@@ -36,6 +36,10 @@ export const workbenchLabels = {
     end: 'End Break Glass',
     cancel: 'Cancel',
     close: 'Back to results',
+    savedOutsideAccess:
+      'Contact saved on device. Your current read permission does not include this contact.',
+    address: 'Address',
+    website: 'Website',
     permissionHint:
       'Select a device contacts permission to search the simulated address book.',
     deniedHint: 'Device contacts access is denied.',
@@ -128,6 +132,10 @@ export const workbenchLabels = {
     end: 'إنهاء الوصول الاستثنائي',
     cancel: 'إلغاء',
     close: 'العودة إلى النتائج',
+    savedOutsideAccess:
+      'تم حفظ جهة الاتصال على الجهاز. لا يشمل إذن القراءة الحالي جهة الاتصال هذه.',
+    address: 'العنوان',
+    website: 'الموقع الإلكتروني',
     permissionHint: 'اختر إذن الجهاز للبحث في دفتر العناوين التجريبي.',
     deniedHint: 'تم رفض الوصول إلى جهات اتصال الجهاز.',
     myPartitions: 'مجموعاتك النشطة',

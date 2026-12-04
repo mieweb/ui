@@ -19,7 +19,9 @@ import type {
   EntitySearchRow,
 } from '../entitySearchClient';
 import { createPersonFormatter } from '../personDemographics';
-import { AddContactPrompt, BreakGlassPrompt } from './DirectoryDialogs';
+import { useDirectoryContactImport } from './useDirectoryContactImport';
+import type { DemoImportScenario } from '../demo/contactImport';
+import { BreakGlassPrompt } from './DirectoryDialogs';
 import { SearchGuide } from './SearchGuide';
 import { useChartPicker } from './useChartPicker';
 import type { RecordRef } from './useDirectorySearch';
@@ -124,6 +126,7 @@ function SelectedChart({
 }
 
 interface ChartFieldProps {
+  importScenario?: DemoImportScenario;
   keyboardBoundary?: React.RefObject<HTMLElement | null>;
   locale: string;
   id: string;
@@ -134,6 +137,7 @@ interface ChartFieldProps {
 
 /** The display label is editable. Only an accepted option supplies the form value. */
 function ChartField({
+  importScenario,
   keyboardBoundary,
   locale,
   id,
@@ -146,7 +150,6 @@ function ChartField({
   const picker = useChartPicker(onChange, copy.updatingAccess);
   const { selected, detail, session, remote } = picker;
   const field = React.useRef<HTMLDivElement>(null);
-  const [addDraft, setAddDraft] = React.useState<string>();
   const previousPrompt = React.useRef(false);
   const direction = locale.startsWith('ar') ? 'rtl' : 'ltr';
   const canUnmask =
@@ -154,11 +157,11 @@ function ChartField({
     detail.state === 'masked' &&
     detail.canReveal;
   const focusField = React.useCallback(
-    (control: 'query' | 'more' | 'add', opener: 'more' | 'add') => {
+    (control: 'query' | 'more') => {
       requestAnimationFrame(() => {
         if (!field.current || document.visibilityState === 'hidden') return;
         const trigger = field.current.querySelector<HTMLButtonElement>(
-          `button[data-action="${opener}"]`
+          'button[data-action="more"]'
         );
         // The modal may have restored its own opener. Leave a newer, deliberate
         // focus alone if the user has already started typing or moved elsewhere.
@@ -175,12 +178,12 @@ function ChartField({
   React.useEffect(() => {
     const justClosed = previousPrompt.current && !picker.promptOpen;
     previousPrompt.current = picker.promptOpen;
-    if (justClosed) focusField(session ? 'query' : 'more', 'more');
+    if (justClosed) focusField(session ? 'query' : 'more');
   }, [focusField, picker.promptOpen, session]);
 
   function clearChart() {
     picker.edit('');
-    focusField('query', 'more');
+    focusField('query');
   }
   function unmaskAll(retryFailed = false) {
     // The toolbar closes More before dispatching this command. Synchronous
@@ -193,11 +196,15 @@ function ChartField({
   const unconfirmedRows = picker.items.filter(
     (row) => row.source === 'protected' && unconfirmedRefs.has(row.ref)
   );
-  function saveLocal(name: string, kind: 'person' | 'organization') {
-    picker.addLocal(name, kind);
-    setAddDraft(undefined);
-    focusField('query', 'add');
-  }
+  const contactImport = useDirectoryContactImport({
+    locale,
+    local: picker.localContacts,
+    remote: picker.duplicateRows,
+    sessionId: picker.session?.id,
+    scenario: importScenario,
+    onSave: picker.addLocal,
+    onExisting: picker.selectExisting,
+  });
 
   return (
     <div className="chart-field" ref={field}>
@@ -262,7 +269,7 @@ function ChartField({
           query={picker.query}
           onQueryChange={picker.edit}
           onSelect={picker.accept}
-          onAdd={(draft) => setAddDraft(selected ? '' : draft)}
+          contactImport={contactImport}
           actions={
             <>
               <Button
@@ -436,7 +443,8 @@ function ChartField({
           </Button>
         </div>
       )}
-      {((picker.promptOpen && picker.policy) || addDraft !== undefined) &&
+      {picker.promptOpen &&
+        picker.policy &&
         createPortal(
           <div
             lang={locale}
@@ -444,28 +452,14 @@ function ChartField({
             className="chart-field__dialog"
             onSubmit={(event) => event.stopPropagation()}
           >
-            {addDraft !== undefined ? (
-              <AddContactPrompt
-                query={addDraft}
-                copy={copy}
-                onSave={saveLocal}
-                onClose={() => {
-                  setAddDraft(undefined);
-                  focusField('add', 'add');
-                }}
-              />
-            ) : (
-              picker.policy && (
-                <BreakGlassPrompt
-                  policy={picker.policy}
-                  pending={picker.pending}
-                  error={picker.accessError}
-                  copy={copy}
-                  onConfirm={picker.start}
-                  onClose={picker.cancelPrompt}
-                />
-              )
-            )}
+            <BreakGlassPrompt
+              policy={picker.policy}
+              pending={picker.pending}
+              error={picker.accessError}
+              copy={copy}
+              onConfirm={picker.start}
+              onClose={picker.cancelPrompt}
+            />
           </div>,
           document.body
         )}
@@ -492,7 +486,15 @@ function ChartField({
   );
 }
 
-export function StandaloneChartLookup({ locale }: { locale: string }) {
+interface ChartStoryProps {
+  locale: string;
+  importScenario?: DemoImportScenario;
+}
+
+export function StandaloneChartLookup({
+  locale,
+  importScenario,
+}: ChartStoryProps) {
   const id = React.useId();
   return (
     <main
@@ -500,7 +502,7 @@ export function StandaloneChartLookup({ locale }: { locale: string }) {
       dir={locale.startsWith('ar') ? 'rtl' : 'ltr'}
       className="chart-lookup mx-auto w-full max-w-xl px-4 py-6 sm:py-12"
     >
-      <ChartField id={id} locale={locale} />
+      <ChartField id={id} locale={locale} importScenario={importScenario} />
     </main>
   );
 }
@@ -510,7 +512,10 @@ interface Encounter {
   reason: string;
 }
 
-export function EncounterChartForm({ locale }: { locale: string }) {
+export function EncounterChartForm({
+  locale,
+  importScenario,
+}: ChartStoryProps) {
   const fields = React.useRef<HTMLDivElement>(null);
   const copy = copyForLocale(locale);
   const id = React.useId();
@@ -568,6 +573,7 @@ export function EncounterChartForm({ locale }: { locale: string }) {
         >
           <ChartField
             keyboardBoundary={fields}
+            importScenario={importScenario}
             id={id}
             locale={locale}
             required
