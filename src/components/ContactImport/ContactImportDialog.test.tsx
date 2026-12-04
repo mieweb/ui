@@ -274,8 +274,9 @@ it.each([false, true])(
     tap('Continue to editor');
     expect(screen.getByText('Alex Example')).toBeVisible();
     expect(
-      screen.getByRole('textbox', { name: 'Email addresses' })
+      screen.getByRole('textbox', { name: 'Email address 1' })
     ).toHaveValue('alex@example.com');
+    fireEvent.click(screen.getByText('Company and job title'));
     fireEvent.change(screen.getByRole('textbox', { name: 'Job title' }), {
       target: { value: 'Clinician' },
     });
@@ -435,7 +436,8 @@ it('retains invalid or declined drafts, supports a corrected retry, and coalesce
   fireEvent.change(screen.getByRole('combobox', { name: 'Entity type' }), {
     target: { value: 'organization' },
   });
-  const emails = screen.getByRole('textbox', { name: 'Email addresses' });
+  tap('Add email address');
+  const emails = screen.getByRole('textbox', { name: 'Email address 1' });
   fireEvent.change(emails, { target: { value: 'invalid' } });
   tap('Save contact');
   expect(save).not.toHaveBeenCalled();
@@ -866,3 +868,113 @@ it.each(['disappears', 'is masked', 'expires'] as const)(
     expect(screen.getByRole('dialog', { name: 'Review scan' })).toBeVisible();
   }
 );
+
+it('creates labeled vCard properties and keeps preferred and custom metadata attached to the right values', async () => {
+  const host = props();
+  render(<ContactImportDialog {...host} />);
+  tap('Enter manually');
+  const value = (name: string, text: string) =>
+    fireEvent.change(screen.getByRole('textbox', { name }), {
+      target: { value: text },
+    });
+  const type = (name: string, kind: string) =>
+    fireEvent.change(screen.getByRole('combobox', { name }), {
+      target: { value: kind },
+    });
+  value('Phone number 1', '+1 317 555 0101');
+  tap('Add phone number');
+  expect(screen.getByRole('textbox', { name: 'Phone number 2' })).toHaveFocus();
+  type('Phone type 2', 'work,fax');
+  value('Phone number 2', '+1 317 555 0122');
+  tap('Options for phone number 2');
+  tap('Preferred phone number 2');
+  tap('Add email address');
+  type('Email type 1', '#custom');
+  expect(
+    screen.getByRole('textbox', { name: 'Custom label for email address 1' })
+  ).toHaveFocus();
+  value('Email address 1', 'billing@example.org');
+  tap('Save contact');
+  expect(host.onSave).not.toHaveBeenCalled();
+  expect(
+    screen.getByRole('textbox', { name: 'Custom label for email address 1' })
+  ).toHaveFocus();
+  expect(screen.getByRole('alert')).toHaveTextContent('Enter a custom label');
+  value('Custom label for email address 1', 'Billing');
+  tap('Add website');
+  value('Website 1', 'https://example.org');
+  tap('Add address');
+  type('Address type 1', 'work');
+  value('Street', '110 Example Ave');
+  value('Apartment, suite or unit', 'Suite 201');
+  value('PO box', 'Box 17');
+  value('City', 'Fort Wayne');
+  tap('Save contact');
+  await waitFor(() => expect(host.onClose).toHaveBeenCalledWith('saved'));
+  expect(vi.mocked(host.onSave).mock.calls[0][0]).toMatchObject({
+    name: '+1 317 555 0122',
+    draft: {
+      phones: ['+1 317 555 0101', '+1 317 555 0122'],
+      methods: {
+        phones: [
+          { value: '+1 317 555 0101', types: ['cell'] },
+          { value: '+1 317 555 0122', types: ['work', 'fax'], preference: 1 },
+        ],
+        emails: [{ value: 'billing@example.org', label: 'Billing' }],
+        urls: [{ value: 'https://example.org', types: ['work'] }],
+      },
+      addresses: [
+        {
+          types: ['work'],
+          street: '110 Example Ave',
+          extendedAddress: 'Suite 201',
+          poBox: 'Box 17',
+          city: 'Fort Wayne',
+        },
+      ],
+    },
+  });
+});
+
+it('retains compound types, Apple labels and preference ranks from a scanned vCard when another row changes', async () => {
+  const host = props({
+    adapter: {
+      capabilities: qrAvailable,
+      scan: async () => ({
+        status: 'captured',
+        kind: 'barcode',
+        value: vcard.replace(
+          'EMAIL:alex@example.com',
+          [
+            'item1.TEL;TYPE=work,voice;PREF=7:+1 317 555 0111',
+            'item1.X-ABLabel:Care team',
+            'TEL;TYPE=video;PREF=3:+1 317 555 0112',
+            'TEL;TYPE=cell:+1 317 555 0113',
+          ].join('\n')
+        ),
+      }),
+    },
+  });
+  render(<ContactImportDialog {...host} />);
+  await scan();
+  tap('Continue to editor');
+  tap('Options for phone number 3');
+  tap('Remove phone number 3');
+  expect(screen.getByRole('textbox', { name: 'Phone number 2' })).toHaveFocus();
+  fireEvent.change(screen.getByRole('textbox', { name: 'Phone number 2' }), {
+    target: { value: '+1 317 555 0114' },
+  });
+  tap('Save contact');
+  await waitFor(() => expect(host.onClose).toHaveBeenCalledWith('saved'));
+  expect(vi.mocked(host.onSave).mock.calls[0][0].draft.methods?.phones).toEqual(
+    [
+      {
+        value: '+1 317 555 0111',
+        types: ['work', 'voice'],
+        label: 'Care team',
+        preference: 7,
+      },
+      { value: '+1 317 555 0114', types: ['video'], preference: 3 },
+    ]
+  );
+});

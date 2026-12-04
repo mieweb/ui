@@ -1,10 +1,17 @@
-import { useId, useState } from 'react';
-import { Button } from '../Button';
+import { useState } from 'react';
 import { Input, inputVariants } from '../Input';
 import { TextAreaPlain } from '../TextAreaPlain';
 import type { ContactDraft } from './contactImport';
 import { MAX_SCAN_DETAILS_BYTES } from './scanDetails';
-import { normalizeContactDraft } from './contactImport';
+import { preferredContactMethodValue } from './contactDraft';
+import { getContactMethods, normalizeContactDraft } from './contactImport';
+import {
+  ContactMethodEditor,
+  contactEditorChannels,
+  focusContactEntry,
+  validateContactEntries,
+  type ContactEntryError,
+} from './ContactMethodEditor';
 import type { ContactImportLabels } from './contactImportLabels';
 import type { ContactDestination, NewContact } from './ContactImportDialog';
 
@@ -15,14 +22,13 @@ const nameParts = [
   'lastName',
   'nameSuffix',
 ] as const;
-const addressParts = [
-  'street',
-  'city',
-  'state',
-  'postalCode',
-  'country',
-] as const;
-const lists = ['phones', 'emails', 'urls'] as const;
+const nameAutocomplete = {
+  namePrefix: 'honorific-prefix',
+  firstName: 'given-name',
+  middleName: 'additional-name',
+  lastName: 'family-name',
+  nameSuffix: 'honorific-suffix',
+} as const;
 const bothKinds = ['person', 'organization'] as const;
 
 export function draftName(draft: ContactDraft) {
@@ -86,7 +92,14 @@ export function ContactDraftEditor({
   disabled,
   onSave,
 }: EditorProps) {
-  const [draft, setDraft] = useState(initial);
+  const [draft, setDraft] = useState<ContactDraft>(() => {
+    if (getContactMethods(initial, 'phones').length) return initial;
+    return {
+      ...initial,
+      methods: { ...initial.methods, phones: [{ types: ['cell'], value: '' }] },
+    };
+  });
+  const [entryError, setEntryError] = useState<ContactEntryError>();
   const allowedKinds = destinations
     ? (destinations.find((item) => item.id === destination)?.kinds ?? [])
     : bothKinds;
@@ -98,9 +111,8 @@ export function ContactDraftEditor({
       : 'person'
   );
   const [invalid, setInvalid] = useState<
-    'invalidDraft' | 'destinationUnavailable' | 'notesTooLong' | 'name'
+    'destinationUnavailable' | 'notesTooLong' | 'name'
   >();
-  const hintId = useId();
   const name =
     kind === 'organization'
       ? (draft.company ?? draftName(draft))
@@ -110,10 +122,10 @@ export function ContactDraftEditor({
     Boolean(
       draft.namePrefix || draft.middleName || draft.lastName || draft.nameSuffix
     );
-  const addresses = draft.addresses ?? [];
 
   function update(fields: Partial<ContactDraft>) {
     setInvalid(undefined);
+    setEntryError(undefined);
     setDraft((current) => ({ ...current, ...fields }));
   }
   function changeName(value: string) {
@@ -133,20 +145,11 @@ export function ContactDraftEditor({
       setInvalid('destinationUnavailable');
       return;
     }
-    // Keep an invalid entry in the editor so the user can repair it before saving.
-    for (const key of lists) {
-      const values = (draft[key] ?? [])
-        .map((value) => value.trim())
-        .filter(Boolean);
-      if (
-        values.length > 8 ||
-        values.some(
-          (value) => !normalizeContactDraft({ [key]: [value] })[key]?.length
-        )
-      ) {
-        setInvalid('invalidDraft');
-        return;
-      }
+    const entry = validateContactEntries(draft);
+    if (entry) {
+      setEntryError(entry);
+      focusContactEntry(formId, entry);
+      return;
     }
     if (
       notes &&
@@ -159,7 +162,10 @@ export function ContactDraftEditor({
     if (kind === 'organization' && !clean.company && name.trim())
       clean.company = name.trim();
     const label =
-      name.trim() || clean.company || clean.phones?.[0] || clean.emails?.[0];
+      name.trim() ||
+      clean.company ||
+      preferredContactMethodValue(getContactMethods(clean, 'phones')) ||
+      preferredContactMethodValue(getContactMethods(clean, 'emails'));
     if (!label) {
       setInvalid('name');
       return;
@@ -177,22 +183,44 @@ export function ContactDraftEditor({
       id={formId}
       aria-label={copy.title}
       className="contact-import__editor"
+      noValidate
       onSubmit={submit}
     >
       <fieldset disabled={disabled} className="contact-import__fields">
-        {destinations && (
-          <ContactDestinationField
-            destinations={destinations}
-            value={destination}
-            label={copy.destination}
-            onChange={(id) => {
-              onDestinationChange(id);
-              const kinds = destinations.find((item) => item.id === id)?.kinds;
-              if (kinds?.length && !kinds.includes(kind)) changeKind(kinds[0]);
-              setInvalid(undefined);
-            }}
-          />
-        )}
+        <div className="contact-import__routing">
+          {destinations && (
+            <ContactDestinationField
+              destinations={destinations}
+              value={destination}
+              label={copy.destination}
+              onChange={(id) => {
+                onDestinationChange(id);
+                const kinds = destinations.find(
+                  (item) => item.id === id
+                )?.kinds;
+                if (kinds?.length && !kinds.includes(kind))
+                  changeKind(kinds[0]);
+                setInvalid(undefined);
+              }}
+            />
+          )}
+          <label className="contact-import__field">
+            <span>{copy.kind}</span>
+            <select
+              className={inputVariants()}
+              value={kind}
+              onChange={(event) =>
+                changeKind(event.target.value as NewContact['kind'])
+              }
+            >
+              {allowedKinds.map((value) => (
+                <option key={value} value={value}>
+                  {copy[value]}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
         {structured ? (
           <div className="contact-import__field">
             <span>{copy.name}</span>
@@ -203,28 +231,13 @@ export function ContactDraftEditor({
         ) : (
           <Input
             label={copy.name}
+            autoComplete={kind === 'person' ? 'name' : 'organization'}
             value={name}
             maxLength={200}
             onChange={(event) => changeName(event.target.value)}
             error={invalid === 'name' ? copy.nameRequired : undefined}
           />
         )}
-        <label className="contact-import__field">
-          <span>{copy.kind}</span>
-          <select
-            className={inputVariants()}
-            value={kind}
-            onChange={(event) =>
-              changeKind(event.target.value as NewContact['kind'])
-            }
-          >
-            {allowedKinds.map((value) => (
-              <option key={value} value={value}>
-                {copy[value]}
-              </option>
-            ))}
-          </select>
-        </label>
         {kind === 'person' && (
           <details
             className="contact-import__name-details"
@@ -236,6 +249,7 @@ export function ContactDraftEditor({
                 <Input
                   key={key}
                   label={copy[key]}
+                  autoComplete={nameAutocomplete[key]}
                   value={draft[key] ?? ''}
                   maxLength={200}
                   onChange={(event) => update({ [key]: event.target.value })}
@@ -244,79 +258,48 @@ export function ContactDraftEditor({
             </div>
           </details>
         )}
-        {kind === 'person' && (
-          <Input
-            label={copy.company}
-            value={draft.company ?? ''}
-            maxLength={200}
-            onChange={(event) => update({ company: event.target.value })}
-          />
-        )}
-        <Input
-          label={copy.jobTitle}
-          value={draft.jobTitle ?? ''}
-          maxLength={200}
-          onChange={(event) => update({ jobTitle: event.target.value })}
-        />
-        <p id={hintId} className="text-muted-foreground text-sm">
-          {copy.listsHint}
-        </p>
-        {lists.map((key) => (
-          <TextAreaPlain
-            key={key}
-            label={copy[key]}
-            rows={2}
-            dir="ltr"
-            autoResize={false}
-            aria-describedby={hintId}
-            value={(draft[key] ?? []).join('\n')}
-            onChange={(event) =>
-              update({ [key]: event.target.value.split('\n') })
-            }
+        {contactEditorChannels.map((field) => (
+          <ContactMethodEditor
+            key={field}
+            field={field}
+            formId={formId}
+            organization={kind === 'organization'}
+            draft={draft}
+            copy={copy}
+            error={entryError}
+            onChange={update}
           />
         ))}
-        {addresses.map((address, index) => (
-          <fieldset className="contact-import__address" key={index}>
-            <legend>
-              {copy.address} {index + 1}
-            </legend>
-            {addressParts.map((key) => (
+        <details
+          className="contact-import__employment"
+          open={
+            Boolean(
+              initial.jobTitle || (kind === 'person' && initial.company)
+            ) || undefined
+          }
+        >
+          <summary>
+            {kind === 'person' ? copy.employment : copy.jobTitle}
+          </summary>
+          <div className="contact-import__fields">
+            {kind === 'person' && (
               <Input
-                key={key}
-                label={copy[key]}
-                maxLength={key === 'street' ? 300 : 100}
-                value={address[key] ?? ''}
-                onChange={(event) =>
-                  update({
-                    addresses: addresses.map((item, i) =>
-                      i === index
-                        ? { ...item, [key]: event.target.value }
-                        : item
-                    ),
-                  })
-                }
+                label={copy.company}
+                autoComplete="organization"
+                value={draft.company ?? ''}
+                maxLength={200}
+                onChange={(event) => update({ company: event.target.value })}
               />
-            ))}
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() =>
-                update({ addresses: addresses.filter((_, i) => i !== index) })
-              }
-            >
-              {copy.removeAddress}
-            </Button>
-          </fieldset>
-        ))}
-        {addresses.length < 8 && (
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => update({ addresses: [...addresses, {}] })}
-          >
-            {copy.addAddress}
-          </Button>
-        )}
+            )}
+            <Input
+              label={copy.jobTitle}
+              autoComplete="organization-title"
+              value={draft.jobTitle ?? ''}
+              maxLength={200}
+              onChange={(event) => update({ jobTitle: event.target.value })}
+            />
+          </div>
+        </details>
         {notes !== undefined && (
           <TextAreaPlain
             label={copy.notes}

@@ -74,6 +74,14 @@ function property(line: string) {
 
 type CardProperty = ReturnType<typeof property>;
 
+function hasUnsupportedEncoding(parameters: CardProperty['parameters']) {
+  return parameters.some(
+    ({ key, value }) =>
+      key === 'ENCODING' ||
+      (key === 'CHARSET' && value.toUpperCase() !== 'UTF-8')
+  );
+}
+
 function readMethodMetadata(
   field: CardProperty,
   labels: ReadonlyMap<string, string>
@@ -115,8 +123,8 @@ function readVCard(input: string): ContactDraft {
   let seenName = false;
   const properties = lines.slice(1, -1).filter(Boolean).map(property);
   const labels = new Map<string, string>();
-  for (const { name, group, raw } of properties) {
-    if (name === 'X-ABLABEL' && group) {
+  for (const { name, group, parameters, raw } of properties) {
+    if (name === 'X-ABLABEL' && group && !hasUnsupportedEncoding(parameters)) {
       const label = plain(raw).replace(/^_\$!<(.+)>!\$_$/u, '$1');
       labels.set(group, label);
     }
@@ -132,14 +140,7 @@ function readVCard(input: string): ContactDraft {
       !['N', 'FN', 'ORG', 'TITLE', 'TEL', 'EMAIL', 'URL', 'ADR'].includes(name)
     )
       continue;
-    if (
-      parameters.some(
-        ({ key, value }) =>
-          key === 'ENCODING' ||
-          (key === 'CHARSET' && value.toUpperCase() !== 'UTF-8')
-      )
-    )
-      throw new Error('scanUnsupported');
+    if (hasUnsupportedEncoding(parameters)) throw new Error('scanUnsupported');
     const value = plain(raw);
     switch (name) {
       case 'FN':

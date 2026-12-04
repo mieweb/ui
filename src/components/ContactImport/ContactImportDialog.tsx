@@ -39,6 +39,7 @@ import {
   type ContactImportLabels,
 } from './contactImportLabels';
 import { formatScanDetails } from './scanDetails';
+import { contactDetailFields } from './contactMethodLabels';
 import { useBrowserContactCapture } from './useBrowserContactCapture';
 
 export interface NewContact {
@@ -551,25 +552,7 @@ function ContactImportSession({
           [copy.name, draftName(screen.draft)],
           [copy.company, screen.draft.company],
           [copy.jobTitle, screen.draft.jobTitle],
-          [copy.phones, screen.draft.phones?.join('\n')],
-          [copy.emails, screen.draft.emails?.join('\n')],
-          [copy.urls, screen.draft.urls?.join('\n')],
-          [
-            copy.address,
-            screen.draft.addresses
-              ?.map((address) =>
-                [
-                  address.street,
-                  address.city,
-                  address.state,
-                  address.postalCode,
-                  address.country,
-                ]
-                  .filter(Boolean)
-                  .join(', ')
-              )
-              .join('\n'),
-          ],
+          ...contactDetailFields(screen.draft, copy),
         ].filter((row): row is [string, string] => !!row[1])
       : [];
   return createPortal(
@@ -657,8 +640,8 @@ function ContactImportSession({
               {screen.unmapped && <p role="status">{copy.noFields}</p>}
               {summary.length > 0 && (
                 <dl className="contact-import__summary">
-                  {summary.map(([label, value]) => (
-                    <div className="contact-import__summary-field" key={label}>
+                  {summary.map(([label, value], index) => (
+                    <div className="contact-import__summary-field" key={index}>
                       <dt>{label}</dt>
                       <dd>
                         <bdi>{value}</bdi>

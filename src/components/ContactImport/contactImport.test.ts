@@ -135,7 +135,8 @@ describe('contact QR suggestions', () => {
     const draft = draftForQr(
       card(
         [
-          'TEL;TYPE=HOME,PREF,fax,HOME;X-OTHER="foo;TYPE=work:ignore":650-555-0148',
+          'item1.X-ABLabel;ENCODING=b:cHJpdmF0ZQ==',
+          'item1.TEL;TYPE=HOME,PREF,fax,HOME;X-OTHER="foo;TYPE=work:ignore":650-555-0148',
           'EMAIL;TYPE="work:voice";PREF=101:ren@example.test',
         ],
         '3.0'

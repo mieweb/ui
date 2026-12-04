@@ -168,6 +168,20 @@ function contactMetadata(
   return metadata;
 }
 
+/** RFC 6350 gives a lower PREF value precedence. Ties retain entry order. */
+export function preferredContactMethodValue(methods: readonly ContactMethod[]) {
+  let preferred: ContactMethod | undefined;
+  for (const method of methods) {
+    if (
+      !preferred ||
+      (method.preference ?? Infinity) < (preferred.preference ?? Infinity)
+    ) {
+      preferred = method;
+    }
+  }
+  return preferred?.value;
+}
+
 function contactAddress(input: unknown): ContactAddress | undefined {
   if (!isRecord(input)) return;
   const address: ContactAddress = {};
