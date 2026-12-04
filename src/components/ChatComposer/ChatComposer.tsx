@@ -490,10 +490,10 @@ const RICH_OMITTED_EXTENSIONS = ['mediaUpload'] as const;
 // ============================================================================
 
 /** The enabled items of a menu, in order, for keyboard navigation. */
-function enabledMenuItems(root: Element | null): HTMLButtonElement[] {
+function enabledMenuItems(root: HTMLElement | null): HTMLButtonElement[] {
   return Array.from(
     root?.querySelectorAll<HTMLButtonElement>(
-      'button[role^="menuitem"]:not(:disabled)'
+      '[role="menuitem"]:not(:disabled)'
     ) ?? []
   );
 }
@@ -763,7 +763,18 @@ export const ChatComposer = React.forwardRef<
       sendMenuTriggerRef.current?.focus();
       return;
     }
-    moveMenuFocus(event, enabledMenuItems(sendMenuRef.current));
+    const items = enabledMenuItems(sendMenuRef.current);
+    if (!items.length) return;
+    const current = items.indexOf(document.activeElement as HTMLButtonElement);
+    const next = {
+      ArrowDown: (current + 1) % items.length,
+      ArrowUp: (current - 1 + items.length) % items.length,
+      Home: 0,
+      End: items.length - 1,
+    }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    items[next].focus();
   };
 
   const isTouchDevice = React.useSyncExternalStore(
@@ -1079,7 +1090,9 @@ export const ChatComposer = React.forwardRef<
       setAddMenuOpen(true);
       return;
     }
-    const menu = (event.target as HTMLElement).closest('[role="menu"]');
+    const menu = (event.target as HTMLElement).closest<HTMLElement>(
+      '[role="menu"]'
+    );
     if (
       !addMenuOpen ||
       !menu ||
