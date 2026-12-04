@@ -105,6 +105,31 @@ describe('ChatComposer capture ribbon', () => {
     expect(addButton(container)).toBeNull();
   });
 
+  it('reaches checked host items with arrow keys in the + menu', async () => {
+    const { container } = renderWithTheme(
+      <ChatComposer
+        onSend={vi.fn()}
+        addMenuItems={[{ id: 'web', label: 'Search the web', checked: true }]}
+      />
+    );
+    fireEvent.keyDown(addButton(container), { key: 'ArrowDown' });
+    const menu = await screen.findByRole('menu');
+    const items = Array.from(
+      menu.querySelectorAll<HTMLElement>('[role^="menuitem"]')
+    );
+    expect(items).toContain(
+      screen.getByRole('menuitemcheckbox', { name: 'Search the web' })
+    );
+    await waitFor(() => expect(items[0]).toHaveFocus());
+    for (const item of items.slice(1)) {
+      fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+      expect(item).toHaveFocus();
+    }
+    fireEvent.keyDown(document.activeElement!, { key: 'Home' });
+    fireEvent.keyDown(document.activeElement!, { key: 'End' });
+    expect(items.at(-1)).toHaveFocus();
+  });
+
   it('reuses the composer file picker, honoring accept and a custom label', async () => {
     const { container } = renderWithTheme(
       <ChatComposer

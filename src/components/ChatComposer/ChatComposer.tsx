@@ -493,7 +493,8 @@ const RICH_OMITTED_EXTENSIONS = ['mediaUpload'] as const;
 function enabledMenuItems(root: HTMLElement | null): HTMLButtonElement[] {
   return Array.from(
     root?.querySelectorAll<HTMLButtonElement>(
-      '[role="menuitem"]:not(:disabled)'
+      // Includes menuitemcheckbox (checked host items) and menuitemradio.
+      '[role^="menuitem"]:not(:disabled)'
     ) ?? []
   );
 }
