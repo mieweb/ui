@@ -182,3 +182,19 @@ test('Arabic review and editor keep the primary action reachable after scrolling
   await save.click();
   await expect(page.getByRole('combobox').first()).toHaveValue('Jordan Ellis');
 });
+
+test('a short desktop canvas lets the keyboard scroll the Add instructions', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 860, height: 400 });
+  await openStory(page, 'records-contact-import--add-contact');
+  const body = chooser(page).getByRole('region', { name: 'Contact details' });
+  await body.focus();
+  await expect(body).toBeFocused();
+  await body.press('End');
+  await expect
+    .poll(() => body.evaluate((node) => node.scrollTop))
+    .toBeGreaterThan(0);
+  await injectAxe(page);
+  await checkA11y(page, '[role="dialog"]');
+});

@@ -477,7 +477,12 @@ function ContactImportSession({
             {screen.stage === 'review' ? copy.review : (title ?? copy.title)}
           </ModalTitle>
         </ModalHeader>
-        <ModalBody className="contact-import__body">
+        <ModalBody
+          className="contact-import__body"
+          role="region"
+          aria-label={copy.contactDetails}
+          tabIndex={0}
+        >
           {screen.stage === 'choose' && (
             <div className="contact-import__intro">
               {captureHint && <p>{captureHint}</p>}

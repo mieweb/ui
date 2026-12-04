@@ -1,5 +1,6 @@
 const english = {
   title: 'Add contact',
+  contactDetails: 'Contact details',
   review: 'Review scan',
   manual: 'Enter manually',
   manualHint: 'Start with an editable contact.',
@@ -90,6 +91,7 @@ const english = {
 
 const arabic: typeof english = {
   title: 'إضافة جهة اتصال',
+  contactDetails: 'تفاصيل جهة الاتصال',
   review: 'مراجعة المسح',
   manual: 'إدخال يدوي',
   manualHint: 'ابدأ بجهة اتصال يمكنك تعديلها.',
