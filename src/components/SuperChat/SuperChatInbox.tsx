@@ -89,6 +89,11 @@ export interface SuperChatInboxProps {
    */
   toolCallGroup?: SuperChatProps['toolCallGroup'];
   /**
+   * Host controls under each message in the active panel (see
+   * {@link SuperChatProps.renderMessageFooter}).
+   */
+  renderMessageFooter?: SuperChatProps['renderMessageFooter'];
+  /**
    * File categories the composer accepts for paste, drag-and-drop, and the
    * file picker in the `+` → “Attach files” menu.
    * Defaults to `['image', 'video', 'audio', 'pdf']`.
@@ -209,6 +214,7 @@ export function SuperChatInbox({
   composerRef,
   onDraftChange,
   toolCallGroup,
+  renderMessageFooter,
   acceptedFileTypes,
   attachmentDataUrls,
   maxFileSize,
@@ -385,6 +391,7 @@ export function SuperChatInbox({
           composerRef={composerRef}
           onDraftChange={onDraftChange}
           toolCallGroup={toolCallGroup}
+          renderMessageFooter={renderMessageFooter}
           acceptedFileTypes={acceptedFileTypes}
           attachmentDataUrls={attachmentDataUrls}
           maxFileSize={maxFileSize}
