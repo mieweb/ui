@@ -2,7 +2,7 @@
 
 /**
  * RichEditor with a docked capture ribbon: Record screen, Capture image,
- * Capture screen (still), Attach file, Scan document — every capture lands
+ * Capture screen (still), Attach files, Scan document — every capture lands
  * in the document as an image/video node at the cursor, through
  * `RichEditorHandle.insertFiles` and the editor's `mediaUpload` pipeline.
  * Promoted from the ChatComposer Action Ribbon POC (mieweb/ui#733, epic

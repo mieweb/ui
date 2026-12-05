@@ -413,7 +413,7 @@ test.describe('Visual Regression Tests - Core Components', () => {
   // node in the live Kerebron document → serialized markdown. Complements the
   // unit tests, which mock the editor because tree-sitter WASM can't run in
   // jsdom.
-  test('RichMediaCaptureEditor - Attach file round-trips into markdown via uploadHandler', async ({
+  test('RichMediaCaptureEditor - Attach files round-trips into markdown via uploadHandler', async ({
     page,
   }) => {
     await gotoStory(
@@ -423,7 +423,7 @@ test.describe('Visual Regression Tests - Core Components', () => {
     // Insertion happens at the caret, exactly like paste — put it in the
     // paragraph (markdown headings cannot carry images through serialization).
     await placeCaretInParagraph(page, 'Attach evidence below.');
-    // The unrestricted hidden input backs "Attach file" (the other is
+    // The unrestricted hidden input backs "Attach files" (the other is
     // accept="image/*" for Capture image).
     await page.locator('input[type="file"]:not([accept])').setInputFiles({
       name: 'note-photo.png',

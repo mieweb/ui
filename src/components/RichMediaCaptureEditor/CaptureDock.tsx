@@ -78,10 +78,14 @@ export interface CaptureDockProps extends MediaCaptureOptions {
   ribbonClassName?: string;
   /**
    * The editor surface the ribbon docks onto. By default the ribbon sits
-   * above it as a tab; pass a function to place the ribbon yourself (it
-   * receives `null` while the dock is locked).
+   * above it as a tab; pass a function to place the ribbon yourself. It
+   * receives the ribbon (`null` while the dock is locked) and the available
+   * captures (empty while locked), so a host that hides the ribbon can list
+   * the same actions in its own menu, as ChatComposer's `+` menu does.
    */
-  children: React.ReactNode | ((ribbon: React.ReactNode) => React.ReactNode);
+  children:
+    | React.ReactNode
+    | ((ribbon: React.ReactNode, captures: CaptureAction[]) => React.ReactNode);
 }
 
 export function CaptureDock({
@@ -212,7 +216,9 @@ export function CaptureDock({
     <div>
       {typeof children !== 'function' && ribbon}
       <div ref={surfaceRef} className="relative">
-        {typeof children === 'function' ? children(ribbon) : children}
+        {typeof children === 'function'
+          ? children(ribbon, locked ? [] : visible)
+          : children}
         {annotateEnabled &&
           target &&
           overlay &&

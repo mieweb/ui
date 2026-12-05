@@ -51,7 +51,7 @@ const meta: Meta<typeof RichMediaCaptureEditor> = {
       description: {
         component: `### What it's for
 
-**[RichEditor](?path=/docs/editors-richeditor--docs) with a docked capture ribbon.** The ribbon offers **Record screen** (a video clip via \`getDisplayMedia\` and \`MediaRecorder\`; there is no Record audio, because the document has no audio node), **Capture image** (camera / photo picker), **Capture screen** (a still screenshot via \`getDisplayMedia\`), **Attach file** and **Scan document** (the native iOS/Android document camera through a Capacitor/Cordova plugin, or a \`scanDocument\` adapter) — and every capture lands **in the document as an image/video node at the cursor**, through \`RichEditorHandle.insertFiles\` and the editor's \`mediaUpload\` pipeline. Hosts append their own actions via \`extraCaptures\`; captures a runtime cannot perform (screen capture in WebViews, document scan on the plain web) are hidden, each action's \`available\` flag. All other props are \`RichEditorProps\`, forwarded as-is; the ref is a \`RichEditorHandle\`.
+**[RichEditor](?path=/docs/editors-richeditor--docs) with a docked capture ribbon.** The ribbon offers **Record screen** (a video clip via \`getDisplayMedia\` and \`MediaRecorder\`; there is no Record audio, because the document has no audio node), **Capture image** (camera / photo picker), **Capture screen** (a still screenshot via \`getDisplayMedia\`), **Attach files** and **Scan document** (the native iOS/Android document camera through a Capacitor/Cordova plugin, or a \`scanDocument\` adapter) — and every capture lands **in the document as an image/video node at the cursor**, through \`RichEditorHandle.insertFiles\` and the editor's \`mediaUpload\` pipeline. Hosts append their own actions via \`extraCaptures\`; captures a runtime cannot perform (screen capture in WebViews, document scan on the plain web) are hidden, each action's \`available\` flag. All other props are \`RichEditorProps\`, forwarded as-is; the ref is a \`RichEditorHandle\`.
 
 The ribbon shares capture controls with [ChatComposer](?path=/docs/chat-chatcomposer--docs), but targets a persistent rich document (mieweb/ui#733). **The component name is a working name pending stakeholder sign-off.**
 
@@ -93,11 +93,11 @@ const editorRef = useRef<RichEditorHandle>(null);
 | --- | --- | --- | --- |
 | Capture image | \`<input type="file" accept="image/*">\` | yes | yes (native photo picker / camera sheet) |
 | Capture screen (still) | \`getDisplayMedia\` | desktop | hidden (WebViews lack it) |
-| Attach file | \`<input type="file">\` | yes | yes |
+| Attach files | \`<input type="file">\` | yes | yes |
 | Scan document | native document camera plugin | hidden | \`capacitor-document-scanner\` / \`cordova-plugin-document-scanner\`, auto-detected; or pass \`scanDocument\` |
 | Custom | host \`extraCaptures\` | — | — |
 
-Files that cannot land as an image/video node (a PDF through Attach file, an oversize image) are skipped and announced in the status line, never thrown.
+Files that cannot land as an image/video node (a PDF through Attach files, an oversize image) are skipped and announced in the status line, never thrown.
 
 ### Annotating images
 

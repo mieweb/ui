@@ -46,7 +46,7 @@ describe('RichMediaCaptureEditor', () => {
       screen.getByRole('button', { name: 'Capture image' })
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: 'Attach file' })
+      screen.getByRole('button', { name: 'Attach files' })
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Capture screen' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Scan document' })).toBeNull();
@@ -59,7 +59,7 @@ describe('RichMediaCaptureEditor', () => {
       expect(
         screen.queryByRole('button', { name: 'Capture image' })
       ).toBeNull();
-      expect(screen.queryByRole('button', { name: 'Attach file' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Attach files' })).toBeNull();
     }
   );
 

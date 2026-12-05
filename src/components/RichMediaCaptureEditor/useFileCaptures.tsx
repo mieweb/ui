@@ -2,7 +2,7 @@
 
 /**
  * The four standard file captures — Capture image, Capture screen (still),
- * Attach file, Scan document — plus the hidden file inputs they drive.
+ * Attach files, Scan document — plus the hidden file inputs they drive.
  * Shared by CaptureDock and ChatComposer's capture ribbon (mieweb/ui#733).
  * Record audio/screen live in useRecordingCaptures: each caller decides
  * which recordings its destination can accept (a document has no audio
@@ -150,7 +150,7 @@ export function useFileCaptures({
     },
     {
       id: 'file',
-      label: m('Attach file'),
+      label: m('Attach files'),
       icon: <FileGlyph className={iconClass} aria-hidden="true" />,
       run: () => {
         const isCurrent = getCaptureGuard('file');
