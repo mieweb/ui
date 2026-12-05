@@ -10,7 +10,8 @@
  * `@kerebron/extension-yjs`, `yjs` and `y-protocols` remain truly optional
  * peers — plain-mode consumers never load them.
  */
-import type { EditorKit } from '@kerebron/editor';
+import type { EditorKit, Node as KerebronNode } from '@kerebron/editor';
+import type { Command } from '@kerebron/editor/commands';
 import type { NodeSpec } from 'prosemirror-model';
 import { AdvancedEditorKit } from '@kerebron/editor-kits/AdvancedEditorKit';
 import {
@@ -160,6 +161,53 @@ function fixShortcodeRoundTrip(extensions: unknown[]): void {
 }
 
 /**
+ * Make Shift+Enter a line break.
+ *
+ * The stock `br` node binds Shift+Enter (macOS only; Ctrl+Enter elsewhere) to
+ * `setHardBreak`, which only runs `exitCode` — leaving a code block — so in a
+ * paragraph the keypress does nothing. Keep the code-block exit and otherwise
+ * insert a hard break, with Shift+Enter bound on every platform. Patched on
+ * the kit's own instance for the same reason as {@link fixShortcodeRoundTrip}.
+ */
+function fixHardBreak(extensions: unknown[]): void {
+  for (const item of extensions) {
+    if (!item || typeof item !== 'object') continue; // name-only requires
+    const extension = item as Partial<KerebronNode> & {
+      name?: unknown;
+      requires?: unknown;
+    };
+    if (
+      extension.name === 'br' &&
+      typeof extension.getCommandFactories === 'function' &&
+      typeof extension.getKeyboardShortcuts === 'function'
+    ) {
+      const stockFactories = extension.getCommandFactories.bind(extension);
+      const stockShortcuts = extension.getKeyboardShortcuts.bind(extension);
+      extension.getCommandFactories = (editor, type) => {
+        const factories = stockFactories(editor, type);
+        const exitCode = factories.setHardBreak?.();
+        const setHardBreak: Command = function (state, dispatch, view) {
+          if (exitCode?.call(this, state, dispatch, view)) return true;
+          dispatch?.(
+            state.tr.replaceSelectionWith(type.create()).scrollIntoView()
+          );
+          return true;
+        };
+        return { ...factories, setHardBreak: () => setHardBreak };
+      };
+      extension.getKeyboardShortcuts = (editor) => ({
+        ...stockShortcuts(editor),
+        'Shift-Enter': 'setHardBreak',
+      });
+      return;
+    }
+    if (Array.isArray(extension.requires)) {
+      fixHardBreak(extension.requires);
+    }
+  }
+}
+
+/**
  * Remove extensions by name, wherever they sit: extensions nest (e.g.
  * `ExtensionBasicEditor.requires` carries the BasicEditorKit node instances),
  * so the walk descends `requires` arrays and filters each level in place.
@@ -234,6 +282,7 @@ class SafeAdvancedEditorKit implements EditorKit {
       extensions.push(new ExtensionMediaUpload(this.mediaUpload));
     }
     fixShortcodeRoundTrip(extensions);
+    fixHardBreak(extensions);
     return extensions;
   }
 }

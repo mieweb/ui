@@ -14,6 +14,13 @@ import {
 } from './storyData';
 import { fullHeightChat } from '../../../.storybook/full-height';
 
+// AIChat leaves attachments off by default (hosts must handle the File[]
+// passed to onSendMessage). The stories opt in so the composer shows the same
+// capture menu as SuperChat.
+const mediaComposerProps = { allowAttachments: true };
+const logSend = (msg: string, files?: File[]) =>
+  console.log('Send:', msg, files ?? []);
+
 // ============================================================================
 // AI Chat Stories
 // ============================================================================
@@ -29,7 +36,7 @@ const meta: Meta<typeof AIChat> = {
       description: {
         component: `### What it's for
 
-**A controlled, single-assistant chat surface: thread + composer + suggestion chips, with the host owning every message.** \`AIChat\` takes \`messages: AIMessage[]\` (or a \`session\`), renders one \`AIMessageDisplay\` per message inside a scrolling \`data-slot="ai-chat-messages"\` region that pins to the newest message while the reader is at the bottom (scrolling up preserves the position and shows a floating \u2193 jump-to-bottom button \u2014 see the Streaming Response story), and renders the standardized \`ChatComposer\` (attachments off, 1600-char cap, \`aria-label="Message"\`) as its input. Anatomy: a **header** (\`title\`, default "AI Assistant"; a red **Stop** button while \`isGenerating && onCancel\`; icon buttons for \`onClear\` and \`onClose\`; hide it with \`showHeader={false}\`), the **thread** (empty state "How can I help you today?" with \`suggestions\` chips; \`showTimestamps\`), a **suggestions row** above the composer once the thread is non-empty and not generating, and the **composer** (\`inputPlaceholder\`; \`composerProps\` passes \`ChatComposerProps\` through — legacy \`MessageComposerProps\` keys such as \`showAttachmentPicker\` and \`inputTrailing\` are still accepted and mapped; \`talkToText\` adds a \`RecordButton\` in the composer's mic slot wired to \`onRecordingStart\` / \`onRecordingComplete(blob, duration)\`). Suggestions are \`{ id, label, prompt, icon }\`; \`icon\` maps to a built-in glyph set (\`patient\`, \`search\`, \`appointment\`, \`document\`, \`help\`, \`default\`); selecting one calls \`onSuggestedAction\` or, if absent, \`onSendMessage(prompt)\`. \`renderTextContent(text, { messageId, streaming, role })\`, \`renderCustomContent(data, { messageId, streaming, role })\` and \`renderMessageFooter(message)\` are threaded to every message, and \`toolCallGroup\` opts every message into grouped tool calls (\`MCPToolCallGroup\`). Also exported: \`SuggestedActions\`, and the wrappers \`AIChatModal\` (\`open\`, \`onOpenChange\`, \`position\` \`bottom-right\` | \`bottom-left\` | \`center\`, \`width\`, \`height\`), \`AIChatTrigger\` and \`FloatingAIChat\` (trigger + modal, controlled or \`defaultOpen\`), which forward every \`AIChat\` prop. Variants: \`variant\` \`default\` | \`embedded\` | \`floating\`; \`size\` \`sm\`…\`full\`; \`height\`.
+**A controlled, single-assistant chat surface: thread + composer + suggestion chips, with the host owning every message.** \`AIChat\` takes \`messages: AIMessage[]\` (or a \`session\`), renders one \`AIMessageDisplay\` per message inside a scrolling \`data-slot="ai-chat-messages"\` region that pins to the newest message while the reader is at the bottom (scrolling up preserves the position and shows a floating \u2193 jump-to-bottom button \u2014 see the Streaming Response story), and renders the standardized \`ChatComposer\` (attachments off by default, 1600-char cap, \`aria-label="Message"\`; these stories pass \`composerProps={{ allowAttachments: true }}\` to show the same media capture menu as SuperChat) as its input. Anatomy: a **header** (\`title\`, default "AI Assistant"; a red **Stop** button while \`isGenerating && onCancel\`; icon buttons for \`onClear\` and \`onClose\`; hide it with \`showHeader={false}\`), the **thread** (empty state "How can I help you today?" with \`suggestions\` chips; \`showTimestamps\`), a **suggestions row** above the composer once the thread is non-empty and not generating, and the **composer** (\`inputPlaceholder\`; \`composerProps\` passes \`ChatComposerProps\` through — legacy \`MessageComposerProps\` keys such as \`showAttachmentPicker\` and \`inputTrailing\` are still accepted and mapped; \`talkToText\` adds a \`RecordButton\` in the composer's mic slot wired to \`onRecordingStart\` / \`onRecordingComplete(blob, duration)\`). Suggestions are \`{ id, label, prompt, icon }\`; \`icon\` maps to a built-in glyph set (\`patient\`, \`search\`, \`appointment\`, \`document\`, \`help\`, \`default\`); selecting one calls \`onSuggestedAction\` or, if absent, \`onSendMessage(prompt)\`. \`renderTextContent(text, { messageId, streaming, role })\`, \`renderCustomContent(data, { messageId, streaming, role })\` and \`renderMessageFooter(message)\` are threaded to every message, and \`toolCallGroup\` opts every message into grouped tool calls (\`MCPToolCallGroup\`). Also exported: \`SuggestedActions\`, and the wrappers \`AIChatModal\` (\`open\`, \`onOpenChange\`, \`position\` \`bottom-right\` | \`bottom-left\` | \`center\`, \`width\`, \`height\`), \`AIChatTrigger\` and \`FloatingAIChat\` (trigger + modal, controlled or \`defaultOpen\`), which forward every \`AIChat\` prop. Variants: \`variant\` \`default\` | \`embedded\` | \`floating\`; \`size\` \`sm\`…\`full\`; \`height\`.
 
 ### Use it when
 
@@ -232,6 +239,7 @@ async function send(text: string) {
     messages: sampleMessages,
     suggestions: suggestedActions,
     userName: 'Dr. Jane',
+    composerProps: mediaComposerProps,
   },
 };
 
@@ -254,7 +262,8 @@ export const EmptyChat: Story = {
       messages={[]}
       suggestions={suggestedActions}
       height="100%"
-      onSendMessage={(msg) => console.log('Send:', msg)}
+      composerProps={mediaComposerProps}
+      onSendMessage={logSend}
     />
   ),
 };
@@ -269,7 +278,8 @@ export const ChatWithMessages: Story = {
       suggestions={suggestedActions}
       height="100%"
       userName="Dr. Jane"
-      onSendMessage={(msg) => console.log('Send:', msg)}
+      composerProps={mediaComposerProps}
+      onSendMessage={logSend}
       onResourceClick={(link) => console.log('Link clicked:', link)}
       onClear={() => console.log('Clear chat')}
     />
@@ -296,7 +306,8 @@ export const GeneratingResponse: Story = {
         messages={messages}
         isGenerating={true}
         height="100%"
-        onSendMessage={(msg) => console.log('Send:', msg)}
+        composerProps={mediaComposerProps}
+        onSendMessage={logSend}
         onCancel={() => console.log('Cancel generation')}
       />
     );
@@ -315,6 +326,8 @@ export const GeneratingResponse: Story = {
 
 function StreamingChat() {
   const { messages, isGenerating, sendMessage } = useStreamingChatDemo();
+  // No attachments: the shared demo driver sends text only, so a staged file
+  // would be cleared without appearing in the thread.
   return (
     <AIChat
       messages={messages}
@@ -374,7 +387,8 @@ export const TalkToText: Story = {
       suggestions={suggestedActions}
       height="100%"
       talkToText
-      onSendMessage={(msg) => console.log('Send:', msg)}
+      composerProps={mediaComposerProps}
+      onSendMessage={logSend}
       onRecordingComplete={(blob, duration) =>
         console.log('Recording complete:', { size: blob.size, duration })
       }
@@ -436,7 +450,8 @@ export const FloatingChatComplete: StoryObj<typeof FloatingAIChat> = {
         suggestions={suggestedActions}
         userName="Dr. Jane"
         pulse={true}
-        onSendMessage={(msg) => console.log('Send:', msg)}
+        composerProps={mediaComposerProps}
+        onSendMessage={logSend}
         onResourceClick={(link) => console.log('Link clicked:', link)}
         onClear={() => console.log('Clear chat')}
       />

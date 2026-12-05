@@ -431,6 +431,8 @@ export const Playground: Story = {
     readOnly: false,
     trustedContent: false,
   },
+  // Agents reply to @mentions, which run only in the textarea input.
+  parameters: { composerEditor: 'plain' },
   render: (args) => (
     <InteractivePanel
       {...args}

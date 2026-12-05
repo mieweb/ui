@@ -9,6 +9,7 @@ import * as React from 'react';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { renderWithTheme } from '../../test/test-utils';
 import { ChatComposer, type ChatComposerHandle } from './ChatComposer';
+import { ChatComposerEditorDefault } from './editorDefault';
 import type {
   RichEditorHandle,
   RichEditorProps,
@@ -290,6 +291,68 @@ describe('ChatComposer rich input', () => {
     expect(onSend.mock.calls[0][0]).toMatchObject({ content: 'hello' });
   });
 
+  it('shows and hides the formatting toolbar from the + menu', async () => {
+    const { container } = await renderRich();
+    const field = container.querySelector<HTMLElement>(
+      '[data-slot="chat-composer-rich-input"]'
+    )!;
+    const toolbar = container.querySelector<HTMLElement>(
+      '[data-slot="chat-composer-rich-toolbar"]'
+    )!;
+    const addButton = container.querySelector<HTMLElement>(
+      '[data-slot="chat-composer-add-button"]'
+    )!;
+    // Kerebron mounts its toolbar and overflow popup inside the editor.
+    const menu = document.createElement('div');
+    menu.className = 'kb-custom-menu';
+    const overflow = document.createElement('div');
+    overflow.className = 'kb-custom-menu__overflow-menu';
+    field.append(menu, overflow);
+    expect(toolbar).not.toBeVisible();
+
+    fireEvent.click(addButton);
+    fireEvent.click(
+      await screen.findByRole('menuitem', { name: 'Show formatting toolbar' })
+    );
+    // Moved up to its own row; the input stays where it was.
+    expect(toolbar).toBeVisible();
+    expect(menu.parentElement).toBe(toolbar);
+    expect(overflow.parentElement).toBe(toolbar);
+    await waitFor(() => expect(editor.focus).toHaveBeenCalled());
+
+    fireEvent.click(addButton);
+    fireEvent.click(
+      await screen.findByRole('menuitem', { name: 'Hide formatting toolbar' })
+    );
+    expect(toolbar).not.toBeVisible();
+  });
+
+  it('moves the formatting toolbar in when the editor mounts it after it was shown', async () => {
+    const { container } = await renderRich();
+    const field = container.querySelector<HTMLElement>(
+      '[data-slot="chat-composer-rich-input"]'
+    )!;
+    const toolbar = container.querySelector<HTMLElement>(
+      '[data-slot="chat-composer-rich-toolbar"]'
+    )!;
+    fireEvent.click(
+      container.querySelector<HTMLElement>(
+        '[data-slot="chat-composer-add-button"]'
+      )!
+    );
+    fireEvent.click(
+      await screen.findByRole('menuitem', { name: 'Show formatting toolbar' })
+    );
+    expect(toolbar).toBeVisible();
+
+    // Kerebron's setup finishes only now.
+    const menu = document.createElement('div');
+    menu.className = 'kb-custom-menu';
+    field.append(menu);
+
+    await waitFor(() => expect(menu.parentElement).toBe(toolbar));
+  });
+
   describe('attachments changed while the draft is read', () => {
     function holdRead() {
       let release = () => {};
@@ -417,5 +480,52 @@ describe('ChatComposer rich input', () => {
     editor.focus.mockClear();
     fireEvent.click(screen.getByRole('button', { name: 'Retry clip.mp4' }));
     expect(editor.focus).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the placeholder over an empty editor, hidden from assistive tech', async () => {
+    const { container, rerender } = await renderRich({
+      placeholder: 'Say hi',
+      value: '',
+      onValueChange: vi.fn(),
+    });
+    const overlay = () =>
+      container.querySelector('[data-slot="chat-composer-rich-placeholder"]');
+    expect(overlay()).toHaveTextContent('Say hi');
+    expect(overlay()).toHaveAttribute('aria-hidden', 'true');
+    rerender(
+      <ChatComposer
+        editor="rich"
+        onSend={vi.fn()}
+        placeholder="Say hi"
+        value="Hello"
+        onValueChange={vi.fn()}
+      />
+    );
+    expect(overlay()).toBeNull();
+  });
+});
+
+describe('ChatComposer editor default', () => {
+  const richInput = (container: HTMLElement) =>
+    container.querySelector('[data-slot="chat-composer-rich-input"]');
+
+  it('is plain without a provider', () => {
+    const { container } = renderWithTheme(<ChatComposer onSend={vi.fn()} />);
+    expect(richInput(container)).toBeNull();
+  });
+
+  it('follows the Storybook provider, and an explicit editor prop wins', () => {
+    const { container, rerender } = renderWithTheme(
+      <ChatComposerEditorDefault.Provider value="rich">
+        <ChatComposer onSend={vi.fn()} />
+      </ChatComposerEditorDefault.Provider>
+    );
+    expect(richInput(container)).toBeInTheDocument();
+    rerender(
+      <ChatComposerEditorDefault.Provider value="rich">
+        <ChatComposer editor="plain" onSend={vi.fn()} />
+      </ChatComposerEditorDefault.Provider>
+    );
+    expect(richInput(container)).toBeNull();
   });
 });

@@ -740,6 +740,47 @@ describe('SuperChat', () => {
     );
   });
 
+  it('discards a pending capture when switching conversations', async () => {
+    let finish!: (files: File[]) => void;
+    const scanDocument = () =>
+      new Promise<File[]>((resolve) => {
+        finish = resolve;
+      });
+    const uploadAttachment = vi.fn(async () => ({ id: 'scan' }));
+    const composerProps = {
+      captureRibbon: {
+        defaultMode: 'docked',
+        actions: ['document'],
+        scanDocument,
+      },
+      uploadAttachment,
+    } as const;
+    const { fireEvent } = await import('@testing-library/react');
+    const { rerender } = render(
+      <SuperChat
+        conversation={conversation}
+        currentParticipantId="u1"
+        composerProps={composerProps}
+      />
+    );
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Scan document' })
+    );
+    rerender(
+      <SuperChat
+        conversation={{ ...conversation, id: 'another' }}
+        currentParticipantId="u1"
+        composerProps={composerProps}
+      />
+    );
+    await act(async () =>
+      finish([new File(['scan'], 'late.jpg', { type: 'image/jpeg' })])
+    );
+    expect(uploadAttachment).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText('Remove late.jpg')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Scan document' })).toBeVisible();
+  });
+
   it('restores uploaded attachments without re-uploading when onMessageSent rejects', async () => {
     const onMessageSent = vi.fn(() => Promise.reject(new Error('down')));
     const upload = vi.fn(async () => ({ id: 'v1' }));
