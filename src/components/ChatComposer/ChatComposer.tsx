@@ -1464,7 +1464,7 @@ export const ChatComposer = React.forwardRef<
         <div
           data-slot="chat-composer-reply-preview"
           className={cn(
-            'flex items-center gap-2 rounded-t-2xl px-4 py-2',
+            'flex items-center gap-2 rounded-t-lg px-4 py-2',
             'bg-neutral-50 dark:bg-neutral-800/50',
             'border-b border-neutral-200 dark:border-neutral-700',
             'border-s-primary-500 border-s-4'
@@ -2004,7 +2004,7 @@ export const ChatComposer = React.forwardRef<
       data-slot="chat-composer-card"
       onMouseDown={focusInputFromCard}
       className={cn(
-        'cursor-text rounded-2xl border border-neutral-200 bg-white shadow-sm',
+        'cursor-text rounded-lg border border-neutral-200 bg-white shadow-sm',
         'dark:border-[#2e2e30] dark:bg-[#1c1c1e]'
       )}
     >
@@ -2012,7 +2012,7 @@ export const ChatComposer = React.forwardRef<
         <div ref={ribbonRef}>
           <CaptureRibbon
             data-slot="chat-composer-capture-ribbon"
-            className="mx-0 mb-0 rounded-t-2xl border-0 border-b"
+            className="mx-0 mb-0 rounded-t-lg border-0 border-b"
             captures={capture.actions}
             onMouseDown={keepInputFocus}
             onUndock={() => changeCaptureDock(false)}

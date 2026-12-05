@@ -616,8 +616,8 @@
 [data-slot='chat-composer-card']
   > [data-slot='chat-composer-rich-toolbar']:first-child
   .kb-custom-menu {
-  border-start-start-radius: calc(1rem - 1px);
-  border-start-end-radius: calc(1rem - 1px);
+  border-start-start-radius: calc(0.5rem - 1px);
+  border-start-end-radius: calc(0.5rem - 1px);
 }
 [data-slot='chat-composer-rich-input'] .ProseMirror {
   min-height: 1.5rem;
