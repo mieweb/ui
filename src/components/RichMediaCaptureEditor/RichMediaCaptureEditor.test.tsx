@@ -93,6 +93,20 @@ describe('RichMediaCaptureEditor', () => {
     );
   });
 
+  it('drops files picked after the editor was locked and unlocked', async () => {
+    const { container, rerender } = renderWithTheme(<RichMediaCaptureEditor />);
+    const fileInput =
+      container.querySelectorAll<HTMLInputElement>('input[type="file"]')[1];
+    fireEvent.click(screen.getByRole('button', { name: 'Attach files' }));
+
+    rerender(<RichMediaCaptureEditor disabled />);
+    rerender(<RichMediaCaptureEditor />);
+    fireEvent.change(fileInput, { target: { files: [png()] } });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(insertFiles).not.toHaveBeenCalled();
+  });
+
   it('runs a provided document scanner and reports the page count', async () => {
     const page = png();
     renderWithTheme(

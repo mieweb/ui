@@ -67,6 +67,7 @@ export function useFileCaptures({
   const imageInputRef = React.useRef<HTMLInputElement>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const imageGuard = React.useRef<() => boolean>(null);
+  const fileGuard = React.useRef<() => boolean>(null);
   // Capabilities are detected after hydration: reading `navigator` in the
   // initial render would make server and client markup disagree (the server
   // sees no getDisplayMedia, a desktop browser does).
@@ -112,6 +113,15 @@ export function useFileCaptures({
     if (files.length && (isCurrent?.() ?? true)) onFiles(files, m('Attached'));
   };
 
+  // Consume the guard stored when the input's capture opened the picker.
+  const stageGuarded =
+    (guardRef: React.RefObject<(() => boolean) | null>) =>
+    (event: React.ChangeEvent<HTMLInputElement>) => {
+      const guard = guardRef.current ?? undefined;
+      guardRef.current = null;
+      stageFiles(event, guard);
+    };
+
   const captures: CaptureAction[] = [
     {
       id: 'image',
@@ -156,7 +166,10 @@ export function useFileCaptures({
         const isCurrent = getCaptureGuard('file');
         if (!isCurrent()) return;
         if (openFilePicker) openFilePicker(isCurrent);
-        else fileInputRef.current?.click();
+        else {
+          fileGuard.current = isCurrent;
+          fileInputRef.current?.click();
+        }
       },
     },
     {
@@ -187,11 +200,7 @@ export function useFileCaptures({
         accept="image/*"
         multiple
         hidden
-        onChange={(event) => {
-          const guard = imageGuard.current ?? undefined;
-          imageGuard.current = null;
-          stageFiles(event, guard);
-        }}
+        onChange={stageGuarded(imageGuard)}
       />
       {!openFilePicker && (
         <input
@@ -199,7 +208,7 @@ export function useFileCaptures({
           type="file"
           multiple
           hidden
-          onChange={(event) => stageFiles(event)}
+          onChange={stageGuarded(fileGuard)}
         />
       )}
     </>
