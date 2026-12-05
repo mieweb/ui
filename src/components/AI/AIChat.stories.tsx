@@ -326,13 +326,14 @@ export const GeneratingResponse: Story = {
 
 function StreamingChat() {
   const { messages, isGenerating, sendMessage } = useStreamingChatDemo();
+  // No attachments: the shared demo driver sends text only, so a staged file
+  // would be cleared without appearing in the thread.
   return (
     <AIChat
       messages={messages}
       isGenerating={isGenerating}
       height="100%"
       userName="Dr. Jane"
-      composerProps={mediaComposerProps}
       onSendMessage={sendMessage}
     />
   );

@@ -327,6 +327,32 @@ describe('ChatComposer rich input', () => {
     expect(toolbar).not.toBeVisible();
   });
 
+  it('moves the formatting toolbar in when the editor mounts it after it was shown', async () => {
+    const { container } = await renderRich();
+    const field = container.querySelector<HTMLElement>(
+      '[data-slot="chat-composer-rich-input"]'
+    )!;
+    const toolbar = container.querySelector<HTMLElement>(
+      '[data-slot="chat-composer-rich-toolbar"]'
+    )!;
+    fireEvent.click(
+      container.querySelector<HTMLElement>(
+        '[data-slot="chat-composer-add-button"]'
+      )!
+    );
+    fireEvent.click(
+      await screen.findByRole('menuitem', { name: 'Show formatting toolbar' })
+    );
+    expect(toolbar).toBeVisible();
+
+    // Kerebron's setup finishes only now.
+    const menu = document.createElement('div');
+    menu.className = 'kb-custom-menu';
+    field.append(menu);
+
+    await waitFor(() => expect(menu.parentElement).toBe(toolbar));
+  });
+
   describe('attachments changed while the draft is read', () => {
     function holdRead() {
       let release = () => {};

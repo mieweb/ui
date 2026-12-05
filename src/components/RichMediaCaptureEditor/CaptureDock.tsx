@@ -170,7 +170,23 @@ export function CaptureDock({
     );
   };
 
+  // Locking or unmounting ends every pending capture, so one still awaiting
+  // `confirmScreenCapture` never opens the browser's sharing prompt, even if
+  // the editor unlocks before the confirmation resolves.
+  const generation = React.useRef(0);
+  React.useLayoutEffect(
+    () => () => {
+      generation.current += 1;
+    },
+    [locked]
+  );
+  const getCaptureGuard = () => {
+    const startedIn = generation.current;
+    return () => startedIn === generation.current;
+  };
+
   const { captures, inputs, support } = useFileCaptures({
+    getCaptureGuard,
     onFiles: (files, message) => {
       void insert(files, message).catch(() =>
         setStatus(m('Attachment failed'))
@@ -183,6 +199,7 @@ export function CaptureDock({
 
   const { recordings, cancelScreen } = useRecordingCaptures({
     support,
+    getCaptureGuard,
     onFile: (file) => {
       void insert([file], m('Attached')).catch(() =>
         setStatus(m('Attachment failed'))

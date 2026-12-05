@@ -608,6 +608,14 @@
 [data-slot='chat-composer-rich-input'] .kb-custom-menu__overflow-menu {
   display: none;
 }
+/* The moved toolbar leaves RichEditor's isolated root; the card takes over
+ * as its stacking boundary, so Kerebron's z-index: 1000 toolbar and popups
+ * stay below dialogs and overlays. */
+[data-slot='chat-composer-card']:has(
+  > [data-slot='chat-composer-rich-toolbar']
+) {
+  isolation: isolate;
+}
 /* Without Kerebron's top overhang; first in the card (no docked ribbon
  * above it), it follows the card's top corners. */
 [data-slot='chat-composer-rich-toolbar'] .kb-custom-menu {

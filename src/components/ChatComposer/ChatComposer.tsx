@@ -747,11 +747,22 @@ export const ChatComposer = React.forwardRef<
   React.useLayoutEffect(() => {
     const slot = richToolbarRef.current;
     const field = richInputRef.current;
-    const menu = field?.querySelector('.kb-custom-menu');
-    if (!toolbarShown || !slot || !menu) return;
-    // The "…" overflow popup positions against the toolbar's container.
-    const overflow = field?.querySelector('.kb-custom-menu__overflow-menu');
-    slot.replaceChildren(menu, ...(overflow ? [overflow] : []));
+    if (!toolbarShown || !slot || !field) return;
+    const relocate = () => {
+      const menu = field.querySelector('.kb-custom-menu');
+      if (!menu) return false;
+      // The "…" overflow popup positions against the toolbar's container.
+      const overflow = field.querySelector('.kb-custom-menu__overflow-menu');
+      slot.replaceChildren(menu, ...(overflow ? [overflow] : []));
+      return true;
+    };
+    if (relocate() || slot.querySelector('.kb-custom-menu')) return;
+    // Shown before the lazy editor mounted its toolbar: move it once it does.
+    const observer = new MutationObserver(() => {
+      if (relocate()) observer.disconnect();
+    });
+    observer.observe(field, { childList: true, subtree: true });
+    return () => observer.disconnect();
   }, [toolbarShown]);
   const [sendMenuOpen, setSendMenuOpen] = React.useState(false);
   const sendMenuRef = React.useRef<HTMLDivElement>(null);

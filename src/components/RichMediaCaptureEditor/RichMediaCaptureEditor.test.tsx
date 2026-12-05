@@ -174,5 +174,40 @@ describe('RichMediaCaptureEditor', () => {
       );
       await waitFor(() => expect(getDisplayMedia).toHaveBeenCalled());
     });
+
+    it.each(['unmounted', 'locked and unlocked'])(
+      'never opens the screen picker once the editor is %s mid-confirmation',
+      async (change) => {
+        let confirm!: (ok: boolean) => void;
+        const confirmScreenCapture = () =>
+          new Promise<boolean>((resolve) => (confirm = resolve));
+        const { rerender, unmount } = renderWithTheme(
+          <RichMediaCaptureEditor confirmScreenCapture={confirmScreenCapture} />
+        );
+        fireEvent.click(
+          await screen.findByRole('button', { name: 'Capture screen' })
+        );
+
+        if (change === 'unmounted') {
+          unmount();
+        } else {
+          rerender(
+            <RichMediaCaptureEditor
+              disabled
+              confirmScreenCapture={confirmScreenCapture}
+            />
+          );
+          rerender(
+            <RichMediaCaptureEditor
+              confirmScreenCapture={confirmScreenCapture}
+            />
+          );
+        }
+        confirm(true);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        expect(getDisplayMedia).not.toHaveBeenCalled();
+      }
+    );
   });
 });

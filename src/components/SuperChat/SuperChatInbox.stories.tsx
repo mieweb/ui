@@ -397,6 +397,8 @@ export const Playground: Story = {
   // a scrolling reference page, so the decorator is per-story, not meta-level.
   decorators: [fullHeightChat],
   parameters: {
+    // Agents reply to @mentions, which run only in the textarea input.
+    composerEditor: 'plain',
     githubSourceFooter: false,
     mobilePreview: { mode: 'standalone' },
   },
@@ -794,6 +796,8 @@ export const HostMentionsAndAttachments: Story = {
   name: 'Host mentions & attachment rules',
   decorators: [fullHeightChat],
   parameters: {
+    // `onMentionSearch`/`onMentionSelect` run only in the textarea input.
+    composerEditor: 'plain',
     githubSourceFooter: false,
     docs: {
       source: { type: 'code' },
