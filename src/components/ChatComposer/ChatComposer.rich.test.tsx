@@ -105,7 +105,10 @@ describe('ChatComposer rich input', () => {
     renderWithTheme(<ChatComposer ref={ref} editor="rich" onSend={vi.fn()} />);
     ref.current!.focus();
     expect(editor.focus).not.toHaveBeenCalled();
-    await screen.findByRole('textbox', { name: /message input/i });
+    const input = await screen.findByRole('textbox', {
+      name: /message input/i,
+    });
+    expect(input.closest('[data-mieweb-chat-input]')).toBeInTheDocument();
     await waitFor(() => expect(editor.focus).toHaveBeenCalledTimes(1));
   });
 

@@ -146,6 +146,14 @@ guard as the text), or the retry reports none.
   `--mieweb-keyboard-inset`; resizing the whole shell from the visual
   viewport snaps on iOS because it only updates after the animation.
 
+### Reading messages while composing
+
+SuperChat (including its virtualized thread), AIChat and MessageThread dismiss the keyboard on a single-finger vertical pan in the message history. The handlers leave the original touch event uncanceled, so the same gesture scrolls. Starting a drag in the editor, using a slider or making a two-finger gesture leaves the draft focused.
+
+For a custom chat that pairs a timeline with `ChatComposer`, put `data-mieweb-chat=""` on their common container and spread the handlers returned by `useChatTimelineSwipe()` onto the timeline. Each chat responds only for its own focused composer. The [Mobile Keyboard Shell story](./ChatComposer.stories.tsx) demonstrates the composition.
+
+`ChatComposer` identifies its plain input and rich editor with `data-mieweb-chat-input`. A native host may use that marker on the focused editable or an ancestor to choose its accessory-bar policy. Keep field navigation available in ordinary forms. When the shell publishes `data-keyboard-open` through `useKeyboardInset`, a focused composer offers a single-tap, accessible dismissal in its existing action row. Localize the action through `dismissKeyboardLabel`.
+
 ## Drag-and-drop delegates validation
 
 The card is wrapped in `DragDropZone` (from `../Messaging/AttachmentPicker`)
