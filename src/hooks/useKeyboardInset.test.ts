@@ -28,17 +28,13 @@ describe('useKeyboardInset', () => {
     viewport = new FakeVisualViewport();
     vi.stubGlobal('visualViewport', viewport);
     vi.stubGlobal('innerHeight', 800);
-    // Run frame callbacks synchronously so each event is measured at once.
-    vi.stubGlobal(
-      'requestAnimationFrame',
-      (callback: (time: number) => void) => {
-        callback(0);
-        return 1;
-      }
-    );
+    vi.useFakeTimers({
+      toFake: ['requestAnimationFrame', 'cancelAnimationFrame'],
+    });
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -47,6 +43,7 @@ describe('useKeyboardInset', () => {
     viewport.offsetTop = offsetTop;
     act(() => {
       viewport.dispatchEvent(new Event('resize'));
+      vi.advanceTimersByTime(16);
     });
   }
 
@@ -73,6 +70,26 @@ describe('useKeyboardInset', () => {
     expect(cssVar(VISUAL_VIEWPORT_HEIGHT_VAR)).toBe('460px');
     expect(cssVar(VISUAL_VIEWPORT_OFFSET_TOP_VAR)).toBe('40px');
     expect(root.hasAttribute(KEYBOARD_OPEN_ATTRIBUTE)).toBe(true);
+  });
+
+  it('keeps a fully panned keyboard open until the visible viewport recovers', () => {
+    const { result } = renderHook(() => useKeyboardInset());
+
+    openKeyboard(300);
+    openKeyboard(300, 300);
+    expect(result.current).toEqual({ keyboardInset: 0, isKeyboardOpen: true });
+    expect(root.hasAttribute(KEYBOARD_OPEN_ATTRIBUTE)).toBe(true);
+
+    openKeyboard(0);
+    expect(result.current).toEqual({ keyboardInset: 0, isKeyboardOpen: false });
+    expect(root.hasAttribute(KEYBOARD_OPEN_ATTRIBUTE)).toBe(false);
+  });
+
+  it('keeps the keyboard closed when browser chrome resizes both viewports', () => {
+    const { result } = renderHook(() => useKeyboardInset());
+    vi.stubGlobal('innerHeight', 750);
+    openKeyboard(50);
+    expect(result.current).toEqual({ keyboardInset: 0, isKeyboardOpen: false });
   });
 
   it('ignores pinch-zoom', () => {

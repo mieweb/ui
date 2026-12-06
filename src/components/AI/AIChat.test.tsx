@@ -38,6 +38,16 @@ afterEach(() => {
 });
 
 describe('AIChat (ChatComposer integration)', () => {
+  it('dismisses the keyboard when the reader swipes assistant messages', () => {
+    const { container } = render(<AIChat messages={messages} />);
+    const input = screen.getByLabelText('Message');
+    input.focus();
+    const log = container.querySelector('[data-slot="ai-chat-messages"]')!;
+    fireEvent.touchStart(log, { touches: [{ clientX: 20, clientY: 20 }] });
+    fireEvent.touchMove(log, { touches: [{ clientX: 22, clientY: 80 }] });
+    expect(input).not.toHaveFocus();
+  });
+
   it('keeps the "Message" input label and sends trimmed text', async () => {
     const onSendMessage = vi.fn();
     const user = await setupUser();

@@ -7,6 +7,7 @@ import {
   type ChatComposerAgentOption,
   type ChatComposerMenuItem,
 } from './ChatComposer';
+import { useChatTimelineSwipe } from './useChatTimelineSwipe';
 import type { ProviderModelValue } from '../AI/ComposerModelSelector';
 import {
   HeyOzwellSelector,
@@ -596,10 +597,12 @@ export const SubmitOnEnter: Story = {
 };
 
 function MobileKeyboardShellDemo({ source }: { source: KeyboardInsetSource }) {
+  const timelineSwipe = useChatTimelineSwipe();
   const { keyboardInset, isKeyboardOpen } = useKeyboardInset({ source });
   const native = source === 'native';
   return (
     <div
+      data-mieweb-chat=""
       className="flex flex-col bg-neutral-50 dark:bg-neutral-900"
       style={
         native
@@ -617,6 +620,7 @@ function MobileKeyboardShellDemo({ source }: { source: KeyboardInsetSource }) {
           : `Viewport inset: ${keyboardInset}px`}
       </header>
       <div
+        {...timelineSwipe}
         className="min-h-0 flex-1 overflow-y-auto p-4 text-sm text-neutral-600 dark:text-neutral-300"
         // tabIndex makes this scrollable region keyboard-accessible (axe: scrollable-region-focusable)
         // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
@@ -667,7 +671,7 @@ export const MobileKeyboardShell: StoryObj<typeof MobileKeyboardShellDemo> = {
     docs: {
       description: {
         story:
-          "Reference wiring for mobile hosts. With `source: 'visual-viewport'` (browsers), `useKeyboardInset()` publishes the visible viewport on `<html>`; the shell sizes itself from `--mieweb-visual-viewport-height` and follows iOS panning via `--mieweb-visual-viewport-offset-top`, so on iOS the composer sits directly on the keyboard, and drops the home-indicator padding when a keyboard inset is detected. If the browser already shrinks its layout viewport, the remaining inset can be 0px with the keyboard open; the shell still tracks the visible height. iOS only reports the visual viewport after the keyboard finishes animating, so this path snaps into place. With `source: 'native'` (Cordova/Capacitor with a keyboard plugin and WebView resizing disabled), the shell keeps its full height and only the composer dock pads up by `--mieweb-keyboard-inset`, animating alongside the keyboard; it needs the plugin's `keyboardWillShow` events, so it does nothing in a plain browser. Open this story on a phone (or the iOS Simulator) to try it.",
+          "Reference wiring for mobile hosts. With `source: 'visual-viewport'` (browsers), `useKeyboardInset()` publishes the visible viewport on `<html>`; the shell sizes itself from `--mieweb-visual-viewport-height` and follows iOS panning via `--mieweb-visual-viewport-offset-top`, so on iOS the composer sits directly on the keyboard, and drops the home-indicator padding when a keyboard inset is detected. If the browser already shrinks its layout viewport, the remaining inset can be 0px with the keyboard open; the shell still tracks the visible height. iOS only reports the visual viewport after the keyboard finishes animating, so this path snaps into place. With `source: 'native'` (Cordova/Capacitor with a keyboard plugin and WebView resizing disabled), the shell keeps its full height and only the composer dock pads up by `--mieweb-keyboard-inset`, animating alongside the keyboard; it needs the plugin's `keyboardWillShow` events, so it does nothing in a plain browser. Focus the composer on a phone, type a draft, then swipe the message history. The same swipe dismisses the keyboard and scrolls the messages. Use the Dismiss keyboard button in the composer for a single-tap alternative.",
       },
     },
   },

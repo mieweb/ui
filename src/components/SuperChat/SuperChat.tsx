@@ -12,6 +12,7 @@
 
 import * as React from 'react';
 import { cn } from '../../utils/cn';
+import { useChatTimelineSwipe } from '../ChatComposer/useChatTimelineSwipe';
 import { ArrowLeft } from 'lucide-react';
 import { Animated, AnimatedPresence } from '../../motion';
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
@@ -421,6 +422,7 @@ export function SuperChat({
     conversationId: conversation.id,
     view: defaultView,
   });
+  const timelineSwipe = useChatTimelineSwipe();
   // A different uncontrolled conversation begins on its thread immediately,
   // before child effects can start a player from a previous media selection.
   const activeView =
@@ -1227,6 +1229,7 @@ export function SuperChat({
     <section
       ref={panelRef}
       onKeyDown={handlePanelKeyDown}
+      data-mieweb-chat=""
       data-slot="superchat"
       role={covering ? 'dialog' : 'group'}
       aria-modal={covering || undefined}
@@ -1410,6 +1413,7 @@ export function SuperChat({
       )}
       {activeView !== 'media' && (
         <div
+          {...timelineSwipe}
           data-slot="superchat-thread-viewport"
           className="relative flex min-h-0 flex-1 flex-col"
         >
