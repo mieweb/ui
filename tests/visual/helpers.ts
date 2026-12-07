@@ -1,4 +1,18 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+
+export async function expectArrowRightToScroll(region: Locator) {
+  await expect(region).toBeFocused();
+  const scrollLeft = () => region.evaluate((element) => element.scrollLeft);
+  const start = await scrollLeft();
+  const { keyboard } = region.page();
+  // WebKit starts scrolling while the key is held. Release it once the region moves.
+  await keyboard.down('ArrowRight');
+  try {
+    await expect.poll(scrollLeft).toBeGreaterThan(start);
+  } finally {
+    await keyboard.up('ArrowRight');
+  }
+}
 
 // Helper to navigate to a story and wait for it to render
 export async function gotoStory(

@@ -11,6 +11,7 @@ import { cva } from 'class-variance-authority';
 import {
   Check as CheckIcon,
   Clipboard as ClipboardIcon,
+  Clock as ClockIcon,
   Ellipsis as EllipsisIcon,
   Loader2,
   Pencil as PencilIcon,
@@ -21,9 +22,15 @@ import { Avatar } from '../Avatar';
 import { Badge } from '../Badge';
 import { Dropdown, DropdownItem, DropdownSubmenu } from '../Dropdown';
 import { MCPToolCallDisplay } from '../AI/MCPToolCall';
-import { ChatBubble, AITypingIndicator } from '../AI/AIMessage';
+import {
+  MCPToolCallGroup,
+  type MCPToolCallGroupOptions,
+} from '../AI/MCPToolCallGroup';
+import { ChatBubble, AITypingIndicator, ThinkingBlock } from '../AI/AIMessage';
+import type { MCPToolCall } from '../AI/types';
 import { SparklesIcon } from '../AI/icons';
 import { MessageFiles } from './MessageFiles';
+import { matchMentionTokens } from '../Messaging/useMentionAutocomplete';
 import {
   MessageGallery,
   MessageMedia,
@@ -43,6 +50,7 @@ import type {
   SuperChatMessageEdits,
   SuperChatRef,
   SuperChatRenderMessageMedia,
+  SuperChatRenderMessageFooter,
 } from './types';
 
 // ============================================================================
@@ -51,6 +59,17 @@ import type {
 
 export function formatTime(time: Date | string): string {
   return new Date(time).toLocaleTimeString(undefined, {
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
+/** "Thu, Oct 1, 9:00 AM" in the user's locale — for times that may not be today. */
+export function formatDateTime(time: Date | string): string {
+  return new Date(time).toLocaleString(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
   });
@@ -67,28 +86,16 @@ export function lastActivityOf(c: SuperChatConversation): number {
 }
 
 /** Compute mentioned participant ids from `@Name` tokens in the draft. */
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
 export function detectMentions(
   text: string,
   participants: Participant[]
 ): string[] {
-  const ids: string[] = [];
-  for (const p of participants) {
-    if (p.kind === 'system') continue;
-    const token = '@' + p.name.split(' ')[0];
-    // Match a whole mention token only: the `@` must not be preceded by a word
-    // character or another `@`, and the token must not be followed by a word
-    // character (so `@Triage` does not match `@TriageAgent`).
-    const pattern = new RegExp(
-      `(?<![\\w@])${escapeRegExp(token)}(?![\\w])`,
-      'i'
-    );
-    if (pattern.test(text)) ids.push(p.id);
-  }
-  return ids;
+  return matchMentionTokens(
+    text,
+    participants
+      .filter((p) => p.kind !== 'system')
+      .map((p) => ({ id: p.id, token: p.name.split(' ')[0] }))
+  );
 }
 
 export function lastMessageByTime(
@@ -193,10 +200,11 @@ export function ParticipantAvatar({
 }
 
 // ============================================================================
-// Reference chip (chat-component `ref` thread items)
+// Ref item card (chat-component `ref` thread items) — a whole-message card for
+// an attached record; not the inline `ReferenceChip` from ../ReferenceChip.
 // ============================================================================
 
-export function ReferenceChip({
+export function RefItemCard({
   reference,
   linkBuilder,
   onReferenceClick,
@@ -372,6 +380,27 @@ interface MessageAction {
   onSelect: () => void;
   /** Explicit variants, rendered as a flyout submenu in the overflow menu. */
   submenu?: { label: string; items: MessageActionItem[] };
+}
+
+/**
+ * The text a reader sees in `element`: its `textContent` without what is
+ * hidden from assistive tech, so a decorative node (a reference chip's
+ * initials avatar, KaTeX's visual copy of a formula) stays out of a plain
+ * copy — `@Ann Lee`, not `AL@Ann Lee`. A formula copies once, as its TeX
+ * source (as the references plugin's `textOf` reads it): MathML's own text
+ * drops what its structure says, so `$x^2$` would copy as `x2`.
+ */
+function readableText(element: HTMLElement | null): string {
+  if (!element) return '';
+  const clone = element.cloneNode(true) as HTMLElement;
+  clone.querySelectorAll('math').forEach((math) => {
+    const tex = math.querySelector('annotation')?.textContent;
+    if (tex) math.replaceWith(tex);
+  });
+  clone.querySelectorAll('[aria-hidden="true"], annotation').forEach((node) => {
+    node.remove();
+  });
+  return clone.textContent ?? '';
 }
 
 interface UseMessageCopyOptions {
@@ -665,6 +694,179 @@ function MessageOverflowMenu({
   );
 }
 
+// ============================================================================
+// Message footer (host render-prop)
+// ============================================================================
+
+interface MessageFooterSource {
+  render: SuperChatRenderMessageFooter;
+  conversation: SuperChatConversation;
+}
+
+/**
+ * Carries the host's `renderMessageFooter` (and the conversation it reads) to
+ * every row. A context, not a row prop: a fresh inline renderer or a streamed
+ * update re-renders only each row's small {@link MessageFooter} consumer, never
+ * the memoized {@link MessageRow} (and its Markdown) around it.
+ */
+export const MessageFooterContext =
+  React.createContext<MessageFooterSource | null>(null);
+
+function MessageFooter({
+  message,
+  participant,
+  isSelf,
+  streaming,
+}: {
+  message: SuperChatMessage;
+  participant?: Participant;
+  isSelf: boolean;
+  streaming: boolean;
+}) {
+  const source = React.useContext(MessageFooterContext);
+  if (!source) return null;
+  const footer = source.render(message, {
+    conversation: source.conversation,
+    participant,
+    isSelf,
+    streaming,
+  });
+  if (footer == null || footer === false) return null;
+  return (
+    <div data-slot="superchat-message-footer" className="w-fit max-w-[85%]">
+      {footer}
+    </div>
+  );
+}
+
+// ============================================================================
+// Message content blocks (tool calls / thinking / text / code)
+// ============================================================================
+
+/**
+ * The bubble as it should be copied: reasoning (`thinking`) is not part of
+ * the answer, so a detached clone without it is read instead.
+ */
+function copyableBubble(el: HTMLElement | null): HTMLElement | null {
+  if (!el) return null;
+  if (!el.querySelector('[data-slot="ai-message-thinking"]')) return el;
+  const clone = el.cloneNode(true) as HTMLElement;
+  clone
+    .querySelectorAll('[data-slot="ai-message-thinking"]')
+    .forEach((node) => node.remove());
+  return clone;
+}
+
+const proseClass =
+  'prose prose-sm dark:prose-invert max-w-none **:wrap-break-word';
+
+interface MessageContentBlocksProps {
+  message: SuperChatMessage;
+  streaming: boolean;
+  role: 'user' | 'assistant';
+  renderText: AIRenderTextContent;
+  toolCallGroup?: MCPToolCallGroupOptions;
+}
+
+/**
+ * Renders a message's rich `content` blocks in order, reusing the AI module's
+ * pieces. With `toolCallGroup`, each run of consecutive `tool_use` blocks
+ * becomes one {@link MCPToolCallGroup} keyed by its first call (so it keeps
+ * its state as later calls join), as in `AIMessage`. `thinking` blocks render
+ * as the AI module's collapsible reasoning pill: open while the model is
+ * still thinking, collapsed once the answer (or any later block) arrives.
+ */
+function MessageContentBlocks({
+  message,
+  streaming,
+  role,
+  renderText,
+  toolCallGroup,
+}: MessageContentBlocksProps) {
+  const blocks = message.content ?? [];
+  const textContext = { messageId: message.id, streaming, role };
+  // The last block that renders anything: a thinking block is still "live"
+  // only while nothing renders after it.
+  let lastRendered = -1;
+  blocks.forEach((block, i) => {
+    if (
+      (block.type === 'tool_use' && block.toolCall) ||
+      ((block.type === 'text' ||
+        block.type === 'thinking' ||
+        block.type === 'code') &&
+        block.text)
+    ) {
+      lastRendered = i;
+    }
+  });
+  const answerStarted =
+    !!message.text ||
+    (message.media?.length ?? 0) > 0 ||
+    (message.files?.length ?? 0) > 0;
+
+  const nodes: React.ReactNode[] = [];
+  let run: MCPToolCall[] = [];
+  const flushRun = () => {
+    if (run.length === 0) return;
+    nodes.push(
+      <MCPToolCallGroup
+        key={`tool-call-group-${run[0].id}`}
+        toolCalls={run}
+        className="my-1"
+        {...toolCallGroup}
+      />
+    );
+    run = [];
+  };
+
+  blocks.forEach((block, i) => {
+    if (toolCallGroup && block.type === 'tool_use' && block.toolCall) {
+      run.push(block.toolCall);
+      return;
+    }
+    flushRun();
+    if (block.type === 'tool_use' && block.toolCall) {
+      nodes.push(
+        <MCPToolCallDisplay
+          key={i}
+          toolCall={block.toolCall}
+          // Once the answer is in, tool calls fold away; an explicit block.collapsed wins.
+          defaultCollapsed={block.collapsed ?? (streaming ? undefined : true)}
+        />
+      );
+    } else if (block.type === 'thinking' && block.text) {
+      const thinking = streaming && i === lastRendered && !answerStarted;
+      nodes.push(
+        <div key={i} className="my-1">
+          <ThinkingBlock
+            text={block.text}
+            streaming={thinking}
+            defaultCollapsed={block.collapsed ?? !thinking}
+          />
+        </div>
+      );
+    } else if (block.type === 'text' && block.text) {
+      nodes.push(
+        // The writer's own direction, not the page's: English in an RTL page
+        // keeps its full stop at the end.
+        <div key={i} dir="auto" className={proseClass}>
+          {renderText(block.text, textContext)}
+        </div>
+      );
+    } else if (block.type === 'code' && block.text) {
+      const fenced = `\`\`\`${block.language ?? ''}\n${block.text}\n\`\`\``;
+      nodes.push(
+        <div key={i} className={proseClass}>
+          {renderText(fenced, textContext)}
+        </div>
+      );
+    }
+  });
+  flushRun();
+
+  return <>{nodes}</>;
+}
+
 interface MessageRowProps {
   message: SuperChatMessage;
   participant?: Participant;
@@ -700,10 +902,18 @@ interface MessageRowProps {
   mediaErrorLabel?: string;
   /** Localized preview retry text (falls back to the player default). */
   mediaRetryLabel?: string;
+  /** Prefix of the scheduled indicator, before its time. */
+  scheduledLabel?: string;
   /** The host's card for an attachment, in place of the built-in one. */
   renderMessageMedia?: SuperChatRenderMessageMedia;
   /** The box an attachment card fits in, a CSS length (SuperChat's `mediaMaxSize`). */
   mediaMaxSize?: string;
+  /**
+   * Group each run of consecutive `tool_use` blocks into one
+   * `MCPToolCallGroup` with these callbacks and labels (as `AIChat` does).
+   * Without it, each call renders as its own pill.
+   */
+  toolCallGroup?: MCPToolCallGroupOptions;
 }
 
 /** English defaults for {@link SuperChatAttachmentLabels}. */
@@ -774,8 +984,10 @@ export const MessageRow = React.memo(function MessageRow({
   attachmentLabels = DEFAULT_ATTACHMENT_LABELS,
   mediaErrorLabel,
   mediaRetryLabel,
+  scheduledLabel = 'Scheduled',
   renderMessageMedia,
   mediaMaxSize = '18rem',
+  toolCallGroup,
 }: MessageRowProps) {
   const streaming = message.status === 'streaming';
   const hasMedia = (message.media?.length ?? 0) > 0;
@@ -892,7 +1104,8 @@ export const MessageRow = React.memo(function MessageRow({
     !message.content?.length;
 
   // The Markdown source for copying: prefer the raw `text`, otherwise assemble
-  // it from the message's text/code content blocks.
+  // it from the message's text/code content blocks. Reasoning (`thinking`)
+  // is not part of the answer, so it is never copied.
   const markdownSource =
     typeof message.text === 'string' && message.text
       ? message.text
@@ -901,10 +1114,7 @@ export const MessageRow = React.memo(function MessageRow({
             if (block.type === 'code' && block.text) {
               return `\`\`\`${block.language ?? ''}\n${block.text}\n\`\`\``;
             }
-            if (
-              (block.type === 'text' || block.type === 'thinking') &&
-              block.text
-            ) {
+            if (block.type === 'text' && block.text) {
               return block.text;
             }
             return '';
@@ -914,9 +1124,10 @@ export const MessageRow = React.memo(function MessageRow({
 
   // A copy affordance appears on every message that has a body (not while it
   // is being edited).
+  // Reasoning is never copied, so a message holding only that has nothing to copy.
   const canCopy =
     !isEditing &&
-    (!!message.content?.length ||
+    (!!message.content?.some((block) => block.type !== 'thinking') ||
       (typeof message.text === 'string' && message.text.length > 0));
 
   const showEditAction = canEdit && !isEditing;
@@ -929,8 +1140,8 @@ export const MessageRow = React.memo(function MessageRow({
 
   const copy = useMessageCopy({
     markdown: markdownSource,
-    getHtml: () => bubbleRef.current?.innerHTML ?? '',
-    getText: () => bubbleRef.current?.textContent ?? '',
+    getHtml: () => copyableBubble(bubbleRef.current)?.innerHTML ?? '',
+    getText: () => readableText(copyableBubble(bubbleRef.current)),
     defaultFormat: defaultCopyFormat,
   });
 
@@ -973,7 +1184,7 @@ export const MessageRow = React.memo(function MessageRow({
         data-slot="superchat-reference"
         className={cn('flex', isSelf && 'justify-end')}
       >
-        <ReferenceChip
+        <RefItemCard
           reference={message.ref}
           linkBuilder={linkBuilder}
           onReferenceClick={onReferenceClick}
@@ -983,8 +1194,12 @@ export const MessageRow = React.memo(function MessageRow({
   }
 
   const accent = participant?.color;
+  const role = participant?.kind === 'human' ? 'user' : 'assistant';
   const accentTextColor = accessibleAccentTextColor(accent);
   const authorName = participant?.name ?? 'Unknown';
+  const scheduled = message.scheduledFor
+    ? `${scheduledLabel} · ${formatDateTime(message.scheduledFor)}`
+    : null;
 
   const startEdit = () => {
     const el = bubbleRef.current;
@@ -1148,7 +1363,7 @@ export const MessageRow = React.memo(function MessageRow({
     <div
       data-slot="superchat-message"
       role="article"
-      aria-label={`${authorName}, ${formatTime(message.time)}`}
+      aria-label={`${authorName}, ${formatTime(message.time)}${scheduled ? `, ${scheduled}` : ''}`}
       className={cn(
         'group flex gap-2',
         isSelf ? 'flex-row-reverse' : 'flex-row'
@@ -1206,6 +1421,15 @@ export const MessageRow = React.memo(function MessageRow({
               (edited)
             </span>
           )}
+          {scheduled && (
+            <span
+              data-slot="superchat-scheduled-indicator"
+              className="inline-flex items-center gap-1 text-[10px] font-medium text-neutral-600 dark:text-neutral-300"
+            >
+              <ClockIcon size={10} aria-hidden="true" />
+              {scheduled}
+            </span>
+          )}
         </div>
 
         {/* w-full keeps this row at thread width even under the column's
@@ -1224,6 +1448,9 @@ export const MessageRow = React.memo(function MessageRow({
               data-slot="superchat-bubble"
               variant={isSelf ? 'user' : 'assistant'}
               hasError={message.status === 'error'}
+              // Keep the filled bubble while editing: the editor's controls are
+              // styled against it, and the pending outline has no fill.
+              pending={!!message.scheduledFor && !isEditing}
               className="text-sm has-[[data-slot=superchat-nitro-table]]:w-full has-[[data-slot=superchat-nitro-table]]:max-w-full"
             >
               {isEditing ? (
@@ -1242,7 +1469,12 @@ export const MessageRow = React.memo(function MessageRow({
                     }}
                     onPaste={handleEditPaste}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter' && !e.shiftKey) {
+                      // Plain Enter inserts a newline (edits are often
+                      // multi-line); Ctrl/Cmd+Enter is the save shortcut. Skip
+                      // while an IME is composing so confirming a candidate
+                      // never saves or cancels.
+                      if (e.nativeEvent.isComposing) return;
+                      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
                         e.preventDefault();
                         saveEdit();
                       } else if (e.key === 'Escape') {
@@ -1338,62 +1570,13 @@ export const MessageRow = React.memo(function MessageRow({
               ) : (
                 <>
                   {/* Rich content blocks (tool calls etc.) reused from the AI module. */}
-                  {message.content?.map((block, i) => {
-                    if (block.type === 'tool_use' && block.toolCall) {
-                      return (
-                        <MCPToolCallDisplay
-                          key={i}
-                          toolCall={block.toolCall}
-                          // Once the answer is in, tool calls fold away; an explicit block.collapsed wins.
-                          defaultCollapsed={
-                            block.collapsed ?? (streaming ? undefined : true)
-                          }
-                        />
-                      );
-                    }
-                    if (
-                      (block.type === 'text' || block.type === 'thinking') &&
-                      block.text
-                    ) {
-                      return (
-                        <div
-                          key={i}
-                          // The writer's own direction, not the page's: English
-                          // in an RTL page keeps its full stop at the end.
-                          dir="auto"
-                          className="prose prose-sm dark:prose-invert max-w-none **:wrap-break-word"
-                        >
-                          {renderText(block.text, {
-                            messageId: message.id,
-                            streaming,
-                            role:
-                              participant?.kind === 'human'
-                                ? 'user'
-                                : 'assistant',
-                          })}
-                        </div>
-                      );
-                    }
-                    if (block.type === 'code' && block.text) {
-                      const fenced = `\`\`\`${block.language ?? ''}\n${block.text}\n\`\`\``;
-                      return (
-                        <div
-                          key={i}
-                          className="prose prose-sm dark:prose-invert max-w-none **:wrap-break-word"
-                        >
-                          {renderText(fenced, {
-                            messageId: message.id,
-                            streaming,
-                            role:
-                              participant?.kind === 'human'
-                                ? 'user'
-                                : 'assistant',
-                          })}
-                        </div>
-                      );
-                    }
-                    return null;
-                  })}
+                  <MessageContentBlocks
+                    message={message}
+                    streaming={streaming}
+                    role={role}
+                    renderText={renderText}
+                    toolCallGroup={toolCallGroup}
+                  />
 
                   {/* Plain `text` body (the common case). */}
                   {message.text && (
@@ -1523,6 +1706,13 @@ export const MessageRow = React.memo(function MessageRow({
             })}
           </div>
         )}
+
+        <MessageFooter
+          message={message}
+          participant={participant}
+          isSelf={isSelf}
+          streaming={streaming}
+        />
       </div>
     </div>
   );

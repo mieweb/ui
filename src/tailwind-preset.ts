@@ -39,6 +39,11 @@
  * @deprecated For Tailwind CSS 4 users — use the `@source` directive instead.
  */
 export const miewebUISafelist = [
+  // ToolCallDisplay: labeled inputs and structured result fields.
+  'grid-cols-[minmax(0,auto)_minmax(0,1fr)]',
+  // MCPToolCallGroup: joined "Allow once" split button.
+  'rounded-e-none',
+  'border-s-white/40',
   // EncounterVisit: report layout, expanding narratives, and coordinated vitals.
   'z-40',
   'sm:inset-8',
@@ -407,6 +412,23 @@ export const miewebUISafelist = [
   'min-h-[30px]',
   'animate-ozwell-message-flare',
   'grid-cols-[22px_minmax(0,1fr)]',
+  // ChatComposer row, SuperChatInbox resizable sidebar, AIMessage user-bubble links
+  'grid-cols-[minmax(0,auto)_minmax(0,1fr)_auto]',
+  'sm:w-[var(--superchat-sidebar-width)]',
+  '[&_a:not([data-slot=reference-chip])]:text-current',
+  '[&_a:not([data-slot=reference-chip]):hover]:text-current',
+  '-mx-1',
+  'inset-y-0',
+  'w-0.5',
+  'cursor-col-resize',
+  'start-[3px]',
+  'group-hover:bg-primary-500',
+  'group-focus-visible:bg-primary-600',
+  // AIMessage pending (scheduled) bubble
+  'border-neutral-400',
+  'text-neutral-900',
+  'dark:border-neutral-500',
+  'dark:bg-transparent',
   'h-[22px]',
   'w-[22px]',
   'text-[11px]',
@@ -795,6 +817,8 @@ export const miewebUISafelist = [
   'me-auto',
   'ms-auto',
   '-end-1',
+  '-end-1.5',
+  '-top-1.5',
   'start-0',
   'end-0',
   'ps-4',
@@ -935,6 +959,9 @@ export const miewebUISafelist = [
   'overflow-auto',
   // Select component
   'truncate',
+  // ReferenceChip: sits on the text baseline, underlined only on hover
+  'align-baseline',
+  'no-underline',
   // AIReconciliationPanel
   'ring-primary-200',
   'dark:ring-primary-900',
@@ -1181,6 +1208,9 @@ export const miewebUISafelist = [
   'leading-snug',
   'mb-1',
   'mt-2',
+  'mt-4',
+  'px-0.5',
+  'm-auto',
   'normal-case',
   'outline-none',
   'p-0',
@@ -1287,6 +1317,9 @@ export const miewebUISafelist = [
   'cursor-grab',
   'active:cursor-grabbing',
   'touch-none',
+  // ReorderableList: whole-row drag and the lifted dragged row
+  'touch-manipulation',
+  'opacity-80',
   'opacity-40',
   'group-hover/portlet:opacity-100',
   'focus-visible:opacity-100',
@@ -1465,7 +1498,6 @@ export const miewebUISafelist = [
   'sr-only',
   // ChatComposer responsive grid: stacked cells below md, single-row pill
   // (md: overrides) above, plus the card surface
-  'grid-cols-[auto_minmax(0,1fr)_auto]',
   'col-span-3',
   'col-start-1',
   'col-start-3',

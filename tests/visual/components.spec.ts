@@ -89,6 +89,29 @@ test.describe('Visual Regression Tests - Core Components', () => {
     await page.mouse.up();
   });
 
+  test('SuperChat Inbox - Edit message with multi-line draft', async ({
+    page,
+  }) => {
+    await gotoStory(page, 'superchat-inbox--playground');
+    // The first self-authored message carries the overflow menu with Edit.
+    await page.getByRole('button', { name: 'Message actions' }).first().click();
+    await page.getByRole('menuitem', { name: 'Edit message' }).click();
+    const editor = page.getByRole('textbox', { name: 'Edit message' });
+    await editor.fill('First line of the edit');
+    // Plain Enter must add a newline, not save.
+    await editor.press('End');
+    await editor.press('Enter');
+    await editor.pressSequentially('Second line of the edit');
+    await expect(editor).toHaveValue(
+      'First line of the edit\nSecond line of the edit'
+    );
+    // Capture the editor itself: the thread scrolls, so a page shot would
+    // show unrelated messages instead of the edit state.
+    await expect(
+      page.locator('[data-slot="superchat-message-editor"]')
+    ).toHaveScreenshot('superchat-inbox-edit-multiline.png');
+  });
+
   test('Input - Default', async ({ page }) => {
     await gotoStory(page, 'text-inputs-input--default');
     await expect(page).toHaveScreenshot('input-default.png');
@@ -212,10 +235,53 @@ test.describe('Visual Regression Tests - Core Components', () => {
         const box = await ribbon.boundingBox();
         expect(box!.x).toBeGreaterThanOrEqual(0);
         expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width);
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth - innerWidth
+          )
+        ).toBeLessThanOrEqual(1);
       }
       await expect(ribbon).toHaveScreenshot(
         `chat-composer-capture-ribbon${name}.png`
       );
+      if (viewport) {
+        // The ribbon deliberately scrolls locally; its final action must
+        // remain reachable without widening the document or hiding controls.
+        expect(
+          await ribbon.evaluate(
+            (element) => element.scrollWidth - element.clientWidth
+          )
+        ).toBeGreaterThan(0);
+        await ribbon.evaluate((element) => {
+          element.scrollLeft = element.scrollWidth;
+        });
+        const undock = ribbon.getByRole('button', {
+          name: 'Undock capture ribbon',
+          exact: true,
+        });
+        await expect
+          .poll(() =>
+            undock.evaluate((button) => {
+              const bounds = button.getBoundingClientRect();
+              const toolbar = button
+                .closest('[role="toolbar"]')!
+                .getBoundingClientRect();
+              return (
+                bounds.left >= toolbar.left &&
+                bounds.right <= toolbar.right &&
+                button.contains(
+                  document.elementFromPoint(
+                    bounds.left + bounds.width / 2,
+                    bounds.top + bounds.height / 2
+                  )
+                )
+              );
+            })
+          )
+          .toBe(true);
+        await undock.click();
+        await expect(ribbon).toBeHidden();
+      }
     });
   }
 
@@ -255,18 +321,22 @@ test.describe('Visual Regression Tests - Core Components', () => {
   // leaving the caret at the document start (the heading) — and headings drop
   // images in markdown serialization, so the round-trip silently loses the
   // capture on slow CI runners. Retry until the caret really sits in the
-  // target paragraph.
+  // target paragraph — and stays there through a settle beat, because the
+  // story's async document load can replace the doc right after a verified
+  // click and yank the selection back to the start.
   async function placeCaretInParagraph(page: Page, text: string) {
     const paragraph = page.locator('.ProseMirror p', { hasText: text });
+    const caretParagraphText = () =>
+      page.evaluate(() => {
+        const node = window.getSelection()?.anchorNode;
+        const element = node instanceof Element ? node : node?.parentElement;
+        return element?.closest('p')?.textContent ?? '';
+      });
     await expect(async () => {
       await paragraph.click();
-      expect(
-        await page.evaluate(() => {
-          const node = window.getSelection()?.anchorNode;
-          const element = node instanceof Element ? node : node?.parentElement;
-          return element?.closest('p')?.textContent ?? '';
-        })
-      ).toContain(text);
+      expect(await caretParagraphText()).toContain(text);
+      await page.waitForTimeout(150);
+      expect(await caretParagraphText()).toContain(text);
     }).toPass();
   }
 
@@ -298,6 +368,49 @@ test.describe('Visual Regression Tests - Core Components', () => {
     // uploaded URL (the mock returns an object URL), not a base64 embed.
     await expect(page.getByTestId('markdown-output')).toContainText(
       '![note-photo.png](blob:'
+    );
+  });
+
+  // Heading appearance (mieweb/ui#796): the surface must keep Kerebron's
+  // `kb-editor` class when labelling attributes are applied through setProps,
+  // and the story must load kerebron.css — otherwise every `.kb-editor` rule
+  // stops matching and h1–h6 render as body text while the commands keep
+  // "working" in the DOM. The unit tests guard the class string; this guards
+  // the rendered result end to end, "## " input rule included.
+  test('RichMediaCaptureEditor - headings render styled, not as body text', async ({
+    page,
+  }) => {
+    await gotoStory(page, 'editors-richmediacaptureeditor--default');
+    await placeCaretInParagraph(page, 'Capture something');
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('## Heading two');
+    await expect(page.locator('.ProseMirror h2')).toHaveText('Heading two');
+
+    const fontOf = (selector: string) =>
+      page
+        .locator(`.ProseMirror ${selector}`)
+        .first()
+        .evaluate((el) => {
+          const style = getComputedStyle(el);
+          return {
+            size: parseFloat(style.fontSize),
+            weight: parseInt(style.fontWeight, 10),
+          };
+        });
+    const [h1, h2, p] = await Promise.all([
+      fontOf('h1'),
+      fontOf('h2'),
+      fontOf('p'),
+    ]);
+    // Regressed surfaces render headings at exactly the paragraph's 16px/400.
+    expect(h1.size).toBeGreaterThan(p.size);
+    expect(h2.size).toBeGreaterThan(p.size);
+    expect(h1.weight).toBeGreaterThanOrEqual(700);
+    expect(h2.weight).toBeGreaterThanOrEqual(700);
+
+    await expect(page).toHaveScreenshot(
+      'rich-media-capture-editor-headings.png'
     );
   });
 
@@ -998,7 +1111,7 @@ test.describe('Visual Regression Tests - Core Components', () => {
         page.getByText('ENOENT: no such file or directory, open notes.txt')
       ).toBeVisible();
       await expect(
-        page.getByRole('button', { name: 'Allow once' })
+        page.getByRole('button', { name: 'Allow once', exact: true })
       ).toBeVisible();
 
       // The status badge sits at the row's inline end: physically right of
@@ -1024,11 +1137,17 @@ test.describe('Visual Regression Tests - Core Components', () => {
       );
 
       // Parameter JSON is an LTR island even in an RTL document.
+      const showInput = approvalRow.getByRole('button', {
+        name: 'Show input',
+        exact: true,
+      });
+      await showInput.click();
       const paramsDirection = await approvalRow
         .locator('pre')
         .first()
         .evaluate((el) => getComputedStyle(el).direction);
       expect(paramsDirection).toBe('ltr');
+      await showInput.click();
 
       if (viewport) {
         const scrollWidth = await page.evaluate(
@@ -1111,7 +1230,7 @@ test.describe('Visual Regression Tests - Core Components', () => {
       const rows = page.locator("[data-slot='ai-tool-call-row']");
       await expect(rows).toHaveCount(3);
       await expect(
-        page.getByRole('button', { name: 'Allow once' })
+        page.getByRole('button', { name: 'Allow once', exact: true })
       ).toBeVisible();
 
       const longName = 'Read src/components/AI/MCPToolCallGroup.tsx';
@@ -1155,29 +1274,17 @@ test.describe('Visual Regression Tests - Core Components', () => {
           `Tool ID ${toolName}`
         );
       }
-      const fullName = readRow.locator(
-        "[data-slot='ai-tool-call-display-name']"
-      );
-      await expect(fullName).toHaveText(longName);
-
+      // Opened, the row wraps the long name instead of truncating it.
       if (viewport) {
-        // The row truncates the long name; its details wrap it instead.
-        const [rowLabel, details] = await Promise.all([
-          readRow
-            .getByRole('button')
-            .first()
-            .getByText(longName, { exact: true })
-            .evaluate((el) => ({
-              scrollWidth: el.scrollWidth,
-              clientWidth: el.clientWidth,
-            })),
-          fullName.evaluate((el) => ({
+        const rowLabel = await readRow
+          .getByRole('button')
+          .first()
+          .getByText(longName, { exact: true })
+          .evaluate((el) => ({
             scrollWidth: el.scrollWidth,
             clientWidth: el.clientWidth,
-          })),
-        ]);
-        expect(rowLabel.scrollWidth).toBeGreaterThan(rowLabel.clientWidth);
-        expect(details.scrollWidth).toBeLessThanOrEqual(details.clientWidth);
+          }));
+        expect(rowLabel.scrollWidth).toBeLessThanOrEqual(rowLabel.clientWidth);
         const scrollWidth = await page.evaluate(
           () => document.documentElement.scrollWidth
         );
@@ -1185,6 +1292,82 @@ test.describe('Visual Regression Tests - Core Components', () => {
       }
       await expect(page).toHaveScreenshot(
         `mcp-tool-call-group-display-names${name}.png`
+      );
+    });
+  }
+
+  for (const [name, options, viewport] of [
+    ['', {}, null],
+    ['-dark', { globals: 'theme:dark' }, null],
+    ['-rtl', { globals: 'direction:rtl' }, null],
+    ['-narrow', {}, { width: 320, height: 900 }],
+  ] as const) {
+    test(`MCPToolCallGroup - Approval metadata${name}`, async ({ page }) => {
+      if (viewport) await page.setViewportSize(viewport);
+      await gotoStory(page, 'chat-mcptoolcall--group-approval-metadata', {
+        ...options,
+      });
+      if (name === '-rtl') await expectDocumentDirection(page, 'rtl');
+
+      // Approval opens the details: description, hints and labeled inputs.
+      await expect(page.getByText('Provider notes:')).toBeVisible();
+      await expect(page.getByText('Host name', { exact: true })).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: 'Allow once', exact: true })
+      ).toBeVisible();
+      if (viewport) {
+        const scrollWidth = await page.evaluate(
+          () => document.documentElement.scrollWidth
+        );
+        expect(scrollWidth).toBeLessThanOrEqual(viewport.width);
+      }
+      await expect(page).toHaveScreenshot(
+        `mcp-tool-call-group-approval-metadata${name}.png`
+      );
+    });
+
+    test(`MCPToolCallGroup - Outcomes${name}`, async ({ page }) => {
+      if (viewport) await page.setViewportSize(viewport);
+      await gotoStory(page, 'chat-mcptoolcall--group-outcomes', { ...options });
+      if (name === '-rtl') await expectDocumentDirection(page, 'rtl');
+
+      // Collapsed, the failed and unconfirmed calls stay listed and counted.
+      await expect(
+        page.getByText('1 not confirmed', { exact: true })
+      ).toBeVisible();
+      // The unconfirmed notice waits in the row's details.
+      await expect(
+        page.locator("[data-slot='ai-tool-call-uncertain']")
+      ).toHaveCount(0);
+      await expect(page).toHaveScreenshot(
+        `mcp-tool-call-group-outcomes${name}.png`
+      );
+    });
+
+    test(`MCPToolCallGroup - Rich results${name}`, async ({ page }) => {
+      if (viewport) await page.setViewportSize(viewport);
+      await gotoStory(page, 'chat-mcptoolcall--group-rich-results', {
+        ...options,
+      });
+      if (name === '-rtl') await expectDocumentDirection(page, 'rtl');
+
+      await page.getByRole('button', { name: /^Used 2 tools/ }).click();
+      const rows = page.locator("[data-slot='ai-tool-call-row']");
+      for (const index of [0, 1]) {
+        await rows.nth(index).getByRole('button').first().click();
+      }
+      await expect(rows.locator('table')).toBeVisible();
+      await expect(
+        page.getByRole('img', { name: 'CPU usage per host over 24 hours' })
+      ).toBeVisible();
+      if (viewport) {
+        const scrollWidth = await page.evaluate(
+          () => document.documentElement.scrollWidth
+        );
+        expect(scrollWidth).toBeLessThanOrEqual(viewport.width);
+      }
+      await expect(page).toHaveScreenshot(
+        `mcp-tool-call-group-rich-results${name}.png`
       );
     });
   }
@@ -1304,6 +1487,37 @@ test.describe('Visual Regression Tests - Core Components', () => {
         return Math.abs(anchor.y - (menu.y + menu.height) - 4);
       })
       .toBeLessThan(2);
+  });
+
+  test('Select - With descriptions (open, narrow)', async ({ page }) => {
+    // Narrow enough that the longest description wraps to a second line.
+    await page.setViewportSize({ width: 320, height: 480 });
+    await gotoStory(page, 'choice-inputs-select--with-descriptions', {
+      args: 'defaultValue:ticket',
+    });
+    await page.getByRole('combobox').click();
+    const option = page.getByRole('option', { name: 'Ticket' });
+    await expect(option).toHaveAttribute('aria-selected', 'true');
+
+    const description = option.locator(
+      "[data-slot='select-option-description']"
+    );
+    const label = option.getByText('Ticket', { exact: true });
+    const check = option.locator('svg');
+    const [descriptionBox, labelBox, checkBox] = await Promise.all([
+      description.boundingBox(),
+      label.boundingBox(),
+      check.boundingBox(),
+    ]);
+    // Wraps rather than truncating: taller than one line of the label.
+    expect(descriptionBox!.height).toBeGreaterThan(labelBox!.height * 1.5);
+    // Starts under the label, and never runs into the checkmark.
+    expect(Math.abs(descriptionBox!.x - labelBox!.x)).toBeLessThan(1);
+    expect(descriptionBox!.x + descriptionBox!.width).toBeLessThanOrEqual(
+      checkBox!.x
+    );
+
+    await expect(page).toHaveScreenshot('select-with-descriptions-open.png');
   });
 
   test('Select - Search stays anchored inside a transformed dialog', async ({
@@ -3149,5 +3363,83 @@ test.describe('Visual Regression Tests - TextAreaRich (Kerebron) variables', () 
     });
     await expect(menu).toBeHidden();
     await expect(page.locator('[aria-label="Letter body"]')).toBeFocused();
+  });
+});
+
+test.describe('Visual Regression Tests - ReorderableList', () => {
+  for (const [name, options, viewport] of [
+    ['', {}, null],
+    ['-dark', { globals: 'theme:dark' }, null],
+    ['-rtl', { globals: 'direction:rtl' }, null],
+    ['-mobile', {}, { width: 390, height: 844 }],
+  ] as const) {
+    test(`ReorderableList - With move buttons${name}`, async ({ page }) => {
+      if (viewport) await page.setViewportSize(viewport);
+      await gotoStory(page, 'views-reorderablelist--with-move-buttons', {
+        ...options,
+      });
+      if (name === '-rtl') await expectDocumentDirection(page, 'rtl');
+      const list = page.locator("[data-slot='reorderable-list']");
+      const row = list.locator("[data-slot='reorderable-list-item']").first();
+      await expect(row).toBeVisible();
+      // The grip leads the row and the move buttons close it: grip right of
+      // the buttons under RTL, left of them otherwise.
+      const [grip, buttons] = await Promise.all([
+        row.locator("[data-slot='reorderable-list-handle']").boundingBox(),
+        row
+          .locator("[data-slot='reorderable-list-move-buttons']")
+          .boundingBox(),
+      ]);
+      if (name === '-rtl') {
+        expect(grip!.x).toBeGreaterThan(buttons!.x);
+      } else {
+        expect(grip!.x).toBeLessThan(buttons!.x);
+      }
+      if (viewport) {
+        const box = await list.boundingBox();
+        expect(box!.x).toBeGreaterThanOrEqual(0);
+        expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width);
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth - innerWidth
+          )
+        ).toBeLessThanOrEqual(1);
+        expect(
+          await list.evaluate((element) => {
+            const bounds = element.getBoundingClientRect();
+            return Array.from(
+              element.querySelectorAll(
+                '[data-slot="reorderable-list-item"], [data-slot="reorderable-list-move-buttons"] button'
+              )
+            ).every((item) => {
+              const row = item.getBoundingClientRect();
+              return row.left >= bounds.left && row.right <= bounds.right;
+            });
+          })
+        ).toBe(true);
+      }
+      await expect(list).toHaveScreenshot(
+        `reorderable-list-with-move-buttons${name}.png`
+      );
+    });
+  }
+
+  test('ReorderableList - Rows slide aside mid-drag', async ({ page }) => {
+    await gotoStory(page, 'views-reorderablelist--with-move-buttons');
+    const rows = page.locator("[data-slot='reorderable-list-item']");
+    const grip = rows.first().locator("[data-slot='reorderable-list-handle']");
+    const from = (await grip.boundingBox())!;
+    const second = (await rows.nth(1).boundingBox())!;
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(from.x + from.width / 2, second.y + second.height, {
+      steps: 8,
+    });
+    await expect(rows.first()).toHaveAttribute('data-dragging', 'true');
+    // The second row has moved up into the dragged row's slot.
+    await expect
+      .poll(async () => (await rows.nth(1).boundingBox())!.y)
+      .toBeLessThan(second.y);
+    await page.mouse.up();
   });
 });

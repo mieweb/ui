@@ -30,6 +30,7 @@ import { MotionProvider } from '../../motion/MotionProvider';
 import type {
   GenUIRegistry,
   GenUIWidgetProps,
+  SuperChatComposerHandle,
   SuperChatConversation,
 } from './index';
 
@@ -706,6 +707,67 @@ describe('SuperChat', () => {
     );
   });
 
+  it('hands each attachment’s upload result to onMessageSent', async () => {
+    const onMessageSent = vi.fn();
+    const upload = vi.fn(async () => ({ id: 'v1' }));
+    const { default: userEvent } = await import('@testing-library/user-event');
+    const user = userEvent.setup();
+    const { container } = render(
+      <SuperChat
+        conversation={conversation}
+        currentParticipantId="u1"
+        attachmentDataUrls={false}
+        composerProps={{ uploadAttachment: upload }}
+        onMessageSent={onMessageSent}
+      />
+    );
+    const fileInput = container.querySelector(
+      'input[type="file"]'
+    ) as HTMLInputElement;
+    const file = new File(['x'], 'clip.mp4', { type: 'video/mp4' });
+    await user.upload(fileInput, file);
+    expect(upload).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByLabelText('Send message'));
+    await waitFor(() =>
+      expect(onMessageSent).toHaveBeenCalledWith(
+        '',
+        expect.objectContaining({
+          attachments: [
+            expect.objectContaining({ file, result: { id: 'v1' } }),
+          ],
+        })
+      )
+    );
+  });
+
+  it('restores uploaded attachments without re-uploading when onMessageSent rejects', async () => {
+    const onMessageSent = vi.fn(() => Promise.reject(new Error('down')));
+    const upload = vi.fn(async () => ({ id: 'v1' }));
+    const { default: userEvent } = await import('@testing-library/user-event');
+    const user = userEvent.setup();
+    const { container } = render(
+      <SuperChat
+        conversation={conversation}
+        currentParticipantId="u1"
+        attachmentDataUrls={false}
+        composerProps={{ uploadAttachment: upload }}
+        onMessageSent={onMessageSent}
+      />
+    );
+    const fileInput = container.querySelector(
+      'input[type="file"]'
+    ) as HTMLInputElement;
+    await user.upload(
+      fileInput,
+      new File(['x'], 'clip.mp4', { type: 'video/mp4' })
+    );
+    await user.click(screen.getByLabelText('Send message'));
+    await waitFor(() => expect(onMessageSent).toHaveBeenCalledTimes(1));
+    // Back in the composer as uploaded, not uploading again.
+    expect(await screen.findByLabelText('Remove clip.mp4')).toBeInTheDocument();
+    expect(upload).toHaveBeenCalledTimes(1);
+  });
+
   it('attaches a file chosen via the + menu file picker and sends it', async () => {
     const onMessageSent = vi.fn();
     const { default: userEvent } = await import('@testing-library/user-event');
@@ -988,6 +1050,401 @@ describe('SuperChat', () => {
     expect(screen.getByLabelText('Message')).toBeDisabled();
   });
 
+  describe('composerProps', () => {
+    it('overrides the placeholder and renders a leadingSlot button', () => {
+      render(
+        <SuperChat
+          conversation={conversation}
+          currentParticipantId="u1"
+          composerProps={{
+            placeholder: 'Post an update…',
+            leadingSlot: <button type="button">Pulse video</button>,
+          }}
+        />
+      );
+      expect(screen.getByLabelText('Message')).toHaveAttribute(
+        'placeholder',
+        'Post an update…'
+      );
+      expect(
+        screen.getByRole('button', { name: 'Pulse video' })
+      ).toBeInTheDocument();
+    });
+
+    it('keeps sending through onMessageSent', async () => {
+      const { default: userEvent } =
+        await import('@testing-library/user-event');
+      const user = userEvent.setup();
+      const onMessageSent = vi.fn();
+      render(
+        <SuperChat
+          conversation={conversation}
+          currentParticipantId="u1"
+          onMessageSent={onMessageSent}
+          composerProps={{ placeholder: 'Post an update…' }}
+        />
+      );
+      await user.type(screen.getByLabelText('Message'), 'hi there');
+      await user.click(screen.getByRole('button', { name: 'Send message' }));
+      await waitFor(() =>
+        expect(onMessageSent).toHaveBeenCalledWith(
+          'hi there',
+          expect.objectContaining({ conversation })
+        )
+      );
+    });
+
+    it('passes the chosen send option to onMessageSent', async () => {
+      const { default: userEvent } =
+        await import('@testing-library/user-event');
+      const user = userEvent.setup();
+      const onMessageSent = vi.fn();
+      render(
+        <SuperChat
+          conversation={conversation}
+          currentParticipantId="u1"
+          onMessageSent={onMessageSent}
+          composerProps={{
+            sendOptions: [{ id: 'later', label: 'Send later…' }],
+          }}
+        />
+      );
+      await user.type(screen.getByLabelText('Message'), 'tomorrow');
+      await user.click(
+        screen.getByRole('button', { name: 'More send options' })
+      );
+      await user.click(screen.getByRole('menuitem', { name: 'Send later…' }));
+      await waitFor(() =>
+        expect(onMessageSent).toHaveBeenCalledWith(
+          'tomorrow',
+          expect.objectContaining({ sendOption: 'later' })
+        )
+      );
+    });
+
+    it('turns @mentions off with an empty mentionOptions', async () => {
+      const { default: userEvent } =
+        await import('@testing-library/user-event');
+      const user = userEvent.setup();
+      render(
+        <SuperChat
+          conversation={conversation}
+          currentParticipantId="u1"
+          composerProps={{ mentionOptions: [] }}
+        />
+      );
+      await user.type(screen.getByLabelText('Message'), 'hello @Tri');
+      expect(
+        screen.queryByRole('listbox', { name: 'Mention' })
+      ).not.toBeInTheDocument();
+    });
+
+    it('resolves mentions by the token each host mentionOption inserts', async () => {
+      const onMessageSent = vi.fn();
+      const { default: userEvent } =
+        await import('@testing-library/user-event');
+      const user = userEvent.setup();
+      render(
+        <SuperChat
+          conversation={conversation}
+          currentParticipantId="u1"
+          composerProps={{
+            mentionOptions: [
+              { id: 'u2', label: 'Alice Reyes', value: 'reviewer' },
+              { id: 'team', label: 'Everyone' },
+            ],
+          }}
+          onMessageSent={onMessageSent}
+        />
+      );
+      await user.type(
+        screen.getByLabelText('Message'),
+        'cc @reviewer and @Everyone, not @Triage'
+      );
+      await user.click(screen.getByLabelText('Send message'));
+      expect(onMessageSent).toHaveBeenCalledWith(
+        'cc @reviewer and @Everyone, not @Triage',
+        expect.objectContaining({ mentions: ['u2', 'team'] })
+      );
+    });
+
+    it('matches whole mention tokens only, longest first, in any script', async () => {
+      const onMessageSent = vi.fn();
+      const { default: userEvent } =
+        await import('@testing-library/user-event');
+      const user = userEvent.setup();
+      const send = async (text: string) => {
+        onMessageSent.mockClear();
+        await user.clear(screen.getByLabelText('Message'));
+        await user.type(screen.getByLabelText('Message'), text);
+        await user.click(screen.getByLabelText('Send message'));
+        return onMessageSent.mock.calls[0][1].mentions;
+      };
+      render(
+        <SuperChat
+          conversation={conversation}
+          currentParticipantId="u1"
+          composerProps={{
+            mentionOptions: [
+              { id: 'john', label: 'John', value: 'john' },
+              { id: 'johndoe', label: 'John Doe', value: 'john.doe' },
+              { id: 'li', label: '李', value: '李' },
+              { id: 'liming', label: '李明', value: '李明' },
+            ],
+          }}
+          onMessageSent={onMessageSent}
+        />
+      );
+      expect(await send('ask @john.doe')).toEqual(['johndoe']);
+      expect(await send('thanks @john.')).toEqual(['john']);
+      expect(await send('@john, @john.doe!')).toEqual(['john', 'johndoe']);
+      expect(await send('问 @李明')).toEqual(['liming']);
+      expect(await send('问 @李，好')).toEqual(['li']);
+      expect(await send('mail me@john.doe')).toEqual([]);
+    });
+
+    it('reports everyone who shares a mention token', async () => {
+      const onMessageSent = vi.fn();
+      const { default: userEvent } =
+        await import('@testing-library/user-event');
+      const user = userEvent.setup();
+      render(
+        <SuperChat
+          conversation={{
+            ...conversation,
+            participants: [
+              ...conversation.participants,
+              { id: 'alex1', kind: 'human', name: 'Alex Smith' },
+              { id: 'alex2', kind: 'human', name: 'Alex Jones' },
+            ],
+          }}
+          currentParticipantId="u1"
+          onMessageSent={onMessageSent}
+        />
+      );
+      await user.type(screen.getByLabelText('Message'), 'hi @Alex');
+      await user.click(screen.getByLabelText('Send message'));
+      expect(onMessageSent).toHaveBeenCalledWith(
+        'hi @Alex',
+        expect.objectContaining({ mentions: ['alex1', 'alex2'] })
+      );
+    });
+
+    it('keeps a read-only conversation disabled whatever composerProps says', () => {
+      render(
+        <SuperChat
+          conversation={conversation}
+          currentParticipantId="u1"
+          readOnly
+          composerProps={{ disabled: false }}
+        />
+      );
+      expect(screen.getByLabelText('Message')).toBeDisabled();
+    });
+
+    it('sends no mentions with an empty mentionOptions', async () => {
+      const onMessageSent = vi.fn();
+      const { default: userEvent } =
+        await import('@testing-library/user-event');
+      const user = userEvent.setup();
+      render(
+        <SuperChat
+          conversation={conversation}
+          currentParticipantId="u1"
+          composerProps={{ mentionOptions: [] }}
+          onMessageSent={onMessageSent}
+        />
+      );
+      await user.type(screen.getByLabelText('Message'), 'ping @Triage');
+      await user.click(screen.getByLabelText('Send message'));
+      expect(onMessageSent).toHaveBeenCalledWith(
+        'ping @Triage',
+        expect.objectContaining({ mentions: [] })
+      );
+    });
+
+    it('reports the people picked from onMentionSearch, even outside the conversation', async () => {
+      const onMessageSent = vi.fn();
+      const onMentionSearch = vi.fn(() =>
+        Promise.resolve([{ id: 'guest', label: 'Jordan Guest' }])
+      );
+      const { default: userEvent } =
+        await import('@testing-library/user-event');
+      const user = userEvent.setup();
+      render(
+        <SuperChat
+          conversation={conversation}
+          currentParticipantId="u1"
+          composerProps={{ onMentionSearch }}
+          onMessageSent={onMessageSent}
+        />
+      );
+      await user.type(screen.getByLabelText('Message'), 'ask @jor');
+      await user.click(
+        await screen.findByRole('option', { name: /Jordan Guest/ })
+      );
+      // The caret moves after the inserted mention on the next frame.
+      await act(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+      await user.type(screen.getByLabelText('Message'), 'and @Triage');
+      await user.click(screen.getByLabelText('Send message'));
+      expect(onMentionSearch).toHaveBeenCalledWith('jor');
+      expect(onMessageSent).toHaveBeenCalledWith(
+        'ask @Jordan and @Triage',
+        expect.objectContaining({ mentions: ['guest'] })
+      );
+    });
+
+    it('keeps the picked people when a failed send is retried', async () => {
+      const onMessageSent = vi
+        .fn()
+        .mockRejectedValueOnce(new Error('backend down'))
+        .mockResolvedValueOnce(undefined);
+      const onMentionSearch = vi.fn(() =>
+        Promise.resolve([{ id: 'guest', label: 'Jordan Guest' }])
+      );
+      const { default: userEvent } =
+        await import('@testing-library/user-event');
+      const user = userEvent.setup();
+      render(
+        <SuperChat
+          conversation={conversation}
+          currentParticipantId="u1"
+          composerProps={{ onMentionSearch }}
+          onMessageSent={onMessageSent}
+        />
+      );
+      const input = screen.getByLabelText('Message');
+      await user.type(input, 'ask @jor');
+      await user.click(
+        await screen.findByRole('option', { name: /Jordan Guest/ })
+      );
+      await user.click(screen.getByLabelText('Send message'));
+      // The draft comes back after the failure; sending it again still
+      // reports the person picked for it.
+      await waitFor(() => expect(input).toHaveValue('ask @Jordan'));
+      await user.click(screen.getByLabelText('Send message'));
+
+      await waitFor(() => expect(onMessageSent).toHaveBeenCalledTimes(2));
+      expect(onMessageSent).toHaveBeenLastCalledWith(
+        'ask @Jordan',
+        expect.objectContaining({ mentions: ['guest'] })
+      );
+    });
+  });
+
+  describe('composerRef and onDraftChange', () => {
+    it('lets the host stage files, append, replace and focus the draft', async () => {
+      const ref = React.createRef<SuperChatComposerHandle>();
+      const onMessageSent = vi.fn();
+      render(
+        <SuperChat
+          conversation={conversation}
+          currentParticipantId="u1"
+          composerRef={ref}
+          onMessageSent={onMessageSent}
+        />
+      );
+      const input = screen.getByLabelText('Message');
+
+      act(() => ref.current?.setDraft('Describe the image'));
+      expect(input).toHaveValue('Describe the image');
+      act(() => ref.current?.appendText('in detail'));
+      expect(input).toHaveValue('Describe the image in detail');
+
+      const photo = new File(['data'], 'photo.png', { type: 'image/png' });
+      act(() => ref.current?.addFiles([photo]));
+      expect(screen.getByText('photo.png')).toBeInTheDocument();
+
+      act(() => ref.current?.focus());
+      expect(input).toHaveFocus();
+
+      fireEvent.click(screen.getByLabelText('Send message'));
+      await waitFor(() =>
+        expect(onMessageSent).toHaveBeenCalledWith(
+          'Describe the image in detail',
+          expect.objectContaining({
+            attachments: [expect.objectContaining({ file: photo })],
+          })
+        )
+      );
+    });
+
+    it('reports draft changes, not the initial empty draft', () => {
+      const onDraftChange = vi.fn();
+      const ref = React.createRef<SuperChatComposerHandle>();
+      render(
+        <SuperChat
+          conversation={conversation}
+          currentParticipantId="u1"
+          composerRef={ref}
+          onDraftChange={onDraftChange}
+        />
+      );
+      expect(onDraftChange).not.toHaveBeenCalled();
+
+      fireEvent.change(screen.getByLabelText('Message'), {
+        target: { value: 'Hi' },
+      });
+      expect(onDraftChange).toHaveBeenLastCalledWith('Hi');
+      act(() => ref.current?.appendText('there'));
+      expect(onDraftChange).toHaveBeenLastCalledWith('Hi there');
+    });
+
+    it('is forwarded by SuperChatInbox to the active panel', () => {
+      const ref = React.createRef<SuperChatComposerHandle>();
+      const onDraftChange = vi.fn();
+      render(
+        <SuperChatInbox
+          conversations={[conversation]}
+          activeConversationId={conversation.id}
+          currentParticipantId="u1"
+          composerRef={ref}
+          onDraftChange={onDraftChange}
+        />
+      );
+      act(() => ref.current?.setDraft('From the inbox'));
+      expect(screen.getByLabelText('Message')).toHaveValue('From the inbox');
+      expect(onDraftChange).toHaveBeenLastCalledWith('From the inbox');
+    });
+
+    it('drops staged files on a conversation switch and keeps the text', async () => {
+      const ref = React.createRef<SuperChatComposerHandle>();
+      const onMessageSent = vi.fn();
+      const other = { ...conversation, id: 'other', title: 'Other' };
+      const inbox = (activeId: string) => (
+        <SuperChatInbox
+          conversations={[conversation, other]}
+          activeConversationId={activeId}
+          currentParticipantId="u1"
+          composerRef={ref}
+          onMessageSent={onMessageSent}
+        />
+      );
+      const { rerender } = render(inbox(conversation.id));
+      const photo = new File(['data'], 'private.png', { type: 'image/png' });
+      act(() => {
+        ref.current?.addFiles([photo]);
+        ref.current?.setDraft('Look at this');
+      });
+      expect(screen.getByText('private.png')).toBeInTheDocument();
+
+      rerender(inbox(other.id));
+
+      expect(screen.queryByText('private.png')).toBeNull();
+      expect(screen.getByLabelText('Message')).toHaveValue('Look at this');
+      fireEvent.click(screen.getByLabelText('Send message'));
+      await waitFor(() =>
+        expect(onMessageSent).toHaveBeenCalledWith(
+          'Look at this',
+          expect.objectContaining({
+            conversation: expect.objectContaining({ id: 'other' }),
+            attachments: [],
+          })
+        )
+      );
+    });
+  });
+
   it('opens an @-mention menu and inserts the chosen participant', async () => {
     const { default: userEvent } = await import('@testing-library/user-event');
     const user = userEvent.setup();
@@ -1121,6 +1578,97 @@ describe('SuperChat', () => {
     });
   });
 
+  it('inserts a newline on Enter instead of saving the edit', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event');
+    const user = userEvent.setup();
+    const onMessageEdited = vi.fn();
+    render(
+      <div style={{ height: 400 }}>
+        <SuperChat
+          conversation={conversation}
+          currentParticipantId="u1"
+          onMessageEdited={onMessageEdited}
+        />
+      </div>
+    );
+    await startEditViaMenu(user);
+    const editor = screen.getByRole('textbox', { name: 'Edit message' });
+    await user.clear(editor);
+    await user.type(editor, 'line one{Enter}line two');
+
+    expect(onMessageEdited).not.toHaveBeenCalled();
+    expect(editor).toHaveValue('line one\nline two');
+
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(onMessageEdited).toHaveBeenCalledWith('m1', 'line one\nline two', {
+      removedMedia: [],
+      removedFiles: [],
+      conversation,
+    });
+  });
+
+  it.each([['Control'], ['Meta']])(
+    'saves the edit on %s+Enter',
+    async (modifier) => {
+      const { default: userEvent } =
+        await import('@testing-library/user-event');
+      const user = userEvent.setup();
+      const onMessageEdited = vi.fn();
+      render(
+        <div style={{ height: 400 }}>
+          <SuperChat
+            conversation={conversation}
+            currentParticipantId="u1"
+            onMessageEdited={onMessageEdited}
+          />
+        </div>
+      );
+      await startEditViaMenu(user);
+      const editor = screen.getByRole('textbox', { name: 'Edit message' });
+      await user.clear(editor);
+      await user.type(editor, 'shortcut save');
+      await user.keyboard(`{${modifier}>}{Enter}{/${modifier}}`);
+
+      expect(onMessageEdited).toHaveBeenCalledWith('m1', 'shortcut save', {
+        removedMedia: [],
+        removedFiles: [],
+        conversation,
+      });
+      expect(
+        screen.queryByRole('textbox', { name: 'Edit message' })
+      ).not.toBeInTheDocument();
+    }
+  );
+
+  it.each([
+    ['Ctrl+Enter', { key: 'Enter', ctrlKey: true }],
+    ['Cmd+Enter', { key: 'Enter', metaKey: true }],
+    ['Escape', { key: 'Escape' }],
+  ])('ignores %s while an IME is composing', async (_label, keyInit) => {
+    const { fireEvent } = await import('@testing-library/react');
+    const { default: userEvent } = await import('@testing-library/user-event');
+    const user = userEvent.setup();
+    const onMessageEdited = vi.fn();
+    render(
+      <div style={{ height: 400 }}>
+        <SuperChat
+          conversation={conversation}
+          currentParticipantId="u1"
+          onMessageEdited={onMessageEdited}
+        />
+      </div>
+    );
+    await startEditViaMenu(user);
+    const editor = screen.getByRole('textbox', { name: 'Edit message' });
+    fireEvent.change(editor, { target: { value: 'こんにちは' } });
+    fireEvent.keyDown(editor, { ...keyInit, isComposing: true });
+
+    expect(onMessageEdited).not.toHaveBeenCalled();
+    expect(screen.getByRole('textbox', { name: 'Edit message' })).toHaveValue(
+      'こんにちは'
+    );
+  });
+
   it('pastes an image into the edit window as Markdown', async () => {
     const { fireEvent } = await import('@testing-library/react');
     const { default: userEvent } = await import('@testing-library/user-event');
@@ -1232,6 +1780,70 @@ describe('SuperChat', () => {
       </div>
     );
     expect(screen.getByText('(edited)')).toBeInTheDocument();
+  });
+
+  it('draws a scheduled message as pending with its time', () => {
+    const scheduled: SuperChatConversation = {
+      ...conversation,
+      thread: [
+        { ...conversation.thread[0], scheduledFor: '2026-06-08T09:00:00Z' },
+        conversation.thread[1],
+      ],
+    };
+    const { container } = render(
+      <div style={{ height: 400 }}>
+        <SuperChat
+          conversation={scheduled}
+          currentParticipantId="u1"
+          messageLabels={{ scheduled: 'Programado' }}
+        />
+      </div>
+    );
+    const indicators = container.querySelectorAll(
+      '[data-slot="superchat-scheduled-indicator"]'
+    );
+    expect(indicators).toHaveLength(1);
+    expect(indicators[0]).toHaveTextContent(/^Programado · /);
+    expect(
+      container.querySelectorAll('[data-slot="superchat-bubble"][data-pending]')
+    ).toHaveLength(1);
+    expect(
+      screen.getByRole('article', { name: /Programado · / })
+    ).toBeInTheDocument();
+  });
+
+  it('fills a scheduled message bubble again while it is edited', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event');
+    const user = userEvent.setup();
+    const scheduled: SuperChatConversation = {
+      ...conversation,
+      thread: [
+        { ...conversation.thread[0], scheduledFor: '2026-06-08T09:00:00Z' },
+        conversation.thread[1],
+      ],
+    };
+    const { container } = render(
+      <div style={{ height: 400 }}>
+        <SuperChat
+          conversation={scheduled}
+          currentParticipantId="u1"
+          onMessageEdited={vi.fn()}
+        />
+      </div>
+    );
+    const pendingBubbles = () =>
+      container.querySelectorAll(
+        '[data-slot="superchat-bubble"][data-pending]'
+      );
+    expect(pendingBubbles()).toHaveLength(1);
+    await startEditViaMenu(user);
+    expect(
+      screen.getByRole('textbox', { name: 'Edit message' })
+    ).toBeInTheDocument();
+    // The editor's Cancel / Save are styled for the filled bubble.
+    expect(pendingBubbles()).toHaveLength(0);
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(pendingBubbles()).toHaveLength(1);
   });
 
   it('shows a copy affordance on every content message', () => {
@@ -1463,6 +2075,602 @@ describe('SuperChat', () => {
     expect(pill()).toBe(toggle);
     expect(pill()).toHaveAttribute('aria-expanded', 'true');
     expect(document.activeElement).toBe(toggle);
+  });
+
+  describe('renderMessageFooter', () => {
+    const footerSlots = () =>
+      document.querySelectorAll('[data-slot="superchat-message-footer"]');
+
+    it('renders host controls under human and agent messages with context', () => {
+      const renderMessageFooter = vi.fn(
+        (
+          message: SuperChatConversation['thread'][number],
+          ctx: { isSelf: boolean; streaming: boolean }
+        ) => (
+          <button type="button">
+            {`Feedback ${message.id}${ctx.isSelf ? ' (mine)' : ''}`}
+          </button>
+        )
+      );
+      render(
+        <SuperChat
+          conversation={conversation}
+          currentParticipantId="u1"
+          renderMessageFooter={renderMessageFooter}
+        />
+      );
+      const [human, agent] = screen.getAllByRole('article');
+      expect(
+        within(human).getByRole('button', { name: 'Feedback m1 (mine)' })
+      ).toBeInTheDocument();
+      expect(
+        within(agent).getByRole('button', { name: 'Feedback m2' })
+      ).toBeInTheDocument();
+      expect(renderMessageFooter).toHaveBeenCalledWith(conversation.thread[1], {
+        conversation,
+        participant: conversation.participants[1],
+        isSelf: false,
+        streaming: false,
+      });
+      // Outside the bubble, so it isn't copied with the message.
+      expect(
+        within(agent)
+          .getByRole('button', { name: 'Feedback m2' })
+          .closest('[data-slot="superchat-bubble"]')
+      ).toBeNull();
+    });
+
+    it('passes streaming and skips footers for null and false', () => {
+      const streamingConvo: SuperChatConversation = {
+        ...conversation,
+        thread: [
+          conversation.thread[0],
+          { ...conversation.thread[1], status: 'streaming' },
+        ],
+      };
+      render(
+        <SuperChat
+          conversation={streamingConvo}
+          currentParticipantId="u1"
+          renderMessageFooter={(message, { streaming }) =>
+            message.id === 'm1' ? null : streaming ? 'Generating' : false
+          }
+        />
+      );
+      expect(footerSlots()).toHaveLength(1);
+      expect(footerSlots()[0]).toHaveTextContent('Generating');
+    });
+
+    it('gives system notices and reference chips no footer', () => {
+      const renderMessageFooter = vi.fn(() => 'footer');
+      render(
+        <SuperChat
+          conversation={{
+            ...conversation,
+            thread: [
+              {
+                id: 's1',
+                type: 'system',
+                participantId: 'a1',
+                text: 'Agent joined',
+                time: '2026-06-07T08:59:00Z',
+              },
+              {
+                id: 'r1',
+                type: 'ref',
+                participantId: 'a1',
+                time: '2026-06-07T08:59:30Z',
+                ref: { refType: 'doc', refId: 'd1', title: 'Lab report' },
+              },
+            ],
+          }}
+          currentParticipantId="u1"
+          renderMessageFooter={renderMessageFooter}
+        />
+      );
+      expect(screen.getByText('Agent joined')).toBeInTheDocument();
+      expect(footerSlots()).toHaveLength(0);
+      expect(renderMessageFooter).not.toHaveBeenCalled();
+    });
+
+    it('leaves the built-in actions in place', () => {
+      render(
+        <div style={{ height: 400 }}>
+          <SuperChat
+            conversation={conversation}
+            currentParticipantId="u1"
+            renderMessageFooter={() => 'host'}
+          />
+        </div>
+      );
+      expect(
+        screen.getAllByRole('button', { name: 'Copy message' })
+      ).toHaveLength(2);
+    });
+
+    it('renders no footer when omitted', () => {
+      render(
+        <SuperChat conversation={conversation} currentParticipantId="u1" />
+      );
+      expect(footerSlots()).toHaveLength(0);
+    });
+
+    it('renders the footer in the virtualized thread', () => {
+      const height = vi
+        .spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
+        .mockReturnValue(600);
+      const width = vi
+        .spyOn(HTMLElement.prototype, 'offsetWidth', 'get')
+        .mockReturnValue(600);
+      try {
+        render(
+          <SuperChat
+            conversation={conversation}
+            currentParticipantId="u1"
+            renderMessageFooter={(message) => `Footer ${message.id}`}
+            virtualized
+          />
+        );
+        expect(footerSlots()).toHaveLength(2);
+        expect(screen.getByText('Footer m2')).toBeInTheDocument();
+      } finally {
+        height.mockRestore();
+        width.mockRestore();
+      }
+    });
+
+    it('refreshes footers without re-rendering unchanged message bodies', () => {
+      const renderTextContent = vi.fn((text: string) => <p>{text}</p>);
+      const withReply = (text: string): SuperChatConversation => ({
+        ...conversation,
+        thread: [
+          ...conversation.thread,
+          {
+            id: 'm3',
+            participantId: 'a1',
+            text,
+            time: '2026-06-07T09:01:00Z',
+            status: 'streaming',
+          },
+        ],
+      });
+      const { rerender } = render(
+        <SuperChat
+          conversation={withReply('Thin')}
+          currentParticipantId="u1"
+          renderTextContent={renderTextContent}
+          renderMessageFooter={(message) => `v1 ${message.id}`}
+        />
+      );
+      renderTextContent.mockClear();
+
+      // A streamed token for m3, with a fresh inline footer renderer.
+      rerender(
+        <SuperChat
+          conversation={withReply('Thinking')}
+          currentParticipantId="u1"
+          renderTextContent={renderTextContent}
+          renderMessageFooter={(message) => `v2 ${message.id}`}
+        />
+      );
+
+      // Only the streaming message's body re-rendered…
+      expect(renderTextContent.mock.calls.map(([text]) => text)).toEqual([
+        'Thinking',
+      ]);
+      // …while every footer shows the latest renderer's output.
+      expect(screen.getByText('v2 m1')).toBeInTheDocument();
+      expect(screen.getByText('v2 m2')).toBeInTheDocument();
+      expect(screen.getByText('v2 m3')).toBeInTheDocument();
+    });
+  });
+
+  describe('tool-call groups and thinking', () => {
+    const call = (
+      id: string,
+      status: 'running' | 'success' | 'awaiting-approval'
+    ) => ({
+      type: 'tool_use' as const,
+      toolCall: {
+        id,
+        toolName: `tool_${id}`,
+        parameters: [],
+        status,
+        startedAt: '2026-06-07T09:01:00Z',
+      },
+    });
+    const withContent = (
+      content: NonNullable<SuperChatConversation['thread'][number]['content']>,
+      extra: Partial<SuperChatConversation['thread'][number]> = {}
+    ): SuperChatConversation => ({
+      ...conversation,
+      thread: [
+        ...conversation.thread,
+        {
+          id: 'm-ai',
+          participantId: 'a1',
+          time: '2026-06-07T09:01:00Z',
+          content,
+          ...extra,
+        },
+      ],
+    });
+    const groups = () =>
+      document.querySelectorAll('[data-slot="ai-tool-call-group"]');
+
+    it('renders consecutive tool calls as one group wired to the host callbacks', async () => {
+      const { default: userEvent } =
+        await import('@testing-library/user-event');
+      const user = userEvent.setup();
+      const onApprove = vi.fn();
+      const onDeny = vi.fn();
+      render(
+        <SuperChat
+          conversation={withContent(
+            [
+              call('t1', 'awaiting-approval'),
+              call('t2', 'awaiting-approval'),
+              { type: 'text', text: 'between' },
+              call('t3', 'success'),
+            ],
+            { status: 'streaming' }
+          )}
+          currentParticipantId="u1"
+          toolCallGroup={{
+            onApprove,
+            onDeny,
+            labels: { allowOnce: 'Approve' },
+          }}
+        />
+      );
+
+      // Two runs split by the text block: [t1, t2] and [t3].
+      expect(groups()).toHaveLength(2);
+      expect(
+        within(groups()[0] as HTMLElement).getByText('Running 2 tools')
+      ).toBeInTheDocument();
+      expect(
+        document.querySelector(
+          '[data-slot="superchat-bubble"] > [data-slot="ai-tool-call"]'
+        )
+      ).toBeNull();
+
+      const [approve] = screen.getAllByRole('button', { name: 'Approve' });
+      await user.click(approve);
+      expect(onApprove).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 't1' }),
+        { always: false }
+      );
+
+      const [, moreOptions] = screen.getAllByRole('button', {
+        name: 'More approval options',
+      });
+      await user.click(moreOptions);
+      await user.click(
+        await screen.findByRole('menuitem', {
+          name: 'Allow this tool for this chat',
+        })
+      );
+      expect(onApprove).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 't2' }),
+        { always: true }
+      );
+
+      const [deny] = screen.getAllByRole('button', { name: 'Deny' });
+      await user.click(deny);
+      expect(onDeny).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 't1' })
+      );
+    });
+
+    it('calls the latest host callbacks without a new options object', async () => {
+      const { default: userEvent } =
+        await import('@testing-library/user-event');
+      const user = userEvent.setup();
+      const first = vi.fn();
+      const second = vi.fn();
+      const convo = withContent([call('t1', 'awaiting-approval')]);
+      const { rerender } = render(
+        <SuperChat
+          conversation={convo}
+          currentParticipantId="u1"
+          toolCallGroup={{ onApprove: first }}
+        />
+      );
+      rerender(
+        <SuperChat
+          conversation={convo}
+          currentParticipantId="u1"
+          toolCallGroup={{ onApprove: second }}
+        />
+      );
+      await user.click(screen.getByRole('button', { name: 'Allow once' }));
+      expect(first).not.toHaveBeenCalled();
+      expect(second).toHaveBeenCalledTimes(1);
+      // No onDeny from the host: the group offers no Deny control.
+      expect(screen.queryByRole('button', { name: 'Deny' })).toBeNull();
+    });
+
+    it('collapses a finished group once the reply stops streaming', () => {
+      const header = () =>
+        within(groups()[0] as HTMLElement).getAllByRole('button')[0];
+      const { rerender } = render(
+        <SuperChat
+          conversation={withContent(
+            [call('t1', 'running'), call('t2', 'running')],
+            { status: 'streaming' }
+          )}
+          currentParticipantId="u1"
+          toolCallGroup={{}}
+        />
+      );
+      expect(header()).toHaveAttribute('aria-expanded', 'true');
+
+      rerender(
+        <SuperChat
+          conversation={withContent(
+            [call('t1', 'success'), call('t2', 'success')],
+            { status: 'complete', text: 'All done' }
+          )}
+          currentParticipantId="u1"
+          toolCallGroup={{}}
+        />
+      );
+      expect(header()).toHaveTextContent('Used 2 tools');
+      expect(header()).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('keeps one pill per call without toolCallGroup', () => {
+      render(
+        <SuperChat
+          conversation={withContent([
+            call('t1', 'success'),
+            call('t2', 'success'),
+          ])}
+          currentParticipantId="u1"
+        />
+      );
+      expect(groups()).toHaveLength(0);
+      expect(
+        document.querySelectorAll('[data-slot="ai-tool-call"]')
+      ).toHaveLength(2);
+    });
+
+    it('renders tool groups and thinking in the virtualized thread', () => {
+      const height = vi
+        .spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
+        .mockReturnValue(600);
+      const width = vi
+        .spyOn(HTMLElement.prototype, 'offsetWidth', 'get')
+        .mockReturnValue(600);
+      try {
+        render(
+          <SuperChat
+            conversation={withContent([
+              { type: 'thinking', text: 'Weighing the options' },
+              call('t1', 'success'),
+              call('t2', 'success'),
+            ])}
+            currentParticipantId="u1"
+            toolCallGroup={{}}
+            virtualized
+          />
+        );
+        expect(groups()).toHaveLength(1);
+        expect(
+          document.querySelector('[data-slot="ai-message-thinking"]')
+        ).toHaveTextContent('Weighing the options');
+      } finally {
+        height.mockRestore();
+        width.mockRestore();
+      }
+    });
+
+    it('renders thinking as a collapsible block, not as the answer body', () => {
+      const { container } = render(
+        <SuperChat
+          conversation={withContent(
+            [{ type: 'thinking', text: 'Checking the **chart**' }],
+            { status: 'streaming' }
+          )}
+          currentParticipantId="u1"
+        />
+      );
+      const thinking = container.querySelector(
+        '[data-slot="ai-message-thinking"]'
+      ) as HTMLElement;
+      expect(thinking).not.toBeNull();
+      // Raw reasoning text, outside the Markdown prose body.
+      expect(thinking).toHaveTextContent('Checking the **chart**');
+      expect(thinking.closest('.prose')).toBeNull();
+      const reasoning = within(thinking).getByText('Checking the **chart**');
+      expect(reasoning).toHaveAttribute('dir', 'auto');
+      expect(reasoning).toHaveClass('break-words');
+      expect(
+        within(thinking).getByRole('button', { name: /Thinking/ })
+      ).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    it('collapses thinking once the answer starts streaming', () => {
+      const pill = () =>
+        within(
+          document.querySelector(
+            '[data-slot="ai-message-thinking"]'
+          ) as HTMLElement
+        ).getByRole('button');
+      const thinking = { type: 'thinking' as const, text: 'Considering' };
+      const { rerender } = render(
+        <SuperChat
+          conversation={withContent([thinking], { status: 'streaming' })}
+          currentParticipantId="u1"
+        />
+      );
+      expect(pill()).toHaveAttribute('aria-expanded', 'true');
+
+      rerender(
+        <SuperChat
+          conversation={withContent(
+            [thinking, { type: 'text', text: 'The answer' }],
+            { status: 'streaming' }
+          )}
+          currentParticipantId="u1"
+        />
+      );
+      expect(pill()).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.getByText('The answer')).toBeInTheDocument();
+    });
+
+    it('collapses thinking when a file-only answer arrives', () => {
+      render(
+        <SuperChat
+          conversation={withContent(
+            [{ type: 'thinking', text: 'Drafting the report' }],
+            {
+              status: 'streaming',
+              files: [
+                { id: 'f1', name: 'report.pdf', url: 'https://x/report.pdf' },
+              ],
+            }
+          )}
+          currentParticipantId="u1"
+        />
+      );
+      const pill = within(
+        document.querySelector(
+          '[data-slot="ai-message-thinking"]'
+        ) as HTMLElement
+      ).getByRole('button');
+      expect(pill).toHaveAttribute('aria-expanded', 'false');
+      expect(pill).not.toHaveTextContent('Thinking');
+    });
+
+    it('shows finished thinking collapsed', () => {
+      render(
+        <SuperChat
+          conversation={withContent([
+            { type: 'thinking', text: 'Old reasoning' },
+            { type: 'text', text: 'Answer' },
+          ])}
+          currentParticipantId="u1"
+        />
+      );
+      const pill = within(
+        document.querySelector(
+          '[data-slot="ai-message-thinking"]'
+        ) as HTMLElement
+      ).getByRole('button', { name: /Thought/ });
+      expect(pill).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    /** Copies the reasoning-plus-answer message in `format`; returns what
+     * reached the clipboard. */
+    async function copyAs(format: string, answer: string) {
+      const { default: userEvent } =
+        await import('@testing-library/user-event');
+      const user = userEvent.setup();
+      const writeText = vi.fn(async (_text: string) => {});
+      const write = vi.fn(async (_items: unknown[]) => {});
+      vi.stubGlobal(
+        'ClipboardItem',
+        class {
+          constructor(readonly items: Record<string, Blob>) {}
+        }
+      );
+      vi.stubGlobal('navigator', {
+        ...globalThis.navigator,
+        clipboard: { writeText, write },
+      });
+      try {
+        render(
+          <div style={{ height: 400 }}>
+            <SuperChat
+              conversation={withContent([
+                { type: 'thinking', text: 'Private reasoning' },
+                { type: 'text', text: answer },
+              ])}
+              currentParticipantId="u1"
+            />
+          </div>
+        );
+        const copyButtons = screen.getAllByRole('button', {
+          name: 'Copy message',
+        });
+        await user.click(copyButtons[copyButtons.length - 1]);
+        await user.click(
+          // The rich item's name carries its description after the label.
+          screen.getByRole('menuitem', { name: new RegExp(`^${format}`) })
+        );
+        await waitFor(() =>
+          expect(writeText.mock.calls.length + write.mock.calls.length).toBe(1)
+        );
+        const item = write.mock.calls[0]?.[0][0] as
+          | { items: Record<string, Blob> }
+          | undefined;
+        const html = item?.items['text/html'];
+        return {
+          text: writeText.mock.calls[0]?.[0],
+          // jsdom's Blob has no text(), so read it the old way.
+          html:
+            html &&
+            (await new Promise<string>((resolve) => {
+              const reader = new window.FileReader();
+              reader.onload = () => resolve(reader.result as string);
+              reader.readAsText(html);
+            })),
+        };
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    }
+
+    /** The live (rendered) reasoning block is untouched by a copy. */
+    function expectLiveReasoningIntact() {
+      const thinking = document.querySelector(
+        '[data-slot="ai-message-thinking"]'
+      ) as HTMLElement;
+      expect(thinking).not.toBeNull();
+      expect(
+        within(thinking).getByRole('button', { name: /Thought/ })
+      ).toBeInTheDocument();
+    }
+
+    it('offers no copy for a message that is only reasoning', () => {
+      render(
+        <SuperChat
+          conversation={withContent([
+            { type: 'thinking', text: 'Private reasoning' },
+          ])}
+          currentParticipantId="u1"
+        />
+      );
+      const agentMessage = document
+        .querySelector('[data-slot="ai-message-thinking"]')!
+        .closest('[data-slot="superchat-message"]') as HTMLElement;
+      expect(
+        within(agentMessage).queryByRole('button', { name: 'Copy message' })
+      ).toBeNull();
+    });
+
+    it('leaves reasoning out of a Markdown copy', async () => {
+      const { text } = await copyAs('Copy as Markdown', 'Public answer');
+      expect(text).toBe('Public answer');
+    });
+
+    it('leaves reasoning and its label out of a rich-text copy', async () => {
+      const { html } = await copyAs('Copy as rich text', 'Public **answer**');
+      expect(html).toContain('<strong>answer</strong>');
+      expect(html).not.toContain('Private reasoning');
+      expect(html).not.toContain('Thought');
+      expectLiveReasoningIntact();
+    });
+
+    it('leaves reasoning and its label out of a plain-text copy', async () => {
+      const { text } = await copyAs('Copy as plain text', 'Public **answer**');
+      expect(text).toContain('Public answer');
+      expect(text).not.toContain('Private reasoning');
+      expect(text).not.toContain('Thought');
+      expectLiveReasoningIntact();
+    });
   });
 
   describe('scroll anchoring', () => {
@@ -1927,6 +3135,35 @@ describe('SuperChatConversations', () => {
     expect(onNewConversation).toHaveBeenCalled();
   });
 
+  it('renders listFooter after the last conversation, inside the list', () => {
+    const { container } = render(
+      <SuperChatConversations
+        conversations={conversations}
+        listFooter={<span>No older conversations</span>}
+      />
+    );
+    const list = container.querySelector(
+      '[data-slot="superchat-conversation-list"]'
+    ) as HTMLElement;
+    expect(
+      within(list).getByText('No older conversations')
+    ).toBeInTheDocument();
+    expect(list.lastElementChild).toContainElement(
+      screen.getByText('No older conversations')
+    );
+  });
+
+  it('renders no footer element without listFooter', () => {
+    const { container } = render(
+      <SuperChatConversations conversations={conversations} />
+    );
+    expect(
+      container.querySelector(
+        '[data-slot="superchat-conversation-list-footer"]'
+      )
+    ).toBeNull();
+  });
+
   describe('list header', () => {
     it('renders exactly as before when no header props are passed', () => {
       const { container } = render(
@@ -2107,6 +3344,422 @@ describe('SuperChatInbox', () => {
     expect(panel).not.toBeNull();
     const thread = within(panel as HTMLElement);
     expect(thread.getByText('first conversation')).toBeInTheDocument();
+  });
+
+  it('starts on the list below sm, or on the chat with defaultMobileView="chat"', () => {
+    const panelHidden = (defaultMobileView?: 'list' | 'chat') => {
+      const { container, unmount } = render(
+        <div style={{ height: 400 }}>
+          <SuperChatInbox
+            conversations={conversations}
+            currentParticipantId="u1"
+            defaultActiveConversationId="c1"
+            defaultMobileView={defaultMobileView}
+          />
+        </div>
+      );
+      const hidden = (
+        container.querySelector('[data-slot="superchat"]') as HTMLElement
+      ).classList.contains('hidden');
+      unmount();
+      return hidden;
+    };
+    expect(panelHidden()).toBe(true);
+    expect(panelHidden('chat')).toBe(false);
+  });
+
+  it('keeps the list on screen with defaultMobileView="chat" and no conversations', () => {
+    const { container } = render(
+      <div style={{ height: 400 }}>
+        <SuperChatInbox
+          conversations={[]}
+          currentParticipantId="u1"
+          defaultMobileView="chat"
+        />
+      </div>
+    );
+    // The empty panel has no Back control, so the list must stay reachable.
+    expect(
+      (
+        container.querySelector(
+          '[data-slot="superchat-conversations"]'
+        ) as HTMLElement
+      ).classList.contains('hidden')
+    ).toBe(false);
+  });
+
+  it('forwards renderMessageFooter to the active panel', () => {
+    render(
+      <SuperChatInbox
+        conversations={conversations}
+        currentParticipantId="u1"
+        defaultActiveConversationId="c1"
+        renderMessageFooter={(message, { conversation }) =>
+          `${conversation.title}: ${message.id}`
+        }
+      />
+    );
+    expect(screen.getByText('Intake: m1')).toBeInTheDocument();
+  });
+
+  it('forwards toolCallGroup to the active panel', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event');
+    const user = userEvent.setup();
+    const onApprove = vi.fn();
+    const withTools: SuperChatConversation[] = conversations.map((c, i) =>
+      i === 0
+        ? {
+            ...c,
+            thread: [
+              ...c.thread,
+              {
+                id: 'm-tools',
+                participantId: 'a1',
+                time: '2026-06-07T10:00:00Z',
+                content: [
+                  {
+                    type: 'tool_use' as const,
+                    toolCall: {
+                      id: 'tc1',
+                      toolName: 'lookup',
+                      parameters: [],
+                      status: 'awaiting-approval' as const,
+                      startedAt: '2026-06-07T10:00:00Z',
+                    },
+                  },
+                ],
+              },
+            ],
+          }
+        : c
+    );
+    render(
+      <SuperChatInbox
+        conversations={withTools}
+        currentParticipantId="u1"
+        defaultActiveConversationId={withTools[0].id}
+        toolCallGroup={{ onApprove }}
+      />
+    );
+    expect(
+      document.querySelector('[data-slot="ai-tool-call-group"]')
+    ).not.toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Allow once' }));
+    expect(onApprove).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'tc1' }),
+      { always: false }
+    );
+  });
+
+  describe('resizable sidebar', () => {
+    const renderInbox = (
+      props: Partial<React.ComponentProps<typeof SuperChatInbox>> = {}
+    ) =>
+      render(
+        <div style={{ height: 400 }}>
+          <SuperChatInbox
+            conversations={conversations}
+            currentParticipantId="u1"
+            {...props}
+          />
+        </div>
+      );
+    const sidebarWidth = (container: HTMLElement) =>
+      (
+        container.querySelector('[data-slot="superchat-inbox"]') as HTMLElement
+      ).style.getPropertyValue('--superchat-sidebar-width');
+    // jsdom has no PointerEvent, and fireEvent.pointer* drops clientX; a
+    // MouseEvent of the pointer type carries it.
+    const pointer = (
+      el: HTMLElement,
+      type: 'pointerdown' | 'pointermove' | 'pointerup',
+      clientX = 0
+    ) =>
+      fireEvent(
+        el,
+        new MouseEvent(type, { bubbles: true, button: 0, clientX })
+      );
+
+    it('renders no divider and the default 256px width without resizableSidebar', () => {
+      const { container } = renderInbox();
+      expect(screen.queryByRole('separator')).toBeNull();
+      expect(sidebarWidth(container)).toBe('256px');
+    });
+
+    it('exposes the divider as a labelled vertical separator', () => {
+      renderInbox({ resizableSidebar: true });
+      const handle = screen.getByRole('separator', {
+        name: 'Resize conversation list',
+      });
+      expect(handle).toHaveAttribute('aria-orientation', 'vertical');
+      expect(handle).toHaveAttribute('aria-valuenow', '256');
+      expect(handle).toHaveAttribute('aria-valuemin', '200');
+      expect(handle).toHaveAttribute('aria-valuemax', '480');
+      expect(handle).toHaveAttribute('tabindex', '0');
+      // Hidden below sm, where only one pane shows.
+      expect(handle).toHaveClass('hidden', 'sm:block');
+    });
+
+    it('resizes by dragging, clamped to the min and max', () => {
+      const onSidebarWidthChange = vi.fn();
+      const { container } = renderInbox({
+        resizableSidebar: true,
+        onSidebarWidthChange,
+      });
+      const handle = screen.getByRole('separator');
+      pointer(handle, 'pointerdown', 256);
+      pointer(handle, 'pointermove', 300);
+      expect(sidebarWidth(container)).toBe('300px');
+      // Reported once the drag ends, not on every move.
+      expect(onSidebarWidthChange).not.toHaveBeenCalled();
+      pointer(handle, 'pointermove', 2000);
+      expect(sidebarWidth(container)).toBe('480px');
+      pointer(handle, 'pointermove', 0);
+      expect(sidebarWidth(container)).toBe('200px');
+      pointer(handle, 'pointerup');
+      expect(onSidebarWidthChange).toHaveBeenCalledTimes(1);
+      expect(onSidebarWidthChange).toHaveBeenCalledWith(200);
+      pointer(handle, 'pointermove', 400);
+      expect(sidebarWidth(container)).toBe('200px');
+    });
+
+    it('reports the width right away for a key press', () => {
+      const onSidebarWidthChange = vi.fn();
+      renderInbox({ resizableSidebar: true, onSidebarWidthChange });
+      fireEvent.keyDown(screen.getByRole('separator'), { key: 'ArrowRight' });
+      expect(onSidebarWidthChange).toHaveBeenCalledWith(272);
+    });
+
+    it('reverts a drag to a controlled sidebarWidth the host did not update', () => {
+      const { container } = renderInbox({
+        resizableSidebar: true,
+        sidebarWidth: 360,
+      });
+      const handle = screen.getByRole('separator');
+      pointer(handle, 'pointerdown', 360);
+      pointer(handle, 'pointermove', 400);
+      expect(sidebarWidth(container)).toBe('400px');
+      pointer(handle, 'pointerup');
+      expect(sidebarWidth(container)).toBe('360px');
+    });
+
+    it('resizes with the arrow keys, Home and End', () => {
+      renderInbox({ resizableSidebar: true });
+      const handle = screen.getByRole('separator');
+      fireEvent.keyDown(handle, { key: 'ArrowRight' });
+      expect(handle).toHaveAttribute('aria-valuenow', '272');
+      fireEvent.keyDown(handle, { key: 'ArrowLeft' });
+      fireEvent.keyDown(handle, { key: 'ArrowLeft' });
+      expect(handle).toHaveAttribute('aria-valuenow', '240');
+      fireEvent.keyDown(handle, { key: 'End' });
+      expect(handle).toHaveAttribute('aria-valuenow', '480');
+      fireEvent.keyDown(handle, { key: 'Home' });
+      expect(handle).toHaveAttribute('aria-valuenow', '200');
+    });
+
+    it('inverts drag and arrow keys in RTL', () => {
+      const { container } = render(
+        <div dir="rtl" style={{ height: 400 }}>
+          <SuperChatInbox
+            conversations={conversations}
+            currentParticipantId="u1"
+            resizableSidebar
+          />
+        </div>
+      );
+      const handle = screen.getByRole('separator');
+      // jsdom doesn't inherit `direction` from `dir`; set it on the handle.
+      handle.style.direction = 'rtl';
+      fireEvent.keyDown(handle, { key: 'ArrowLeft' });
+      expect(handle).toHaveAttribute('aria-valuenow', '272');
+      pointer(handle, 'pointerdown', 500);
+      pointer(handle, 'pointermove', 450);
+      expect(sidebarWidth(container)).toBe('322px');
+    });
+
+    it('restores defaultSidebarWidth on double-click', () => {
+      const onSidebarWidthChange = vi.fn();
+      renderInbox({
+        resizableSidebar: true,
+        sidebarWidth: 400,
+        defaultSidebarWidth: 300,
+        onSidebarWidthChange,
+      });
+      fireEvent.doubleClick(screen.getByRole('separator'));
+      expect(onSidebarWidthChange).toHaveBeenCalledWith(300);
+    });
+
+    it('follows a controlled sidebarWidth', () => {
+      const { container } = renderInbox({
+        resizableSidebar: true,
+        sidebarWidth: 360,
+      });
+      const handle = screen.getByRole('separator');
+      fireEvent.keyDown(handle, { key: 'ArrowRight' });
+      // Controlled: the width stays until the host passes the new one.
+      expect(sidebarWidth(container)).toBe('360px');
+    });
+
+    it('limits the width so the panel keeps 240px, and announces it', () => {
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(private cb: (e: unknown[]) => void) {}
+          observe() {
+            this.cb([{ contentRect: { width: 600 } }]);
+          }
+          disconnect() {}
+        }
+      );
+      try {
+        const { container } = renderInbox({
+          resizableSidebar: true,
+          sidebarWidth: 480,
+        });
+        const handle = screen.getByRole('separator');
+        expect(sidebarWidth(container)).toBe('360px');
+        expect(handle).toHaveAttribute('aria-valuenow', '360');
+        expect(handle).toHaveAttribute('aria-valuemax', '360');
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('lowers the sidebar minimum when the inbox is too narrow for both panes', () => {
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(private cb: (e: unknown[]) => void) {}
+          observe() {
+            this.cb([{ contentRect: { width: 400 } }]);
+          }
+          disconnect() {}
+        }
+      );
+      try {
+        const { container } = renderInbox({ resizableSidebar: true });
+        const handle = screen.getByRole('separator');
+        // 400 - 240 for the panel leaves 160 for the list, below its 200 minimum.
+        expect(sidebarWidth(container)).toBe('160px');
+        expect(handle).toHaveAttribute('aria-valuemin', '160');
+        expect(handle).toHaveAttribute('aria-valuemax', '160');
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('re-clamps a drag in progress when the inbox shrinks', () => {
+      let resize: (width: number) => void = () => {};
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(private cb: (e: unknown[]) => void) {}
+          observe(target: Element) {
+            // Other parts observe too; drive only the inbox's own observer.
+            if (target.getAttribute('data-slot') !== 'superchat-inbox') return;
+            resize = (width) => this.cb([{ contentRect: { width } }]);
+            this.cb([{ contentRect: { width: 1000 } }]);
+          }
+          disconnect() {}
+        }
+      );
+      try {
+        const { container } = renderInbox({ resizableSidebar: true });
+        const handle = screen.getByRole('separator');
+        pointer(handle, 'pointerdown', 256);
+        pointer(handle, 'pointermove', 480);
+        expect(sidebarWidth(container)).toBe('480px');
+        act(() => resize(600));
+        expect(sidebarWidth(container)).toBe('360px');
+        expect(handle).toHaveAttribute('aria-valuenow', '360');
+        expect(handle).toHaveAttribute('aria-valuemax', '360');
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('saves the default on double-click even when a narrow inbox already shows it', () => {
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(private cb: (e: unknown[]) => void) {}
+          observe() {
+            this.cb([{ contentRect: { width: 496 } }]);
+          }
+          disconnect() {}
+        }
+      );
+      try {
+        const onSidebarWidthChange = vi.fn();
+        const { container } = renderInbox({
+          resizableSidebar: true,
+          sidebarWidth: 480,
+          onSidebarWidthChange,
+        });
+        expect(sidebarWidth(container)).toBe('256px');
+        fireEvent.doubleClick(screen.getByRole('separator'));
+        expect(onSidebarWidthChange).toHaveBeenCalledWith(256);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('keeps the stored width when a key press leaves the divider where it is', () => {
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(private cb: (e: unknown[]) => void) {}
+          observe() {
+            this.cb([{ contentRect: { width: 600 } }]);
+          }
+          disconnect() {}
+        }
+      );
+      try {
+        const onSidebarWidthChange = vi.fn();
+        const { container } = renderInbox({
+          resizableSidebar: true,
+          sidebarWidth: 480,
+          onSidebarWidthChange,
+        });
+        expect(sidebarWidth(container)).toBe('360px');
+        fireEvent.keyDown(screen.getByRole('separator'), { key: 'ArrowRight' });
+        expect(onSidebarWidthChange).not.toHaveBeenCalled();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('saves the default itself on reset in an inbox too narrow to show it', () => {
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(private cb: (e: unknown[]) => void) {}
+          observe() {
+            this.cb([{ contentRect: { width: 480 } }]);
+          }
+          disconnect() {}
+        }
+      );
+      try {
+        const onSidebarWidthChange = vi.fn();
+        const { container } = renderInbox({
+          resizableSidebar: true,
+          sidebarWidth: 480,
+          onSidebarWidthChange,
+        });
+        expect(sidebarWidth(container)).toBe('240px');
+        fireEvent.doubleClick(screen.getByRole('separator'));
+        expect(onSidebarWidthChange).toHaveBeenCalledWith(256);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('renders no divider when the sidebar is hidden', () => {
+      renderInbox({ resizableSidebar: true, showSidebar: false });
+      expect(screen.queryByRole('separator')).toBeNull();
+    });
   });
 
   it('passes the list header props through to the conversation list', () => {

@@ -9,18 +9,18 @@
 
 ## What's in here
 
-| Surface                                                     | File                                                                       | Role                                                                                                                                                                                            |
-| ----------------------------------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SuperChatInbox`                                            | [SuperChatInbox.tsx](SuperChatInbox.tsx)                                   | Combined surface: composes the list + panel; owns active-conversation selection (drop-in for the original monolithic component)                                                                 |
-| `SuperChat`                                                 | [SuperChat.tsx](SuperChat.tsx)                                             | Single-conversation **panel**: header + thread + composer (takes one `conversation`)                                                                                                            |
-| `SuperChatConversations`                                    | [SuperChatConversations.tsx](SuperChatConversations.tsx)                   | Conversation **list** (sidebar); controlled/uncontrolled selection                                                                                                                              |
-| shared internals                                            | [parts.tsx](parts.tsx)                                                     | Internal-only helpers + presentational pieces (`ParticipantAvatar`, `ReferenceChip`, `MessageRow`, `Composer`, `sidebarItem`) shared by all three components — **not** exported from `index.ts` |
-| attachment tiles                                            | [MessageMedia.tsx](MessageMedia.tsx), [MessageFiles.tsx](MessageFiles.tsx) | The built-in media card and gallery, and the documents list, drawn under a message — see [Conversation media](#conversation-media)                                                              |
-| conversation media                                          | [media.ts](media.ts), [captionLinks.tsx](captionLinks.tsx)                 | Flattens a conversation's attachments into the media view's items; makes caption links tappable                                                                                                 |
-| `createMarkdownRenderer`                                    | [render/createMarkdownRenderer.tsx](render/createMarkdownRenderer.tsx)     | Composes render plugins → one `renderTextContent` (Markdown core)                                                                                                                               |
-| render context                                              | [render/renderContext.ts](render/renderContext.ts)                         | Threads `messageId`/`streaming` into custom nodes (GenUI)                                                                                                                                       |
-| code / math / genui / mermaid / image / nitro-table plugins | [plugins/](plugins)                                                        | Opt-in rich plugins (subpath entry)                                                                                                                                                             |
-| types                                                       | [types.ts](types.ts)                                                       | Participant model + chat-component-compatible data model + plugin/GenUI contracts                                                                                                               |
+| Surface                                                     | File                                                                       | Role                                                                                                                                                                                          |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SuperChatInbox`                                            | [SuperChatInbox.tsx](SuperChatInbox.tsx)                                   | Combined surface: composes the list + panel; owns active-conversation selection (drop-in for the original monolithic component)                                                               |
+| `SuperChat`                                                 | [SuperChat.tsx](SuperChat.tsx)                                             | Single-conversation **panel**: header + thread + composer (takes one `conversation`)                                                                                                          |
+| `SuperChatConversations`                                    | [SuperChatConversations.tsx](SuperChatConversations.tsx)                   | Conversation **list** (sidebar); controlled/uncontrolled selection                                                                                                                            |
+| shared internals                                            | [parts.tsx](parts.tsx)                                                     | Internal-only helpers + presentational pieces (`ParticipantAvatar`, `RefItemCard`, `MessageRow`, `Composer`, `sidebarItem`) shared by all three components — **not** exported from `index.ts` |
+| attachment tiles                                            | [MessageMedia.tsx](MessageMedia.tsx), [MessageFiles.tsx](MessageFiles.tsx) | The built-in media card and gallery, and the documents list, drawn under a message — see [Conversation media](#conversation-media)                                                            |
+| conversation media                                          | [media.ts](media.ts), [captionLinks.tsx](captionLinks.tsx)                 | Flattens a conversation's attachments into the media view's items; makes caption links tappable                                                                                               |
+| `createMarkdownRenderer`                                    | [render/createMarkdownRenderer.tsx](render/createMarkdownRenderer.tsx)     | Composes render plugins → one `renderTextContent` (Markdown core)                                                                                                                             |
+| render context                                              | [render/renderContext.ts](render/renderContext.ts)                         | Threads `messageId`/`streaming` into custom nodes (GenUI)                                                                                                                                     |
+| code / math / genui / mermaid / image / nitro-table plugins | [plugins/](plugins)                                                        | Opt-in rich plugins (subpath entry)                                                                                                                                                           |
+| types                                                       | [types.ts](types.ts)                                                       | Participant model + chat-component-compatible data model + plugin/GenUI contracts                                                                                                             |
 
 > **Component split.** The three components share one folder and one import path
 > (`@mieweb/ui/components/SuperChat`) and one tsup entry. `SuperChat` owns the
@@ -299,6 +299,34 @@ The composer:
   checked out (`git submodule update --init`) to render the real grid — without it
   the fallback HTML table is shown (the case in CI/dev when the submodule is
   absent).
+
+## AI content blocks
+
+`MessageContentBlocks` in [parts.tsx](parts.tsx) renders a message's `content`
+with the AI module's own pieces so an agent turn matches `AIChat`:
+
+- `tool_use` → `MCPToolCallDisplay` per call, or — with `toolCallGroup` — one
+  `MCPToolCallGroup` per run of consecutive calls, keyed by the run's first call
+  id (same grouping loop as `AIMessage`'s `MessageContentBlocks`).
+- `thinking` → `ThinkingBlock`, exported from `AI/AIMessage.tsx` for this reuse
+  (not from the AI entry). Its `streaming` flag is "still thinking": the message
+  is streaming **and** nothing renders after the block, so it folds as soon as
+  the answer or a tool call starts. Copy (all formats) skips it.
+
+`SuperChat` hands rows a stable `toolCallGroup`: `onApprove`/`onDeny` are
+ref-backed wrappers, rebuilt only when a callback appears/disappears or `labels`
+changes, so a host's inline options object doesn't defeat `MessageRow`'s memo.
+
+## Message footer
+
+`renderMessageFooter` reaches the rows through `MessageFooterContext`
+([parts.tsx](parts.tsx)), not as a `MessageRow` prop. The context value
+(`{ render, conversation }`) changes on every host render with an inline
+renderer or a streamed update; only each row's small `MessageFooter` consumer
+re-renders, so the memoized row — bubble, Markdown pipeline, actions — is
+skipped while footers still show the host's latest state. A stable row prop
+would have kept rows memoized but left footers stale until their message
+changed. The provider wraps both thread paths (plain and `VirtualThread`).
 
 ## Motion
 
