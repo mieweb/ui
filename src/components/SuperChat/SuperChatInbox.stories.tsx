@@ -397,8 +397,6 @@ export const Playground: Story = {
   // a scrolling reference page, so the decorator is per-story, not meta-level.
   decorators: [fullHeightChat],
   parameters: {
-    // Agents reply to @mentions, which run only in the textarea input.
-    composerEditor: 'plain',
     githubSourceFooter: false,
     mobilePreview: { mode: 'standalone' },
   },
