@@ -9,6 +9,7 @@ import * as React from 'react';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { renderWithTheme } from '../../test/test-utils';
 import { ChatComposer, type ChatComposerHandle } from './ChatComposer';
+import { focusDismissalVersion } from '../RichEditor/focusRestoration';
 import type {
   RichEditorHandle,
   RichEditorProps,
@@ -105,9 +106,31 @@ describe('ChatComposer rich input', () => {
     renderWithTheme(<ChatComposer ref={ref} editor="rich" onSend={vi.fn()} />);
     ref.current!.focus();
     expect(editor.focus).not.toHaveBeenCalled();
-    await screen.findByRole('textbox', { name: /message input/i });
+    const input = await screen.findByRole('textbox', {
+      name: /message input/i,
+    });
+    expect(input.closest('[data-mieweb-chat-input]')).toBeInTheDocument();
     await waitFor(() => expect(editor.focus).toHaveBeenCalledTimes(1));
   });
+
+  it.each(['click', 'touchEnd'] as const)(
+    'invalidates rich focus restoration on %s dismissal',
+    async (activation) => {
+      const { input, onSend } = await renderRich();
+      input.contentEditable = 'true';
+      input.setAttribute('contenteditable', 'true');
+      input.tabIndex = 0;
+      input.focus();
+      expect(input).toHaveFocus();
+      const version = focusDismissalVersion(input);
+      fireEvent[activation](
+        screen.getByRole('button', { name: 'Dismiss keyboard' })
+      );
+      expect(input).not.toHaveFocus();
+      expect(focusDismissalVersion(input)).toBe(version + 1);
+      expect(onSend).not.toHaveBeenCalled();
+    }
+  );
 
   it.each([
     [
