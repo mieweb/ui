@@ -216,7 +216,9 @@ export interface SuperChatProps {
    * Host conversation actions (e.g. rename, share, copy link, delete, a files
    * toggle) at the end of the header, beside the title and before Close. They
    * also show in the small-screen header, next to Back. Pass focusable
-   * controls with accessible names; hidden with `showHeader={false}`.
+   * controls with accessible names; hidden with `showHeader={false}`. The
+   * actions keep their width while the title truncates, so keep them to a few
+   * icon buttons and put the rest in a menu.
    */
   headerActions?: React.ReactNode;
   /** Composer placeholder override. */
@@ -1413,7 +1415,7 @@ export function SuperChat({
             mediaOpen && PHONE_HIDDEN
           )}
         >
-          <div className="flex min-w-0 items-center gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
             {onBack && (
               <button
                 type="button"
@@ -1447,7 +1449,7 @@ export function SuperChat({
                 data-slot="superchat-participants"
                 role="group"
                 aria-label="Participants"
-                className="mt-0.5 flex items-center gap-1"
+                className="mt-0.5 flex items-center gap-1 overflow-hidden"
               >
                 {conversation.participants.slice(0, 6).map((p) => (
                   <span key={p.id} role="img" aria-label={p.name}>
