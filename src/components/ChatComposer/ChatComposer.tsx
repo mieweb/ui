@@ -771,7 +771,7 @@ export const ChatComposer = React.forwardRef<
     });
     observer.observe(field, { childList: true, subtree: true });
     return () => observer.disconnect();
-  }, [toolbarShown]);
+  }, [toolbarShown, readOnly, allowAttachments]);
   const [sendMenuOpen, setSendMenuOpen] = React.useState(false);
   const sendMenuRef = React.useRef<HTMLDivElement>(null);
   const sendMenuTriggerRef = React.useRef<HTMLButtonElement>(null);

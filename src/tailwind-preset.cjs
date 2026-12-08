@@ -225,6 +225,8 @@ module.exports = {
     'gap-x-1',
     'hover:bg-black/65',
     'leading-5',
+    // ChatComposer rich placeholder matches the editor's first-line height.
+    'leading-[1.6]',
     'mx-1',
     'pb-10',
     'pointer-coarse:[&_[data-slot=slider-track-wrapper]]:py-4',

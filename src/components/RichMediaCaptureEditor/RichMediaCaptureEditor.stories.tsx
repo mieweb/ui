@@ -67,7 +67,7 @@ Ships from the **\`@mieweb/ui/kerebron\`** entry with the same peer/WASM setup a
 - You are attaching files to a **chat message**, not inserting them into a document: use [ChatComposer](?path=/docs/chat-chatcomposer--docs) with \`captureRibbon\`.
 - The field is a **comment-sized HTML surface**, not a Markdown document — [TextAreaRich (Kerebron)](?path=/docs/editors-textarearich-kerebron--docs) docks this same ribbon via its \`mediaCapture\` opt-in.
 - You need the plain editor — [RichEditor](?path=/docs/editors-richeditor--docs), or call its \`insertFiles\` handle method from your own UI.
-- You need **recordings or dictation**: the markdown schema has no audio node and live voice-to-text is a different model — both tracked under mieweb/ui#728, out of scope here.
+- You need **audio recordings or dictation**: the markdown schema has no audio node and live voice-to-text is a different model, both tracked under mieweb/ui#728, out of scope here. Screen recording is supported.
 - You need **one document turned into fields** (ID, insurance card) with preview and extraction — [DocumentScanner](?path=/docs/files-documentscanner--docs).
 
 ### Set \`uploadHandler\` if documents are persisted

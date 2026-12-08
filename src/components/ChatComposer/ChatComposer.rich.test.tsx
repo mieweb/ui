@@ -376,6 +376,55 @@ describe('ChatComposer rich input', () => {
     await waitFor(() => expect(menu.parentElement).toBe(toolbar));
   });
 
+  it.each([
+    ['read-only access', { readOnly: true }, { readOnly: false }],
+    [
+      'attachment support',
+      { allowAttachments: false },
+      { allowAttachments: true },
+    ],
+  ])(
+    'relocates the shown toolbar after changing %s',
+    async (_, changed, restored) => {
+      const onSend = vi.fn();
+      const { container, rerender } = await renderRich({ onSend });
+      const fieldSelector = '[data-slot="chat-composer-rich-input"]';
+      const toolbarSelector = '[data-slot="chat-composer-rich-toolbar"]';
+      const originalField =
+        container.querySelector<HTMLElement>(fieldSelector)!;
+      const originalMenu = document.createElement('div');
+      originalMenu.className = 'kb-custom-menu';
+      originalField.append(originalMenu);
+      fireEvent.click(screen.getByRole('button', { name: 'Add to message' }));
+      fireEvent.click(
+        await screen.findByRole('menuitem', { name: 'Show formatting toolbar' })
+      );
+      expect(originalMenu.parentElement).toBe(
+        container.querySelector(toolbarSelector)
+      );
+
+      for (const props of [changed, restored]) {
+        rerender(<ChatComposer editor="rich" onSend={onSend} {...props} />);
+        if ('readOnly' in props && props.readOnly) continue;
+        const field = await screen.findByRole('textbox', {
+          name: /message input/i,
+        });
+        expect(field.closest(fieldSelector)).not.toBe(originalField);
+        const menu = document.createElement('div');
+        menu.className = 'kb-custom-menu';
+        const overflow = document.createElement('div');
+        overflow.className = 'kb-custom-menu__overflow-menu';
+        field.closest(fieldSelector)!.append(menu, overflow);
+        const toolbar = container.querySelector<HTMLElement>(toolbarSelector)!;
+        expect(toolbar).toBeVisible();
+        await waitFor(() => {
+          expect(menu.parentElement).toBe(toolbar);
+          expect(overflow.parentElement).toBe(toolbar);
+        });
+      }
+    }
+  );
+
   describe('attachments changed while the draft is read', () => {
     function holdRead() {
       let release = () => {};

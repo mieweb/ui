@@ -433,6 +433,8 @@ export const miewebUISafelist = [
   'w-[22px]',
   'text-[11px]',
   'leading-[1.35]',
+  // ChatComposer rich placeholder matches the editor's first-line height.
+  'leading-[1.6]',
   'py-[7px]',
   '[&_[data-slot="ai-chat"]]:min-h-0',
   '[&_[data-slot="ai-chat-messages"]]:min-h-0',
