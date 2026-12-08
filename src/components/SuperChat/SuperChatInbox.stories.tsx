@@ -1051,7 +1051,9 @@ function HeaderActionsInbox() {
               type="button"
               className={iconButton}
               aria-label="Copy link"
-              onClick={() => setNotice(`Copied a link to “${active?.title}”`)}
+              onClick={() =>
+                setNotice(`Copied a link to “${active?.title}” (demo)`)
+              }
             >
               <LinkIcon size={16} aria-hidden="true" />
             </button>
@@ -1124,6 +1126,9 @@ function DeepLinkInbox() {
           loaded ? [richConversation, deepLinked] : [richConversation]
         }
         activeConversationId="deep-linked"
+        // A deep link opens on the conversation; a phone shows the list only
+        // until it loads.
+        defaultMobileView="chat"
         currentParticipantId="u1"
       />
     </div>
