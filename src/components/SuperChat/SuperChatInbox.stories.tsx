@@ -1792,3 +1792,57 @@ export const EditingAttachments: Story = {
   },
   render: (args) => <EditingAttachmentsDemo {...args} />,
 };
+
+const nestedConversation: SuperChatConversation = {
+  ...richConversation,
+  children: [
+    {
+      id: `${richConversation.id}:agents`,
+      title: 'Agent messages',
+      participants: richConversation.participants,
+      thread: richConversation.thread.filter(
+        (message) =>
+          richConversation.participants.find(
+            (participant) => participant.id === message.participantId
+          )?.kind === 'agent'
+      ),
+    },
+    {
+      id: `${richConversation.id}:team`,
+      title: 'Care team messages',
+      participants: richConversation.participants,
+      thread: richConversation.thread.filter(
+        (message) =>
+          richConversation.participants.find(
+            (participant) => participant.id === message.participantId
+          )?.kind === 'human'
+      ),
+    },
+  ],
+};
+
+export const NestedConversations: Story = {
+  name: 'Nested conversations',
+  decorators: [fullHeightChat],
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'The first conversation has children — filtered slices of its thread. Its list entry is an accordion header: opening it shows every message and expands the slices; opening a slice shows only those messages, titled “Parent · Slice”. Opening another entry closes the accordion. DataVis Chat uses the same model to nest each room’s date buckets (Today, Earlier this week, …).',
+      },
+    },
+  },
+  args: {
+    conversations: [nestedConversation, secondConversation],
+    currentParticipantId: 'u1',
+    renderPlugins: [
+      createCodePlugin(),
+      createMathPlugin(),
+      createGenUIPlugin(registry),
+      createMermaidPlugin(),
+      createNitroTablePlugin(),
+    ],
+    readOnly: true,
+    className: 'w-full',
+  },
+};
