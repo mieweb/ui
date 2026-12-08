@@ -203,7 +203,7 @@ async function send(text: string) {
     toolCallGroup: {
       control: false,
       description:
-        'Opt in to grouped tool calls: each run of consecutive `tool_use` blocks renders as one `MCPToolCallGroup` (compact rows, "Used N tools" header, approval controls) with these `onApprove`, `onDeny` and `labels`.',
+        'Opt in to grouped tool calls: each run of consecutive `tool_use` blocks renders as one `MCPToolCallGroup` (compact rows, "Used N tools" header, approval controls) with these `onApprove`, `onApproveAll`, `onDeny` and `labels`.',
       table: { type: { summary: 'MCPToolCallGroupOptions' } },
     },
     onSendMessage: {

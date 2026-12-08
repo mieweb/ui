@@ -12,6 +12,7 @@
 
 import * as React from 'react';
 import { cn } from '../../utils/cn';
+import { useChatTimelineSwipe } from '../ChatComposer/useChatTimelineSwipe';
 import { ArrowLeft, Reply } from 'lucide-react';
 import { Animated, AnimatedPresence } from '../../motion';
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
@@ -31,6 +32,7 @@ import type {
   ChatComposerSendMeta,
 } from '../ChatComposer/ChatComposer';
 import type { ComposerModelSelectorProps } from '../AI/ComposerModelSelector';
+import type { MCPToolCallGroupOptions } from '../AI/MCPToolCallGroup';
 import { notifyComposerMigrationOnce } from '../ChatComposer/migration-notice';
 import { JumpToBottomButton } from '../ChatComposer/JumpToBottomButton';
 import { DictationButton, type DictationButtonProps } from '../DictationButton';
@@ -45,13 +47,14 @@ import {
 import { getConversationMediaItems, previewOfAttachments } from './media';
 import { linkifyCaption } from './captionLinks';
 import type { NewMessage } from '../Messaging/types';
+import { matchMentionTokens } from '../Messaging/useMentionAutocomplete';
 import { createMarkdownRenderer } from './render/createMarkdownRenderer';
 import {
   ParticipantAvatar,
   MessageRow,
+  MessageFooterContext,
   byTime,
   detectMentions,
-  matchMentionTokens,
   filesToComposerAttachments,
   acceptTokensFor,
   DEFAULT_ATTACHMENT_LABELS,
@@ -82,6 +85,7 @@ import type {
   SuperChatThreadLabels,
   SuperChatView,
   SuperChatRef,
+  SuperChatRenderMessageFooter,
   SuperChatRenderPlugin,
   SuperChatMessageEdits,
 } from './types';
@@ -157,10 +161,24 @@ export interface SuperChatProps {
    * beside `+`, `layout: 'stacked'`, `maxFileSize`, `canSendWhenEmpty`, or
    * `mentionOptions: []` to turn @mentions off. With your own `mentionOptions`,
    * `onMessageSent`'s `mentions` holds the ids of the options whose token
-   * (`value`, or the first word of `label`) appears in the text. `className`
-   * is merged.
+   * (`value`, or the first word of `label`) appears in the text; with
+   * `onMentionSearch`, the ids of the options picked from its results that
+   * are still in the text. `onMentionSelect` can confirm a pick first, and
+   * `resolveAttachments` decides what stays staged. `className` is merged.
    */
   composerProps?: SuperChatComposerProps;
+  /**
+   * Imperative access to the message box: `addFiles`, `appendText`,
+   * `setDraft` and `focus`, for host controls outside it (a page-level drop
+   * zone, dictation, a screenshot tool).
+   */
+  composerRef?: React.Ref<SuperChatComposerHandle>;
+  /**
+   * Called with the draft text whenever it changes, e.g. to hold off a page
+   * reload while something is unsent. Staged files are reported through
+   * `composerProps.onAttachmentsChange`.
+   */
+  onDraftChange?: (text: string) => void;
   /**
    * File categories the composer accepts for paste, drag-and-drop, and the
    * file picker in the `+` → “Attach files” menu.
@@ -254,6 +272,27 @@ export interface SuperChatProps {
    * a server provider. See the `Dictation` story and `DictationButton`.
    */
   dictation?: boolean | Omit<DictationButtonProps, 'onText'>;
+  /**
+   * Opt in to grouped tool calls, as in `AIChat`: each run of consecutive
+   * `tool_use` blocks in a message renders as one `MCPToolCallGroup` (compact
+   * rows under a "Used N tools" header that collapses once every call has
+   * settled) with these approve/deny callbacks and labels. Without it, each
+   * call renders as its own pill. Callbacks are read at call time, so an
+   * inline object does not re-render every message.
+   */
+  toolCallGroup?: MCPToolCallGroupOptions;
+  /**
+   * Render host controls under each message (after its attachments and
+   * label), from humans and agents alike (e.g. edit with branching, version
+   * arrows, feedback, a model badge, "Continue"). SuperChat's counterpart of
+   * `AIChat`'s `renderMessageFooter`,
+   * with `{ conversation, participant, isSelf, streaming }` as a second
+   * argument. The built-in Copy/Edit actions are unaffected. Called on every
+   * SuperChat render for each mounted message, without re-rendering the
+   * (memoized) message bodies, so keep it cheap; system notices and reference
+   * chips get no footer.
+   */
+  renderMessageFooter?: SuperChatRenderMessageFooter;
 
   // --- callbacks (chat-component-compatible) ---
   /**
@@ -310,6 +349,22 @@ export type SuperChatComposerProps = Omit<
   | 'replyTo'
   | 'onCancelReply'
 >;
+
+/**
+ * Imperative access to the panel's message box (`composerRef`), for host
+ * controls outside it: a page-level drop zone, dictation, a screenshot tool,
+ * or a prompt the host fills in.
+ */
+export interface SuperChatComposerHandle {
+  /** Stage files, with the same checks as the picker. */
+  addFiles: (files: File[]) => void;
+  /** Append text to the draft, separated by a space. Never sends. */
+  appendText: (text: string) => void;
+  /** Replace the draft text. */
+  setDraft: (text: string) => void;
+  /** Focus the text input. */
+  focus: () => void;
+}
 
 /**
  * Phone-sized screens, upright (under 40rem wide) or sideways (under 30rem
@@ -421,6 +476,8 @@ export function SuperChat({
   trustedContent,
   readOnly,
   composerProps,
+  composerRef: hostComposerRef,
+  onDraftChange,
   acceptedFileTypes,
   attachmentDataUrls = true,
   maxFileSize = 25 * 1024 * 1024,
@@ -446,6 +503,8 @@ export function SuperChat({
   onStop,
   stopLabel,
   dictation,
+  toolCallGroup,
+  renderMessageFooter,
   onMessageSent,
   onMessageEdited,
   onConversationClosed,
@@ -457,6 +516,7 @@ export function SuperChat({
     conversationId: conversation.id,
     view: defaultView,
   });
+  const timelineSwipe = useChatTimelineSwipe();
   // A different uncontrolled conversation begins on its thread immediately,
   // before child effects can start a player from a previous media selection.
   const activeView =
@@ -1280,6 +1340,7 @@ export function SuperChat({
     scheduledLabel,
     renderMessageMedia,
     mediaMaxSize: mediaBox,
+    toolCallGroup: stableToolCallGroup,
   });
 
   const renderMessageRow = (m: SuperChatMessage) => (
@@ -1339,6 +1400,49 @@ export function SuperChat({
   );
   const editable = !readOnly && !!onMessageEdited;
 
+  // Stable tool-group options so memoized rows don't re-render when the host
+  // passes an inline object: the callbacks read the latest options from a
+  // ref, and only a change in which callbacks exist (or in the labels)
+  // produces a new object.
+  const toolCallGroupRef = React.useRef(toolCallGroup);
+  toolCallGroupRef.current = toolCallGroup;
+  const hasToolCallGroup = !!toolCallGroup;
+  const hasApprove = !!toolCallGroup?.onApprove;
+  const hasApproveAll = !!toolCallGroup?.onApproveAll;
+  const hasDeny = !!toolCallGroup?.onDeny;
+  const toolCallGroupLabels = toolCallGroup?.labels;
+  const stableToolCallGroup = React.useMemo<
+    MCPToolCallGroupOptions | undefined
+  >(
+    () =>
+      hasToolCallGroup
+        ? {
+            onApprove: hasApprove
+              ? (toolCall, options) =>
+                  toolCallGroupRef.current?.onApprove?.(toolCall, options)
+              : undefined,
+            onApproveAll: hasApproveAll
+              ? (toolCall) => toolCallGroupRef.current?.onApproveAll?.(toolCall)
+              : undefined,
+            onDeny: hasDeny
+              ? (toolCall) => toolCallGroupRef.current?.onDeny?.(toolCall)
+              : undefined,
+            labels: toolCallGroupLabels,
+          }
+        : undefined,
+    [hasToolCallGroup, hasApprove, hasApproveAll, hasDeny, toolCallGroupLabels]
+  );
+
+  // Footer renderer for the rows, through context so memoized rows stay put
+  // (see MessageFooterContext).
+  const messageFooterSource = React.useMemo(
+    () =>
+      renderMessageFooter
+        ? { render: renderMessageFooter, conversation }
+        : null,
+    [renderMessageFooter, conversation]
+  );
+
   // Agents/humans addressable via `@` (exclude the system participant).
   const mentionOptions = React.useMemo(
     () =>
@@ -1377,10 +1481,39 @@ export function SuperChat({
   }, []);
   const dictationProps = typeof dictation === 'object' ? dictation : undefined;
 
+  // Reports only real changes, not the initial empty draft.
+  const onDraftChangeRef = React.useRef(onDraftChange);
+  onDraftChangeRef.current = onDraftChange;
+  const reportedDraftRef = React.useRef(draft);
+  React.useEffect(() => {
+    if (reportedDraftRef.current === draft) return;
+    reportedDraftRef.current = draft;
+    onDraftChangeRef.current?.(draft);
+  }, [draft]);
+
   // Bridge the shared composer's `NewMessage` (File[] attachments) to
   // SuperChat's host callback (mentions + attachments: each one's File, and
   // its base64 `data:` URL unless `attachmentDataUrls` is off).
   const composerRef = React.useRef<ChatComposerHandle>(null);
+  React.useImperativeHandle(
+    hostComposerRef,
+    () => ({
+      addFiles: (files) => composerRef.current?.addFiles(files),
+      appendText: appendDictation,
+      setDraft: handleDraftChange,
+      focus: () => composerRef.current?.focus(),
+    }),
+    [appendDictation, handleDraftChange]
+  );
+  // SuperChatInbox reuses this panel for every conversation, so a switch takes
+  // off the files and mentions staged for the previous one; otherwise the
+  // next send would carry them into this one. The typed text stays.
+  const stagedForRef = React.useRef(conversation.id);
+  React.useEffect(() => {
+    if (stagedForRef.current === conversation.id) return;
+    stagedForRef.current = conversation.id;
+    composerRef.current?.clearStaged();
+  }, [conversation.id]);
   // The conversations a send is pending in: SuperChatInbox reuses this panel
   // (and its composer) for every conversation, and only those are busy. Each
   // send takes its own off when it settles, so sends can overlap.
@@ -1395,18 +1528,22 @@ export function SuperChat({
       setSendingIn((current) => new Set(current).add(conversationId));
       try {
         const text = message.content;
-        // A host's own `mentionOptions` decide what counts as a mention, by
-        // the token each one inserts; `[]` turns mentions off entirely.
+        // With `onMentionSearch` the composer reports the options picked from
+        // its results; otherwise a host's own `mentionOptions` decide what
+        // counts as a mention, by the token each one inserts (`[]` turns
+        // mentions off entirely), and by default the participants do.
         const hostOptions = composerProps?.mentionOptions;
-        const mentions = hostOptions
-          ? matchMentionTokens(
-              text,
-              hostOptions.map((o) => ({
-                id: o.id,
-                token: o.value ?? o.label.split(' ')[0],
-              }))
-            )
-          : detectMentions(text, conversation.participants);
+        const mentions = composerProps?.onMentionSearch
+          ? (message.mentions ?? []).map((option) => option.id)
+          : hostOptions
+            ? matchMentionTokens(
+                text,
+                hostOptions.map((o) => ({
+                  id: o.id,
+                  token: o.value ?? o.label.split(' ')[0],
+                }))
+              )
+            : detectMentions(text, conversation.participants);
         const converted = await filesToComposerAttachments(
           message.attachments ?? [],
           { dataUrls: attachmentDataUrls }
@@ -1438,7 +1575,13 @@ export function SuperChat({
         // is still the one shown, and the text unless the user has typed a
         // newer draft while this send was pending.
         if (conversationRef.current.id === conversationId) {
-          if (draftEpochRef.current === epoch) setDraft(message.content);
+          if (draftEpochRef.current === epoch) {
+            setDraft(message.content);
+            // With the text, the people picked for it (`onMentionSearch`).
+            if (message.mentions) {
+              composerRef.current?.restoreMentions(message.mentions);
+            }
+          }
           // Files uploaded on attach go back as uploaded, not to upload again.
           if (message.uploads) {
             composerRef.current?.restoreAttachments(message.uploads);
@@ -1461,6 +1604,7 @@ export function SuperChat({
       conversation,
       onMessageSent,
       composerProps?.mentionOptions,
+      composerProps?.onMentionSearch,
       readOnly,
       attachmentDataUrls,
     ]
@@ -1471,6 +1615,7 @@ export function SuperChat({
     <section
       ref={panelRef}
       onKeyDown={handlePanelKeyDown}
+      data-mieweb-chat=""
       data-slot="superchat"
       role={covering ? 'dialog' : 'group'}
       aria-modal={covering || undefined}
@@ -1654,76 +1799,80 @@ export function SuperChat({
       )}
       {activeView !== 'media' && (
         <div
+          {...timelineSwipe}
           data-slot="superchat-thread-viewport"
           className="relative flex min-h-0 flex-1 flex-col"
         >
-          {virtualized ? (
-            <VirtualThread
-              items={orderedThread}
-              participantById={participantById}
-              currentParticipantId={currentParticipantId}
-              renderText={renderText}
-              linkBuilder={linkBuilder}
-              onReferenceClick={onReferenceClick}
-              editable={editable}
-              onMessageEdited={handleMessageEdited}
-              defaultCopyFormat={defaultCopyFormat}
-              onOpenMedia={handleOpenMedia}
-              openMediaLabel={labels.openMedia}
-              playMediaLabel={labels.playMedia}
-              attachmentLabels={labels}
-              mediaErrorLabel={mediaFeedProps?.labels?.mediaError}
-              mediaRetryLabel={mediaFeedProps?.labels?.retry}
-              scheduledLabel={scheduledLabel}
-              renderMessageMedia={renderMessageMedia}
-              mediaMaxSize={mediaBox}
-              scrollRef={threadRef}
-              contentRef={threadContentRef}
-              layoutRef={threadLayoutRef}
-              layoutKey={JSON.stringify([conversation.id, order])}
-              containerProps={{
-                'data-slot': 'superchat-thread',
-                role: 'log',
-                'aria-label': 'Messages',
-                'aria-live': 'polite',
+          <MessageFooterContext.Provider value={messageFooterSource}>
+            {virtualized ? (
+              <VirtualThread
+                items={orderedThread}
+                participantById={participantById}
+                currentParticipantId={currentParticipantId}
+                renderText={renderText}
+                linkBuilder={linkBuilder}
+                onReferenceClick={onReferenceClick}
+                editable={editable}
+                onMessageEdited={handleMessageEdited}
+                defaultCopyFormat={defaultCopyFormat}
+                onOpenMedia={handleOpenMedia}
+                openMediaLabel={labels.openMedia}
+                playMediaLabel={labels.playMedia}
+                attachmentLabels={labels}
+                mediaErrorLabel={mediaFeedProps?.labels?.mediaError}
+                mediaRetryLabel={mediaFeedProps?.labels?.retry}
+                scheduledLabel={scheduledLabel}
+                renderMessageMedia={renderMessageMedia}
+                mediaMaxSize={mediaBox}
+                toolCallGroup={stableToolCallGroup}
+                scrollRef={threadRef}
+                contentRef={threadContentRef}
+                layoutRef={threadLayoutRef}
+                layoutKey={JSON.stringify([conversation.id, order])}
+                containerProps={{
+                  'data-slot': 'superchat-thread',
+                  role: 'log',
+                  'aria-label': 'Messages',
+                  'aria-live': 'polite',
+                  // Focusable so keyboard-only users can scroll the message history.
+                  tabIndex: 0,
+                  className: 'flex-1 overflow-y-auto p-4',
+                }}
+              />
+            ) : (
+              <div
+                data-slot="superchat-thread"
+                ref={threadRef}
+                role="log"
+                aria-label="Messages"
+                aria-live="polite"
                 // Focusable so keyboard-only users can scroll the message history.
-                tabIndex: 0,
-                className: 'flex-1 overflow-y-auto p-4',
-              }}
-            />
-          ) : (
-            <div
-              data-slot="superchat-thread"
-              ref={threadRef}
-              role="log"
-              aria-label="Messages"
-              aria-live="polite"
-              // Focusable so keyboard-only users can scroll the message history.
-              // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
-              tabIndex={0}
-              className="flex-1 overflow-y-auto p-4"
-            >
-              {/* Both layouts put their rows in the same slot so toggling
-                  threading reconciles rows by key instead of remounting. */}
-              <div ref={threadContentRef} className="space-y-4">
-                {useThreaded
-                  ? visibleThreadNodes.map(renderThreadNode)
-                  : (turnIndex === -1
-                      ? orderedThread
-                      : orderedThread.slice(0, turnIndex)
-                    ).map(renderMessageRow)}
-                {!useThreaded && turnIndex !== -1 && (
-                  <div
-                    data-slot="superchat-turn"
-                    className="space-y-4"
-                    style={{ minHeight: turnMinHeight }}
-                  >
-                    {orderedThread.slice(turnIndex).map(renderMessageRow)}
-                  </div>
-                )}
+                // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+                tabIndex={0}
+                className="flex-1 overflow-y-auto p-4"
+              >
+                {/* Both layouts put their rows in the same slot so toggling
+                    threading reconciles rows by key instead of remounting. */}
+                <div ref={threadContentRef} className="space-y-4">
+                  {useThreaded
+                    ? visibleThreadNodes.map(renderThreadNode)
+                    : (turnIndex === -1
+                        ? orderedThread
+                        : orderedThread.slice(0, turnIndex)
+                      ).map(renderMessageRow)}
+                  {!useThreaded && turnIndex !== -1 && (
+                    <div
+                      data-slot="superchat-turn"
+                      className="space-y-4"
+                      style={{ minHeight: turnMinHeight }}
+                    >
+                      {orderedThread.slice(turnIndex).map(renderMessageRow)}
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
-          )}
+            )}
+          </MessageFooterContext.Provider>
           {/* The wrapper is a zero-height strip pinned to the viewport bottom:
             the button keeps its own absolute placement (now relative to the
             strip, which lands it in the same spot) and the strip carries the

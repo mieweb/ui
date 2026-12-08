@@ -12,6 +12,9 @@ module.exports = {
   safelist: [
     // ToolCallDisplay: labeled inputs and structured result fields.
     'grid-cols-[minmax(0,auto)_minmax(0,1fr)]',
+    // MCPToolCallGroup: joined "Allow once" split button.
+    'rounded-e-none',
+    'border-s-white/40',
     // EncounterVisit: report layout, expanding narratives, and coordinated vitals.
     'z-40',
     'sm:inset-8',
@@ -983,6 +986,7 @@ module.exports = {
     'rounded-2xl',
     'dark:bg-[#1c1c1e]',
     'dark:border-[#2e2e30]',
+    '[[data-keyboard-open]_[data-slot=chat-composer]:focus-within_&]:inline-flex',
     // ChatComposer mobile keyboard: 16px input below sm (no iOS zoom) and
     // tap-to-focus card cursor
     'text-base',

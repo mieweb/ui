@@ -18,6 +18,7 @@ import { MentionMenu } from '../Messaging/useMentionAutocomplete';
 import type { ReferenceTrigger } from '../ReferenceChip/references';
 import { useEditorReferences } from './editorReferences';
 import { MDY_PROJECTION_META } from './mdyTransaction';
+import { focusDismissalVersion } from './focusRestoration';
 import {
   insertMediaFiles,
   replaceImageSrc,
@@ -385,18 +386,20 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(
           // host-composed update (macro pick, finding) lands mid-flow and
           // the next keystroke should keep going into the editable.
           const hadFocus = editor.view.hasFocus();
+          const input = editor.view.dom as HTMLElement;
+          const dismissalVersion = focusDismissalVersion(input);
           await editor.loadDocumentText(valueTypeRef.current, value);
           if (editorInstance.current !== editor) return;
           loadedDocRef.current = editor.view.state.doc;
           lastSerializedDoc.current = editor.view.state.doc;
-          if (hadFocus) {
+          if (hadFocus && dismissalVersion === focusDismissalVersion(input)) {
             // The load can take long enough for the writer to move on —
             // only reclaim the caret when no other control has taken it.
-            const active = document.activeElement;
+            const active = input.ownerDocument.activeElement;
             if (
               !active ||
-              active === document.body ||
-              (editor.view.dom as HTMLElement).contains(active)
+              active === input.ownerDocument.body ||
+              input.contains(active)
             ) {
               editor.view.focus();
             }

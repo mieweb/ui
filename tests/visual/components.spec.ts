@@ -235,10 +235,53 @@ test.describe('Visual Regression Tests - Core Components', () => {
         const box = await ribbon.boundingBox();
         expect(box!.x).toBeGreaterThanOrEqual(0);
         expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width);
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth - innerWidth
+          )
+        ).toBeLessThanOrEqual(1);
       }
       await expect(ribbon).toHaveScreenshot(
         `chat-composer-capture-ribbon${name}.png`
       );
+      if (viewport) {
+        // The ribbon deliberately scrolls locally; its final action must
+        // remain reachable without widening the document or hiding controls.
+        expect(
+          await ribbon.evaluate(
+            (element) => element.scrollWidth - element.clientWidth
+          )
+        ).toBeGreaterThan(0);
+        await ribbon.evaluate((element) => {
+          element.scrollLeft = element.scrollWidth;
+        });
+        const undock = ribbon.getByRole('button', {
+          name: 'Undock capture ribbon',
+          exact: true,
+        });
+        await expect
+          .poll(() =>
+            undock.evaluate((button) => {
+              const bounds = button.getBoundingClientRect();
+              const toolbar = button
+                .closest('[role="toolbar"]')!
+                .getBoundingClientRect();
+              return (
+                bounds.left >= toolbar.left &&
+                bounds.right <= toolbar.right &&
+                button.contains(
+                  document.elementFromPoint(
+                    bounds.left + bounds.width / 2,
+                    bounds.top + bounds.height / 2
+                  )
+                )
+              );
+            })
+          )
+          .toBe(true);
+        await undock.click();
+        await expect(ribbon).toBeHidden();
+      }
     });
   }
 
@@ -1171,7 +1214,7 @@ test.describe('Visual Regression Tests - Core Components', () => {
         page.getByText('ENOENT: no such file or directory, open notes.txt')
       ).toBeVisible();
       await expect(
-        page.getByRole('button', { name: 'Allow once' })
+        page.getByRole('button', { name: 'Allow once', exact: true })
       ).toBeVisible();
 
       // The status badge sits at the row's inline end: physically right of
@@ -1197,11 +1240,17 @@ test.describe('Visual Regression Tests - Core Components', () => {
       );
 
       // Parameter JSON is an LTR island even in an RTL document.
+      const showInput = approvalRow.getByRole('button', {
+        name: 'Show input',
+        exact: true,
+      });
+      await showInput.click();
       const paramsDirection = await approvalRow
         .locator('pre')
         .first()
         .evaluate((el) => getComputedStyle(el).direction);
       expect(paramsDirection).toBe('ltr');
+      await showInput.click();
 
       if (viewport) {
         const scrollWidth = await page.evaluate(
@@ -1284,7 +1333,7 @@ test.describe('Visual Regression Tests - Core Components', () => {
       const rows = page.locator("[data-slot='ai-tool-call-row']");
       await expect(rows).toHaveCount(3);
       await expect(
-        page.getByRole('button', { name: 'Allow once' })
+        page.getByRole('button', { name: 'Allow once', exact: true })
       ).toBeVisible();
 
       const longName = 'Read src/components/AI/MCPToolCallGroup.tsx';
@@ -1328,29 +1377,17 @@ test.describe('Visual Regression Tests - Core Components', () => {
           `Tool ID ${toolName}`
         );
       }
-      const fullName = readRow.locator(
-        "[data-slot='ai-tool-call-display-name']"
-      );
-      await expect(fullName).toHaveText(longName);
-
+      // Opened, the row wraps the long name instead of truncating it.
       if (viewport) {
-        // The row truncates the long name; its details wrap it instead.
-        const [rowLabel, details] = await Promise.all([
-          readRow
-            .getByRole('button')
-            .first()
-            .getByText(longName, { exact: true })
-            .evaluate((el) => ({
-              scrollWidth: el.scrollWidth,
-              clientWidth: el.clientWidth,
-            })),
-          fullName.evaluate((el) => ({
+        const rowLabel = await readRow
+          .getByRole('button')
+          .first()
+          .getByText(longName, { exact: true })
+          .evaluate((el) => ({
             scrollWidth: el.scrollWidth,
             clientWidth: el.clientWidth,
-          })),
-        ]);
-        expect(rowLabel.scrollWidth).toBeGreaterThan(rowLabel.clientWidth);
-        expect(details.scrollWidth).toBeLessThanOrEqual(details.clientWidth);
+          }));
+        expect(rowLabel.scrollWidth).toBeLessThanOrEqual(rowLabel.clientWidth);
         const scrollWidth = await page.evaluate(
           () => document.documentElement.scrollWidth
         );
@@ -1379,7 +1416,7 @@ test.describe('Visual Regression Tests - Core Components', () => {
       await expect(page.getByText('Provider notes:')).toBeVisible();
       await expect(page.getByText('Host name', { exact: true })).toBeVisible();
       await expect(
-        page.getByRole('button', { name: 'Allow once' })
+        page.getByRole('button', { name: 'Allow once', exact: true })
       ).toBeVisible();
       if (viewport) {
         const scrollWidth = await page.evaluate(
@@ -1401,9 +1438,10 @@ test.describe('Visual Regression Tests - Core Components', () => {
       await expect(
         page.getByText('1 not confirmed', { exact: true })
       ).toBeVisible();
+      // The unconfirmed notice waits in the row's details.
       await expect(
         page.locator("[data-slot='ai-tool-call-uncertain']")
-      ).toBeVisible();
+      ).toHaveCount(0);
       await expect(page).toHaveScreenshot(
         `mcp-tool-call-group-outcomes${name}.png`
       );
@@ -1526,6 +1564,32 @@ test.describe('Visual Regression Tests - Core Components', () => {
   test('Select - Default', async ({ page }) => {
     await gotoStory(page, 'choice-inputs-select--default');
     await expect(page).toHaveScreenshot('select-default.png');
+  });
+
+  test('Select - Opens directly above a trigger near the viewport bottom', async ({
+    page,
+  }) => {
+    await gotoStory(page, 'choice-inputs-select--default');
+    const trigger = page.getByRole('combobox').first();
+    await trigger.evaluate((element) => {
+      Object.assign(element.style, {
+        position: 'fixed',
+        bottom: '12px',
+        left: '24px',
+        width: '240px',
+      });
+    });
+    await trigger.click();
+    const popup = page.locator('[data-slot="select-dropdown"]');
+    await expect(popup).toBeVisible();
+    await expect
+      .poll(async () => {
+        const anchor = await trigger.boundingBox();
+        const menu = await popup.boundingBox();
+        if (!anchor || !menu) return Infinity;
+        return Math.abs(anchor.y - (menu.y + menu.height) - 4);
+      })
+      .toBeLessThan(2);
   });
 
   test('Select - With descriptions (open, narrow)', async ({ page }) => {
@@ -3438,6 +3502,24 @@ test.describe('Visual Regression Tests - ReorderableList', () => {
         const box = await list.boundingBox();
         expect(box!.x).toBeGreaterThanOrEqual(0);
         expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width);
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth - innerWidth
+          )
+        ).toBeLessThanOrEqual(1);
+        expect(
+          await list.evaluate((element) => {
+            const bounds = element.getBoundingClientRect();
+            return Array.from(
+              element.querySelectorAll(
+                '[data-slot="reorderable-list-item"], [data-slot="reorderable-list-move-buttons"] button'
+              )
+            ).every((item) => {
+              const row = item.getBoundingClientRect();
+              return row.left >= bounds.left && row.right <= bounds.right;
+            });
+          })
+        ).toBe(true);
       }
       await expect(list).toHaveScreenshot(
         `reorderable-list-with-move-buttons${name}.png`

@@ -14,6 +14,7 @@ import * as React from 'react';
 import { cn } from '../../utils/cn';
 import {
   SuperChat,
+  type SuperChatComposerHandle,
   type SuperChatComposerProps,
   type SuperChatProps,
 } from './SuperChat';
@@ -79,6 +80,20 @@ export interface SuperChatInboxProps {
   readOnly?: boolean;
   /** Props for the active panel's message box (see {@link SuperChatProps.composerProps}). */
   composerProps?: SuperChatComposerProps;
+  /** Imperative access to the active panel's message box (see {@link SuperChatProps.composerRef}). */
+  composerRef?: React.Ref<SuperChatComposerHandle>;
+  /** Called with the draft text whenever it changes (see {@link SuperChatProps.onDraftChange}). */
+  onDraftChange?: (text: string) => void;
+  /**
+   * Group consecutive tool calls with approval controls in the active panel
+   * (see {@link SuperChatProps.toolCallGroup}).
+   */
+  toolCallGroup?: SuperChatProps['toolCallGroup'];
+  /**
+   * Host controls under each message in the active panel (see
+   * {@link SuperChatProps.renderMessageFooter}).
+   */
+  renderMessageFooter?: SuperChatProps['renderMessageFooter'];
   /**
    * File categories the composer accepts for paste, drag-and-drop, and the
    * file picker in the `+` → “Attach files” menu.
@@ -203,6 +218,10 @@ export function SuperChatInbox({
   trustedContent,
   readOnly,
   composerProps,
+  composerRef,
+  onDraftChange,
+  toolCallGroup,
+  renderMessageFooter,
   acceptedFileTypes,
   attachmentDataUrls,
   maxFileSize,
@@ -392,6 +411,10 @@ export function SuperChatInbox({
           trustedContent={trustedContent}
           readOnly={readOnly}
           composerProps={composerProps}
+          composerRef={composerRef}
+          onDraftChange={onDraftChange}
+          toolCallGroup={toolCallGroup}
+          renderMessageFooter={renderMessageFooter}
           acceptedFileTypes={acceptedFileTypes}
           attachmentDataUrls={attachmentDataUrls}
           maxFileSize={maxFileSize}
