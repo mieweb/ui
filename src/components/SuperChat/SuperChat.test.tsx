@@ -2412,6 +2412,31 @@ describe('SuperChat', () => {
       expect(screen.queryByRole('button', { name: 'Deny' })).toBeNull();
     });
 
+    it('forwards onApproveAll so the menu offers all tools for this chat', async () => {
+      const { default: userEvent } =
+        await import('@testing-library/user-event');
+      const user = userEvent.setup();
+      const onApproveAll = vi.fn();
+      render(
+        <SuperChat
+          conversation={withContent([call('t1', 'awaiting-approval')])}
+          currentParticipantId="u1"
+          toolCallGroup={{ onApprove: vi.fn(), onApproveAll }}
+        />
+      );
+      await user.click(
+        screen.getByRole('button', { name: 'More approval options' })
+      );
+      await user.click(
+        await screen.findByRole('menuitem', {
+          name: 'Allow all tools for this chat',
+        })
+      );
+      expect(onApproveAll).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 't1' })
+      );
+    });
+
     it('collapses a finished group once the reply stops streaming', () => {
       const header = () =>
         within(groups()[0] as HTMLElement).getAllByRole('button')[0];

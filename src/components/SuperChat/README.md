@@ -584,19 +584,23 @@ looks the same in `SuperChat` as in `AIChat`.
 `SuperChatInbox`, the same `MCPToolCallGroupOptions` `AIChat` takes) and each run
 of consecutive `tool_use` blocks renders as one `MCPToolCallGroup`: a "Running N
 tools" / "Used N tools" header over a compact row per call. Calls with status
-`'awaiting-approval'` show **Allow once**, **Always allow** and **Deny**, wired to
-your callbacks; the group collapses itself once every call has settled, while
-calls that still need the user, or failed, stay listed.
+`'awaiting-approval'` show an **Allow once** button joined to a menu with
+**Allow this tool for this chat** and, when you pass `onApproveAll`, **Allow all
+tools for this chat**, plus **Deny**, all wired to your callbacks. The host
+records and enforces each grant. The group collapses itself once every call has
+settled, while calls that still need the user, or failed, stay listed.
 
 ```tsx
 <SuperChatInbox
   conversations={conversations}
   currentParticipantId="u1"
   toolCallGroup={{
-    // `always` is true for "Always allow". Return a promise to show a busy row.
+    // `always` is false for "Allow once" and true for "Allow this tool for this
+    // chat". Return a promise to show a busy row.
     onApprove: (call, { always }) => approveTool(call.id, always),
+    onApproveAll: (call) => approveAllTools(call.id), // optional
     onDeny: (call) => denyTool(call.id),
-    labels: { allowOnce: 'Allow', deny: 'Block' }, // optional overrides
+    labels: { deny: 'Block' }, // optional overrides
   }}
 />
 ```

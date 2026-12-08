@@ -313,9 +313,11 @@ with the AI module's own pieces so an agent turn matches `AIChat`:
   is streaming **and** nothing renders after the block, so it folds as soon as
   the answer or a tool call starts. Copy (all formats) skips it.
 
-`SuperChat` hands rows a stable `toolCallGroup`: `onApprove`/`onDeny` are
-ref-backed wrappers, rebuilt only when a callback appears/disappears or `labels`
-changes, so a host's inline options object doesn't defeat `MessageRow`'s memo.
+`SuperChat` hands rows a stable `toolCallGroup`: `onApprove`/`onApproveAll`/
+`onDeny` are ref-backed wrappers, rebuilt only when a callback appears/disappears
+or `labels` changes, so a host's inline options object doesn't defeat
+`MessageRow`'s memo. A new `MCPToolCallGroup` callback must be forwarded here
+too, or SuperChat hosts silently lose it.
 
 ## Message footer
 
