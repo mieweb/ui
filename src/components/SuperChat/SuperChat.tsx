@@ -1453,7 +1453,12 @@ export function SuperChat({
                 data-slot="superchat-participants"
                 role="group"
                 aria-label="Participants"
-                className="mt-0.5 flex items-center gap-1 overflow-hidden"
+                className={cn(
+                  'mt-0.5 flex items-center gap-1',
+                  // Only clip when actions share the row's space; without
+                  // them the avatars may use the gap before Close, as before.
+                  hasHeaderActions && 'overflow-hidden'
+                )}
               >
                 {conversation.participants.slice(0, 6).map((p) => (
                   <span key={p.id} role="img" aria-label={p.name}>

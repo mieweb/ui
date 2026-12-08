@@ -4054,6 +4054,31 @@ describe('SuperChat composer options', () => {
       expect(close).toHaveFocus();
     });
 
+    it('clips the participant row only when actions share the header', () => {
+      const participantsRow = () =>
+        document.querySelector(
+          '[data-slot="superchat-participants"]'
+        ) as HTMLElement;
+      const { rerender } = render(
+        <SuperChat
+          conversation={convo}
+          currentParticipantId="u1"
+          onConversationClosed={() => {}}
+        />
+      );
+      expect(participantsRow()).not.toHaveClass('overflow-hidden');
+
+      rerender(
+        <SuperChat
+          conversation={convo}
+          currentParticipantId="u1"
+          headerActions={actions}
+          onConversationClosed={() => {}}
+        />
+      );
+      expect(participantsRow()).toHaveClass('overflow-hidden');
+    });
+
     it('omits the slot when not provided or the header is hidden', () => {
       const { rerender } = render(
         <SuperChat
