@@ -11,6 +11,11 @@ import {
   UnlockKeyhole,
   type LucideIcon,
 } from 'lucide-react';
+import {
+  findContactIdentifierOption,
+  formatContactIdentifierLabel,
+  type ContactIdentifierOption,
+} from '../../ContactImport';
 import { contactImportLabels } from '../../ContactImport/contactImportLabels';
 import { contactDetailFields } from '../../ContactImport/contactMethodLabels';
 import { Avatar } from '../../Avatar';
@@ -43,6 +48,7 @@ interface Props {
   record: RecordRef;
   local?: LocalRecord;
   localDirectory?: 'local' | 'phone';
+  identifierOptions: readonly ContactIdentifierOption[];
   locale?: string;
   sessionId?: string;
   copy: WorkbenchCopy;
@@ -58,6 +64,7 @@ export function ContactDetail({
   record,
   local,
   localDirectory = 'local',
+  identifierOptions,
   locale = 'en',
   sessionId,
   copy,
@@ -158,6 +165,7 @@ export function ContactDetail({
     ]
       .filter(Boolean)
       .join(' ');
+  const importLabels = contactImportLabels(locale);
   const groups = [
     {
       label: copy.personalDetails,
@@ -173,11 +181,19 @@ export function ContactDetail({
     {
       label: copy.methods,
       fields: contactFields
-        ? contactDetailFields(contactFields, contactImportLabels(locale))
+        ? contactDetailFields(contactFields, importLabels)
         : [
             [copy.telephone, visible ? detail?.phone : undefined],
             [copy.email, visible ? detail?.email : undefined],
           ],
+    },
+    {
+      label: importLabels.identifiers,
+      fields: (contactFields?.identifiers ?? []).map((identifier) => [
+        findContactIdentifierOption(identifierOptions, identifier)?.label ??
+          formatContactIdentifierLabel(identifier),
+        identifier.value,
+      ]),
     },
     {
       label: copy.clinical,

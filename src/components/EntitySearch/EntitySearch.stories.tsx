@@ -51,7 +51,7 @@ For a simple local list of suggestions, use Autocomplete directly.
 
 ### Example
 
-Open **Search guide** in the running example for sample queries, expected matches, and the fictional directory behind the demo. Search All for **Phil** to find the local Phil Dunphy and the corporate Darryl Philbin. In Protected, search **Patel**, confirm Break Glass with a reason, and end the session. The discovery-only grant returns the masked row until it ends.
+Open **Search guide** in the running example for sample queries, expected matches, and the fictional directory behind the demo. Search All for **Phil** to find the local Phil Dunphy and the corporate Darryl Philbin. In Protected, search **Patel**, confirm Break Glass with a reason, and end the session. The discovery-only grant returns the masked row until it ends. To try identifiers, choose **Add local contact → Enter manually → Add identifier**. The EHR supplies a fixed list of numbering systems. Give the contact a North Clinic medical record number and employee number, then save to see both on its card.
 
 ### Limitations
 

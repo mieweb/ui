@@ -104,6 +104,7 @@ export function SearchGuide({
                 </dl>
                 {copy.guidance && <p>{copy.guidance}</p>}
                 <p>{copy.addTip}</p>
+                <p>{copy.identifierTip}</p>
                 {copy.formEnd && <p>{copy.formEnd}</p>}
                 <a
                   className="text-primary-800 focus-visible:ring-ring dark:text-primary-400 inline-flex min-h-11 items-center gap-2 rounded-sm font-medium underline underline-offset-4 focus-visible:ring-2"

@@ -23,6 +23,7 @@ import {
   useStoryContactCapture,
   type DemoImportScenario,
 } from '../EntitySearch/demo/contactImport';
+import { storyIdentifierOptions } from '../EntitySearch/demo/identifierCatalog';
 import { DirectoryWorkbench } from '../EntitySearch/stories/DirectoryWorkbench';
 
 type DemoArgs = ContactImportDialogProps & { scenario?: DemoImportScenario };
@@ -55,6 +56,8 @@ Use AddContactModal for a directory form with degree, sex, and custom fields. Us
 ### Example
 
 Start in the directory and search for **Geller** to find Monica. To explore creating a contact, choose the **Add local contact** person-plus button. Choose **Enter manually** to enter a name, a mobile number and a work number. Mark the work number as preferred and save. Search for either number in the same story and open the contact to see both labels.
+
+To record an MRN, choose **Add identifier**, select **North Clinic · Medical record number** and enter **004271**. You can also add an employee number or an Indiana driver’s license. The [Web EHR](?path=/story/records-entity-search--web-ehr) supplies a fixed list through **identifierOptions**. The [Connected Device](?path=/story/records-entity-search-device--connected-device) also supplies **onCreateIdentifierOption**. Pick **Add a numbering system…**, enter an issuing authority, and use the new choice again on the next contact. Search by the contact’s name to reopen the saved card.
 
 For a scan, choose **Enable camera** if offered, then choose a supported method. For a QR duplicate, scan a contact QR containing Monica’s fictional email **monica.geller@example.com**. Review the match and choose **View existing** or **Add anyway**. To try the same workflow with fictional captures, select **Sample captures** in the **Contact capture** Storybook control. A license scan suggests a name and postal address. **View full scan details** shows the full decoded text. **Include full scan details in Notes** is off by default.
 
@@ -127,7 +130,8 @@ function WritableDirectory({
     localRecords('personal', 'full')
   );
   const [query, setQuery] = useState('');
-  const [selected, setSelected] = useState<EntitySearchItem>();
+  const [selected, setSelected] =
+    useState<Pick<EntitySearchItem, 'source' | 'ref'>>();
   const [remote, setRemote] = useState<EntitySearchItem[]>([]);
   const destinations = [
     capture.localDestination,
@@ -140,7 +144,7 @@ function WritableDirectory({
   ] as const satisfies readonly ContactDestination[];
   const sources = [...destinations, { id: 'protected', label: copy.protected }];
   function select(row: EntitySearchItem) {
-    setSelected(row);
+    setSelected({ source: row.source, ref: row.ref });
     setQuery(row.label);
     setRemote([]);
   }
@@ -179,6 +183,7 @@ function WritableDirectory({
         ocrAssetRoot: capture.ocrAssetRoot,
         captureHint: capture.captureHint,
         destinations,
+        identifierOptions: storyIdentifierOptions(locale),
         onSave(contact, signal) {
           if (signal.aborted) return false;
           const destination = destinations.find(

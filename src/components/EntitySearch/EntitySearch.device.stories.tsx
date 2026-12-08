@@ -41,7 +41,7 @@ Native address book permission dialogs and device contact writes need an applica
 
 ### Example
 
-Open **Search guide** in the running example for names to try, what each permission allows, and a link to the fictional directory. Save Monica in Device Address Book. Limit access to Rachel and open Saved. Grant access to Monica again and her bookmark resolves to the original contact.
+Open **Search guide** in the running example for names to try, what each permission allows, and a link to the fictional directory. Save Monica in Device Address Book. Limit access to Rachel and open Saved. Grant access to Monica again and her bookmark resolves to the original contact. To try identifiers, choose **Add local contact → Enter manually → Add identifier**. Choose an existing numbering system or add one for an outside issuer. The new choice is available when you add another contact during the same story session.
 
 ### Limitations
 

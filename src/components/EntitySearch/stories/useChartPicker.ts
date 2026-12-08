@@ -290,7 +290,11 @@ export function useChartPicker(onChange?: () => void, pendingRowLabel = '…') {
     const record = { source: row.source, ref: row.ref };
     const id = row.source === 'protected' ? session?.id : undefined;
     setSelected(record);
-    setProjection({ key: projectionKey(record, id, revision), value: row });
+    setProjection(
+      row.source === 'local'
+        ? undefined
+        : { key: projectionKey(record, id, revision), value: row }
+    );
     setActionError(false);
     setReadError(undefined);
     notify.current?.();

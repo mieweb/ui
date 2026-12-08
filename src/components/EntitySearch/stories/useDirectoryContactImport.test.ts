@@ -1,4 +1,4 @@
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
   findContactDuplicates,
@@ -260,4 +260,83 @@ it('carries the sample QR labels through scan review and into the saved contact 
     [arabic.phone, arabic.mobile, arabic.preferred].join(' · '),
     record.phone,
   ]);
+});
+
+it('offers scoped identifier choices in the EHR and keeps their values in the readable contact only', () => {
+  const { result } = renderHook(() =>
+    useDirectoryContactImport({
+      locale: 'en',
+      local: [],
+      remote: [],
+      onSave: vi.fn(),
+      onExisting: vi.fn(),
+    })
+  );
+  const [mrn, employee, license] = result.current.identifierOptions;
+  expect(result.current.onCreateIdentifierOption).toBeUndefined();
+  expect(mrn.system).not.toBe(employee.system);
+  expect(employee.assigner).toEqual(mrn.assigner);
+  expect(license.system).toBe('urn:oid:2.16.840.1.113883.4.3.18');
+  const identifiers = [mrn, employee].map(({ type, system, assigner }) => ({
+    type,
+    system,
+    assigner,
+    value: '00042',
+  }));
+  const record = createLocalRecord({
+    name: 'Avery Jordan',
+    kind: 'person',
+    draft: { identifiers },
+  });
+  expect(record.contactFields?.identifiers).toEqual(identifiers);
+  expect(searchLocal([record], '00042')).toEqual([]);
+  expect(searchLocal([record], 'Avery')[0]).not.toHaveProperty('contactFields');
+  expect(JSON.stringify(searchLocal([record], 'Avery'))).not.toContain('00042');
+});
+
+it('keeps a device-created numbering system available across adds for the current story', () => {
+  const { result } = renderHook(() =>
+    useDirectoryContactImport({
+      locale: 'en',
+      local: [],
+      remote: [],
+      onSave: vi.fn(),
+      onExisting: vi.fn(),
+      allowNewIdentifierSystems: true,
+    })
+  );
+  const request = {
+    issuer: 'Sample West Clinic',
+    type: result.current.identifierOptions[0].type,
+  };
+  const signal = new AbortController().signal;
+  act(() => {
+    result.current.onCreateIdentifierOption!(request, signal);
+  });
+  const option = result.current.identifierOptions.find(
+    (entry) => entry.assigner?.display === request.issuer
+  );
+  expect(option).toMatchObject({
+    type: request.type,
+    system: expect.stringMatching(/^urn:uuid:/),
+  });
+  act(() => {
+    expect(result.current.onCreateIdentifierOption!(request, signal)).toEqual(
+      option
+    );
+  });
+  expect(
+    result.current.identifierOptions.filter(
+      (entry) => entry.system === option?.system
+    )
+  ).toHaveLength(1);
+  const controller = new AbortController();
+  controller.abort();
+  expect(
+    result.current.onCreateIdentifierOption!(
+      { ...request, issuer: 'Cancelled Clinic' },
+      controller.signal
+    )
+  ).toBeNull();
+  expect(result.current.identifierOptions).toHaveLength(4);
 });

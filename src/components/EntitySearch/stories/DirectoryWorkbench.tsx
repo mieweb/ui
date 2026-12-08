@@ -285,6 +285,7 @@ export function DirectoryWorkbench({
     remote: remote.items,
     sessionId: session?.id,
     scenario,
+    allowNewIdentifierSystems: host !== 'ehr',
     onSave: createLocal,
     onExisting(row) {
       setSavedOutsideAccess(false);
@@ -451,6 +452,7 @@ export function DirectoryWorkbench({
           record={selected}
           locale={locale}
           localDirectory={device ? 'phone' : 'local'}
+          identifierOptions={contactImport.identifierOptions}
           local={localDetail}
           sessionId={selected.source === 'protected' ? session?.id : undefined}
           copy={copy}

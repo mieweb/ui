@@ -1,6 +1,8 @@
 export const workbenchLabels = {
   en: {
     ehr: 'EHR directory',
+    northClinic: 'North Clinic',
+    indiana: 'Indiana',
     chart: 'Chart',
     clearChart: 'Clear chart',
     selectedChart: 'Selected chart',
@@ -97,6 +99,8 @@ export const workbenchLabels = {
   },
   ar: {
     ehr: 'دليل السجل الصحي',
+    northClinic: 'عيادة الشمال',
+    indiana: 'إنديانا',
     chart: 'الملف',
     clearChart: 'مسح الملف',
     selectedChart: 'الملف المحدد',

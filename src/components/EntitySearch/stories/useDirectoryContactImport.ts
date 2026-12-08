@@ -13,6 +13,7 @@ import {
   useStoryContactCapture,
   type DemoImportScenario,
 } from '../demo/contactImport';
+import { useStoryIdentifierCatalog } from '../demo/identifierCatalog';
 import { sameRecord, type LocalRecord } from './localDirectory';
 import { clients, type RecordRef } from './useDirectorySearch';
 
@@ -62,6 +63,7 @@ interface Props {
   remote: readonly EntitySearchRow[];
   sessionId?: string;
   scenario?: DemoImportScenario;
+  allowNewIdentifierSystems?: boolean;
   onSave: (contact: NewContact) => void;
   onExisting: (record: EntitySearchRow) => void;
 }
@@ -69,6 +71,10 @@ interface Props {
 export function useDirectoryContactImport(props: Props) {
   const { locale, local, remote, sessionId, scenario } = props;
   const capture = useStoryContactCapture(locale, scenario);
+  const catalog = useStoryIdentifierCatalog(
+    locale,
+    props.allowNewIdentifierSystems ?? false
+  );
   const latest = useRef(props);
   latest.current = props;
   const available = [...local, ...remote].filter(visibleNow);
@@ -103,6 +109,7 @@ export function useDirectoryContactImport(props: Props) {
     return true;
   }
   return {
+    ...catalog,
     locale,
     adapter: capture.adapter,
     ocrAssetRoot: capture.ocrAssetRoot,

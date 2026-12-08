@@ -93,6 +93,10 @@ const labels = {
     close: 'Close guide',
     addTip:
       'Choose the person-plus button, then Enter manually. Add a mobile and a work number, pick a preferred number and save. Search for either number to find the contact again. For a scan, enable the camera if prompted.',
+    identifiersTip:
+      'Choose Add identifier to enter a North Clinic medical record number or employee number, or an Indiana driver’s license number.',
+    newSystemTip:
+      'This directory also lets you add a numbering system and reuse it on another contact during this visit.',
     examples: 'Searches to try',
     hint: (first: string, second: string) => `Try ${first} or ${second}.`,
     pickerIntro:
@@ -132,6 +136,10 @@ const labels = {
     close: 'إغلاق الدليل',
     addTip:
       'اختر رمز الشخص مع علامة الجمع ثم «إدخال يدوي». أضف رقم هاتف محمول ورقم عمل، وحدد الرقم المفضل ثم احفظ جهة الاتصال. ابحث بأي من الرقمين للعثور عليها مجددًا. للمسح، فعّل الكاميرا إذا طُلب منك ذلك.',
+    identifiersTip:
+      'اختر «إضافة معرّف» لإدخال رقم ملف طبي أو رقم موظف من عيادة الشمال أو رقم رخصة قيادة من إنديانا.',
+    newSystemTip:
+      'يمكنك أيضًا إضافة نظام ترقيم إلى هذا الدليل واستخدامه لجهة اتصال أخرى خلال هذه الجلسة.',
     examples: 'عمليات بحث يمكنك تجربتها',
     hint: (first: string, second: string) => `جرّب ${first} أو ${second}.`,
     pickerIntro:
@@ -213,6 +221,9 @@ export function searchGuideCopy(
   return {
     ...copy,
     ...guides[context],
+    identifierTip: ['connected', 'device', 'personal'].includes(context)
+      ? copy.identifiersTip + ' ' + copy.newSystemTip
+      : copy.identifiersTip,
     formEnd: context === 'form' ? copy.formEnd : undefined,
     searches: examples[context].map((step) => ({
       query: step.query,

@@ -102,6 +102,32 @@ Use `getContactMethods(draft, 'phones')` when mapping a draft to a contact store
 
 Preserve the list of types when writing a vCard or native contact. For example, a work mobile number can carry both `work` and `cell`. A custom display label is separate from the standard type identifiers. In vCard 4.0 the lowest numeric `PREF` wins, with 1 the highest preference and 100 the lowest. The importer also recognizes vCard 3.0’s `TYPE=PREF`. Postal entries carry their own type, label and preference alongside their structured address components. [vCard 4.0 preference and type parameters](https://www.rfc-editor.org/rfc/rfc6350#section-5.3) · [Postal addresses](https://www.rfc-editor.org/rfc/rfc6350#section-6.3.1) · [Phone numbers and email addresses](https://www.rfc-editor.org/rfc/rfc6350#section-6.4.1) · [vCard 3.0 telephone types](https://www.rfc-editor.org/rfc/rfc2426#section-3.3.1)
 
+## Identifiers and assigning authorities
+
+Pass `identifierOptions` on `EntitySearch.contactImport` or directly on `ContactImportDialog`. Each option names a numbering system and an identifier type. Users choose its friendly label and enter a value, preserving leading zeros. They can add several identifiers to a person or organization. The identifier section appears when the host supplies choices or enables creating them.
+
+```ts
+import {
+  CONTACT_IDENTIFIER_TYPE_SYSTEM,
+  type ContactIdentifierOption,
+} from '@mieweb/ui/components/ContactImport';
+
+const identifierOptions: ContactIdentifierOption[] = [
+  {
+    label: 'North Clinic · Medical record number',
+    system: 'https://north.example.org/identifiers/mrn',
+    type: { coding: [{ system: CONTACT_IDENTIFIER_TYPE_SYSTEM, code: 'MR' }] },
+    assigner: { display: 'North Clinic' },
+  },
+];
+```
+
+Supplying just the list gives the EHR a curated picker. Supply `onCreateIdentifierOption({ issuer, type }, signal)` to also offer **Add a numbering system…**. The host resolves the issuer and type against its registry or registers a system it controls. Return the option to select it immediately, and include it in the host's list for subsequent contacts. Return `null` to cancel or reject the promise to let the user retry. Honor the abort signal. The on-device story keeps its list in memory and issues local UUID URNs. Matching those numbers with an outside system requires a verified mapping to the issuer’s namespace.
+
+On save, `contact.draft.identifiers` contains each selected option’s `system`, `type`, optional `assigner`, and the entered `value`. For example, two charts can both carry `004271` in different systems. Use the pair `system` and `value` for identifier lookup. The optional assigner describes the organization responsible for the number. A clinic can issue MRNs and employee numbers under separate systems. Protected discovery still uses the source’s opaque chart reference.
+
+**HL7 exchange.** In HL7 v2 CX, CX.1 gives the value, CX.4 the assigning authority and CX.5 the type. Check what the authority identifies before mapping it to a FHIR system or issuing organization. Resolve a local namespace code in the context of its sending interface. Use an existing registered URI when available. For example, the Indiana driver’s license system has the preferred URI `urn:oid:2.16.840.1.113883.4.3.18`. HL7 Table 0203 supplies the types MR (medical record number), EI (employee number) and DL (driver’s license number). [FHIR R4 Identifier](https://hl7.org/fhir/R4/datatypes.html#Identifier) · [HL7 v2 CX mapping](https://hl7.org/fhir/uv/v2mappings/ConceptMap-datatype-cx-to-identifier.html) · [HL7 identifier types](https://terminology.hl7.org/6.5.0/CodeSystem-v2-0203.html) · [Indiana driver’s license namespace](https://terminology.hl7.org/6.5.0/NamingSystem-IndianaDLN.html)
+
 ## Duplicate review
 
 Pass up-to-date projections from the directories the user can read, including permitted secondary numbers and email addresses. Exact email or full phone matches, including extensions, produce a duplicate advisory. A full-name match is a weaker suggestion. Matching skips masked and expired candidates. The dialog aborts a pending open if its candidate disappears, becomes masked, or expires. Honor the abort signal and recheck the source and opaque reference immediately before displaying the record. Return `false` when it is no longer readable. Honor the signal passed to `onViewExisting`. Removing or masking the candidate, or reaching its expiry, cancels an unfinished open.

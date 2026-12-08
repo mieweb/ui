@@ -475,3 +475,151 @@ test('a short desktop canvas lets the keyboard scroll the Add instructions', asy
   await injectAxe(page);
   await checkA11y(page, '[role="dialog"]');
 });
+
+test('EHR identifiers keep equal numbers from two curated systems distinct', async ({
+  page,
+}) => {
+  await openStory(page, 'records-entity-search--web-ehr');
+  await add(page).click();
+  const editor = chooser(page);
+  await editor.getByRole('button', { name: 'Enter manually' }).click();
+  const name = 'Avery Identifier';
+  await editor.getByRole('textbox', { name: 'Name', exact: true }).fill(name);
+  const systems = [
+    'North Clinic · Medical record number',
+    'North Clinic · Employee number',
+  ];
+  for (const [index, label] of systems.entries()) {
+    await editor
+      .getByRole('button', { name: 'Add identifier', exact: true })
+      .click();
+    const picker = editor.getByRole('combobox', {
+      name: 'Numbering system ' + (index + 1),
+      exact: true,
+    });
+    await expect(
+      picker.getByRole('option', { name: 'Add a numbering system…' })
+    ).toHaveCount(0);
+    await picker.selectOption({ label });
+    await editor
+      .getByRole('textbox', {
+        name: 'Identifier value ' + (index + 1),
+        exact: true,
+      })
+      .fill('004271');
+  }
+  await editor.getByRole('button', { name: 'Save contact' }).click();
+  const detail = page.getByRole('dialog', { name, exact: true });
+  for (const label of systems) {
+    await expect(
+      detail.getByText(label, { exact: true }).locator('+ dd')
+    ).toHaveText('004271');
+  }
+});
+
+test('device identifiers can add an issuing authority and reuse it for another contact', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 760 });
+  await openStory(page, 'records-entity-search-device--connected-device');
+  await add(page).click();
+  const editor = chooser(page);
+  await editor.getByRole('button', { name: 'Enter manually' }).click();
+  const name = 'River Chart';
+  await editor.getByRole('textbox', { name: 'Name', exact: true }).fill(name);
+  const addID = editor.getByRole('button', {
+    name: 'Add identifier',
+    exact: true,
+  });
+  await addID.click();
+  const picker = editor.getByRole('combobox', {
+    name: 'Numbering system 1',
+    exact: true,
+  });
+  await picker.selectOption({ label: 'Add a numbering system…' });
+  const create = page.getByRole('button', {
+    name: 'Add numbering system',
+    exact: true,
+  });
+  await page
+    .getByRole('combobox', { name: 'Identifier type', exact: true })
+    .selectOption({ label: 'Medical record number' });
+  await page
+    .getByRole('textbox', { name: 'Issuing authority', exact: true })
+    .fill('River Hospital');
+  await expect(create).toBeInViewport({ ratio: 1 });
+  const bounds = await create.boundingBox();
+  expect(bounds!.height).toBeGreaterThanOrEqual(44);
+  expect(bounds!.y).toBeGreaterThanOrEqual(760 / 2);
+  await injectAxe(page);
+  await checkA11y(page, '[role="dialog"]');
+  await create.click();
+  const system = 'River Hospital · Medical record number';
+  await expect(picker.locator('option:checked')).toHaveText(system);
+  await editor
+    .getByRole('textbox', { name: 'Identifier value 1', exact: true })
+    .fill('000813');
+  await editor.getByRole('button', { name: 'Save contact' }).click();
+  const detail = page.getByRole('dialog', { name, exact: true });
+  await expect(
+    detail.getByText(system, { exact: true }).locator('+ dd')
+  ).toHaveText('000813');
+  await detail.getByRole('button', { name: 'Back to results' }).click();
+  await add(page).click();
+  await editor.getByRole('button', { name: 'Enter manually' }).click();
+  await addID.click();
+  await picker.selectOption({ label: system });
+  await expect(
+    editor.getByRole('textbox', { name: 'Identifier value 1', exact: true })
+  ).toHaveValue('');
+});
+
+test('a narrow RTL device can leave numbering system creation and keep the identifier', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await openStory(page, 'records-entity-search-device--personal-contacts', {
+    globals: 'locale:ar;direction:rtl',
+  });
+  const copy = contactImportLabels('ar');
+  await page
+    .getByRole('button', { name: 'إضافة جهة اتصال محلية', exact: true })
+    .click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: copy.manual, exact: true }).click();
+  await page.addStyleTag({ content: 'html { font-size: 20px }' });
+  await dialog
+    .getByRole('button', { name: copy.addIdentifier, exact: true })
+    .click();
+  const picker = dialog.getByRole('combobox', {
+    name: copy.numbered(copy.numberingSystem, 1),
+    exact: true,
+  });
+  const number = dialog.getByRole('textbox', {
+    name: copy.numbered(copy.identifierValue, 1),
+    exact: true,
+  });
+  await number.fill('00007');
+  await picker.selectOption({ label: copy.newNumberingSystem });
+  await expect(
+    dialog.getByRole('textbox', { name: copy.issuingAuthority })
+  ).toBeFocused();
+  for (const name of [
+    copy.backToContact,
+    copy.cancel,
+    copy.addNumberingSystem,
+  ]) {
+    const button = dialog.getByRole('button', { name, exact: true });
+    await expect(button).toBeInViewport({ ratio: 1 });
+    const box = (await button.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(284);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(320);
+  }
+  await dialog
+    .getByRole('button', { name: copy.backToContact, exact: true })
+    .click();
+  await expect(picker).toBeFocused();
+  await expect(number).toHaveValue('00007');
+});
