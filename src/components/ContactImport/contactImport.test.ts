@@ -401,6 +401,40 @@ describe('capture and editor boundaries', () => {
     expect(findContactIdentifierOption([clinic], secondClinic)).toBeUndefined();
   });
 
+  it('resolves shared numbering systems using the issuer and preserves an unrecognized issuer', () => {
+    const river = { ...secondClinic, system: clinic.system };
+    const central = {
+      ...clinic,
+      label: 'Central Clinic · MRN',
+      assigner: {
+        reference: 'Organization/central',
+        display: clinic.assigner.display,
+      },
+    };
+    expect(findContactIdentifierOption([central, river, clinic], clinic)).toBe(
+      clinic
+    );
+    expect(findContactIdentifierOption([clinic, river], river)).toBe(river);
+    expect(findContactIdentifierOption([central], clinic)).toBeUndefined();
+    const outside = { ...river, assigner: { display: 'Outside Hospital' } };
+    expect(findContactIdentifierOption([river], outside)).toBeUndefined();
+    expect(formatContactIdentifierLabel(outside)).toBe(
+      'Outside Hospital · Clinical record'
+    );
+    expect(
+      findContactIdentifierOption([central, clinic], {
+        ...clinic,
+        assigner: { display: clinic.assigner.display },
+      })
+    ).toBeUndefined();
+    expect(
+      findContactIdentifierOption([clinic, river], {
+        ...clinic,
+        assigner: { display: 'Unknown issuer' },
+      })
+    ).toBeUndefined();
+  });
+
   it('rejects incomplete identifiers, invalid namespaces and non-string numbers at the save boundary', () => {
     const good = { ...clinic, value: '001122' };
     const invalid = [

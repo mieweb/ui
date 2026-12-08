@@ -221,9 +221,10 @@ export function normalizeContactIdentifierOption(
 
 export function findContactIdentifierOption(
   options: readonly ContactIdentifierOption[],
-  identifier: Pick<ContactIdentifier, 'system' | 'type'>
+  identifier: Pick<ContactIdentifier, 'system' | 'type' | 'assigner'>
 ) {
-  return options.find(
+  const issuer = identifier.assigner;
+  const matches = options.filter(
     (option) =>
       option.system === identifier.system &&
       option.type.coding.some((candidate) =>
@@ -233,6 +234,28 @@ export function findContactIdentifierOption(
         )
       )
   );
+  // One registry may serve several issuing organizations. Prefer a stable
+  // reference, then the display name supplied by a text-only issuer.
+  if (!issuer) {
+    return (
+      matches.find((option) => !option.assigner) ??
+      (matches.length === 1 ? matches[0] : undefined)
+    );
+  }
+  if (issuer.reference) {
+    const referenced = matches.find(
+      (option) => option.assigner?.reference === issuer.reference
+    );
+    if (referenced) return referenced;
+  }
+  if (issuer.display) {
+    const named = matches.filter(
+      (option) =>
+        !(issuer.reference && option.assigner?.reference) &&
+        option.assigner?.display === issuer.display
+    );
+    if (named.length === 1) return named[0];
+  }
 }
 
 export function contactIdentifierTypeLabel(type: ContactIdentifier['type']) {

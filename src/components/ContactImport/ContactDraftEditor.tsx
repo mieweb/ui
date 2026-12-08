@@ -1,7 +1,20 @@
-import { useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Input, inputVariants } from '../Input';
 import { TextAreaPlain } from '../TextAreaPlain';
-import type { ContactDraft } from './contactImport';
+import {
+  findContactIdentifierOption,
+  normalizeContactIdentifierOption,
+  type ContactDraft,
+  type ContactIdentifierOption,
+  type ContactIdentifierOptionRequest,
+} from './contactImport';
+import {
+  ContactIdentifierEditor,
+  identifierInputId,
+  NewIdentifierOptionForm,
+  validateIdentifiers,
+  withIdentifierOption,
+} from './ContactIdentifierEditor';
 import { MAX_SCAN_DETAILS_BYTES } from './scanDetails';
 import { preferredContactMethodValue } from './contactDraft';
 import { getContactMethods, normalizeContactDraft } from './contactImport';
@@ -76,6 +89,13 @@ interface EditorProps {
   destinations?: readonly ContactDestination[];
   destination?: string;
   onDestinationChange: (id: string) => void;
+  identifierOptions?: readonly ContactIdentifierOption[];
+  creatingFor?: number;
+  onStartOption?: (index: number) => void;
+  onSubmitOption: (
+    request: ContactIdentifierOptionRequest,
+    select: (option: ContactIdentifierOption) => void
+  ) => void;
   disabled: boolean;
   onSave: (contact: NewContact) => void;
 }
@@ -89,6 +109,10 @@ export function ContactDraftEditor({
   destinations,
   destination,
   onDestinationChange,
+  identifierOptions,
+  creatingFor,
+  onStartOption,
+  onSubmitOption,
   disabled,
   onSave,
 }: EditorProps) {
@@ -100,6 +124,33 @@ export function ContactDraftEditor({
     };
   });
   const [entryError, setEntryError] = useState<ContactEntryError>();
+  const [identifierError, setIdentifierError] =
+    useState<ReturnType<typeof validateIdentifiers>>();
+  const [createdOptions, setCreatedOptions] = useState<
+    ContactIdentifierOption[]
+  >([]);
+  const suppliedOptions = useMemo(
+    () =>
+      (identifierOptions ?? [])
+        .map(normalizeContactIdentifierOption)
+        .filter((option) => option !== undefined),
+    [identifierOptions]
+  );
+  const options = [
+    ...suppliedOptions,
+    ...(onStartOption
+      ? createdOptions.filter(
+          (option) => !findContactIdentifierOption(suppliedOptions, option)
+        )
+      : []),
+  ];
+  const returnFocus = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (creatingFor === undefined && !disabled && returnFocus.current) {
+      document.getElementById(returnFocus.current)?.focus();
+      returnFocus.current = undefined;
+    }
+  }, [creatingFor, disabled]);
   const allowedKinds = destinations
     ? (destinations.find((item) => item.id === destination)?.kinds ?? [])
     : bothKinds;
@@ -126,6 +177,7 @@ export function ContactDraftEditor({
   function update(fields: Partial<ContactDraft>) {
     setInvalid(undefined);
     setEntryError(undefined);
+    setIdentifierError(undefined);
     setDraft((current) => ({ ...current, ...fields }));
   }
   function changeName(value: string) {
@@ -143,6 +195,16 @@ export function ContactDraftEditor({
     if (disabled) return;
     if (!allowedKinds.includes(kind)) {
       setInvalid('destinationUnavailable');
+      return;
+    }
+    const identifier = validateIdentifiers(draft.identifiers ?? []);
+    if (identifier) {
+      setIdentifierError(identifier);
+      document
+        .getElementById(
+          identifierInputId(formId, identifier.index, identifier.part)
+        )
+        ?.focus();
       return;
     }
     const entry = validateContactEntries(draft);
@@ -177,6 +239,38 @@ export function ContactDraftEditor({
       ...(destination ? { destination } : {}),
       ...(notes ? { scanNotes: notes } : {}),
     });
+  }
+  if (creatingFor !== undefined && onStartOption) {
+    return (
+      <NewIdentifierOptionForm
+        formId={formId}
+        copy={copy}
+        options={options}
+        disabled={disabled}
+        onSubmit={(request) =>
+          onSubmitOption(request, (option) => {
+            setCreatedOptions((current) => [
+              ...current.filter(
+                (item) => !findContactIdentifierOption([item], option)
+              ),
+              option,
+            ]);
+            update({
+              identifiers: draft.identifiers?.map((entry, index) =>
+                index === creatingFor
+                  ? withIdentifierOption(option, entry.value)
+                  : entry
+              ),
+            });
+            returnFocus.current = identifierInputId(
+              formId,
+              creatingFor,
+              'value'
+            );
+          })
+        }
+      />
+    );
   }
   return (
     <form
@@ -258,6 +352,21 @@ export function ContactDraftEditor({
             </div>
           </details>
         )}
+        <ContactIdentifierEditor
+          rows={draft.identifiers ?? []}
+          formId={formId}
+          options={options}
+          copy={copy}
+          error={identifierError}
+          onChange={(identifiers) => update({ identifiers })}
+          onCreate={
+            onStartOption &&
+            ((index) => {
+              returnFocus.current = identifierInputId(formId, index, 'system');
+              onStartOption(index);
+            })
+          }
+        />
         {contactEditorChannels.map((field) => (
           <ContactMethodEditor
             key={field}

@@ -29,6 +29,10 @@ import {
 } from './contactDuplicates';
 import {
   parseScannedContact,
+  normalizeContactIdentifierOption,
+  type ContactIdentifierOption,
+  type ContactIdentifierOptionRequest,
+  type ContactIdentifierPickerOptions,
   type ContactCaptureAdapter,
   type ContactScanCapabilities,
   type ContactDraft,
@@ -85,7 +89,7 @@ function readableCandidate(
   );
 }
 
-export interface ContactImportDialogProps {
+export interface ContactImportDialogProps extends ContactIdentifierPickerOptions {
   locale?: string;
   dir?: React.HTMLAttributes<HTMLDivElement>['dir'];
   labels?: Partial<ContactImportLabels>;
@@ -120,6 +124,7 @@ type Problem =
   | 'scanFailed'
   | 'saveDenied'
   | 'saveUnavailable'
+  | 'numberingSystemFailed'
   | 'saveFailed'
   | 'notesRevoked'
   | 'settingsFailed'
@@ -190,6 +195,8 @@ function ContactImportSession({
   candidates = noCandidates,
   destinations,
   captureHint,
+  identifierOptions,
+  onCreateIdentifierOption,
   onViewExisting,
   onSave,
   onClose,
@@ -208,7 +215,10 @@ function ContactImportSession({
   const [screen, setScreen] = React.useState<Screen>({ stage: 'choose' });
   const [expanded, setExpanded] = React.useState(false);
   const [includeNotes, setIncludeNotes] = React.useState(false);
-  const [busy, setBusy] = React.useState<'scanning' | 'saving' | 'checking'>();
+  const [busy, setBusy] = React.useState<
+    'scanning' | 'saving' | 'checking' | 'addingNumberingSystem'
+  >();
+  const [creatingFor, setCreatingFor] = React.useState<number>();
   const [problem, setProblem] = React.useState<Problem>();
   const [unavailable, setUnavailable] = React.useState<string[]>([]);
   const [destination, setDestination] = React.useState(destinations?.[0]?.id);
@@ -324,7 +334,18 @@ function ContactImportSession({
   const previousBusy = React.useRef(busy);
   const scanMode = React.useRef<ScanMode | undefined>(undefined);
   const detailRegion = React.useRef<HTMLElement>(null);
+  const leaveNumberingSystem = React.useCallback(() => {
+    cancelRequest();
+    setBusy(undefined);
+    setProblem(undefined);
+    setCreatingFor(undefined);
+  }, [cancelRequest]);
+  React.useLayoutEffect(() => {
+    if (!onCreateIdentifierOption && creatingFor !== undefined)
+      leaveNumberingSystem();
+  }, [onCreateIdentifierOption, creatingFor, leaveNumberingSystem]);
   const reset = React.useCallback(() => {
+    setCreatingFor(undefined);
     setScreen({ stage: 'choose' });
     setIncludeNotes(false);
     setUnavailable([]);
@@ -532,6 +553,26 @@ function ContactImportSession({
       { opening: target }
     );
   }
+  function createNumberingSystem(
+    input: ContactIdentifierOptionRequest,
+    select: (option: ContactIdentifierOption) => void
+  ) {
+    if (!onCreateIdentifierOption) return;
+    void perform(
+      'addingNumberingSystem',
+      async (signal) => {
+        const result = await onCreateIdentifierOption(input, signal);
+        if (signal.aborted) return;
+        if (result !== null) {
+          const option = normalizeContactIdentifierOption(result);
+          if (!option) throw new Error('numberingSystemFailed');
+          select(option);
+        }
+        setCreatingFor(undefined);
+      },
+      () => 'numberingSystemFailed'
+    );
+  }
   function save(contact: NewContact) {
     void perform(
       'saving',
@@ -577,7 +618,11 @@ function ContactImportSession({
             tabIndex={-1}
             ref={heading}
           >
-            {screen.stage === 'review' ? copy.review : (title ?? copy.title)}
+            {creatingFor !== undefined
+              ? copy.addNumberingSystem
+              : screen.stage === 'review'
+                ? copy.review
+                : (title ?? copy.title)}
           </ModalTitle>
         </ModalHeader>
         <ModalBody
@@ -703,6 +748,16 @@ function ContactImportSession({
               destinations={destinations}
               destination={destination}
               onDestinationChange={changeDestination}
+              identifierOptions={identifierOptions}
+              creatingFor={creatingFor}
+              onStartOption={
+                onCreateIdentifierOption &&
+                ((index) => {
+                  setProblem(undefined);
+                  setCreatingFor(index);
+                })
+              }
+              onSubmitOption={createNumberingSystem}
               disabled={!!busy}
               onSave={save}
             />
@@ -803,9 +858,15 @@ function ContactImportSession({
               <Button
                 type="button"
                 variant="ghost"
-                aria-label={copy.backToOptions}
-                disabled={!!busy}
-                onClick={reset}
+                aria-label={
+                  creatingFor !== undefined
+                    ? copy.backToContact
+                    : copy.backToOptions
+                }
+                disabled={!!busy && creatingFor === undefined}
+                onClick={
+                  creatingFor !== undefined ? leaveNumberingSystem : reset
+                }
               >
                 {copy.back}
               </Button>
@@ -840,7 +901,9 @@ function ContactImportSession({
                 type="submit"
                 disabled={!!busy || destinations?.length === 0}
               >
-                {copy.save}
+                {creatingFor !== undefined
+                  ? copy.addNumberingSystem
+                  : copy.save}
               </Button>
             )}
           </div>

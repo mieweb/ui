@@ -978,3 +978,217 @@ it('retains compound types, Apple labels and preference ranks from a scanned vCa
     ]
   );
 });
+
+const mrn = {
+  label: 'North Clinic · MRN',
+  system: 'https://north.example.org/ids/mrn',
+  type: {
+    coding: [
+      { system: 'http://terminology.hl7.org/CodeSystem/v2-0203', code: 'MR' },
+    ],
+  },
+  assigner: { reference: 'Organization/north', display: 'North Clinic' },
+};
+const outsideMrn = {
+  ...mrn,
+  system: 'https://outside.example.org/mrn',
+  label: 'Outside Clinic · MRN',
+  assigner: { display: 'Outside Clinic' },
+};
+function pick(name: string, option: string) {
+  const control = screen.getByRole<HTMLSelectElement>('combobox', { name });
+  const value = Array.from(control.options).find(
+    (item) => item.text === option
+  )?.value;
+  expect(value).toBeDefined();
+  fireEvent.change(control, { target: { value } });
+}
+function fill(name: string, value: string) {
+  fireEvent.change(screen.getByRole('textbox', { name }), {
+    target: { value },
+  });
+}
+it('keeps identical identifier strings in their selected namespaces and validates incomplete rows', async () => {
+  const config = props({
+    identifierOptions: [
+      mrn,
+      outsideMrn,
+      { ...mrn, system: 'North Clinic', label: 'Invalid namespace' },
+    ],
+  });
+  render(<ContactImportDialog {...config} />);
+  tap('Enter manually');
+  fill('Name', 'Sample');
+  tap('Add identifier');
+  expect(
+    screen.getByRole('combobox', { name: 'Numbering system 1' })
+  ).toHaveFocus();
+  expect(
+    screen.queryByRole('option', { name: 'Add a numbering system…' })
+  ).toBeNull();
+  expect(
+    screen.queryByRole('option', { name: 'Invalid namespace' })
+  ).not.toBeInTheDocument();
+  tap('Save contact');
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'Choose the numbering system'
+  );
+  pick('Numbering system 1', mrn.label);
+  tap('Save contact');
+  expect(
+    screen.getByRole('textbox', { name: 'Identifier value 1' })
+  ).toHaveFocus();
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'Enter a valid identifier'
+  );
+  fill('Identifier value 1', '004271');
+  tap('Add identifier');
+  pick('Numbering system 2', outsideMrn.label);
+  fill('Identifier value 2', '004271');
+  tap('Add identifier');
+  tap('Remove identifier 3');
+  tap('Save contact');
+  await waitFor(() => expect(config.onClose).toHaveBeenCalledWith('saved'));
+  expect(config.onSave).toHaveBeenCalledWith(
+    expect.objectContaining({
+      draft: {
+        firstName: 'Sample',
+        identifiers: [mrn, outsideMrn].map(({ system, type, assigner }) => ({
+          system,
+          type,
+          assigner,
+          value: '004271',
+        })),
+      },
+    }),
+    expect.any(AbortSignal)
+  );
+});
+it('retries creation from scanned review, reuses the host definition and preserves the contact draft', async () => {
+  const create = vi
+    .fn<NonNullable<ContactImportDialogProps['onCreateIdentifierOption']>>()
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce(outsideMrn);
+  const config = props({
+    identifierOptions: [mrn],
+    onCreateIdentifierOption: create,
+  });
+  render(<ContactImportDialog {...config} />);
+  await scan();
+  tap('Continue to editor');
+  tap('Add identifier');
+  pick('Numbering system 1', 'Add a numbering system…');
+  expect(
+    screen.getByRole('textbox', { name: 'Issuing authority' })
+  ).toHaveFocus();
+  tap('Add numbering system');
+  expect(create).not.toHaveBeenCalled();
+  fill('Issuing authority', 'Outside Clinic');
+  tap('Add numbering system');
+  await screen.findByText(
+    'Could not add the numbering system. Check the issuer and try again.'
+  );
+  expect(
+    screen.getByRole('textbox', { name: 'Issuing authority' })
+  ).toHaveValue('Outside Clinic');
+  tap('Add numbering system');
+  const system = await screen.findByRole<HTMLSelectElement>('combobox', {
+    name: 'Numbering system 1',
+  });
+  expect(system.selectedOptions[0].text).toBe(outsideMrn.label);
+  expect(create).toHaveBeenCalledWith(
+    {
+      issuer: 'Outside Clinic',
+      type: {
+        coding: [{ ...mrn.type.coding[0], display: 'Medical record number' }],
+      },
+    },
+    expect.any(AbortSignal)
+  );
+  fill('Identifier value 1', 'X-005');
+  tap('Add identifier');
+  pick('Numbering system 2', outsideMrn.label);
+  tap('Remove identifier 2');
+  tap('Save contact');
+  await waitFor(() => expect(config.onClose).toHaveBeenCalledWith('saved'));
+  expect(config.onSave).toHaveBeenCalledWith(
+    expect.objectContaining({
+      name: 'Alex Example',
+      draft: expect.objectContaining({
+        emails: ['alex@example.com'],
+        identifiers: [
+          expect.objectContaining({
+            system: outsideMrn.system,
+            value: 'X-005',
+          }),
+        ],
+      }),
+    }),
+    expect.any(AbortSignal)
+  );
+});
+it('aborts pending numbering system creation on Back and ignores late results', async () => {
+  const pending = deferred<typeof outsideMrn>();
+  const create = vi.fn<
+    NonNullable<ContactImportDialogProps['onCreateIdentifierOption']>
+  >(() => pending.promise);
+  const config = props({ onCreateIdentifierOption: create });
+  render(<ContactImportDialog {...config} />);
+  tap('Enter manually');
+  fill('Name', 'Sample');
+  tap('Add identifier');
+  pick('Numbering system 1', 'Add a numbering system…');
+  fill('Issuing authority', 'Outside Clinic');
+  tap('Add numbering system');
+  expect(
+    screen.getByRole('button', { name: 'Add numbering system' })
+  ).toBeDisabled();
+  tap('Back to contact');
+  expect(create.mock.calls[0][1].aborted).toBe(true);
+  await act(async () => pending.resolve(outsideMrn));
+  expect(
+    screen.getByRole('combobox', { name: 'Numbering system 1' })
+  ).toHaveFocus();
+  expect(
+    screen.queryByRole('option', { name: outsideMrn.label })
+  ).not.toBeInTheDocument();
+  expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Sample');
+});
+
+it('withdraws the creation capability while its request is pending', async () => {
+  const pending = deferred<typeof outsideMrn>();
+  const create = vi.fn<
+    NonNullable<ContactImportDialogProps['onCreateIdentifierOption']>
+  >(() => pending.promise);
+  const config = props({
+    identifierOptions: [mrn],
+    onCreateIdentifierOption: create,
+  });
+  const { rerender } = render(<ContactImportDialog {...config} />);
+  tap('Enter manually');
+  tap('Add identifier');
+  pick('Numbering system 1', mrn.label);
+  fill('Identifier value 1', '004271');
+  pick('Numbering system 1', 'Add a numbering system…');
+  fill('Issuing authority', 'Outside Clinic');
+  tap('Add numbering system');
+  rerender(
+    <ContactImportDialog {...config} onCreateIdentifierOption={undefined} />
+  );
+  expect(create.mock.calls[0][1].aborted).toBe(true);
+  await act(async () => pending.resolve(outsideMrn));
+  expect(
+    screen.queryByRole('option', { name: 'Add a numbering system…' })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole('option', { name: outsideMrn.label })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.getByRole<HTMLSelectElement>('combobox', {
+      name: 'Numbering system 1',
+    }).selectedOptions[0].text
+  ).toBe(mrn.label);
+  expect(
+    screen.getByRole('textbox', { name: 'Identifier value 1' })
+  ).toHaveValue('004271');
+});

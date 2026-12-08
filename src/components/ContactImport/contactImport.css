@@ -449,3 +449,19 @@
     padding-inline: 0.625rem;
   }
 }
+
+@container contact-entry (max-width: 24rem) {
+  .contact-import__identifier-line {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .contact-import__identifier-line .contact-import__entry-value {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    border-block-start: 1px solid var(--mieweb-border);
+  }
+
+  .contact-import__identifier-line .contact-import__type-picker {
+    border-inline-end: 0;
+  }
+}
