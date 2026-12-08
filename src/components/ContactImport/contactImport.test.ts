@@ -3,6 +3,12 @@ import {
   parseScannedContact,
   normalizeContactDraft,
   getContactMethods,
+  CONTACT_IDENTIFIER_TYPE_SYSTEM,
+  MAX_CONTACT_ENTRIES,
+  MAX_CONTACT_IDENTIFIER_VALUE_LENGTH,
+  findContactIdentifierOption,
+  formatContactIdentifierLabel,
+  normalizeContactIdentifierOption,
   type ScanMode,
   type ScanResult,
 } from './contactImport';
@@ -315,6 +321,112 @@ describe('license and business card suggestions', () => {
 });
 
 describe('capture and editor boundaries', () => {
+  const medicalRecordType = {
+    coding: [
+      {
+        system: CONTACT_IDENTIFIER_TYPE_SYSTEM,
+        code: 'MR',
+        display: 'Medical record number',
+      },
+    ],
+    text: 'Clinical record',
+  };
+  const clinic = {
+    label: 'North Clinic · Medical record number',
+    system: 'urn:oid:2.25.123456789',
+    type: medicalRecordType,
+    assigner: { reference: 'Organization/north', display: 'North Clinic' },
+  };
+  const secondClinic = {
+    ...clinic,
+    label: 'River Hospital · Medical record number',
+    system: 'urn:uuid:9d73983f-f07b-46bd-baeb-3ea0dcc8e123',
+    assigner: { display: 'River Hospital' },
+  };
+
+  it('keeps the namespace, opaque value, type and issuer when identical numbers occur at two authorities', () => {
+    const value = '00a-42  1';
+    const rows = [clinic, secondClinic].map((option) => ({
+      ...option,
+      value,
+      extra: 'outside the contract',
+    }));
+    const expected = [clinic, secondClinic].map(
+      ({ system, type, assigner }) => ({ system, type, assigner, value })
+    );
+    const draft = normalizeContactDraft({ identifiers: rows });
+    expect(draft.identifiers).toEqual(expected);
+    expect(normalizeContactDraft(draft)).toEqual(draft);
+    expect(normalizeContactIdentifierOption(rows[0])).toEqual(clinic);
+    expect(formatContactIdentifierLabel(draft.identifiers![0])).toBe(
+      'North Clinic · Clinical record'
+    );
+    expect(
+      formatContactIdentifierLabel({
+        system: clinic.system,
+        type: {
+          coding: [{ system: CONTACT_IDENTIFIER_TYPE_SYSTEM, code: 'MR' }],
+        },
+      })
+    ).toBe(clinic.system + ' · MR');
+    const label = 'a'.repeat(200) + ' · Medical record number';
+    expect(normalizeContactIdentifierOption({ ...clinic, label })?.label).toBe(
+      label
+    );
+  });
+
+  it('preserves a registered type from another coding system and matches options by system and coded type', () => {
+    const employee = {
+      ...clinic,
+      label: 'North Clinic · Employee number',
+      type: {
+        coding: [{ system: CONTACT_IDENTIFIER_TYPE_SYSTEM, code: 'EI' }],
+      },
+    };
+    const localType = { system: 'https://example.org/types', code: 'MR' };
+    const multiCoded = {
+      ...clinic,
+      type: { coding: [localType, ...medicalRecordType.coding] },
+    };
+    expect(normalizeContactIdentifierOption(multiCoded)).toEqual(multiCoded);
+    expect(
+      findContactIdentifierOption([employee, clinic, secondClinic], multiCoded)
+    ).toBe(clinic);
+    expect(
+      findContactIdentifierOption([clinic], {
+        ...clinic,
+        type: { coding: [localType] },
+      })
+    ).toBeUndefined();
+    expect(findContactIdentifierOption([clinic], secondClinic)).toBeUndefined();
+  });
+
+  it('rejects incomplete identifiers, invalid namespaces and non-string numbers at the save boundary', () => {
+    const good = { ...clinic, value: '001122' };
+    const invalid = [
+      null,
+      { ...good, value: 1122 },
+      { ...good, value: '  ' },
+      { ...good, value: '001\u202e122' },
+      { ...good, value: 'x'.repeat(MAX_CONTACT_IDENTIFIER_VALUE_LENGTH + 1) },
+      { ...good, system: 'North Clinic' },
+      { ...good, system: 'http://' },
+      { ...good, type: { coding: [] } },
+      { ...good, type: { coding: [{ system: 'local', code: 'MR' }] } },
+    ];
+    for (const row of invalid) {
+      expect(normalizeContactDraft({ identifiers: [row] })).toEqual({});
+    }
+    expect(
+      normalizeContactIdentifierOption({ ...clinic, label: ' ' })
+    ).toBeUndefined();
+    expect(
+      normalizeContactDraft({
+        identifiers: Array(MAX_CONTACT_ENTRIES + 1).fill(good),
+      }).identifiers
+    ).toHaveLength(MAX_CONTACT_ENTRIES);
+  });
+
   it('omits extra data, invalid methods, oversized fields and methods beyond the field limit', () => {
     expect(
       normalizeContactDraft({

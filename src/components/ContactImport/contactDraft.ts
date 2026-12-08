@@ -17,6 +17,52 @@ export type ScanResult = {
 export const MAX_CONTACT_ENTRIES = 8;
 export type ContactMethodField = 'phones' | 'emails' | 'urls';
 
+/** HL7 Table 0203 identifies the kind of number (e.g. MR, EI or DL). */
+export const CONTACT_IDENTIFIER_TYPE_SYSTEM =
+  'http://terminology.hl7.org/CodeSystem/v2-0203';
+export const MAX_CONTACT_IDENTIFIER_VALUE_LENGTH = 256;
+
+interface ContactIdentifierCoding {
+  system: string;
+  code: string;
+  display?: string;
+}
+
+/** The FHIR Identifier fields used by the contact editor. */
+export interface ContactIdentifier {
+  /** Canonical URI for the numbering system, including urn:oid: or urn:uuid:. */
+  system: string;
+  value: string;
+  type: {
+    coding: readonly ContactIdentifierCoding[];
+    text?: string;
+  };
+  /** The issuing organization may be known by name alone. */
+  assigner?: { reference?: string; display?: string };
+}
+
+export interface ContactIdentifierOption extends Omit<
+  ContactIdentifier,
+  'value'
+> {
+  /** The host's localized title for the picker. */
+  label: string;
+}
+
+export interface ContactIdentifierOptionRequest {
+  issuer: string;
+  type: ContactIdentifier['type'];
+}
+
+export interface ContactIdentifierPickerOptions {
+  identifierOptions?: readonly ContactIdentifierOption[];
+  /** Persist or resolve a numbering system and return its canonical option; null cancels. */
+  onCreateIdentifierOption?(
+    request: ContactIdentifierOptionRequest,
+    signal: AbortSignal
+  ): ContactIdentifierOption | null | Promise<ContactIdentifierOption | null>;
+}
+
 export interface ContactMethodMetadata {
   /** vCard TYPE tokens, such as ["work", "voice"] or ["cell"]. */
   types?: string[];
@@ -54,6 +100,7 @@ export interface ContactDraft {
   emails?: string[];
   urls?: string[];
   addresses?: ContactAddress[];
+  identifiers?: ContactIdentifier[];
 }
 
 /** The host owns recognition and its permissions. Only decoded text enters the review. */
@@ -92,6 +139,122 @@ function cleanText(input: unknown, limit: number): string | undefined {
     input.replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069\s]+/gu, ' ').trim() ||
     undefined
   );
+}
+
+/** Identifier values are opaque strings; retain punctuation, spacing and leading zeros. */
+export function isContactIdentifierValue(input: unknown): input is string {
+  return (
+    typeof input === 'string' &&
+    input.length <= MAX_CONTACT_IDENTIFIER_VALUE_LENGTH &&
+    input.trim().length > 0 &&
+    !/[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(input)
+  );
+}
+
+function isAbsoluteUri(input: unknown): input is string {
+  if (
+    typeof input !== 'string' ||
+    input.length > 2048 ||
+    /[\s\p{Cc}<>"{}|\\^`\u202a-\u202e\u2066-\u2069]/u.test(input)
+  )
+    return false;
+  try {
+    const uri = new URL(input);
+    return Boolean(uri.pathname || uri.host);
+  } catch {
+    return false;
+  }
+}
+
+function identifierSystem(
+  input: Record<string, unknown>
+): Omit<ContactIdentifier, 'value'> | undefined {
+  if (
+    !isAbsoluteUri(input.system) ||
+    !isRecord(input.type) ||
+    !Array.isArray(input.type.coding)
+  )
+    return;
+  const coding: ContactIdentifierCoding[] = [];
+  for (const item of input.type.coding) {
+    if (
+      !isRecord(item) ||
+      !isAbsoluteUri(item.system) ||
+      !isContactIdentifierValue(item.code) ||
+      !/^\S+(?: \S+)*$/u.test(item.code)
+    )
+      continue;
+    const display = cleanText(item.display, 200);
+    coding.push({
+      system: item.system,
+      code: item.code,
+      ...(display && { display }),
+    });
+  }
+  if (!coding.length) return;
+  const text = cleanText(input.type.text, 200);
+  const system: Omit<ContactIdentifier, 'value'> = {
+    system: input.system,
+    type: { coding, ...(text && { text }) },
+  };
+  if (isRecord(input.assigner)) {
+    const reference = cleanText(input.assigner.reference, 2048);
+    const display = cleanText(input.assigner.display, 200);
+    if (reference || display)
+      system.assigner = {
+        ...(reference && { reference }),
+        ...(display && { display }),
+      };
+  }
+  return system;
+}
+
+export function normalizeContactIdentifierOption(
+  input: unknown
+): ContactIdentifierOption | undefined {
+  if (!isRecord(input)) return;
+  // The picker title may combine an issuer name with a type display.
+  const label = cleanText(input.label, 512);
+  const system = identifierSystem(input);
+  if (label && system) return { ...system, label };
+}
+
+export function findContactIdentifierOption(
+  options: readonly ContactIdentifierOption[],
+  identifier: Pick<ContactIdentifier, 'system' | 'type'>
+) {
+  return options.find(
+    (option) =>
+      option.system === identifier.system &&
+      option.type.coding.some((candidate) =>
+        identifier.type.coding.some(
+          (coding) =>
+            coding.system === candidate.system && coding.code === candidate.code
+        )
+      )
+  );
+}
+
+export function contactIdentifierTypeLabel(type: ContactIdentifier['type']) {
+  return type.text || type.coding[0]?.display || type.coding[0]?.code;
+}
+
+/** Supplies a readable fallback for an identifier outside the current picker. */
+export function formatContactIdentifierLabel(
+  identifier: Pick<ContactIdentifier, 'system' | 'type' | 'assigner'>
+) {
+  return [
+    identifier.assigner?.display || identifier.system,
+    contactIdentifierTypeLabel(identifier.type),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+function contactIdentifier(input: unknown): ContactIdentifier | undefined {
+  if (!isRecord(input) || !isContactIdentifierValue(input.value)) return;
+  const system = identifierSystem(input);
+  if (system) return { ...system, value: input.value };
 }
 
 export function contactPhone(input: unknown): string | undefined {
@@ -253,6 +416,13 @@ export function normalizeContactDraft(input: unknown): ContactDraft {
       .map(contactAddress)
       .filter((address) => address !== undefined);
     if (addresses.length) draft.addresses = addresses;
+  }
+  if (Array.isArray(input.identifiers)) {
+    const identifiers = input.identifiers
+      .slice(0, MAX_CONTACT_ENTRIES)
+      .map(contactIdentifier)
+      .filter((entry) => entry !== undefined);
+    if (identifiers.length) draft.identifiers = identifiers;
   }
   return draft;
 }
