@@ -14,7 +14,10 @@ import {
   searchLocal,
 } from '../EntitySearch/stories/localDirectory';
 import { copyForLocale } from '../EntitySearch/stories/workbenchLabels';
-import { directoryMockLoader } from '../EntitySearch/demo/browserMock';
+import {
+  directoryMockLoader,
+  protectContactPreview,
+} from '../EntitySearch/demo/browserMock';
 import {
   captureScenarioControl,
   useStoryContactCapture,
@@ -25,6 +28,7 @@ import { DirectoryWorkbench } from '../EntitySearch/stories/DirectoryWorkbench';
 type DemoArgs = ContactImportDialogProps & { scenario?: DemoImportScenario };
 
 const meta = {
+  loaders: [protectContactPreview],
   id: 'records-contact-import',
   title: 'Modules/Records/ContactImport',
   component: ContactImportDialog,

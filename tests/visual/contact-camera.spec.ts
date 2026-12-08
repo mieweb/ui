@@ -168,3 +168,44 @@ for (const { fixture, action, name, detail } of cases) {
     }
   });
 }
+
+for (const story of [
+  'records-entity-search-device--personal-contacts',
+  'records-entity-search-device--device-address-book',
+  'records-contact-import--writable-destinations',
+]) {
+  test(`entering ${story} stops replay in a reused preview document`, async ({
+    page,
+  }) => {
+    await page.goto('/iframe.html?id=actions-button--primary&viewMode=story');
+    await waitForStoryPlay(page, 'actions-button--primary');
+    await page.evaluate((storyId) => {
+      const preview = window as Window & {
+        clarity?: (command: string) => void;
+        __STORYBOOK_ADDONS_CHANNEL__?: {
+          emit(
+            event: string,
+            selection: { storyId: string; viewMode: string }
+          ): void;
+        };
+      };
+      // Represent the recorder already running in the unrelated story.
+      preview.clarity = (command) => {
+        document.body.dataset.replayCommand = command;
+      };
+      preview.__STORYBOOK_ADDONS_CHANNEL__!.emit('setCurrentStory', {
+        storyId,
+        viewMode: 'story',
+      });
+    }, story);
+    await waitForStoryPlay(page, story);
+    await expect(page.locator('body')).toHaveAttribute(
+      'data-clarity-mask',
+      'true'
+    );
+    await expect(page.locator('body')).toHaveAttribute(
+      'data-replay-command',
+      'stop'
+    );
+  });
+}

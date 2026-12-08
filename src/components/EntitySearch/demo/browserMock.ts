@@ -7,11 +7,17 @@ import {
 let worker: ReturnType<typeof setupWorker>;
 let ready: Promise<unknown>;
 
+// Storybook can reuse a preview document with session replay already running.
+// Apply the mask before render, including dialogs portaled outside the canvas.
+export function protectContactPreview() {
+  document.body.setAttribute('data-clarity-mask', 'true');
+  const replay = window as Window & { clarity?: (command: 'stop') => void };
+  replay.clarity?.('stop');
+  return {};
+}
+
 export function directoryMockLoader(options?: DirectoryMockOptions) {
   return async () => {
-    // The manager can reuse a preview document that already has session replay loaded.
-    // Cover the dialog's portal and the saved record as well as the canvas.
-    document.body.setAttribute('data-clarity-mask', 'true');
     if (!worker) {
       worker = setupWorker();
       ready = worker.start({

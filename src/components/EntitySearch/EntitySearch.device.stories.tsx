@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, within } from 'storybook/test';
-import { directoryMockLoader } from './demo/browserMock';
+import { directoryMockLoader, protectContactPreview } from './demo/browserMock';
 import { captureScenarioControl } from './demo/contactImport';
 import { checkOrdinaryReveal } from './stories/accessInteractions';
 import { DirectoryWorkbench } from './stories/DirectoryWorkbench';
@@ -13,6 +13,7 @@ import {
 import portraitCredits from './demo/portraits/README.md?url';
 
 const meta: Meta<typeof DirectoryWorkbench> = {
+  loaders: [protectContactPreview],
   id: 'records-entity-search-device',
   title: 'Modules/Records/Device contacts',
   component: DirectoryWorkbench,

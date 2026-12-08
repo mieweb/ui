@@ -5,7 +5,7 @@ import {
   captureScenarioControl,
   type DemoImportScenario,
 } from './demo/contactImport';
-import { directoryMockLoader } from './demo/browserMock';
+import { directoryMockLoader, protectContactPreview } from './demo/browserMock';
 import {
   checkOrdinaryReveal,
   checkPickerAccess,
@@ -27,6 +27,7 @@ import portraitCredits from './demo/portraits/README.md?url';
 
 type SearchArgs = EntitySearchProps & { scenario?: DemoImportScenario };
 const meta: Meta<SearchArgs> = {
+  loaders: [protectContactPreview],
   id: 'records-entity-search',
   title: 'Modules/Records/EntitySearch',
   component: EntitySearch,
