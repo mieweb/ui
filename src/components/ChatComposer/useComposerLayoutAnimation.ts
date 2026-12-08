@@ -5,7 +5,16 @@ export function useComposerLayoutAnimation(expanded: boolean) {
   const ref = React.useRef<HTMLDivElement>(null);
   const pending = React.useRef<{
     height: number;
-    cells: Map<Element, { x: number; y: number }>;
+    cells: Map<
+      Element,
+      {
+        x: number;
+        y: number;
+        width: number;
+        height: number;
+        padding: string;
+      }
+    >;
   } | null>(null);
   const animations = React.useRef<globalThis.Animation[]>([]);
 
@@ -18,7 +27,17 @@ export function useComposerLayoutAnimation(expanded: boolean) {
       cells: new Map(
         Array.from(grid.children, (cell) => {
           const rect = cell.getBoundingClientRect();
-          return [cell, { x: rect.x - bounds.x, y: rect.y - bounds.y }];
+          return [
+            cell,
+            {
+              x: rect.x - bounds.x,
+              y: rect.y - bounds.y,
+              width: rect.width,
+              height: rect.height,
+              padding:
+                grid.ownerDocument.defaultView!.getComputedStyle(cell).padding,
+            },
+          ];
         })
       ),
     };
@@ -42,18 +61,39 @@ export function useComposerLayoutAnimation(expanded: boolean) {
     const after = grid.getBoundingClientRect();
     // Desktop keeps the same row placement and needs no transition.
     if (Math.abs(before.height - after.height) < 1) return;
-    const timing = { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' };
-    for (const cell of Array.from(grid.children)) {
+    const timing = { duration: 300, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' };
+    // Measure every destination before animations remove cells from grid flow.
+    const destinations = Array.from(grid.children, (cell) => ({
+      cell,
+      rect: cell.getBoundingClientRect(),
+      padding: grid.ownerDocument.defaultView!.getComputedStyle(cell).padding,
+    }));
+    for (const { cell, rect, padding } of destinations) {
       const previous = before.cells.get(cell);
       if (!previous) continue;
-      const rect = cell.getBoundingClientRect();
-      const x = previous.x - (rect.x - after.x);
-      const y = previous.y - (rect.y - after.y);
       animations.current.push(
         cell.animate(
           [
-            { transform: `translate(${x}px, ${y}px)` },
-            { transform: 'translate(0, 0)' },
+            {
+              position: 'absolute',
+              gridArea: 'auto',
+              left: `${previous.x}px`,
+              top: `${previous.y}px`,
+              width: `${previous.width}px`,
+              height: `${previous.height}px`,
+              padding: previous.padding,
+              boxSizing: 'border-box',
+            },
+            {
+              position: 'absolute',
+              gridArea: 'auto',
+              left: `${rect.x - after.x}px`,
+              top: `${rect.y - after.y}px`,
+              width: `${rect.width}px`,
+              height: `${rect.height}px`,
+              padding,
+              boxSizing: 'border-box',
+            },
           ],
           timing
         )
@@ -61,7 +101,12 @@ export function useComposerLayoutAnimation(expanded: boolean) {
     }
     animations.current.push(
       grid.animate(
-        [{ height: `${before.height}px` }, { height: `${after.height}px` }],
+        // Temporarily position cells independently so animated sizes cannot
+        // resize grid tracks and introduce a second, unwanted movement.
+        [
+          { height: `${before.height}px`, position: 'relative' },
+          { height: `${after.height}px`, position: 'relative' },
+        ],
         timing
       )
     );

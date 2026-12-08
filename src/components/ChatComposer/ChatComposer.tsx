@@ -1461,32 +1461,27 @@ export const ChatComposer = React.forwardRef<
   // Desktop stays in one row; explicitly stacked hosts always keep two rows.
   const stacked = layout === 'stacked';
   const cells = {
-    // pb-3: breathing room below the textarea — otherwise its focus ring sits
-    // flush against (or, with a short gap, still crowds) row 2's buttons.
+    // Keep one small inset around the input without doubling the row gap.
     input: cn(
       'row-start-1 px-1',
       expanded
-        ? 'col-span-3 col-start-1 pt-1 pb-3'
-        : 'col-span-1 col-start-2 self-end py-1.5',
-      !stacked && 'md:col-span-1 md:col-start-2 md:self-end md:px-0 md:py-1.5'
+        ? 'col-span-3 col-start-1 py-1'
+        : 'col-span-1 col-start-2 self-center py-1',
+      !stacked && 'md:col-span-1 md:col-start-2 md:self-center md:px-0 md:py-1'
     ),
-    textarea: cn(
-      'px-2',
-      expanded ? 'pt-2 pb-1' : 'py-1.5',
-      !stacked && 'md:py-1.5'
-    ),
+    textarea: 'px-2 py-1',
     // min-w-0 + flex-wrap: a `leadingSlot` with several buttons (e.g. Huddle's
     // Pulse/Ticket chips) must wrap onto its own lines instead of forcing this
     // auto-sized grid column — and the whole composer — wider than its container.
     add: cn(
-      'col-start-1 min-w-0 flex-wrap',
-      expanded ? 'row-start-2 pb-2 ps-2' : 'row-start-1 self-end p-1.5 pe-0.5',
-      !stacked && 'md:row-start-1 md:self-end md:p-1.5 md:pe-0.5'
+      'col-start-1 flex min-w-0 flex-wrap items-center',
+      expanded ? 'row-start-2 pb-1 ps-1' : 'row-start-1 self-center p-1 pe-0.5',
+      !stacked && 'md:row-start-1 md:self-center md:p-1 md:pe-0.5'
     ),
     actions: cn(
       'col-start-3 flex items-center gap-1',
-      expanded ? 'row-start-2 pb-2 pe-2' : 'row-start-1 self-end p-1.5 ps-0.5',
-      !stacked && 'md:row-start-1 md:self-end md:gap-0.5 md:p-1.5 md:ps-0.5'
+      expanded ? 'row-start-2 pb-1 pe-1' : 'row-start-1 self-center p-1 ps-0.5',
+      !stacked && 'md:row-start-1 md:self-center md:gap-0.5 md:p-1 md:ps-0.5'
     ),
   };
 

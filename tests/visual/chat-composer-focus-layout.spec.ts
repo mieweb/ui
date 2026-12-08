@@ -43,6 +43,92 @@ for (const editor of ['plain', 'rich']) {
   }
 }
 
+test('mobile expansion and collapse interpolate without stretching grid rows', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await gotoStory(page, 'chat-chatcomposer--capture-menu', {
+    globals: 'composerEditor:plain',
+  });
+  const samples = await page.getByRole('textbox').evaluate(async (input) => {
+    const grid = input.closest('[data-slot="chat-composer-grid"]')!;
+    const sample = () => {
+      const bounds = grid.getBoundingClientRect();
+      return Array.from(grid.children)
+        .filter((cell) => cell.getBoundingClientRect().height > 0)
+        .map((cell) => {
+          const rect = cell.getBoundingClientRect();
+          return {
+            gridHeight: bounds.height,
+            height: rect.height,
+            width: rect.width,
+            x: rect.x - bounds.x,
+            y: rect.y - bounds.y,
+          };
+        });
+    };
+    const results = [];
+    for (const focused of [true, false]) {
+      const before = sample();
+      if (focused) (input as HTMLElement).focus();
+      else (input as HTMLElement).blur();
+      // React's focus update commits before the next task.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const animations = grid.getAnimations({ subtree: true });
+      for (const animation of animations) {
+        animation.pause();
+        animation.currentTime = 0;
+      }
+      const start = sample();
+      for (const animation of animations) animation.currentTime = 150;
+      const middle = sample();
+      for (const animation of animations) animation.currentTime = 299;
+      const lastFrame = sample();
+      for (const animation of animations) animation.finish();
+      results.push({
+        before,
+        start,
+        middle,
+        lastFrame,
+        end: sample(),
+        count: animations.length,
+      });
+    }
+    return results;
+  });
+  for (const result of samples) {
+    expect(result.count).toBeGreaterThan(0);
+    for (let cell = 0; cell < result.before.length; cell++) {
+      for (const dimension of [
+        'gridHeight',
+        'height',
+        'width',
+        'x',
+        'y',
+      ] as const) {
+        expect(
+          Math.abs(
+            result.start[cell][dimension] - result.before[cell][dimension]
+          )
+        ).toBeLessThan(1);
+        expect(
+          Math.abs(
+            result.lastFrame[cell][dimension] - result.end[cell][dimension]
+          )
+        ).toBeLessThan(1);
+        expect(result.middle[cell][dimension]).toBeGreaterThanOrEqual(
+          Math.min(result.start[cell][dimension], result.end[cell][dimension]) -
+            1
+        );
+        expect(result.middle[cell][dimension]).toBeLessThanOrEqual(
+          Math.max(result.start[cell][dimension], result.end[cell][dimension]) +
+            1
+        );
+      }
+    }
+  }
+});
+
 test('reduced motion skips the focus layout animation', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 390, height: 844 });
