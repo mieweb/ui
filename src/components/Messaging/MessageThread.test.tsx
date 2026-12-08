@@ -29,6 +29,16 @@ afterEach(() => {
 });
 
 describe('MessageThread (ChatComposer integration)', () => {
+  it('dismisses the composer keyboard on a message history swipe', () => {
+    renderWithTheme(<MessageThread currentUser={me} messages={messages} />);
+    const input = getInput();
+    input.focus();
+    const log = screen.getByRole('log', { name: 'Message history' });
+    fireEvent.touchStart(log, { touches: [{ clientX: 20, clientY: 20 }] });
+    fireEvent.touchMove(log, { touches: [{ clientX: 22, clientY: 80 }] });
+    expect(input).not.toHaveFocus();
+  });
+
   it('sends trimmed text through eventHandlers.onSendMessage and clears the draft', () => {
     const onSendMessage = vi.fn();
     renderWithTheme(

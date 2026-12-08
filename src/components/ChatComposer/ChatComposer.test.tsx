@@ -167,6 +167,24 @@ describe('ChatComposer', () => {
     expect(screen.queryByRole('option')).not.toBeInTheDocument();
   });
 
+  it('dismisses the keyboard through the localized composer action and keeps the draft', () => {
+    const onSend = vi.fn();
+    renderWithTheme(
+      <ChatComposer
+        value="unfinished"
+        onSend={onSend}
+        dismissKeyboardLabel="Clavier masqué"
+      />
+    );
+    const input = screen.getByRole('textbox');
+    expect(input).toHaveAttribute('data-mieweb-chat-input');
+    input.focus();
+    fireEvent.click(screen.getByRole('button', { name: 'Clavier masqué' }));
+    expect(input).not.toHaveFocus();
+    expect(input).toHaveValue('unfinished');
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
   describe('a # search still pending', () => {
     function deferredTicket() {
       let answer: (

@@ -9,6 +9,7 @@ export {
   type ChatComposerAgentOption,
   type ChatComposerUploadLabels,
 } from './ChatComposer';
+export { useChatTimelineSwipe } from './useChatTimelineSwipe';
 export {
   UploadAnnouncer,
   type UploadAnnouncerLabels,

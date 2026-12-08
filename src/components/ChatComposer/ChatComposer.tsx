@@ -1,5 +1,8 @@
 import * as React from 'react';
 import { flushSync } from 'react-dom';
+import { Button } from '../Button';
+import { ButtonGroup } from '../ButtonGroup';
+import { focusedChatInput } from './useChatTimelineSwipe';
 import { cn } from '../../utils/cn';
 import { Dropdown, DropdownItem, DropdownSeparator } from '../Dropdown';
 import {
@@ -40,6 +43,7 @@ import {
   AlertTriangleIcon,
   ArrowUpIcon,
   BotIcon,
+  ChevronDownIcon,
   ChevronUpIcon,
   LoaderIcon,
   MicIcon,
@@ -379,6 +383,8 @@ export interface ChatComposerProps {
   attachFilesLabel?: string;
   /** Accessible label for the built-in mic button. @default 'Start voice input' */
   micLabel?: string;
+  /** Accessible label for dismissing the software keyboard. @default 'Dismiss keyboard' */
+  dismissKeyboardLabel?: string;
   /** Accessible label for the send button. @default 'Send message' */
   sendLabel?: string;
   /** Accessible label for the `sendOptions` menu trigger. @default 'More send options' */
@@ -564,6 +570,7 @@ export const ChatComposer = React.forwardRef<
     addMenuLabel = 'Add to message',
     attachFilesLabel = 'Attach files',
     micLabel = 'Start voice input',
+    dismissKeyboardLabel = 'Dismiss keyboard',
     sendLabel = 'Send message',
     sendOptionsLabel = 'More send options',
     stopLabel = 'Stop generating',
@@ -1235,6 +1242,7 @@ export const ChatComposer = React.forwardRef<
           />
           {rich ? (
             <div
+              data-mieweb-chat-input=""
               data-slot="chat-composer-rich-input"
               className={cn('min-w-0', cells.textarea)}
               style={{
@@ -1296,6 +1304,7 @@ export const ChatComposer = React.forwardRef<
               dir="auto"
               {...textareaProps}
               ref={textareaRef}
+              data-mieweb-chat-input=""
               data-slot="chat-composer-input"
               value={value}
               onChange={(event) => {
@@ -1435,7 +1444,7 @@ export const ChatComposer = React.forwardRef<
           />
         )}
 
-        <div className={cells.actions}>
+        <ButtonGroup orientation="horizontal" className={cells.actions}>
           {showCharacterCount && maxLength !== undefined && (
             <span
               data-slot="chat-composer-char-count"
@@ -1475,6 +1484,25 @@ export const ChatComposer = React.forwardRef<
                 <MicIcon className="h-4 w-4" aria-hidden="true" />
               </button>
             ))}
+
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            data-slot="chat-composer-dismiss-keyboard"
+            aria-label={dismissKeyboardLabel}
+            title={dismissKeyboardLabel}
+            className="hidden [[data-keyboard-open]_[data-slot=chat-composer]:focus-within_&]:inline-flex"
+            onMouseDown={keepInputFocus}
+            onClick={(event) => {
+              const composer = event.currentTarget.closest(
+                '[data-slot="chat-composer"]'
+              );
+              if (composer) focusedChatInput(composer)?.blur();
+            }}
+          >
+            <ChevronDownIcon className="h-4 w-4" aria-hidden="true" />
+          </Button>
 
           {isStreaming && onStop ? (
             <button
@@ -1564,7 +1592,7 @@ export const ChatComposer = React.forwardRef<
                 </div>
               </Dropdown>
             )}
-        </div>
+        </ButtonGroup>
       </div>
     </>
   );
