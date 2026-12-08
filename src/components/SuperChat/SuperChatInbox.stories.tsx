@@ -1004,10 +1004,20 @@ export const MessageFooter: Story = {
 
 // Conversation actions in the panel header via `headerActions`, plus panel
 // props the inbox now forwards (placeholder, agent selector, streaming stop).
+// A sixth participant fills the header's face-pile, so narrow screens show the
+// title block giving way to the actions.
+const crowdedConversation: SuperChatConversation = {
+  ...richConversation,
+  participants: [
+    ...richConversation.participants,
+    { id: 'u3', kind: 'human', name: 'Priya Shah', color: '#c2410c' },
+  ],
+};
+
 function HeaderActionsInbox() {
   const [conversations, setConversations] = React.useState<
     SuperChatConversation[]
-  >([richConversation, secondConversation]);
+  >([crowdedConversation, secondConversation]);
   const [activeId, setActiveId] = React.useState(richConversation.id);
   const [agent, setAgent] = React.useState<string | null>('a1');
   // Keyed by conversation, so Stop shows and acts only in the thread that sent.
