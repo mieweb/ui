@@ -1164,6 +1164,7 @@ export function SuperChat({
   toolCallGroupRef.current = toolCallGroup;
   const hasToolCallGroup = !!toolCallGroup;
   const hasApprove = !!toolCallGroup?.onApprove;
+  const hasApproveAll = !!toolCallGroup?.onApproveAll;
   const hasDeny = !!toolCallGroup?.onDeny;
   const toolCallGroupLabels = toolCallGroup?.labels;
   const stableToolCallGroup = React.useMemo<
@@ -1176,13 +1177,16 @@ export function SuperChat({
               ? (toolCall, options) =>
                   toolCallGroupRef.current?.onApprove?.(toolCall, options)
               : undefined,
+            onApproveAll: hasApproveAll
+              ? (toolCall) => toolCallGroupRef.current?.onApproveAll?.(toolCall)
+              : undefined,
             onDeny: hasDeny
               ? (toolCall) => toolCallGroupRef.current?.onDeny?.(toolCall)
               : undefined,
             labels: toolCallGroupLabels,
           }
         : undefined,
-    [hasToolCallGroup, hasApprove, hasDeny, toolCallGroupLabels]
+    [hasToolCallGroup, hasApprove, hasApproveAll, hasDeny, toolCallGroupLabels]
   );
 
   // Footer renderer for the rows, through context so memoized rows stay put
