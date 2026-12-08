@@ -14,6 +14,7 @@ import {
   type ChatComposerCaptureRibbonOptions,
 } from './useComposerCapture';
 import { ChatComposerEditorDefault } from './editorDefault';
+import { useComposerLayoutAnimation } from './useComposerLayoutAnimation';
 import {
   ComposerModelSelector,
   type ComposerModelSelectorProps,
@@ -248,8 +249,8 @@ export interface ChatComposerProps {
   submitOnEnter?: 'desktop' | 'always' | 'never';
   /**
    * How the input and its controls are arranged.
-   * - `'responsive'`: below `md` the input sits on its own row with the `+`
-   *   and actions underneath; at `md+` everything shares one pill-shaped row.
+   * - `'responsive'`: below `md` the input expands from a single row on focus,
+   *   placing the controls underneath; at `md+` everything shares one row.
    * - `'stacked'`: the input always sits on its own full-width row with the
    *   controls underneath, at every width — for hosts that put labelled
    *   buttons in `leadingSlot`, which need the room.
@@ -744,6 +745,7 @@ export const ChatComposer = React.forwardRef<
     attachFilesLabel ?? (captureEnabled ? m('Attach files') : 'Attach files');
 
   const [addMenuOpen, setAddMenuOpen] = React.useState(false);
+  const [inputFocused, setInputFocused] = React.useState(false);
   // The rich input's formatting toolbar: chrome the writer shows from `+`.
   // Kerebron mounts it inside the editor; it moves up to its own row across
   // the top of the card (below a docked ribbon), so the input keeps its place
@@ -773,6 +775,9 @@ export const ChatComposer = React.forwardRef<
     return () => observer.disconnect();
   }, [toolbarShown, readOnly, allowAttachments]);
   const [sendMenuOpen, setSendMenuOpen] = React.useState(false);
+  const expanded =
+    layout === 'stacked' || inputFocused || addMenuOpen || sendMenuOpen;
+  const layoutAnimation = useComposerLayoutAnimation(expanded);
   const sendMenuRef = React.useRef<HTMLDivElement>(null);
   const sendMenuTriggerRef = React.useRef<HTMLButtonElement>(null);
   // The send options act as a menu: the first option takes focus on open (the
@@ -1388,6 +1393,9 @@ export const ChatComposer = React.forwardRef<
   };
 
   const dismissKeyboard = (event: React.SyntheticEvent<HTMLButtonElement>) => {
+    // The control disappears on blur. Suppress the synthesized touch click
+    // so it cannot land on the moving card and focus the input again.
+    if (event.type === 'touchend') event.preventDefault();
     const composer = event.currentTarget.closest('[data-slot="chat-composer"]');
     const input = composer && focusedChatInput(composer);
     if (input) dismissEditorFocus(input);
@@ -1448,28 +1456,36 @@ export const ChatComposer = React.forwardRef<
   const showSelectorRow =
     showAgentSelector || showModelSelector || selectorsEndSlot != null;
 
-  // One grid: the input sits on row 1 spanning all columns with the `+`/
-  // actions on row 2. In the responsive layout, at `md+` the `+`, input and
-  // actions move side by side onto row 1 as a single pill (actions pin to the
-  // bottom via self-end as the input grows); the stacked layout keeps two rows.
+  // Mobile rests in one row and expands while composing. Keep it expanded
+  // through menu interactions so controls do not move away from a tap.
+  // Desktop stays in one row; explicitly stacked hosts always keep two rows.
   const stacked = layout === 'stacked';
   const cells = {
     // pb-3: breathing room below the textarea — otherwise its focus ring sits
     // flush against (or, with a short gap, still crowds) row 2's buttons.
     input: cn(
-      'col-span-3 col-start-1 row-start-1 px-1 pt-1 pb-3',
+      'row-start-1 px-1',
+      expanded
+        ? 'col-span-3 col-start-1 pt-1 pb-3'
+        : 'col-span-1 col-start-2 self-end py-1.5',
       !stacked && 'md:col-span-1 md:col-start-2 md:self-end md:px-0 md:py-1.5'
     ),
-    textarea: cn('px-2 pt-2 pb-1', !stacked && 'md:py-1.5'),
+    textarea: cn(
+      'px-2',
+      expanded ? 'pt-2 pb-1' : 'py-1.5',
+      !stacked && 'md:py-1.5'
+    ),
     // min-w-0 + flex-wrap: a `leadingSlot` with several buttons (e.g. Huddle's
     // Pulse/Ticket chips) must wrap onto its own lines instead of forcing this
     // auto-sized grid column — and the whole composer — wider than its container.
     add: cn(
-      'col-start-1 row-start-2 min-w-0 flex-wrap pb-2 ps-2',
+      'col-start-1 min-w-0 flex-wrap',
+      expanded ? 'row-start-2 pb-2 ps-2' : 'row-start-1 self-end p-1.5 pe-0.5',
       !stacked && 'md:row-start-1 md:self-end md:p-1.5 md:pe-0.5'
     ),
     actions: cn(
-      'col-start-3 row-start-2 flex items-center gap-1 pb-2 pe-2',
+      'col-start-3 flex items-center gap-1',
+      expanded ? 'row-start-2 pb-2 pe-2' : 'row-start-1 self-end p-1.5 ps-0.5',
       !stacked && 'md:row-start-1 md:self-end md:gap-0.5 md:p-1.5 md:ps-0.5'
     ),
   };
@@ -1577,7 +1593,11 @@ export const ChatComposer = React.forwardRef<
         <UploadAnnouncer items={attachments} labels={labels} />
       )}
 
-      <div className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)_auto]">
+      <div
+        ref={layoutAnimation.ref}
+        data-slot="chat-composer-grid"
+        className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)_auto]"
+      >
         {/* Inset cell: the textarea sits inside the card with a matching
             inner radius so focus outlines / a11y highlights render as a
             clean nested rounded rect instead of stacking on the card's
@@ -2069,6 +2089,20 @@ export const ChatComposer = React.forwardRef<
   return (
     <div
       data-slot="chat-composer"
+      onFocusCapture={(event) => {
+        if (focusedChatInput(event.currentTarget)) {
+          layoutAnimation.capture();
+          setInputFocused(true);
+        }
+      }}
+      onBlurCapture={(event) => {
+        // Moving into controls keeps the composing layout until focus leaves
+        // the composer. Portaled menus are covered by their open state.
+        if (!event.currentTarget.contains(event.relatedTarget)) {
+          layoutAnimation.capture();
+          setInputFocused(false);
+        }
+      }}
       className={cn(
         'flex w-full flex-col',
         disabled && 'opacity-60',

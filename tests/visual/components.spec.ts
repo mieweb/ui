@@ -123,10 +123,19 @@ test.describe('Visual Regression Tests - Core Components', () => {
   });
 
   test('ChatComposer - With selectors (mobile stacked)', async ({ page }) => {
-    // Below the md breakpoint the composer stacks the input above the icon
-    // row instead of the single-row pill.
+    // Focusing below md expands the input above the controls.
     await page.setViewportSize({ width: 390, height: 844 });
     await gotoStory(page, 'chat-chatcomposer--with-selectors');
+    await page.getByRole('textbox').focus();
+    await page
+      .locator('[data-slot="chat-composer-grid"]')
+      .evaluate(async (el) => {
+        await Promise.all(
+          el
+            .getAnimations({ subtree: true })
+            .map((animation) => animation.finished)
+        );
+      });
     await expect(page).toHaveScreenshot(
       'chat-composer-with-selectors-mobile.png'
     );
@@ -144,6 +153,18 @@ test.describe('Visual Regression Tests - Core Components', () => {
       await gotoStory(page, 'chat-chatcomposer--with-selectors-end-slot', {
         ...options,
       });
+      if (viewport) {
+        await page.getByRole('textbox').focus();
+        await page
+          .locator('[data-slot="chat-composer-grid"]')
+          .evaluate(async (el) => {
+            await Promise.all(
+              el
+                .getAnimations({ subtree: true })
+                .map((animation) => animation.finished)
+            );
+          });
+      }
       // The end slot follows the model selector in reading order, so it
       // sits physically left of it under RTL and right of it otherwise.
       const [model, slot] = await Promise.all([
@@ -216,6 +237,18 @@ test.describe('Visual Regression Tests - Core Components', () => {
         ...options,
       });
       if (name === '-rtl') await expectDocumentDirection(page, 'rtl');
+      if (viewport) {
+        await page.getByRole('textbox').focus();
+        await page
+          .locator('[data-slot="chat-composer-grid"]')
+          .evaluate(async (el) => {
+            await Promise.all(
+              el
+                .getAnimations({ subtree: true })
+                .map((animation) => animation.finished)
+            );
+          });
+      }
       const ribbon = page.locator("[data-slot='chat-composer-capture-ribbon']");
       await expect(ribbon).toBeVisible();
       await expect(

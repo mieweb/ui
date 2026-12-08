@@ -227,6 +227,11 @@ module.exports = {
     'leading-5',
     // ChatComposer rich placeholder matches the editor's first-line height.
     'leading-[1.6]',
+    // Unfocused mobile ChatComposer uses the desktop grid placement.
+    'col-span-1',
+    'col-start-2',
+    'self-end',
+    'ps-0.5',
     'mx-1',
     'pb-10',
     'pointer-coarse:[&_[data-slot=slider-track-wrapper]]:py-4',

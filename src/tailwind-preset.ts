@@ -435,6 +435,11 @@ export const miewebUISafelist = [
   'leading-[1.35]',
   // ChatComposer rich placeholder matches the editor's first-line height.
   'leading-[1.6]',
+  // Unfocused mobile ChatComposer uses the desktop grid placement.
+  'col-span-1',
+  'col-start-2',
+  'self-end',
+  'ps-0.5',
   'py-[7px]',
   '[&_[data-slot="ai-chat"]]:min-h-0',
   '[&_[data-slot="ai-chat-messages"]]:min-h-0',

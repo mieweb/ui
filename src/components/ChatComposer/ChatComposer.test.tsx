@@ -488,6 +488,28 @@ describe('ChatComposer', () => {
       expect(addCell().className).toContain('md:row-start-1');
     });
 
+    it('expands on input focus and collapses on dismissal without clearing the draft', () => {
+      renderWithTheme(<ChatComposer onSend={vi.fn()} allowAttachments />);
+      expect(addCell()).toHaveClass('row-start-1');
+      act(() => getInput().focus());
+      expect(addCell()).toHaveClass('row-start-2');
+      fireEvent.change(getInput(), { target: { value: 'Keep this draft' } });
+      act(() => getInput().blur());
+      expect(addCell()).toHaveClass('row-start-1');
+      expect(getInput()).toHaveValue('Keep this draft');
+    });
+
+    it('keeps the expanded layout while focus moves into composer controls', () => {
+      renderWithTheme(<ChatComposer onSend={vi.fn()} allowAttachments />);
+      act(() => getInput().focus());
+      act(() =>
+        screen.getByRole('button', { name: /add to message/i }).focus()
+      );
+      expect(addCell()).toHaveClass('row-start-2');
+      act(() => screen.getByRole('button', { name: /add to message/i }).blur());
+      expect(addCell()).toHaveClass('row-start-1');
+    });
+
     it('keeps the controls under the input when stacked', () => {
       renderWithTheme(
         <ChatComposer onSend={vi.fn()} allowAttachments layout="stacked" />
