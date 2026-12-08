@@ -1010,7 +1010,8 @@ function HeaderActionsInbox() {
   >([richConversation, secondConversation]);
   const [activeId, setActiveId] = React.useState(richConversation.id);
   const [agent, setAgent] = React.useState<string | null>('a1');
-  const [streaming, setStreaming] = React.useState(false);
+  // Keyed by conversation, so Stop shows and acts only in the thread that sent.
+  const [streamingId, setStreamingId] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState('');
   const active = conversations.find((c) => c.id === activeId);
 
@@ -1071,9 +1072,11 @@ function HeaderActionsInbox() {
         ]}
         selectedAgent={agent}
         onAgentChange={setAgent}
-        isStreaming={streaming}
-        onStop={() => setStreaming(false)}
-        onMessageSent={() => setStreaming(true)}
+        isStreaming={streamingId === activeId}
+        onStop={() => setStreamingId(null)}
+        onMessageSent={(_text, { conversation }) =>
+          setStreamingId(conversation.id)
+        }
         onConversationClosed={() => setNotice('Closed (demo)')}
       />
     </div>
