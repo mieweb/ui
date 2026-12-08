@@ -4020,6 +4020,40 @@ describe('SuperChat composer options', () => {
       ]);
     });
 
+    it('keeps Close focused when actions appear or go away', () => {
+      const { rerender } = render(
+        <SuperChat
+          conversation={convo}
+          currentParticipantId="u1"
+          onConversationClosed={() => {}}
+        />
+      );
+      const close = screen.getByRole('button', { name: 'Close conversation' });
+      close.focus();
+
+      rerender(
+        <SuperChat
+          conversation={convo}
+          currentParticipantId="u1"
+          headerActions={actions}
+          onConversationClosed={() => {}}
+        />
+      );
+      expect(screen.getByRole('button', { name: 'Close conversation' })).toBe(
+        close
+      );
+      expect(close).toHaveFocus();
+
+      rerender(
+        <SuperChat
+          conversation={convo}
+          currentParticipantId="u1"
+          onConversationClosed={() => {}}
+        />
+      );
+      expect(close).toHaveFocus();
+    });
+
     it('omits the slot when not provided or the header is hidden', () => {
       const { rerender } = render(
         <SuperChat

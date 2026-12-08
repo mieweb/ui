@@ -1374,6 +1374,7 @@ export function SuperChat({
     ]
   );
 
+  const hasHeaderActions = headerActions != null && headerActions !== false;
   const closeButton = onConversationClosed && (
     <button
       type="button"
@@ -1456,18 +1457,25 @@ export function SuperChat({
               </div>
             </div>
           </div>
-          {headerActions != null && headerActions !== false ? (
-            // Host actions sit at the end of the header, before Close, so
-            // the tab order runs Back → actions → Close on every screen size.
+          {(hasHeaderActions || closeButton) && (
+            // Close keeps the same parent whether or not actions are shown, so
+            // it never remounts (and drops focus) when they load or go away.
             <div
-              data-slot="superchat-header-actions"
+              data-slot="superchat-header-end"
               className="flex shrink-0 items-center gap-1"
             >
-              {headerActions}
+              {hasHeaderActions && (
+                // Host actions sit before Close, so the tab order runs
+                // Back → actions → Close on every screen size.
+                <div
+                  data-slot="superchat-header-actions"
+                  className="flex items-center gap-1"
+                >
+                  {headerActions}
+                </div>
+              )}
               {closeButton}
             </div>
-          ) : (
-            closeButton
           )}
         </header>
       ) : (
