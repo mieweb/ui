@@ -4134,6 +4134,22 @@ describe('SuperChatInbox panel props', () => {
     expect(screen.getByRole('group', { name: 'Intake' })).toBeInTheDocument();
   });
 
+  it('keeps a small-screen Back control when the header is hidden', () => {
+    renderInbox({ showHeader: false });
+    const list = document.querySelector(
+      '[data-slot="superchat-conversations"]'
+    ) as HTMLElement;
+    fireEvent.click(screen.getByRole('button', { name: /Follow-up/ }));
+    expect(list).toHaveClass('hidden');
+    expect(panel()).not.toHaveClass('hidden');
+
+    fireEvent.click(
+      within(panel()).getByRole('button', { name: 'Back to conversations' })
+    );
+    expect(list).not.toHaveClass('hidden');
+    expect(panel()).toHaveClass('hidden');
+  });
+
   it('forwards headerActions, shown beside Back in the panel header', () => {
     renderInbox({
       headerActions: <button type="button">Share conversation</button>,
