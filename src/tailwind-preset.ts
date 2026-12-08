@@ -1510,6 +1510,7 @@ export const miewebUISafelist = [
   'rounded-2xl',
   'dark:bg-[#1c1c1e]',
   'dark:border-[#2e2e30]',
+  '[[data-keyboard-open]_[data-slot=chat-composer]:focus-within_&]:inline-flex',
   // ChatComposer mobile keyboard: 16px input below sm (no iOS zoom) and
   // tap-to-focus card cursor (text-base is safelisted above)
   'sm:text-sm',

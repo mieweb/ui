@@ -1,6 +1,10 @@
 import * as React from 'react';
 import { flushSync } from 'react-dom';
 import { Pin, Type } from 'lucide-react';
+import { Button } from '../Button';
+import { ButtonGroup } from '../ButtonGroup';
+import { focusedChatInput } from './useChatTimelineSwipe';
+import { dismissEditorFocus } from '../RichEditor/focusRestoration';
 import { cn } from '../../utils/cn';
 import { useMessages } from '../../utils/messages';
 import { Dropdown, DropdownItem, DropdownSeparator } from '../Dropdown';
@@ -51,6 +55,7 @@ import {
   AlertTriangleIcon,
   ArrowUpIcon,
   BotIcon,
+  ChevronDownIcon,
   ChevronUpIcon,
   LoaderIcon,
   MicIcon,
@@ -438,6 +443,8 @@ export interface ChatComposerProps {
   attachFilesLabel?: string;
   /** Accessible label for the built-in mic button. @default 'Start voice input' */
   micLabel?: string;
+  /** Accessible label for dismissing the software keyboard. @default 'Dismiss keyboard' */
+  dismissKeyboardLabel?: string;
   /** Accessible label for the send button. @default 'Send message' */
   sendLabel?: string;
   /** Accessible label for the `sendOptions` menu trigger. @default 'More send options' */
@@ -659,6 +666,7 @@ export const ChatComposer = React.forwardRef<
     addMenuLabel = 'Add to message',
     attachFilesLabel,
     micLabel = 'Start voice input',
+    dismissKeyboardLabel = 'Dismiss keyboard',
     sendLabel = 'Send message',
     sendOptionsLabel = 'More send options',
     stopLabel = 'Stop generating',
@@ -1379,6 +1387,12 @@ export const ChatComposer = React.forwardRef<
     event.preventDefault();
   };
 
+  const dismissKeyboard = (event: React.SyntheticEvent<HTMLButtonElement>) => {
+    const composer = event.currentTarget.closest('[data-slot="chat-composer"]');
+    const input = composer && focusedChatInput(composer);
+    if (input) dismissEditorFocus(input);
+  };
+
   // Tapping the card's padding or empty toolbar space focuses the input
   // (claude.ai / chatgpt.com parity) instead of doing nothing — or, with the
   // keyboard open, blurring the input and dismissing it.
@@ -1578,6 +1592,7 @@ export const ChatComposer = React.forwardRef<
           {rich ? (
             <div
               ref={richInputRef}
+              data-mieweb-chat-input=""
               data-slot="chat-composer-rich-input"
               className={cn('relative min-w-0', cells.textarea)}
               style={{
@@ -1651,6 +1666,7 @@ export const ChatComposer = React.forwardRef<
               dir="auto"
               {...textareaProps}
               ref={textareaRef}
+              data-mieweb-chat-input=""
               data-slot="chat-composer-input"
               value={value}
               onChange={(event) => {
@@ -1832,7 +1848,7 @@ export const ChatComposer = React.forwardRef<
           />
         )}
 
-        <div className={cells.actions}>
+        <ButtonGroup orientation="horizontal" className={cells.actions}>
           {showCharacterCount && maxLength !== undefined && (
             <span
               data-slot="chat-composer-char-count"
@@ -1872,6 +1888,22 @@ export const ChatComposer = React.forwardRef<
                 <MicIcon className="h-4 w-4" aria-hidden="true" />
               </button>
             ))}
+
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            data-slot="chat-composer-dismiss-keyboard"
+            aria-label={dismissKeyboardLabel}
+            title={dismissKeyboardLabel}
+            className="hidden [[data-keyboard-open]_[data-slot=chat-composer]:focus-within_&]:inline-flex"
+            onMouseDown={keepInputFocus}
+            // A tap following a timeline pan may not synthesize a click.
+            onTouchEnd={dismissKeyboard}
+            onClick={dismissKeyboard}
+          >
+            <ChevronDownIcon className="h-4 w-4" aria-hidden="true" />
+          </Button>
 
           {isStreaming && onStop ? (
             <button
@@ -1961,7 +1993,7 @@ export const ChatComposer = React.forwardRef<
                 </div>
               </Dropdown>
             )}
-        </div>
+        </ButtonGroup>
       </div>
     </>
   );

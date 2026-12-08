@@ -13,6 +13,7 @@ export type {
   ChatComposerCaptureAction,
   ChatComposerCaptureRibbonOptions,
 } from './useComposerCapture';
+export { useChatTimelineSwipe } from './useChatTimelineSwipe';
 export {
   UploadAnnouncer,
   type UploadAnnouncerLabels,

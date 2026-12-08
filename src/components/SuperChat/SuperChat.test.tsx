@@ -505,6 +505,27 @@ describe('SuperChat', () => {
     ],
   };
 
+  it.each([false, true])(
+    'dismisses the keyboard from the thread (virtualized=%s)',
+    (virtualized) => {
+      render(
+        <SuperChat
+          conversation={conversation}
+          currentParticipantId="u1"
+          virtualized={virtualized}
+        />
+      );
+      const input = screen.getByLabelText('Message');
+      fireEvent.change(input, { target: { value: 'unsent' } });
+      input.focus();
+      const log = screen.getByRole('log', { name: 'Messages' });
+      fireEvent.touchStart(log, { touches: [{ clientX: 20, clientY: 20 }] });
+      fireEvent.touchMove(log, { touches: [{ clientX: 24, clientY: 80 }] });
+      expect(input).not.toHaveFocus();
+      expect(input).toHaveValue('unsent');
+    }
+  );
+
   it('renders participants and markdown messages', () => {
     render(
       <div style={{ height: 400 }}>
