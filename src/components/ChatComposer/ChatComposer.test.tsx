@@ -4,6 +4,7 @@ import { act, fireEvent, screen } from '@testing-library/react';
 import type { ReferenceOption } from '../ReferenceChip/references';
 import { renderWithTheme } from '../../test/test-utils';
 import { Modal } from '../Modal';
+import { focusDismissalVersion } from '../RichEditor/focusRestoration';
 import {
   ChatComposer,
   type ChatComposerHandle,
@@ -167,23 +168,30 @@ describe('ChatComposer', () => {
     expect(screen.queryByRole('option')).not.toBeInTheDocument();
   });
 
-  it('dismisses the keyboard through the localized composer action and keeps the draft', () => {
-    const onSend = vi.fn();
-    renderWithTheme(
-      <ChatComposer
-        value="unfinished"
-        onSend={onSend}
-        dismissKeyboardLabel="Clavier masqué"
-      />
-    );
-    const input = screen.getByRole('textbox');
-    expect(input).toHaveAttribute('data-mieweb-chat-input');
-    input.focus();
-    fireEvent.click(screen.getByRole('button', { name: 'Clavier masqué' }));
-    expect(input).not.toHaveFocus();
-    expect(input).toHaveValue('unfinished');
-    expect(onSend).not.toHaveBeenCalled();
-  });
+  it.each(['click', 'touchEnd'] as const)(
+    'dismisses the keyboard through %s and keeps the draft',
+    (activation) => {
+      const onSend = vi.fn();
+      renderWithTheme(
+        <ChatComposer
+          value="unfinished"
+          onSend={onSend}
+          dismissKeyboardLabel="Clavier masqué"
+        />
+      );
+      const input = screen.getByRole('textbox');
+      expect(input).toHaveAttribute('data-mieweb-chat-input');
+      input.focus();
+      const version = focusDismissalVersion(input);
+      fireEvent[activation](
+        screen.getByRole('button', { name: 'Clavier masqué' })
+      );
+      expect(input).not.toHaveFocus();
+      expect(focusDismissalVersion(input)).toBe(version + 1);
+      expect(input).toHaveValue('unfinished');
+      expect(onSend).not.toHaveBeenCalled();
+    }
+  );
 
   describe('a # search still pending', () => {
     function deferredTicket() {

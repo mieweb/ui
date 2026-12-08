@@ -5,6 +5,7 @@ import { renderWithTheme } from '../../test/test-utils';
 import { RichEditor, type RichEditorHandle } from './RichEditor';
 import { CodeEditor } from './CodeEditor';
 import { MDY_PROJECTION_META } from './mdyTransaction';
+import { dismissEditorFocus } from './focusRestoration';
 
 // The Kerebron editor loads tree-sitter WASM grammars at runtime, which isn't
 // available under jsdom. Mock the editor so these stay fast, deterministic
@@ -571,6 +572,45 @@ describe('RichEditor', () => {
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(editorMock.saveDocument).toHaveBeenCalledTimes(2);
   });
+
+  it.each(['ordinary reload', 'dismissed reload', 'another control'])(
+    'respects focus ownership after a pending %s',
+    async (scenario) => {
+      const ref = createRef<RichEditorHandle>();
+      const { rerender, container } = renderWithTheme(
+        <RichEditor ref={ref} value="# one" />
+      );
+      await ref.current!.getContent();
+      const input = editorMock.view.dom;
+      input.tabIndex = 0;
+      container.appendChild(input);
+      input.focus();
+      const hasFocus = vi
+        .spyOn(editorMock.view, 'hasFocus')
+        .mockReturnValue(true);
+      editorMock.view.focus.mockClear();
+      let finishLoad!: () => void;
+      editorMock.loadDocumentText.mockReturnValueOnce(
+        new Promise<void>((resolve) => {
+          finishLoad = resolve;
+        })
+      );
+      rerender(<RichEditor ref={ref} value="# two" />);
+      await waitFor(() => expect(finishLoad).toBeDefined());
+      if (scenario === 'dismissed reload') dismissEditorFocus(input);
+      else input.blur();
+      const other = document.createElement('button');
+      container.appendChild(other);
+      if (scenario === 'another control') other.focus();
+      finishLoad();
+      await ref.current!.getContent();
+      expect(editorMock.view.focus).toHaveBeenCalledTimes(
+        scenario === 'ordinary reload' ? 1 : 0
+      );
+      hasFocus.mockRestore();
+      input.remove();
+    }
+  );
 
   it('reloads when value changes, without echoing the load back', async () => {
     const onChange = vi.fn();

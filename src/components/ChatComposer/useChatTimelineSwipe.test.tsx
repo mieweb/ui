@@ -2,6 +2,7 @@ import * as React from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { useChatTimelineSwipe } from './useChatTimelineSwipe';
+import { focusDismissalVersion } from '../RichEditor/focusRestoration';
 
 function Chat({ rich = false }: { rich?: boolean }) {
   const swipe = useChatTimelineSwipe();
@@ -41,6 +42,7 @@ describe('chat timeline touch gestures', () => {
       const input = screen.getByRole('textbox');
       input.focus();
       expect(input).toHaveFocus();
+      const version = focusDismissalVersion(input);
       const timeline = screen.getByText('History');
       fireEvent.touchStart(timeline, { touches: [touch(10, 60)] });
       expect(input).toHaveFocus();
@@ -49,6 +51,7 @@ describe('chat timeline touch gestures', () => {
         true
       );
       expect(input).not.toHaveFocus();
+      expect(focusDismissalVersion(input)).toBe(version + 1);
       if (rich) expect(input).toHaveTextContent('my draft');
       else expect(input).toHaveValue('my draft');
     }

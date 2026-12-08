@@ -1,4 +1,5 @@
 import { useRef, type TouchEvent } from 'react';
+import { dismissEditorFocus } from '../RichEditor/focusRestoration';
 import {
   KEYBOARD_OPEN_ATTRIBUTE,
   KEYBOARD_SOURCE_ATTRIBUTE,
@@ -74,7 +75,7 @@ export function useChatTimelineSwipe() {
         dy > dx &&
         origin.input === origin.input.ownerDocument.activeElement
       ) {
-        origin.input.blur();
+        dismissEditorFocus(origin.input);
       }
     },
     onTouchEnd: reset,

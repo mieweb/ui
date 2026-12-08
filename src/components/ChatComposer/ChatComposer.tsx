@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom';
 import { Button } from '../Button';
 import { ButtonGroup } from '../ButtonGroup';
 import { focusedChatInput } from './useChatTimelineSwipe';
+import { dismissEditorFocus } from '../RichEditor/focusRestoration';
 import { cn } from '../../utils/cn';
 import { Dropdown, DropdownItem, DropdownSeparator } from '../Dropdown';
 import {
@@ -1205,6 +1206,12 @@ export const ChatComposer = React.forwardRef<
     event.preventDefault();
   };
 
+  const dismissKeyboard = (event: React.SyntheticEvent<HTMLButtonElement>) => {
+    const composer = event.currentTarget.closest('[data-slot="chat-composer"]');
+    const input = composer && focusedChatInput(composer);
+    if (input) dismissEditorFocus(input);
+  };
+
   // Tapping the card's padding or empty toolbar space focuses the input
   // (claude.ai / chatgpt.com parity) instead of doing nothing — or, with the
   // keyboard open, blurring the input and dismissing it.
@@ -1648,12 +1655,9 @@ export const ChatComposer = React.forwardRef<
             title={dismissKeyboardLabel}
             className="hidden [[data-keyboard-open]_[data-slot=chat-composer]:focus-within_&]:inline-flex"
             onMouseDown={keepInputFocus}
-            onClick={(event) => {
-              const composer = event.currentTarget.closest(
-                '[data-slot="chat-composer"]'
-              );
-              if (composer) focusedChatInput(composer)?.blur();
-            }}
+            // A tap following a timeline pan may not synthesize a click.
+            onTouchEnd={dismissKeyboard}
+            onClick={dismissKeyboard}
           >
             <ChevronDownIcon className="h-4 w-4" aria-hidden="true" />
           </Button>
