@@ -729,6 +729,8 @@ export const ChatComposer = React.forwardRef<
   });
   const attachments = uploads.items;
   const [editingImage, setEditingImage] = React.useState<string | null>(null);
+  const imageEditGeneration = React.useRef(0);
+  const editGeneration = imageEditGeneration.current;
   const editingAttachment = attachments.find(
     (item) => item.id === editingImage
   );
@@ -751,8 +753,10 @@ export const ChatComposer = React.forwardRef<
       readOnly ||
       showSending ||
       isStreaming
-    )
+    ) {
+      imageEditGeneration.current += 1;
       setEditingImage(null);
+    }
   }, [editingAttachment, disabled, readOnly, showSending, isStreaming]);
 
   const fileInputRef = React.useRef<HTMLInputElement>(null);
@@ -1609,7 +1613,10 @@ export const ChatComposer = React.forwardRef<
                   !readOnly &&
                   !showSending &&
                   !isStreaming
-                    ? () => setEditingImage(attachment.id)
+                    ? () => {
+                        imageEditGeneration.current += 1;
+                        setEditingImage(attachment.id);
+                      }
                     : undefined
                 }
                 editLabel={m('Edit image {name}', { name })}
@@ -2207,11 +2214,19 @@ export const ChatComposer = React.forwardRef<
           <AnnotateImageDialog
             src={editingAttachment.previewUrl}
             onClose={() => {
+              if (
+                imageEditGeneration.current !== editGeneration ||
+                imageEditGuard.current.blocked ||
+                imageEditGuard.current.id !== editingAttachment.id
+              )
+                return;
+              imageEditGeneration.current += 1;
               setEditingImage(null);
               focusInput();
             }}
             onSave={(file) => {
               if (
+                imageEditGeneration.current !== editGeneration ||
                 imageEditGuard.current.blocked ||
                 imageEditGuard.current.id !== editingAttachment.id
               )

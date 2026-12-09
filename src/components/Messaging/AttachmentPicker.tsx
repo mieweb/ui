@@ -167,7 +167,9 @@ function AttachmentPreviewItem({
       data-slot="attachment-preview"
       ref={frameRef}
       className={cn('group relative', canResize && 'max-w-full', className)}
-      style={canResize ? { width: previewWidth } : undefined}
+      style={
+        canResize ? { width: previewWidth, alignSelf: 'flex-start' } : undefined
+      }
     >
       <div
         className={cn(

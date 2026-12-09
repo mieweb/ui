@@ -5,6 +5,14 @@ import { renderWithTheme } from '../../test/test-utils';
 import { ChatComposer, type ChatComposerHandle } from './ChatComposer';
 
 const edited = new File(['edited PNG'], 'annotated.png', { type: 'image/png' });
+const annotationCallbacks = vi.hoisted(() => ({
+  current: undefined as
+    | undefined
+    | {
+        onSave: (file: File) => void;
+        onClose: () => void;
+      },
+}));
 vi.mock('../RichMediaCaptureEditor/AnnotateImageDialog', () => ({
   AnnotateImageDialog: ({
     onSave,
@@ -12,26 +20,94 @@ vi.mock('../RichMediaCaptureEditor/AnnotateImageDialog', () => ({
   }: {
     onSave: (file: File) => void;
     onClose: () => void;
-  }) => (
-    <div role="dialog" aria-label="Annotate image">
-      <button
-        onClick={() => {
-          try {
-            onSave(edited);
-            onClose();
-          } catch {
-            /* Validation keeps the dialog open. */
-          }
-        }}
-      >
-        Save mock annotation
-      </button>
-      <button onClick={onClose}>Cancel mock annotation</button>
-    </div>
-  ),
+  }) => {
+    annotationCallbacks.current = { onSave, onClose };
+    return (
+      <div role="dialog" aria-label="Annotate image">
+        <button
+          onClick={() => {
+            try {
+              onSave(edited);
+              onClose();
+            } catch {
+              /* Validation keeps the dialog open. */
+            }
+          }}
+        >
+          Save mock annotation
+        </button>
+        <button onClick={onClose}>Cancel mock annotation</button>
+      </div>
+    );
+  },
 }));
 
 describe('ChatComposer image annotation', () => {
+  it('keeps each resizable image frame aligned to its own height', () => {
+    const ref = React.createRef<ChatComposerHandle>();
+    renderWithTheme(<ChatComposer ref={ref} />);
+    act(() =>
+      ref.current?.addFiles([
+        new File(['portrait'], 'portrait.png', { type: 'image/png' }),
+        new File(['landscape'], 'landscape.png', { type: 'image/png' }),
+      ])
+    );
+    for (const name of ['portrait.png', 'landscape.png']) {
+      expect(
+        screen
+          .getByRole('img', { name })
+          .closest('[data-slot="attachment-preview"]')
+      ).toHaveStyle({ alignSelf: 'flex-start' });
+    }
+  });
+
+  it.each(['disabled', 'readOnly', 'isSending', 'isStreaming', 'cancel'])(
+    'ignores abandoned exports after %s and reopening the same image',
+    (reason) => {
+      const ref = React.createRef<ChatComposerHandle>();
+      const changed = vi.fn();
+      const show = (locked = false) => (
+        <ChatComposer
+          ref={ref}
+          onAttachmentsChange={changed}
+          {...(locked && reason !== 'cancel' ? { [reason]: true } : {})}
+        />
+      );
+      const { rerender } = renderWithTheme(show());
+      act(() =>
+        ref.current?.addFiles([
+          new File(['original'], 'camera.jpg', { type: 'image/jpeg' }),
+        ])
+      );
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Edit image camera.jpg' })
+      );
+      const abandoned = annotationCallbacks.current!;
+      if (reason === 'cancel')
+        fireEvent.click(screen.getByText('Cancel mock annotation'));
+      else rerender(show(true));
+      rerender(show());
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Edit image camera.jpg' })
+      );
+      changed.mockClear();
+      act(() => {
+        abandoned.onSave(edited);
+        abandoned.onClose();
+      });
+      expect(changed).not.toHaveBeenCalled();
+      expect(screen.getByRole('dialog')).toBeVisible();
+      expect(
+        screen.getByRole('button', { name: 'Edit image camera.jpg' })
+      ).toBeVisible();
+      fireEvent.click(screen.getByText('Save mock annotation'));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(
+        screen.getByRole('button', { name: 'Edit image camera.png' })
+      ).toBeVisible();
+    }
+  );
+
   it.each([false, true])(
     'honors aggregate resolver limits (reject: %s) without double-counting the original',
     async (reject) => {

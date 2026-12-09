@@ -841,6 +841,7 @@ export const miewebUISafelist = [
   'ms-auto',
   '-end-1',
   '-end-1.5',
+  '-start-1.5',
   '-top-1.5',
   'start-0',
   'end-0',
