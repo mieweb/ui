@@ -200,7 +200,10 @@ export function SuperChatConversations({
       <div
         data-slot="superchat-conversation-list"
         role="list"
-        className="flex-1 space-y-1 overflow-y-auto px-2 pb-2"
+        // Positioned so the unread badges' sr-only text (position: absolute)
+        // is placed and clipped here. Without it the text is placed against
+        // the page and a long list makes the whole document scroll.
+        className="relative flex-1 space-y-1 overflow-y-auto px-2 pb-2"
       >
         {sortedConversations.map((c) => {
           const last = lastMessageByTime(c.thread);
