@@ -2318,6 +2318,22 @@ describe('SuperChatConversations', () => {
     expect(screen.getByText('2')).toBeInTheDocument();
   });
 
+  it("keeps the unread badges' screen-reader text inside the scrolling list", () => {
+    // sr-only is position: absolute. An unpositioned list lets it escape to
+    // the page, so a long list makes the whole document taller than the
+    // window. The list must be its containing block.
+    const { container } = render(
+      <SuperChatConversations conversations={conversations} />
+    );
+    const list = container.querySelector(
+      '[data-slot="superchat-conversation-list"]'
+    ) as HTMLElement;
+    expect(list).toHaveClass('relative', 'overflow-y-auto');
+    expect(list).toContainElement(
+      screen.getByText('unread messages', { exact: false })
+    );
+  });
+
   it('fires onConversationOpened when a conversation is selected', async () => {
     const onConversationOpened = vi.fn();
     const { default: userEvent } = await import('@testing-library/user-event');
