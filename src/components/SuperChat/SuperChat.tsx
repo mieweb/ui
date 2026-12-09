@@ -210,8 +210,20 @@ export interface SuperChatProps {
   defaultCopyFormat?: SuperChatCopyFormat;
   /** Additional class name. */
   className?: string;
-  /** Show the conversation header (title + participants). Defaults to `true`. */
+  /**
+   * Show the conversation header (title + participants). Defaults to `true`.
+   * Without it, an `onBack` panel keeps a small-screen bar with just Back.
+   */
   showHeader?: boolean;
+  /**
+   * Host conversation actions (e.g. rename, share, copy link, delete, a files
+   * toggle) at the end of the header, beside the title and before Close. They
+   * also show in the small-screen header, next to Back. Pass focusable
+   * controls with accessible names; hidden with `showHeader={false}`. The
+   * actions keep their width while the title truncates, so keep them to a few
+   * icon buttons and put the rest in a menu.
+   */
+  headerActions?: React.ReactNode;
   /** Composer placeholder override. */
   placeholder?: string;
   /** Allow file attachments in the composer. Defaults to `true` unless read-only. */
@@ -455,6 +467,7 @@ export function SuperChat({
   defaultCopyFormat,
   className,
   showHeader = true,
+  headerActions,
   placeholder,
   allowAttachments,
   agents,
@@ -1366,6 +1379,40 @@ export function SuperChat({
     ]
   );
 
+  const hasHeaderActions = headerActions != null && headerActions !== false;
+  const closeButton = onConversationClosed && (
+    <button
+      type="button"
+      onClick={() => onConversationClosed(conversation)}
+      aria-label="Close conversation"
+      className="rounded-md p-1 text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+    >
+      <CloseIcon />
+    </button>
+  );
+  const backButton = onBack && (
+    <button
+      type="button"
+      onClick={onBack}
+      aria-label="Back to conversations"
+      className="-ms-1 shrink-0 rounded-md p-1 text-neutral-500 hover:bg-neutral-100 sm:hidden dark:text-neutral-300 dark:hover:bg-neutral-800"
+    >
+      <svg
+        viewBox="0 0 24 24"
+        width="20"
+        height="20"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="m15 18-6-6 6-6" />
+      </svg>
+    </button>
+  );
+
   return (
     // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Escape out of the media view, heard from the controls inside (the dialog pattern on a phone); the panel itself takes no focus
     <section
@@ -1393,29 +1440,8 @@ export function SuperChat({
             mediaOpen && PHONE_HIDDEN
           )}
         >
-          <div className="flex min-w-0 items-center gap-2">
-            {onBack && (
-              <button
-                type="button"
-                onClick={onBack}
-                aria-label="Back to conversations"
-                className="-ms-1 shrink-0 rounded-md p-1 text-neutral-500 hover:bg-neutral-100 sm:hidden dark:text-neutral-300 dark:hover:bg-neutral-800"
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  width="20"
-                  height="20"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="m15 18-6-6 6-6" />
-                </svg>
-              </button>
-            )}
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            {backButton}
             <div className="min-w-0">
               <h2
                 id={headingId}
@@ -1427,7 +1453,12 @@ export function SuperChat({
                 data-slot="superchat-participants"
                 role="group"
                 aria-label="Participants"
-                className="mt-0.5 flex items-center gap-1"
+                className={cn(
+                  'mt-0.5 flex items-center gap-1',
+                  // Only clip when actions share the row's space; without
+                  // them the avatars may use the gap before Close, as before.
+                  hasHeaderActions && 'overflow-hidden'
+                )}
               >
                 {conversation.participants.slice(0, 6).map((p) => (
                   <span key={p.id} role="img" aria-label={p.name}>
@@ -1437,22 +1468,46 @@ export function SuperChat({
               </div>
             </div>
           </div>
-          {onConversationClosed && (
-            <button
-              type="button"
-              onClick={() => onConversationClosed(conversation)}
-              aria-label="Close conversation"
-              className="rounded-md p-1 text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+          {(hasHeaderActions || closeButton) && (
+            // Close keeps the same parent whether or not actions are shown, so
+            // it never remounts (and drops focus) when they load or go away.
+            <div
+              data-slot="superchat-header-end"
+              className="flex shrink-0 items-center gap-1"
             >
-              <CloseIcon />
-            </button>
+              {hasHeaderActions && (
+                // Host actions sit before Close, so the tab order runs
+                // Back → actions → Close on every screen size.
+                <div
+                  data-slot="superchat-header-actions"
+                  className="flex items-center gap-1"
+                >
+                  {headerActions}
+                </div>
+              )}
+              {closeButton}
+            </div>
           )}
         </header>
       ) : (
-        // Keeps the panel's aria-labelledby reference valid without a visible header.
-        <h2 id={headingId} className="sr-only">
-          {conversation.title}
-        </h2>
+        <>
+          {/* Keeps the panel's aria-labelledby reference valid without a visible header. */}
+          <h2 id={headingId} className="sr-only">
+            {conversation.title}
+          </h2>
+          {backButton && (
+            // Without the header a phone still needs a way back to the list.
+            <div
+              data-slot="superchat-back-bar"
+              className={cn(
+                'flex border-b border-neutral-200 px-3 py-1.5 sm:hidden dark:border-neutral-700',
+                mediaOpen && PHONE_HIDDEN
+              )}
+            >
+              {backButton}
+            </div>
+          )}
+        </>
       )}
 
       {(activeView === 'media' || floating) && (
