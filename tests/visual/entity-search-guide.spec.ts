@@ -150,6 +150,16 @@ for (const story of ['personal-contacts', 'device-address-book']) {
       await expect(guide).toContainText(term);
     await expect(guide).not.toContainText(/Break Glass|Unmask all/);
     await guide.getByRole('button', { name: 'Close guide' }).click();
+    if (story === 'personal-contacts') {
+      for (const name of [/Rachel Green/, /Monica Geller/, /Joey Tribbiani/])
+        await expect(page.getByRole('button', { name })).toBeVisible();
+    } else {
+      await page.getByRole('button', { name: 'More options' }).click();
+      await page
+        .getByRole('combobox', { name: 'Device contacts access' })
+        .selectOption('full');
+      await page.keyboard.press('Escape');
+    }
     await page
       .getByRole('searchbox', { name: 'Search contacts' })
       .fill('Geller');

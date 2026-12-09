@@ -1,5 +1,4 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, within } from 'storybook/test';
 import { EntitySearch, type EntitySearchProps } from './EntitySearch';
 import {
   captureScenarioControl,
@@ -7,22 +6,10 @@ import {
 } from './demo/contactImport';
 import { directoryMockLoader, protectContactPreview } from './demo/browserMock';
 import {
-  checkOrdinaryReveal,
-  checkPickerAccess,
-  checkScopedSessionDetails,
-  openAuthorizedChart,
-} from './stories/accessInteractions';
-import {
   EncounterChartForm,
   StandaloneChartLookup,
 } from './stories/ChartField';
 import { DirectoryWorkbench } from './stories/DirectoryWorkbench';
-import { copyForLocale } from './stories/workbenchLabels';
-import { directoryToolbar } from './stories/toolbarInteractions';
-import {
-  checkProtectedDiscovery,
-  openContactCard,
-} from './stories/workbenchInteractions';
 import portraitCredits from './demo/portraits/README.md?url';
 
 type SearchArgs = EntitySearchProps & { scenario?: DemoImportScenario };
@@ -66,13 +53,14 @@ const captureControls = {
   args: { scenario: 'live' as const },
   argTypes: { scenario: captureScenarioControl },
 };
-const workbench = (host: 'ehr' | 'connected'): Story => ({
+const workbench = (initialQuery = ''): Story => ({
   ...captureControls,
   loaders: [directoryMockLoader()],
   render: ({ scenario }, context) => (
     <DirectoryWorkbench
       key={scenario}
-      host={host}
+      host="ehr"
+      initialQuery={initialQuery}
       scenario={scenario}
       locale={String(context.globals.locale ?? 'en')}
     />
@@ -80,36 +68,13 @@ const workbench = (host: 'ehr' | 'connected'): Story => ({
 });
 
 export const WebEHR: Story = {
-  ...workbench('ehr'),
+  ...workbench(),
   name: 'Web EHR',
-  play: async ({ canvasElement, globals }) => {
-    const copy = copyForLocale(globals.locale);
-    await expect(
-      within(canvasElement).getByRole('searchbox', { name: copy.search })
-    ).toBeVisible();
-  },
 };
 const exampleSearches =
   'Open **Search guide** beside the chart field. Try **Horner** to unmask one matching chart, **patient** to unmask the eligible matches together, or **Patel** to try discovery-only Break Glass. With a keyboard, highlight a suggestion with **Arrow Down**, move to its action with **Arrow Right** (**Arrow Left** in a right-to-left layout), and press **Enter**. Choose the name to select the chart.';
-const checkPickerControls: Story['play'] = async ({
-  canvasElement,
-  globals,
-}) => {
-  const canvas = within(canvasElement);
-  const copy = copyForLocale(globals.locale);
-  await expect(
-    await canvas.findByRole('combobox', { name: copy.chart })
-  ).toBeVisible();
-  await expect(
-    await canvas.findByRole('button', { name: copy.add })
-  ).toBeVisible();
-  await expect(
-    await canvas.findByRole('button', { name: copy.moreOptions })
-  ).toBeVisible();
-};
 export const Playground: Story = {
   name: 'Standalone chart lookup',
-  play: checkPickerControls,
   ...captureControls,
   loaders: [directoryMockLoader()],
   render: ({ scenario }, context) => (
@@ -123,7 +88,6 @@ export const Playground: Story = {
 };
 export const ChartFieldInAForm: Story = {
   name: 'Chart field in a form',
-  play: checkPickerControls,
   ...captureControls,
   loaders: [directoryMockLoader()],
   render: ({ scenario }, context) => (
@@ -146,13 +110,17 @@ export const ChartFieldInAForm: Story = {
 export const ProtectedChartField: Story = {
   ...ChartFieldInAForm,
   name: 'Protected chart field',
-  play: ({ canvasElement, globals }) =>
-    checkPickerAccess(canvasElement, globals.locale),
 };
 export const DiscoveryOnlySession: Story = {
-  ...workbench('ehr'),
-  play: ({ canvasElement, globals }) =>
-    checkProtectedDiscovery(canvasElement, globals.locale),
+  ...workbench('Patel'),
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Choose Break Glass and enter a reason to discover a masked match for Patel. End Break Glass to return to the original results.',
+      },
+    },
+  },
 };
 const base = {
   items: [],
@@ -169,18 +137,24 @@ export const Error: Story = {
   args: { ...base, error: 'Protected directory is unavailable.' },
 };
 export const Mobile: Story = {
-  ...workbench('ehr'),
+  ...workbench(),
   globals: { viewport: { value: 'mobile1', isRotated: false } },
 };
 
 export const OrdinaryReveal: Story = {
-  ...workbench('ehr'),
-  play: ({ canvasElement, globals }) =>
-    checkOrdinaryReveal(canvasElement, globals.locale),
+  ...workbench('Horner'),
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Open the masked match for Horner. Choose Unmask to see the authorized fields, then Mask again to return to the masked card.',
+      },
+    },
+  },
 };
 
 export const ScopedSessionDetails: Story = {
-  ...workbench('ehr'),
+  ...workbench('patient'),
   loaders: [
     directoryMockLoader({
       policy: {
@@ -190,29 +164,37 @@ export const ScopedSessionDetails: Story = {
       },
     }),
   ],
-  play: ({ canvasElement, globals }) =>
-    checkScopedSessionDetails(canvasElement, globals.locale),
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Choose Break Glass and enter a reason. Open a US chart to inspect the details this policy grants. Riley Chen’s UK chart stays masked.',
+      },
+    },
+  },
 };
 
 export const CorporateContact: Story = {
-  ...workbench('ehr'),
-  play: async ({ canvasElement, globals }) => {
-    const copy = copyForLocale(globals.locale);
-    const toolbar = directoryToolbar(canvasElement, copy);
-    await toolbar.selectSource('corporate');
-    await openContactCard(canvasElement, {
-      name: 'Darryl Philbin',
-      email: 'darryl.philbin@example.com',
-    });
-    const card = within(canvasElement.ownerDocument.body).getByRole('dialog');
-    await within(card).findByText('Dunder Mifflin', { exact: true });
+  ...workbench('Darryl'),
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Open Darryl Philbin to see his corporate contact details and portrait.',
+      },
+    },
   },
 };
 
 export const AuthorizedChart: Story = {
-  ...workbench('ehr'),
-  play: async ({ canvasElement, globals }) => {
-    await openAuthorizedChart(canvasElement, globals.locale);
+  ...workbench('Horner'),
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Open the masked chart and choose Unmask to see Doug Horner’s date of birth, contact details and portrait.',
+      },
+    },
   },
 };
 

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { checkA11y, injectAxe } from 'axe-playwright';
-import { setKeyboardViewport, waitForStoryPlay } from './helpers';
+import { setKeyboardViewport } from './helpers';
 import { enterpriseHealthBrand } from '../../src/brands/enterprise-health';
 import { workbenchLabels } from '../../src/components/EntitySearch/stories/workbenchLabels';
 
@@ -75,6 +75,25 @@ async function expectThumbReach(page: Page, labels = workbenchLabels.en) {
     page.getByRole('button', { name: labels.start, exact: true })
   ).toHaveCount(0);
 }
+
+test('entity search previews have no automatic interaction scripts', async ({
+  request,
+}) => {
+  const response = await request.get('/index.json');
+  expect(response.ok()).toBe(true);
+  const index: { entries: Record<string, { type: string; tags: string[] }> } =
+    await response.json();
+  const stories = Object.entries(index.entries).filter(
+    ([id, entry]) =>
+      entry.type === 'story' && /^records-entity-search(?:-device)?--/.test(id)
+  );
+  expect(stories.length).toBeGreaterThan(0);
+  expect(
+    stories
+      .filter(([, entry]) => entry.tags.includes('play-fn'))
+      .map(([id]) => id)
+  ).toEqual([]);
+});
 
 for (const [width, height] of [
   [320, 568],
@@ -216,7 +235,6 @@ test('desktop directory applies a source directly and keeps session access in th
   await page.setViewportSize({ width: 1200, height: 800 });
   const id = 'records-entity-search--web-ehr';
   await openStory(page, id);
-  await waitForStoryPlay(page, id);
   const sources = page.getByRole('radiogroup', { name: 'Directory' });
   await expect(
     sources.getByRole('radio', { name: 'All', exact: true })
@@ -269,10 +287,8 @@ for (const scenario of [
     async ({ page }) => {
       await page.setViewportSize({ width: scenario.width, height: 800 });
       await openStory(page, scenario.id);
-      // Start at the first accessible input, before waiting for any play function.
       const search = page.getByRole('searchbox', { name: 'Search contacts' });
       await search.fill(scenario.query);
-      await waitForStoryPlay(page, scenario.id);
       await expect(
         page.getByRole('button', { name: new RegExp(scenario.match) })
       ).toBeVisible();
@@ -292,7 +308,7 @@ test('an open protected chart replaces the exact birth date with age when its re
   await page.clock.install();
   const story = 'records-entity-search--ordinary-reveal';
   await openStory(page, story);
-  await waitForStoryPlay(page, story);
+  await page.getByRole('button', { name: /Dou••• H\./ }).click();
   const maskedCard = page.getByRole('dialog', { name: 'Dou••• H.' });
   await expect(maskedCard).toContainText(/Age\s*48/);
   await maskedCard.getByRole('button', { name: 'Unmask' }).click();
@@ -322,7 +338,6 @@ test('connected phone keeps local queries on device and receives only the permit
   await page.setViewportSize({ width: 390, height: 844 });
   const storyId = 'records-entity-search-device--connected-device';
   await openStory(page, storyId);
-  await waitForStoryPlay(page, storyId);
   const search = page.getByRole('searchbox', { name: 'Search contacts' });
   const initialOptions = await openOptions(page);
   await expect(
@@ -412,7 +427,14 @@ test('connected phone keeps local queries on device and receives only the permit
     ],
   });
   const masked = page.getByRole('button', { name: /Ale••• P\./ });
-  await expect(masked).toBeVisible();
+  await expect(masked).toContainText(/Age\s*36/);
+  await masked.click();
+  const card = page.getByRole('dialog', { name: 'Ale••• P.' });
+  await expect(card).toContainText(/Age\s*36/);
+  await expect(card.getByRole('button', { name: 'Unmask' })).toHaveCount(0);
+  await expect(card).not.toContainText(/Date of birth|1990/);
+  expect(await card.innerHTML()).not.toContain('1990-08-21');
+  await card.getByRole('button', { name: 'Back to results' }).click();
   await expect(page.getByRole('button', { name: /Alex Patel/i })).toHaveCount(
     0
   );
@@ -444,7 +466,7 @@ test('connected phone keeps local queries on device and receives only the permit
   expect(statuses).toEqual([403, 404]);
 });
 
-test('on-device address book changes permission in the phone menu and keeps searches local', async ({
+test('device bookmarks follow permission changes, preserve the search and stay on device', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 568 });
@@ -453,37 +475,65 @@ test('on-device address book changes permission in the phone menu and keeps sear
     if (request.url().includes('/api/entity-search/'))
       calls.push(request.url());
   });
-  const story = 'records-entity-search-device--device-address-book';
-  await openStory(page, story);
-  await waitForStoryPlay(page, story);
-  const search = page.getByRole('searchbox', { name: 'Search contacts' });
-  await search.fill('Monica');
-  await expect(
-    page.getByRole('button', { name: /Monica Geller/ })
-  ).toBeVisible();
-  const group = await openOptions(page);
-  const permission = group.getByRole('combobox', {
-    name: 'Device contacts access',
-  });
+  await openStory(page, 'records-entity-search-device--device-address-book');
+  const copy = workbenchLabels.en;
+  const search = page.getByRole('searchbox', { name: copy.search });
+  const monica = page.getByRole('button', { name: /Monica Geller/ });
+  const card = page.getByRole('dialog', { name: 'Monica Geller' });
+  await expect(page.getByText(copy.permissionHint)).toBeVisible();
+  await expect(search).toHaveValue('');
+  await expect(monica).toHaveCount(0);
+
+  const options = await openOptions(page);
+  const permission = options.getByRole('combobox', { name: copy.access });
+  const directory = options.getByRole('combobox', { name: copy.source });
+  await expect(permission).toHaveValue('prompt');
+  await permission.selectOption('full');
+  await page.keyboard.press('Escape');
+  for (const name of ['Rachel Green', 'Monica Geller', 'Joey Tribbiani']) {
+    await expect(
+      page.getByRole('button', { name: new RegExp(name) })
+    ).toBeVisible();
+  }
+  await search.fill('Geller');
+  await monica.click();
+  await expect(card.getByText('monica.geller@example.com')).toBeVisible();
+  await expect
+    .poll(() =>
+      card
+        .locator('img')
+        .evaluate((image: HTMLImageElement) => image.naturalWidth)
+    )
+    .toBeGreaterThan(0);
+  await card.getByRole('button', { name: copy.bookmark }).click();
+  await card.getByRole('button', { name: copy.close }).click();
+
+  await openOptions(page);
+  await permission.selectOption('rachel');
+  await directory.selectOption('saved');
+  await expect(options).toHaveCount(0);
+  await expect(page.getByText(copy.empty, { exact: true })).toBeVisible();
+  await expect(monica).toHaveCount(0);
+  await openOptions(page);
+  await permission.selectOption('rachel-monica');
+  await expect(monica).toBeVisible();
   await permission.selectOption('denied');
-  await expect(group).toBeVisible();
-  await expect(group.getByRole('button', { name: 'Break Glass' })).toHaveCount(
+  await expect(directory).toHaveValue('saved');
+  await expect(options.getByRole('button', { name: copy.start })).toHaveCount(
     0
   );
-  await expect(
-    page.getByRole('button', { name: 'Add local contact' })
-  ).toBeEnabled();
-  await expect(
-    page.getByText('No matching contacts', { exact: true })
-  ).toBeVisible();
+  await expect(page.getByRole('button', { name: copy.add })).toBeEnabled();
+  await expect(page.getByText(copy.deniedHint)).toBeVisible();
+  await expect(page.getByText(copy.empty, { exact: true })).toBeVisible();
+  await expect(monica).toHaveCount(0);
+
   await permission.selectOption('full');
   await page.keyboard.press('Escape');
   await expect(
-    page.getByRole('button', { name: 'More options' })
+    page.getByRole('button', { name: copy.moreOptions })
   ).toBeFocused();
-  await expect(search).toHaveValue('Monica');
-  await expect(
-    page.getByRole('button', { name: /Monica Geller/ })
-  ).toBeVisible();
+  await expect(search).toHaveValue('Geller');
+  await monica.click();
+  await expect(card.getByRole('button', { name: copy.forget })).toBeVisible();
   expect(calls).toEqual([]);
 });

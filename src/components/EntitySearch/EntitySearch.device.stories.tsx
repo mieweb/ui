@@ -1,15 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, userEvent, within } from 'storybook/test';
 import { directoryMockLoader, protectContactPreview } from './demo/browserMock';
 import { captureScenarioControl } from './demo/contactImport';
-import { checkOrdinaryReveal } from './stories/accessInteractions';
 import { DirectoryWorkbench } from './stories/DirectoryWorkbench';
-import { copyForLocale } from './stories/workbenchLabels';
-import { directoryToolbar } from './stories/toolbarInteractions';
-import {
-  checkProtectedDiscovery,
-  openContactCard,
-} from './stories/workbenchInteractions';
 import portraitCredits from './demo/portraits/README.md?url';
 
 const meta: Meta<typeof DirectoryWorkbench> = {
@@ -17,6 +9,13 @@ const meta: Meta<typeof DirectoryWorkbench> = {
   id: 'records-entity-search-device',
   title: 'Modules/Records/Device contacts',
   component: DirectoryWorkbench,
+  render: (args, context) => (
+    <DirectoryWorkbench
+      {...args}
+      key={args.scenario}
+      locale={String(context.globals.locale ?? 'en')}
+    />
+  ),
   args: { scenario: 'live' },
   argTypes: { scenario: captureScenarioControl },
   globals: { viewport: { value: 'mobile2', isRotated: false } },
@@ -41,7 +40,7 @@ Native address book permission dialogs and device contact writes need an applica
 
 ### Example
 
-Open **Search guide** in the running example for names to try, what each permission allows, and a link to the fictional directory. Save Monica in Device Address Book. Limit access to Rachel and open Saved. Grant access to Monica again and her bookmark resolves to the original contact. To try identifiers, choose **Add local contact → Enter manually → Add identifier**. Choose an existing numbering system or add one for an outside issuer. The new choice is available when you add another contact during the same story session.
+Open **Search guide** in the running example for names to try, what each permission allows, and a link to the fictional directory. Device Address Book starts with permission **Not requested**. In **More options**, grant **Full access**, then open Monica and choose **Save to list**. Limit access to Rachel and open **Saved**. Grant access to Monica again and her bookmark resolves to the original contact. To try identifiers, choose **Add local contact → Enter manually → Add identifier**. Choose an existing numbering system or add one for an outside issuer. The new choice is available when you add another contact during the same story session.
 
 ### Limitations
 
@@ -55,123 +54,34 @@ type Story = StoryObj<typeof DirectoryWorkbench>;
 export const ConnectedDevice: Story = {
   args: { host: 'connected', initialPermission: 'full' },
   loaders: [directoryMockLoader()],
-  render: (args, context) => (
-    <DirectoryWorkbench
-      {...args}
-      key={args.scenario}
-      locale={String(context.globals.locale ?? 'en')}
-    />
-  ),
-  play: async ({ canvasElement, globals }) => {
-    const copy = copyForLocale(globals.locale);
-    await expect(
-      within(canvasElement).getByRole('searchbox', { name: copy.search })
-    ).toBeVisible();
-  },
 };
 
 export const ProtectedLookup: Story = {
   ...ConnectedDevice,
-  play: async ({ canvasElement, globals }) => {
-    const copy = copyForLocale(globals.locale);
-    const toolbar = directoryToolbar(canvasElement, copy);
-    const canvas = within(canvasElement);
-    await canvas.findByRole('button', { name: /Rachel Green/ });
-    await checkOrdinaryReveal(canvasElement, globals.locale, 'results');
-    await checkProtectedDiscovery(canvasElement, globals.locale);
-    await toolbar.selectSource('all');
-    await userEvent.clear(canvas.getByRole('searchbox', { name: copy.search }));
+  args: { ...ConnectedDevice.args, initialQuery: 'Horner' },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Open the masked match to try Unmask. Search for Patel and choose Break Glass in More options to try discovery-only access.',
+      },
+    },
   },
 };
-export const PersonalContacts: Story = {
-  args: { host: 'personal' },
-  render: (args, context) => (
-    <DirectoryWorkbench
-      {...args}
-      key={args.scenario}
-      locale={String(context.globals.locale ?? 'en')}
-    />
-  ),
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await canvas.findByRole('button', { name: /Rachel Green/ });
-    await canvas.findByRole('button', { name: /Monica Geller/ });
-    await canvas.findByRole('button', { name: /Joey Tribbiani/ });
-  },
-};
-export const DeviceAddressBook: Story = {
-  args: { host: 'device' },
-  render: (args, context) => (
-    <DirectoryWorkbench
-      {...args}
-      key={args.scenario}
-      locale={String(context.globals.locale ?? 'en')}
-    />
-  ),
-  play: async ({ canvasElement, globals }) => {
-    const copy = copyForLocale(globals.locale);
-    const toolbar = directoryToolbar(canvasElement, copy);
-    const canvas = within(canvasElement);
-    await expect(
-      canvas.queryByRole('button', { name: /Monica Geller/ })
-    ).not.toBeInTheDocument();
-    await toolbar.setPermission('full');
-    const search = canvas.getByRole('searchbox', { name: copy.search });
-    await userEvent.type(search, 'Geller');
-    await userEvent.click(
-      await canvas.findByRole('button', { name: /Monica Geller/ })
-    );
-    const page = within(canvasElement.ownerDocument.body);
-    const dialog = within(
-      await page.findByRole('dialog', {
-        name: 'Monica Geller',
-      })
-    );
-    await userEvent.click(dialog.getByRole('button', { name: copy.bookmark }));
-    await userEvent.click(dialog.getByRole('button', { name: copy.close }));
-    await toolbar.setPermission('rachel');
-    await toolbar.selectSource('saved');
-    await expect(
-      canvas.queryByRole('button', { name: /Monica Geller/ })
-    ).not.toBeInTheDocument();
-    await toolbar.setPermission('rachel-monica');
-    await canvas.findByRole('button', { name: /Monica Geller/ });
-    await toolbar.setPermission('denied');
-    await toolbar.expectSource('saved');
-    await expect(search).toHaveValue('Geller');
-    await expect(canvas.getByText(copy.deniedHint)).toBeVisible();
-    await expect(canvas.getByText(copy.empty)).toBeVisible();
-    await expect(
-      canvas.queryByRole('button', { name: /Monica Geller/ })
-    ).not.toBeInTheDocument();
 
-    await toolbar.setPermission('full');
-    await userEvent.click(
-      await canvas.findByRole('button', { name: /Monica Geller/ })
-    );
-    const restored = within(
-      await page.findByRole('dialog', { name: 'Monica Geller' })
-    );
-    await expect(
-      restored.getByRole('button', { name: copy.forget })
-    ).toBeVisible();
-    await userEvent.click(restored.getByRole('button', { name: copy.close }));
-    await toolbar.selectSource('local', copy.phone);
-    await userEvent.clear(search);
-  },
-};
+export const PersonalContacts: Story = { args: { host: 'personal' } };
+
+export const DeviceAddressBook: Story = { args: { host: 'device' } };
 
 export const ContactCard: Story = {
   ...ConnectedDevice,
-  play: async ({ canvasElement, globals }) => {
-    const copy = copyForLocale(globals.locale);
-    const toolbar = directoryToolbar(canvasElement, copy);
-    await toolbar.setPermission('full');
-    await toolbar.selectSource('local', copy.phone);
-    await openContactCard(canvasElement, {
-      name: 'Monica Geller',
-      email: 'monica.geller@example.com',
-    });
+  args: { ...ConnectedDevice.args, initialQuery: 'Geller' },
+  parameters: {
+    docs: {
+      description: {
+        story: 'Choose Monica Geller to view her device contact card.',
+      },
+    },
   },
 };
 
