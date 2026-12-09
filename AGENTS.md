@@ -39,9 +39,9 @@
   Let Vite apply code edits through HMR and restart it for configuration changes.
 - Keep GitHub Actions workflows thin by calling scripts developers can run
   locally. Follow the [quality gates](CONTRIBUTING.md#quality-gates-must-pass-before-opening-a-pr)
-  and use `pnpm format:fix` to correct formatting. Before committing, show the
-  staged-change summary and proposed commit message and obtain the user’s
-  explicit approval to commit.
+  and use `pnpm format:fix` to correct formatting. Agents may commit in-scope changes, push a
+  feature branch, and open or update a pull request without separate approval.
+  Obtain the user's explicit approval before merging a pull request.
 
 ## Storybook links and screenshots in pull requests
 

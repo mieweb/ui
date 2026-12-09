@@ -1,0 +1,14 @@
+--- a/dist/manager/runtime.js
++++ b/dist/manager/runtime.js
+@@ -4242,9 +4242,9 @@
+   let { index, refs } = useStorybookState(), api = useStorybookApi(), currentStory = api.getCurrentStoryData();
+   if (!currentStory)
+     return "";
+-  let combinedIndex = combineIndexes(index, refs || {}), fullStoryName = currentStory.renderLabel?.(currentStory, api) || currentStory.name, node = combinedIndex[currentStory.id];
++  let combinedIndex = combineIndexes(index, refs || {}), fullStoryName = currentStory.name, node = combinedIndex[currentStory.id];
+   for (; node && "parent" in node && node.parent && combinedIndex[node.parent] && fullStoryName.length < 24; )
+-    node = combinedIndex[node.parent], fullStoryName = `${node.renderLabel?.(node, api) || node.name}/${fullStoryName}`;
++    node = combinedIndex[node.parent], fullStoryName = `${node.name}/${fullStoryName}`;
+   return fullStoryName;
+ }, MobileNavigation = ({
+   menu,
