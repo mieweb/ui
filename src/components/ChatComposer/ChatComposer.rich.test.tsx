@@ -27,12 +27,15 @@ const editor = vi.hoisted(() => ({
 
 vi.mock('../RichEditor/RichEditor', async () => {
   const React = await import('react');
+  const { Schema } = await import('prosemirror-model');
+  const { EditorState } = await import('prosemirror-state');
   const RichEditor = React.forwardRef<RichEditorHandle, RichEditorProps>(
     function RichEditor(props, ref) {
       editor.props = props as Record<string, unknown>;
       // Ready a tick after mount, as the real editor is after its setup;
       // until then `focus()` does nothing, as the real one does.
       const ready = React.useRef(false);
+      const inputRef = React.useRef<HTMLDivElement>(null);
       const onReady = React.useRef(props.onReady);
       onReady.current = props.onReady;
       React.useEffect(() => {
@@ -40,7 +43,19 @@ vi.mock('../RichEditor/RichEditor', async () => {
         void Promise.resolve().then(() => {
           if (!live) return;
           ready.current = true;
-          onReady.current?.(null as never);
+          const schema = new Schema({
+            nodes: {
+              doc: { content: 'paragraph+' },
+              paragraph: { content: 'text*', group: 'block' },
+              text: { group: 'inline' },
+            },
+          });
+          onReady.current?.({
+            view: {
+              dom: inputRef.current,
+              state: EditorState.create({ schema }),
+            },
+          } as never);
         });
         return () => {
           live = false;
@@ -59,7 +74,9 @@ vi.mock('../RichEditor/RichEditor', async () => {
           if (ready.current) editor.focus();
         },
       }));
-      return <div role="textbox" aria-label={props['aria-label']} />;
+      return (
+        <div ref={inputRef} role="textbox" aria-label={props['aria-label']} />
+      );
     }
   );
   return { RichEditor };

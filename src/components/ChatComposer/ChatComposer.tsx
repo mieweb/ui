@@ -1,5 +1,7 @@
 import * as React from 'react';
 import { flushSync } from 'react-dom';
+import type { CoreEditor } from '@kerebron/editor';
+import { TextSelection } from 'prosemirror-state';
 import { Pin, Type } from 'lucide-react';
 import { Button } from '../Button';
 import { ButtonGroup } from '../ButtonGroup';
@@ -244,7 +246,8 @@ export interface ChatComposerProps {
    * When the Enter key sends. `'desktop'` sends on Enter only on devices
    * with a fine pointer; on touch devices Return inserts a newline and the
    * send button sends (claude.ai / chatgpt.com parity). Shift+Enter always
-   * inserts a newline, and Enter never sends mid IME composition.
+   * inserts a newline (a plain paragraph in rich mode), and Enter never
+   * sends mid IME composition or while editing a rich list item.
    * @default 'desktop'
    */
   submitOnEnter?: 'desktop' | 'always' | 'never';
@@ -687,6 +690,7 @@ export const ChatComposer = React.forwardRef<
   ref
 ) {
   const richEditorRef = React.useRef<RichEditorHandle | null>(null);
+  const richCoreRef = React.useRef<CoreEditor | null>(null);
   const editorDefault = React.useContext(ChatComposerEditorDefault);
   const rich = (editor ?? editorDefault) === 'rich';
   // A focus asked for before the lazy rich editor is ready, replayed from its
@@ -699,7 +703,8 @@ export const ChatComposer = React.forwardRef<
   React.useEffect(() => {
     if (!rich) richReadyRef.current = false;
   }, [rich]);
-  const handleRichReady = React.useCallback(() => {
+  const handleRichReady = React.useCallback((core: CoreEditor) => {
+    richCoreRef.current = core;
     richReadyRef.current = true;
     if (!pendingRichFocusRef.current) return;
     pendingRichFocusRef.current = false;
@@ -1674,18 +1679,62 @@ export const ChatComposer = React.forwardRef<
                 maxHeight:
                   typeof maxHeight === 'number' ? `${maxHeight}px` : maxHeight,
               }}
-              // Enter sends (Shift+Enter is a new line), before the editor
-              // splits the paragraph — unless the reference list is open, in
-              // which case Enter picks (the editor then carries aria-controls).
+              // Lists keep native Enter behavior. Shift+Enter exits the current
+              // formatted block into a plain paragraph; ordinary Enter sends.
               onKeyDownCapture={(event) => {
                 if (
                   event.key !== 'Enter' ||
-                  event.shiftKey ||
-                  !sendsOnEnter ||
                   event.nativeEvent.isComposing ||
                   (event.target as HTMLElement).hasAttribute?.('aria-controls')
                 )
                   return;
+                const core = richCoreRef.current;
+                if (!core || core.view.dom !== event.target) return;
+                const view = core.view;
+                const { $from } = view.state.selection;
+                if (event.shiftKey) {
+                  if (
+                    disabled ||
+                    event.ctrlKey ||
+                    event.metaKey ||
+                    event.altKey
+                  )
+                    return;
+                  const paragraph = view.state.schema.nodes.paragraph;
+                  if (!paragraph || !$from.depth || !$from.parent.isTextblock)
+                    return;
+                  const tr = view.state.tr;
+                  tr.deleteSelection().split(tr.selection.from, 1, [
+                    { type: paragraph },
+                  ]);
+                  if (tr.selection.$from.depth > 1) {
+                    const range = tr.selection.$from.blockRange();
+                    if (range) tr.lift(range, 0);
+                  }
+                  // Kerebron's pairing plugin reads step ranges against the
+                  // original document. Combine split/lift into one replacement
+                  // so ranges from intermediate documents cannot exceed it.
+                  const original = view.state.doc;
+                  const start = original.content.findDiffStart(tr.doc.content);
+                  const end = original.content.findDiffEnd(tr.doc.content);
+                  if (start == null || !end) return;
+                  const combined = view.state.tr.replace(
+                    start,
+                    Math.max(start, end.a),
+                    tr.doc.slice(start, Math.max(start, end.b))
+                  );
+                  combined.setSelection(
+                    TextSelection.create(combined.doc, tr.selection.from)
+                  );
+                  view.dispatch(combined.setStoredMarks([]).scrollIntoView());
+                  event.preventDefault();
+                  event.stopPropagation();
+                  return;
+                }
+                for (let depth = $from.depth; depth > 0; depth--) {
+                  if ($from.node(depth).type.name === 'list_item') return;
+                }
+                if (!sendsOnEnter) return;
                 event.preventDefault();
                 event.stopPropagation();
                 handleSend();

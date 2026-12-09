@@ -161,7 +161,7 @@ SuperChat gets the default menu without configuration. To customize it, pass \`c
 
 In this Storybook, composers that do not set \`editor\` (including the ones inside SuperChat and MessageThread) show the rich input; use the **Chat composer input** toolbar control to compare with the textarea. The package default is still \`'plain'\`. Stories that demonstrate textarea-only behavior (\`mentionOptions\`, plain-text \`triggers\`, the mobile keyboard shell) stay on the textarea.
 
-Choose the **rich composer** for a chat message that is sent and cleared — Enter sends, the formatting toolbar stays hidden until the writer picks **Show formatting toolbar** from \`+\`, and attachments, send options and the selector rows still apply. Choose **RichEditor** itself for a document that is written and saved — a toolbar always in view, tables, live collaboration.
+Choose the **rich composer** for a chat message that is sent and cleared: Enter sends outside list items, and the formatting toolbar stays hidden until the writer picks **Show formatting toolbar** from \`+\`. Enter continues a populated bullet or numbered item; Enter on an empty item exits the list without sending, then another Enter sends according to \`submitOnEnter\`. Shift+Enter starts a plain paragraph outside headings and lists, clearing inline formatting without sending. Attachments, send options and the selector rows still apply. Choose **RichEditor** itself for a document that is written and saved: a toolbar always in view, tables, live collaboration. Its Shift+Enter remains a hard line break within the current formatting.
 
 ### Use it when
 
@@ -513,7 +513,7 @@ export const RichReferences: Story = {
     docs: {
       description: {
         story:
-          'Experimental. `editor="rich"` loads a compact RichEditor (Kerebron) on first use; `triggers` (`@` people, `#` tickets) insert references as atomic chips. Enter sends unless the list is open (then it picks); Shift+Enter is a new line. `onSend` receives the Markdown in `content` and the references in `references`. Not yet in rich mode: `mentionOptions` and paste-to-attach.',
+          'Experimental. `editor="rich"` loads a compact RichEditor (Kerebron) on first use; `triggers` (`@` people, `#` tickets) insert references as atomic chips. Enter selects an open reference suggestion, continues a nonempty bullet or numbered list item, or exits an empty item without sending. Enter in a normal paragraph sends according to `submitOnEnter`. Shift+Enter starts a plain paragraph outside headings and lists, clearing inline formatting without sending. `onSend` receives the Markdown in `content` and the references in `references`. Not yet in rich mode: `mentionOptions` and paste-to-attach.',
       },
     },
   },
