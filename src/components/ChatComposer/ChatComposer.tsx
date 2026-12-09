@@ -9,6 +9,7 @@ import { cn } from '../../utils/cn';
 import { useMessages } from '../../utils/messages';
 import { Dropdown, DropdownItem, DropdownSeparator } from '../Dropdown';
 import { CaptureRibbon } from '../RichMediaCaptureEditor/CaptureRibbon';
+import { AnnotateImageDialog } from '../RichMediaCaptureEditor/AnnotateImageDialog';
 import {
   useComposerCapture,
   type ChatComposerCaptureRibbonOptions,
@@ -725,6 +726,10 @@ export const ChatComposer = React.forwardRef<
     discard: discardAttachment,
   });
   const attachments = uploads.items;
+  const [editingImage, setEditingImage] = React.useState<string | null>(null);
+  const editingAttachment = attachments.find(
+    (item) => item.id === editingImage
+  );
   const labels = React.useMemo(
     () => ({ ...DEFAULT_UPLOAD_LABELS, ...uploadLabels }),
     [uploadLabels]
@@ -732,6 +737,21 @@ export const ChatComposer = React.forwardRef<
   // A send waiting for its files to finish uploading.
   const [awaitingUploads, setAwaitingUploads] = React.useState(false);
   const showSending = isSending || awaitingUploads;
+  const imageEditGuard = React.useRef({ id: editingImage, blocked: false });
+  imageEditGuard.current = {
+    id: editingImage,
+    blocked: disabled || readOnly || showSending || isStreaming,
+  };
+  React.useEffect(() => {
+    if (
+      !editingAttachment ||
+      disabled ||
+      readOnly ||
+      showSending ||
+      isStreaming
+    )
+      setEditingImage(null);
+  }, [editingAttachment, disabled, readOnly, showSending, isStreaming]);
 
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const fileCaptureGuard = React.useRef<(() => boolean) | null>(null);
@@ -857,6 +877,7 @@ export const ChatComposer = React.forwardRef<
     onSend !== undefined &&
     !disabled &&
     !readOnly &&
+    !editingAttachment &&
     !isSending &&
     !isStreaming;
   /** Whether `text` (with `staged` attachments) is a sendable message. */
@@ -1578,6 +1599,17 @@ export const ChatComposer = React.forwardRef<
                     : undefined
                 }
                 disabled={disabled}
+                onEdit={
+                  attachment.type === 'image' &&
+                  !disabled &&
+                  !readOnly &&
+                  !showSending &&
+                  !isStreaming
+                    ? () => setEditingImage(attachment.id)
+                    : undefined
+                }
+                editLabel={m('Edit image {name}', { name })}
+                resizable={attachment.type === 'image'}
                 progressLabel={labels.uploading(name)}
                 processingLabel={labels.processing}
                 retryLabel={labels.retry}
@@ -2154,6 +2186,41 @@ export const ChatComposer = React.forwardRef<
         card
       )}
       {selectorsRow}
+      {editingAttachment?.previewUrl &&
+        !disabled &&
+        !readOnly &&
+        !isSending &&
+        !isStreaming && (
+          <AnnotateImageDialog
+            src={editingAttachment.previewUrl}
+            onClose={() => {
+              setEditingImage(null);
+              focusInput();
+            }}
+            onSave={(file) => {
+              if (
+                imageEditGuard.current.blocked ||
+                imageEditGuard.current.id !== editingAttachment.id
+              )
+                return;
+              // Validate before replacing so a rejected PNG leaves the original intact.
+              const replacement = new File(
+                [file],
+                `${editingAttachment.file.name.replace(/\.[^.]+$/, '')}.png`,
+                { type: 'image/png' }
+              );
+              if (!acceptsFile(replacement))
+                throw new Error('Image validation failed');
+              if (
+                !uploads
+                  .current()
+                  .some((item) => item.id === editingAttachment.id)
+              )
+                return;
+              uploads.replace(editingAttachment.id, replacement);
+            }}
+          />
+        )}
       {capture.inputs}
       {captureEnabled && allowAttachments && (
         <div

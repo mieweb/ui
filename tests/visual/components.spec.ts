@@ -829,6 +829,84 @@ test.describe('Visual Regression Tests - Core Components', () => {
     await expect(input).toHaveValue('Keep this capture draft');
   });
 
+  for (const editor of ['plain', 'rich']) {
+    test(`ChatComposer - Annotates staged images with ${editor} input`, async ({
+      page,
+    }) => {
+      await gotoStory(page, 'chat-chatcomposer--capture-docked', {
+        globals: `composerEditor:${editor}`,
+      });
+      const data = await page.evaluate(() => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 160;
+        canvas.height = 100;
+        const ctx = canvas.getContext('2d')!;
+        ctx.fillStyle = 'white';
+        ctx.fillRect(0, 0, 160, 100);
+        return canvas.toDataURL();
+      });
+      const picker = page.locator('input[type="file"]').first();
+      await picker.setInputFiles({
+        name: 'screenshot.png',
+        mimeType: 'image/png',
+        buffer: Buffer.from(data.split(',')[1], 'base64'),
+      });
+      const preview = page.locator('[data-slot="attachment-preview"]');
+      const handle = preview.getByRole('button', {
+        name: 'Resize image preview screenshot.png (bottom-end)',
+      });
+      const before = (await preview.boundingBox())!;
+      const corner = (await handle.boundingBox())!;
+      await page.mouse.move(
+        corner.x + corner.width / 2,
+        corner.y + corner.height / 2
+      );
+      await page.mouse.down();
+      await page.mouse.move(
+        corner.x + corner.width / 2 - 48,
+        corner.y + corner.height / 2 - 30,
+        { steps: 6 }
+      );
+      await page.mouse.up();
+      await expect
+        .poll(async () => (await preview.boundingBox())!.width)
+        .toBeLessThan(before.width - 30);
+      const resized = (await preview.boundingBox())!;
+      expect(resized.width / resized.height).toBeCloseTo(1.6, 1);
+      await handle.focus();
+      await page.keyboard.press('End');
+      await page.keyboard.press('Home');
+      await expect(preview).toHaveCSS('width', '64px');
+      const original = await preview.locator('img').getAttribute('src');
+      await page
+        .getByRole('button', { name: 'Edit image screenshot.png', exact: true })
+        .click();
+      await expect(
+        page.getByRole('button', { name: 'Send message', exact: true })
+      ).toBeDisabled();
+      const canvas = page.locator('[data-slot="annotate-canvas"]');
+      await expect(canvas).toBeVisible();
+      const box = (await canvas.boundingBox())!;
+      await page.mouse.move(box.x + 20, box.y + 20);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 80, box.y + 50, { steps: 6 });
+      await page.mouse.up();
+      await page.getByRole('button', { name: 'Save annotation' }).click();
+      await expect(canvas).toBeHidden();
+      await expect(preview).toHaveCount(1);
+      await expect(preview.locator('img')).not.toHaveAttribute(
+        'src',
+        original!
+      );
+      const edited = await preview.locator('img').getAttribute('src');
+      await page
+        .getByRole('button', { name: 'Edit image screenshot.png', exact: true })
+        .click();
+      await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+      await expect(preview.locator('img')).toHaveAttribute('src', edited!);
+    });
+  }
+
   test('ChatComposer - With leading slot', async ({ page }) => {
     await gotoStory(page, 'chat-chatcomposer--with-leading-slot');
     const leading = page.locator("[data-slot='chat-composer-leading-slot']");

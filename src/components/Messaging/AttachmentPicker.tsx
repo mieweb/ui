@@ -1,4 +1,6 @@
 import * as React from 'react';
+import { Pencil } from 'lucide-react';
+import { useMessages } from '../../utils/messages';
 import { cn } from '../../utils/cn';
 import type { AttachmentType, AttachmentState } from './types';
 import { formatFileSize } from '../../utils/fileSize';
@@ -98,6 +100,12 @@ export interface AttachmentPreviewItemProps {
   onRemove: () => void;
   /** Called when retry is clicked */
   onRetry?: () => void;
+  /** Opens image annotation when supplied. */
+  onEdit?: () => void;
+  /** Accessible image-edit action name. */
+  editLabel?: string;
+  /** Allows resizing the image preview without modifying its file. */
+  resizable?: boolean;
   /** Disables the remove/retry actions. */
   disabled?: boolean;
   /** Accessible name of the progress bar while uploading. @default `Uploading ${file.name}` */
@@ -118,6 +126,9 @@ function AttachmentPreviewItem({
   attachment,
   onRemove,
   onRetry,
+  onEdit,
+  editLabel,
+  resizable = false,
   disabled = false,
   progressLabel,
   processingLabel,
@@ -132,12 +143,31 @@ function AttachmentPreviewItem({
   const isVideo = type === 'video';
   const isUploading = state === 'uploading';
   const isFailed = state === 'failed';
+  const m = useMessages();
+  const frameRef = React.useRef<HTMLDivElement>(null);
+  const [imageRatio, setImageRatio] = React.useState(1);
+  const [previewWidth, setPreviewWidth] = React.useState(160);
+  const resizeDrag = React.useRef<{
+    x: number;
+    width: number;
+    rtl: boolean;
+    start: boolean;
+  } | null>(null);
+  const canResize = resizable && isImage && !!previewUrl;
+  const resizePreview = (width: number) => {
+    const available = frameRef.current?.parentElement?.clientWidth ?? 160;
+    setPreviewWidth(
+      Math.max(Math.min(64, available), Math.min(width, available))
+    );
+  };
 
   return (
     // The remove button sits over the corner, outside the clipped frame.
     <div
       data-slot="attachment-preview"
-      className={cn('group relative', className)}
+      ref={frameRef}
+      className={cn('group relative', canResize && 'max-w-full', className)}
+      style={canResize ? { width: previewWidth } : undefined}
     >
       <div
         className={cn(
@@ -149,7 +179,10 @@ function AttachmentPreviewItem({
       >
         {/* Image/Video preview */}
         {(isImage || isVideo) && previewUrl ? (
-          <div className="relative h-20 w-20">
+          <div
+            className={cn('relative', canResize ? 'w-full' : 'h-20 w-20')}
+            style={canResize ? { aspectRatio: imageRatio } : undefined}
+          >
             {isVideo ? (
               <video
                 src={previewUrl}
@@ -166,6 +199,11 @@ function AttachmentPreviewItem({
               <img
                 src={previewUrl}
                 alt={file.name}
+                onLoad={(event) => {
+                  const image = event.currentTarget;
+                  if (image.naturalWidth && image.naturalHeight)
+                    setImageRatio(image.naturalWidth / image.naturalHeight);
+                }}
                 className={cn(
                   'h-full w-full object-cover',
                   (isUploading || isFailed) && 'opacity-50'
@@ -300,13 +338,131 @@ function AttachmentPreviewItem({
         </div>
       </div>
 
+      {isImage && previewUrl && onEdit && (
+        <button
+          type="button"
+          onClick={onEdit}
+          disabled={disabled}
+          aria-label={editLabel ?? `Edit ${file.name}`}
+          className={cn(
+            'absolute end-1 top-1 flex h-7 w-7 items-center justify-center rounded-lg border shadow-sm',
+            'border-neutral-200 bg-white/90 text-neutral-700 hover:bg-white',
+            'dark:border-neutral-600 dark:bg-neutral-800/90 dark:text-neutral-200 dark:hover:bg-neutral-800',
+            'focus-visible:ring-primary-500 focus-visible:ring-2 focus-visible:outline-none'
+          )}
+        >
+          <Pencil aria-hidden="true" className="h-4 w-4" />
+        </button>
+      )}
+
+      {canResize &&
+        (['top-start', 'top-end', 'bottom-start', 'bottom-end'] as const).map(
+          (corner) => (
+            <button
+              key={corner}
+              type="button"
+              data-slot="attachment-resize-handle"
+              aria-label={m('Resize image preview {name} ({corner})', {
+                name: file.name,
+                corner: m(corner),
+              })}
+              title={m(
+                'Drag to resize, or use arrow keys. Home sets the smallest size and End fits the available width.'
+              )}
+              disabled={disabled}
+              className="focus-visible:ring-primary-500 absolute z-10 flex h-5 w-5 touch-none items-center justify-center focus-visible:ring-2 focus-visible:outline-none"
+              style={{
+                [corner.startsWith('top') ? 'top' : 'bottom']: -10,
+                [corner.endsWith('start')
+                  ? 'insetInlineStart'
+                  : 'insetInlineEnd']: -10,
+                cursor:
+                  corner === 'top-start' || corner === 'bottom-end'
+                    ? 'nwse-resize'
+                    : 'nesw-resize',
+              }}
+              onPointerDown={(event) => {
+                if (event.button !== 0) return;
+                event.preventDefault();
+                event.stopPropagation();
+                event.currentTarget.focus();
+                event.currentTarget.setPointerCapture(event.pointerId);
+                resizeDrag.current = {
+                  x: event.clientX,
+                  width:
+                    frameRef.current?.getBoundingClientRect().width ??
+                    previewWidth,
+                  rtl:
+                    getComputedStyle(event.currentTarget).direction === 'rtl',
+                  start: corner.endsWith('start'),
+                };
+              }}
+              onPointerMove={(event) => {
+                const drag = resizeDrag.current;
+                if (!drag || disabled) return;
+                resizePreview(
+                  drag.width +
+                    (event.clientX - drag.x) *
+                      (drag.rtl ? -1 : 1) *
+                      (drag.start ? -1 : 1)
+                );
+              }}
+              onPointerUp={() => {
+                resizeDrag.current = null;
+              }}
+              onPointerCancel={() => {
+                resizeDrag.current = null;
+              }}
+              onLostPointerCapture={() => {
+                resizeDrag.current = null;
+              }}
+              onKeyDown={(event) => {
+                const rtl =
+                  getComputedStyle(event.currentTarget).direction === 'rtl';
+                const grow = rtl ? 'ArrowLeft' : 'ArrowRight';
+                const shrink = rtl ? 'ArrowRight' : 'ArrowLeft';
+                if (
+                  ![
+                    grow,
+                    shrink,
+                    'ArrowUp',
+                    'ArrowDown',
+                    'Home',
+                    'End',
+                  ].includes(event.key)
+                )
+                  return;
+                event.preventDefault();
+                event.stopPropagation();
+                resizePreview(
+                  event.key === 'Home'
+                    ? 64
+                    : event.key === 'End'
+                      ? Infinity
+                      : previewWidth +
+                        ([grow, 'ArrowDown'].includes(event.key) ? 16 : -16)
+                );
+              }}
+            >
+              <span
+                aria-hidden="true"
+                className="bg-primary-500 h-2 w-2 rounded-full border border-white"
+              />
+            </button>
+          )
+        )}
+
       {/* Remove button */}
       <button
         type="button"
         onClick={onRemove}
         disabled={disabled}
+        style={canResize ? { insetInlineStart: '50%', top: -10 } : undefined}
         className={cn(
-          'absolute -end-1.5 -top-1.5 z-10',
+          'absolute z-10',
+          canResize ? '-top-3' : '-top-1.5',
+          !canResize &&
+            (isImage && previewUrl && onEdit ? '-start-1.5' : '-end-1.5'),
           'rounded-full p-1',
           'bg-neutral-900 text-white',
           // Shown on hover or focus, and always where there's no hover (touch).

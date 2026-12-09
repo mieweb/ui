@@ -132,6 +132,10 @@ Host integration escape hatches: \`textareaProps\` spreads extra props onto the 
 
 ### Capture attachments
 
+Drag a staged image's corner handle to resize its draft preview while preserving its aspect ratio. Arrow keys resize in steps; Home selects the minimum and End fits the available width. This is preview-only: the original file and sent attachment layout do not change.
+
+Staged images have an **Edit image** pencil action that opens the shared annotation dialog, regardless of whether the message input is plain or rich. Save flattens annotations to PNG and replaces the attachment in place; an existing upload is cancelled/discarded and the edited image uploads normally. Cancel keeps the original. Edited PNGs must still satisfy the host's file-type and size rules. This edits draft attachments, not images in messages already sent. For images embedded at a document caret, use [RichMediaCaptureEditor](?path=/docs/editors-richmediacaptureeditor--docs).
+
 The docked ribbon stays on one row. When its available width cannot fit all actions, **Capture image** and **Attach files** stay inline and the remaining actions move into **More capture actions**. Active recording controls stay inline until stopped, and the undock button remains visible. This responds to the ribbon's width, including narrow desktop panels, rather than a device breakpoint.
 
 The \`+\` menu offers all supported capture actions by default, including in surfaces that embed ChatComposer. Users can choose **Dock capture ribbon** to move them into the card above the input, or undock them back into the menu. Pass \`captureRibbon={{ defaultMode: 'docked' }}\` to start docked, or \`captureRibbon={false}\` to keep **Attach files** and host menu items without built-in capture or docking. Use \`actions\` to choose a subset: \`record-audio\`, \`record-screen\`, \`image\`, \`screenshot\`, \`file\`, and \`document\`. Omitting \`file\` from the subset hides the regular file picker in both placements; paste and drop still follow \`allowAttachments\`.
