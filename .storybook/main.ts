@@ -328,6 +328,8 @@ function locoDevProxyPlugin(): Plugin {
 }
 
 const config: StorybookConfig = {
+  managerHead: (head) =>
+    head + `<meta name="storybook-built-at" content="${new Date().toISOString()}" />`,
   stories: [
     '../src/**/*.mdx',
     '../src/**/*.stories.@(js|jsx|mjs|ts|tsx)',

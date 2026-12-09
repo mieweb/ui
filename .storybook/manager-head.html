@@ -41,6 +41,16 @@
     #storybook-mobile-menu [data-radix-scroll-area-viewport] {
       padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
     }
+    mieweb-build-age {
+      flex: none;
+      margin-inline: auto 6px;
+      white-space: nowrap;
+      font-size: 11px;
+    }
+    button[aria-controls='storybook-mobile-menu'] {
+      min-width: 0;
+      overflow: hidden;
+    }
     /* Mobile bottom bar (Sidebar / Canvas / Addons controls). */
     section:has(button[aria-controls='storybook-mobile-menu']) {
       padding-bottom: env(safe-area-inset-bottom, 0px);

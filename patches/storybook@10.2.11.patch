@@ -12,3 +12,11 @@
    return fullStoryName;
  }, MobileNavigation = ({
    menu,
+@@ -4284,6 +4284,6 @@
+     },
+     react_default.createElement(MenuIcon, null),
+     react_default.createElement(Text, null, fullStoryName)
+-  ), react_default.createElement("span", { className: "sb-sr-only", "aria-current": "page" }, fullStoryName), showPanel && react_default.createElement(
++  ), react_default.createElement("mieweb-build-age"), react_default.createElement("span", { className: "sb-sr-only", "aria-current": "page" }, fullStoryName), showPanel && react_default.createElement(
+     BottomBarButton,
+     {
