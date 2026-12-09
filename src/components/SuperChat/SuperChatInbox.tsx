@@ -472,7 +472,7 @@ export function SuperChatInbox({
         <section
           data-slot="superchat"
           className={cn(
-            'min-w-0 flex-1 items-center justify-center text-sm text-neutral-400',
+            'min-w-0 flex-1 items-center justify-center text-sm text-neutral-500 dark:text-neutral-400',
             showSidebar && mobileView === 'list' ? 'hidden sm:flex' : 'flex'
           )}
         >
