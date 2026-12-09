@@ -1,3 +1,13 @@
+import {
+  canonicalContactSystem,
+  contactAuthorityIds,
+  contactIdentifierSystemMatches,
+  isContactIdentifierValue,
+  normalizeContactAuthorityShortName,
+  splitContactIdentifierQuery,
+  type ContactIdentifierAuthority,
+} from './contactAuthority';
+
 export type ScanMode = 'businessCard' | 'qr' | 'driversLicense';
 export type ContactScanCapability =
   | 'available'
@@ -20,7 +30,10 @@ export type ContactMethodField = 'phones' | 'emails' | 'urls';
 /** HL7 Table 0203 identifies the kind of number (e.g. MR, EI or DL). */
 export const CONTACT_IDENTIFIER_TYPE_SYSTEM =
   'http://terminology.hl7.org/CodeSystem/v2-0203';
-export const MAX_CONTACT_IDENTIFIER_VALUE_LENGTH = 256;
+export {
+  isContactIdentifierValue,
+  MAX_CONTACT_IDENTIFIER_VALUE_LENGTH,
+} from './contactAuthority';
 
 interface ContactIdentifierCoding {
   system: string;
@@ -37,6 +50,8 @@ export interface ContactIdentifier {
     coding: readonly ContactIdentifierCoding[];
     text?: string;
   };
+  /** Directory metadata for display and qualified lookup alongside the FHIR fields. */
+  authority?: ContactIdentifierAuthority;
   /** The issuing organization may be known by name alone. */
   assigner?: { reference?: string; display?: string };
 }
@@ -50,7 +65,11 @@ export interface ContactIdentifierOption extends Omit<
 }
 
 export interface ContactIdentifierOptionRequest {
+  /** Long name of the issuing authority. */
   issuer: string;
+  shortName?: string;
+  /** A registry-supplied OID for the numbering system, in dotted-decimal form. */
+  oid?: string;
   type: ContactIdentifier['type'];
 }
 
@@ -141,16 +160,6 @@ function cleanText(input: unknown, limit: number): string | undefined {
   );
 }
 
-/** Identifier values are opaque strings; retain punctuation, spacing and leading zeros. */
-export function isContactIdentifierValue(input: unknown): input is string {
-  return (
-    typeof input === 'string' &&
-    input.length <= MAX_CONTACT_IDENTIFIER_VALUE_LENGTH &&
-    input.trim().length > 0 &&
-    !/[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(input)
-  );
-}
-
 function isAbsoluteUri(input: unknown): input is string {
   if (
     typeof input !== 'string' ||
@@ -166,6 +175,18 @@ function isAbsoluteUri(input: unknown): input is string {
   }
 }
 
+function readContactAuthority(
+  input: unknown,
+  system: string
+): ContactIdentifierAuthority | undefined {
+  if (!isRecord(input)) return;
+  const shortName = normalizeContactAuthorityShortName(input.shortName);
+  const longName = cleanText(input.longName, 200);
+  if (!shortName || !longName) return;
+  const ids = contactAuthorityIds(system, input);
+  if (ids?.uuid || ids?.oid) return { longName, shortName, ...ids };
+}
+
 function identifierSystem(
   input: Record<string, unknown>
 ): Omit<ContactIdentifier, 'value'> | undefined {
@@ -175,6 +196,8 @@ function identifierSystem(
     !Array.isArray(input.type.coding)
   )
     return;
+  const canonical = canonicalContactSystem(input.system);
+  if (!canonical) return;
   const coding: ContactIdentifierCoding[] = [];
   for (const item of input.type.coding) {
     if (
@@ -197,6 +220,8 @@ function identifierSystem(
     system: input.system,
     type: { coding, ...(text && { text }) },
   };
+  const authority = readContactAuthority(input.authority, canonical);
+  if (authority) system.authority = authority;
   if (isRecord(input.assigner)) {
     const reference = cleanText(input.assigner.reference, 2048);
     const display = cleanText(input.assigner.display, 200);
@@ -216,17 +241,21 @@ export function normalizeContactIdentifierOption(
   // The picker title may combine an issuer name with a type display.
   const label = cleanText(input.label, 512);
   const system = identifierSystem(input);
-  if (label && system) return { ...system, label };
+  if (label && system && (input.authority === undefined || system.authority))
+    return { ...system, label };
 }
 
 export function findContactIdentifierOption(
   options: readonly ContactIdentifierOption[],
-  identifier: Pick<ContactIdentifier, 'system' | 'type' | 'assigner'>
+  identifier: Pick<
+    ContactIdentifier,
+    'system' | 'type' | 'assigner' | 'authority'
+  >
 ) {
   const issuer = identifier.assigner;
   const matches = options.filter(
     (option) =>
-      option.system === identifier.system &&
+      contactIdentifierSystemMatches(option, identifier) &&
       option.type.coding.some((candidate) =>
         identifier.type.coding.some(
           (coding) =>
@@ -237,16 +266,16 @@ export function findContactIdentifierOption(
   // One registry may serve several issuing organizations. Prefer a stable
   // reference, then the display name supplied by a text-only issuer.
   if (!issuer) {
-    return (
-      matches.find((option) => !option.assigner) ??
-      (matches.length === 1 ? matches[0] : undefined)
-    );
+    if (matches.length === 1) return matches[0];
+    const unassigned = matches.filter((option) => !option.assigner);
+    return unassigned.length === 1 ? unassigned[0] : undefined;
   }
   if (issuer.reference) {
-    const referenced = matches.find(
+    const referenced = matches.filter(
       (option) => option.assigner?.reference === issuer.reference
     );
-    if (referenced) return referenced;
+    if (referenced.length)
+      return referenced.length === 1 ? referenced[0] : undefined;
   }
   if (issuer.display) {
     const named = matches.filter(
@@ -255,7 +284,63 @@ export function findContactIdentifierOption(
         option.assigner?.display === issuer.display
     );
     if (named.length === 1) return named[0];
+    // Hosts can localize the authority name used as assigner.display. A unique
+    // registry match with the same authority code survives that label change.
+    if (
+      matches.length === 1 &&
+      issuer.display === identifier.authority?.longName
+    ) {
+      const candidate = matches[0];
+      if (
+        candidate.authority &&
+        !(issuer.reference && candidate.assigner?.reference) &&
+        candidate.assigner?.display === candidate.authority.longName &&
+        candidate.authority.shortName.toLowerCase() ===
+          identifier.authority.shortName.toLowerCase()
+      )
+        return candidate;
+    }
   }
+}
+
+/**
+ * Resolve a qualified query within one source's registry before filtering its readable records.
+ * Ordinary queries return undefined. Conflicting registrations for a prefix match no records.
+ */
+export function createContactIdentifierLookup(
+  query: string,
+  catalog: readonly ContactIdentifierOption[]
+): ((identifiers?: readonly ContactIdentifier[]) => boolean) | undefined {
+  const parts = splitContactIdentifierQuery(query);
+  if (!parts) return;
+  const prefix = parts.shortName.toLowerCase();
+  const candidates = catalog.filter(
+    (option) =>
+      normalizeContactAuthorityShortName(
+        option.authority?.shortName
+      )?.toLowerCase() === prefix
+  );
+  if (!candidates.length) return;
+  const systems: ContactIdentifierOption[] = [];
+  for (const candidate of candidates) {
+    const option = normalizeContactIdentifierOption(candidate);
+    if (
+      !option ||
+      systems.some(
+        (other) =>
+          !contactIdentifierSystemMatches(option, other) &&
+          !contactIdentifierSystemMatches(other, option)
+      )
+    )
+      return () => false;
+    systems.push(option);
+  }
+  return (identifiers) =>
+    identifiers?.some(
+      (identifier) =>
+        identifier.value === parts.value &&
+        !!findContactIdentifierOption(systems, identifier)
+    ) ?? false;
 }
 
 export function contactIdentifierTypeLabel(type: ContactIdentifier['type']) {
@@ -264,10 +349,15 @@ export function contactIdentifierTypeLabel(type: ContactIdentifier['type']) {
 
 /** Supplies a readable fallback for an identifier outside the current picker. */
 export function formatContactIdentifierLabel(
-  identifier: Pick<ContactIdentifier, 'system' | 'type' | 'assigner'>
+  identifier: Pick<
+    ContactIdentifier,
+    'system' | 'type' | 'assigner' | 'authority'
+  >
 ) {
   return [
-    identifier.assigner?.display || identifier.system,
+    identifier.authority?.longName ||
+      identifier.assigner?.display ||
+      identifier.system,
     contactIdentifierTypeLabel(identifier.type),
   ]
     .filter(Boolean)

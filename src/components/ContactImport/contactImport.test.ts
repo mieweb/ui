@@ -7,7 +7,14 @@ import {
   MAX_CONTACT_ENTRIES,
   MAX_CONTACT_IDENTIFIER_VALUE_LENGTH,
   findContactIdentifierOption,
+  createContactIdentifierLookup,
   formatContactIdentifierLabel,
+  formatContactIdentifierValue,
+  matchesContactIdentifierQuery,
+  normalizeContactAuthorityOid,
+  normalizeContactAuthorityShortName,
+  normalizeContactAuthorityUuid,
+  splitContactIdentifierQuery,
   normalizeContactIdentifierOption,
   type ScanMode,
   type ScanResult,
@@ -433,6 +440,242 @@ describe('capture and editor boundaries', () => {
         assigner: { display: 'Unknown issuer' },
       })
     ).toBeUndefined();
+  });
+
+  const uuid = 'e78f3ed0-9261-4f8e-bb02-c95323874b15';
+  const oid = '2.25.123456789';
+  const authority = { longName: 'Enterprise Health', shortName: 'EH', uuid };
+  const mrn = {
+    label: 'Enterprise Health · Medical record number',
+    type: medicalRecordType,
+    system: 'urn:uuid:' + uuid,
+    assigner: { display: 'Enterprise Health' },
+    authority,
+  };
+
+  it('normalizes authority identities while retaining the original system and value for exchange', () => {
+    const system = mrn.system.toUpperCase();
+    const draft = normalizeContactDraft({
+      identifiers: [
+        {
+          ...mrn,
+          system,
+          authority: { ...authority, uuid: system, oid: 'URN:OID:' + oid },
+          value: '001a-27',
+        },
+      ],
+    });
+    expect(draft.identifiers).toEqual([
+      {
+        system,
+        type: mrn.type,
+        assigner: mrn.assigner,
+        authority: { ...authority, oid },
+        value: '001a-27',
+      },
+    ]);
+    expect(normalizeContactDraft(draft)).toEqual(draft);
+    const oidOnly = normalizeContactIdentifierOption({
+      ...mrn,
+      system: 'urn:oid:' + oid,
+      authority: { shortName: 'EH', longName: 'Enterprise Health' },
+    });
+    expect(oidOnly?.authority).toEqual({
+      shortName: 'EH',
+      longName: 'Enterprise Health',
+      oid,
+    });
+    expect(
+      normalizeContactAuthorityUuid('URN:UUID:' + uuid.toUpperCase())
+    ).toBe(uuid);
+    expect(normalizeContactAuthorityOid('2.99999999999999999999.0')).toBe(
+      '2.99999999999999999999.0'
+    );
+  });
+
+  it('uses registry-declared UUID/OID mappings for existing identifiers in either representation', () => {
+    const old = { ...mrn, value: '1826648' };
+    const mapped = {
+      ...mrn,
+      system: 'urn:oid:' + oid,
+      authority: { ...authority, oid },
+    };
+    expect(findContactIdentifierOption([mapped], old)).toBe(mapped);
+    const legacy = { system: old.system, type: old.type, value: old.value };
+    expect(findContactIdentifierOption([mapped], legacy)).toBe(mapped);
+    expect(formatContactIdentifierValue(legacy, mapped)).toBe('EH-1826648');
+    expect(formatContactIdentifierValue(legacy)).toBe('1826648');
+    const uuidCatalog = { ...mrn, authority: { ...authority, oid } };
+    expect(
+      findContactIdentifierOption([uuidCatalog], {
+        ...legacy,
+        system: 'URN:OID:' + oid,
+      })
+    ).toBe(uuidCatalog);
+    const unknownUuid = 'urn:uuid:ad346cd5-a898-49a4-adfd-4133daa334fc';
+    expect(
+      findContactIdentifierOption([mapped], { ...legacy, system: unknownUuid })
+    ).toBeUndefined();
+    expect(
+      findContactIdentifierOption([mapped], {
+        ...legacy,
+        system: 'https://outside.example/mrn',
+        authority,
+      })
+    ).toBeUndefined();
+    expect(
+      findContactIdentifierOption([mapped], {
+        ...old,
+        authority: { ...authority, oid: '2.25.7' },
+      })
+    ).toBeUndefined();
+    expect(
+      findContactIdentifierOption([mapped], {
+        ...old,
+        type: {
+          coding: [{ system: CONTACT_IDENTIFIER_TYPE_SYSTEM, code: 'EI' }],
+        },
+      })
+    ).toBeUndefined();
+  });
+
+  it('resolves a translated authority title through its registry and preserves conflicting issuer references', () => {
+    const translated = {
+      ...mrn,
+      authority: { ...authority, longName: 'مؤسسة صحية' },
+      assigner: { display: 'مؤسسة صحية' },
+    };
+    const original = { ...mrn, value: '001' };
+    expect(findContactIdentifierOption([translated], original)).toBe(
+      translated
+    );
+    expect(formatContactIdentifierLabel(translated)).toBe(
+      'مؤسسة صحية · Clinical record'
+    );
+    expect(
+      findContactIdentifierOption(
+        [
+          {
+            ...translated,
+            assigner: {
+              ...translated.assigner,
+              reference: 'Organization/second',
+            },
+          },
+        ],
+        {
+          ...original,
+          assigner: { ...original.assigner, reference: 'Organization/first' },
+        }
+      )
+    ).toBeUndefined();
+  });
+
+  it('compiles only registered qualified searches and fails closed on conflicting prefix ownership', () => {
+    const legacy = { system: mrn.system, type: mrn.type, value: '0001-a' };
+    const exchanged = {
+      ...mrn,
+      system: 'urn:oid:' + oid,
+      authority: { ...authority, oid },
+    };
+    const outside = {
+      ...exchanged,
+      system: 'https://other.example/mrn',
+      value: legacy.value,
+    };
+    const different = {
+      ...mrn,
+      system: secondClinic.system,
+      authority: { ...authority, uuid: secondClinic.system.slice(9) },
+    };
+    const lookup = createContactIdentifierLookup('eh-0001-a', [exchanged]);
+    expect(lookup?.([legacy])).toBe(true);
+    expect(lookup?.([outside])).toBe(false);
+    expect(lookup?.([{ ...legacy, value: '0001-A' }])).toBe(false);
+    expect(lookup?.()).toBe(false);
+    expect(
+      createContactIdentifierLookup('unregistered-name', [mrn])
+    ).toBeUndefined();
+    expect(
+      createContactIdentifierLookup('EH-0001-a', [mrn, different])?.([legacy])
+    ).toBe(false);
+    expect(
+      createContactIdentifierLookup('EH-0001-a', [different, mrn])?.([legacy])
+    ).toBe(false);
+    const employee = {
+      ...exchanged,
+      type: {
+        coding: [{ system: CONTACT_IDENTIFIER_TYPE_SYSTEM, code: 'EI' }],
+      },
+    };
+    expect(
+      createContactIdentifierLookup('EH-0001-a', [mrn, employee])?.([legacy])
+    ).toBe(true);
+  });
+
+  it('rejects malformed UUID/OID aliases and short names; preserves base data from a draft with invalid metadata', () => {
+    for (const bad of [
+      '1.40.1',
+      '0.40',
+      '3.0',
+      '1',
+      '2.01',
+      '2..1',
+      '2.0.',
+      'urn:oid:2.-1',
+    ])
+      expect(normalizeContactAuthorityOid(bad)).toBeUndefined();
+    expect(normalizeContactAuthorityUuid('urn:uuid:123abc')).toBeUndefined();
+    for (const bad of ['EH-MR', 'EH MR', 'E/H', 'X'.repeat(33)])
+      expect(normalizeContactAuthorityShortName(bad)).toBeUndefined();
+    for (const bad of ['urn:uuid:not-a-uuid', 'urn:oid:1.40', 'urn:oid:'])
+      expect(
+        normalizeContactIdentifierOption({ ...mrn, system: bad })
+      ).toBeUndefined();
+    const incompatible = {
+      ...mrn,
+      authority: { ...authority, uuid: 'ad346cd5-a898-49a4-adfd-4133daa334fc' },
+    };
+    expect(normalizeContactIdentifierOption(incompatible)).toBeUndefined();
+    expect(
+      normalizeContactDraft({
+        identifiers: [{ ...incompatible, value: '005' }],
+      }).identifiers
+    ).toEqual([
+      {
+        system: mrn.system,
+        type: mrn.type,
+        assigner: mrn.assigner,
+        value: '005',
+      },
+    ]);
+  });
+
+  it('matches the whole authority-qualified value and preserves punctuation, case and leading zeros', () => {
+    const id = { ...mrn, value: '001a-27' };
+    expect(formatContactIdentifierValue(id)).toBe('EH-001a-27');
+    expect(splitContactIdentifierQuery('eh-001a-27')).toEqual({
+      shortName: 'eh',
+      value: '001a-27',
+    });
+    expect(matchesContactIdentifierQuery(id, 'eh-001a-27')).toBe(true);
+    for (const q of [
+      '001a-27',
+      'EH-001A-27',
+      'EH-1a-27',
+      'EH-001a',
+      'EH-001a-270',
+      'E-001a-27',
+      'EH -001a-27',
+      'RG-001a-27',
+    ])
+      expect(matchesContactIdentifierQuery(id, q)).toBe(false);
+    expect(splitContactIdentifierQuery('EH-')).toBeUndefined();
+    expect(normalizeContactAuthorityShortName(' مشفى ')).toBe('مشفى');
+    const localized = { ...id, authority: { ...authority, shortName: 'ÅB' } };
+    expect(matchesContactIdentifierQuery(localized, 'A\u030Ab-001a-27')).toBe(
+      true
+    );
   });
 
   it('rejects incomplete identifiers, invalid namespaces and non-string numbers at the save boundary', () => {

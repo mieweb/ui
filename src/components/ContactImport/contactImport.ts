@@ -17,10 +17,20 @@ export {
   isContactIdentifierValue,
   normalizeContactIdentifierOption,
   findContactIdentifierOption,
+  createContactIdentifierLookup,
   contactIdentifierTypeLabel,
   formatContactIdentifierLabel,
   MAX_CONTACT_ENTRIES,
 } from './contactDraft';
+export {
+  formatContactIdentifierValue,
+  matchesContactIdentifierQuery,
+  splitContactIdentifierQuery,
+  normalizeContactAuthorityOid,
+  normalizeContactAuthorityShortName,
+  normalizeContactAuthorityUuid,
+  type ContactIdentifierAuthority,
+} from './contactAuthority';
 export type {
   ContactDraft,
   ContactAddress,
