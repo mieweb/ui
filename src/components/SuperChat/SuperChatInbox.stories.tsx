@@ -1,6 +1,13 @@
 import * as React from 'react';
 import { DateTime } from 'luxon';
-import { Heart, Play, Reply } from 'lucide-react';
+import {
+  Heart,
+  Link as LinkIcon,
+  Pencil as PencilIcon,
+  Play,
+  Reply,
+  Trash2 as TrashIcon,
+} from 'lucide-react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { fn } from 'storybook/test';
 import { SuperChatInbox, createMarkdownRenderer } from './index';
@@ -192,6 +199,8 @@ const meta: Meta<typeof SuperChatInbox> = {
 
 **The complete multi-participant inbox: \`SuperChatConversations\` on the left, the active \`SuperChat\` panel on the right, with selection and the small-screen master/detail switch handled for you.** \`SuperChatInbox\` takes the full \`conversations: SuperChatConversation[]\`, resolves the active one from \`activeConversationId\` (controlled) or \`defaultActiveConversationId\` (uncontrolled; first conversation by default), and forwards every panel prop — \`currentParticipantId\`, \`renderPlugins\`, \`renderTextContent\`, \`trustedContent\`, \`readOnly\`, \`acceptedFileTypes\`, \`maxFileSize\`, \`onComposerError\`, \`mediaMaxSize\`, \`renderMessageMedia\`, \`order\`, \`virtualized\`, \`linkBuilder\`, \`onMessageSent\`, \`onMessageEdited\`, \`onConversationClosed\`, \`onReferenceClick\` — plus the list's \`onConversationOpened\` and \`onNewConversation\`. \`showSidebar={false}\` hides the list. Below the \`sm\` breakpoint only one pane is visible: opening a conversation shows the panel, whose Back button (\`onBack\`) returns to the list. Root is \`div role="group" aria-label="Chat: <title>"\` (\`data-slot="superchat-inbox"\`), rounded and bordered, filling its container's height. It is the drop-in for the standalone \`mieweb/chat-component\` (same conversation/thread/\`linkBuilder\`/callback shape; \`senderId\` → \`participantId\`).
 
+**Conversation actions** (rename, share, copy link, delete, a files toggle) go in \`headerActions\`: they sit at the end of the panel header before Close, and beside Back on small screens, so you add them without giving up the inbox's selection and mobile Back. Use \`composerProps.headerSlot\` instead for content above the message box (a reply quote, a status strip). Either way you supply accessible controls and implement what they do. See [Header actions](?path=/story/superchat-inbox--header-actions).
+
 Messages can also carry explicit \`media: SuperChatMediaAttachment[]\` records (stable attachment ID, kind and source, with optional title/caption/poster). The thread opens by default. Press **Play** on an attachment to open that clip in the media feed; **Back to conversation** returns to the same reading position and draft. There is no header view toggle. \`view\` / \`onViewChange\` let the host control this navigation, and \`defaultView\` supplies the initial choice. The media view composes [MediaFeed](?path=/docs/media-mediafeed--docs), derives items through \`getConversationMediaItems\`, and keeps the conversation header and composer mounted (the header hides on a phone in the overlay layout). Both views address the same messages and participants. \`mediaFeedProps\` supplies feed playback configuration, labels, custom media and action slots; \`mediaLabels\` localizes the return control and attachment actions. Attachment upload and persistence still belong to the host. With \`mediaFeedProps.layout: 'overlay'\` the media view is mobile-first: each clip fills it edge to edge under touch-first controls, and on a phone, upright or sideways, it fills the screen above the message box, as a dialog (Escape goes back). Mount \`useKeyboardInset()\` once in the app shell for it: the panel sizes itself from the visible viewport that hook publishes, so the iOS keyboard doesn't cover the message box (with its \`native\` source, pad the composer by \`--mieweb-keyboard-inset\` as for any ChatComposer). \`renderMessageMedia\` lets the host draw its own card for an attachment in the thread. Open the **Media Conversation** stories for local examples, and **Attachment groups**, **Attachments sending** and **Editing attachments** for the thread's tiles: galleries, documents, labels, a message mid-send and taking attachments off in an edit.
 
 ### Use it when
@@ -239,7 +248,7 @@ useEffect(() => { api.listConversations().then(setConversations); }, []); // hos
 
 - **Accessibility as implemented:** the root \`role="group"\` is named after the active conversation; inner semantics come from the two children (\`aside\` "Conversations", \`section\` panel, \`role="log"\` thread, \`article\` messages). On small screens hidden panes are removed with \`hidden sm:flex\`, so they are not in the tab order; switching pane does **not** move focus to the newly shown pane. With no conversations it shows an unlabelled "No conversation selected" section.
 - **Host owns everything mutable:** unread counts, appending sent messages, agent replies, edits (\`editedAt\`), and attachment upload (each attachment's \`file\`, plus a base64 \`dataUrl\` unless \`attachmentDataUrls={false}\`; see SuperChat's README, [Attaching files](https://github.com/mieweb/ui/blob/main/src/components/SuperChat/README.md#attaching-files)). Nothing here talks to a network.
-- **Selection fallback:** if the active id is missing from \`conversations\` the first conversation is shown; the list highlight always follows the panel.
+- **Selection fallback:** only uncontrolled selection (\`defaultActiveConversationId\`, or none) falls back to the first conversation when its id is missing; the list highlight then follows the panel. A controlled \`activeConversationId\` that isn't in \`conversations\` (a deep link not loaded yet) leaves the panel empty and highlights no row until it arrives — see [Deep link not loaded](?path=/story/superchat-inbox--deep-link-not-loaded).
 - **Overlay media view** (\`mediaFeedProps.layout: 'overlay'\`): on a screen under 40rem wide, or under 30rem tall and sideways, the whole panel is \`position: fixed\` over the screen, inside the safe areas (\`--mieweb-safe-area-top/right/bottom/left\` override \`env()\` for native shells): the header hides, the media fills the space and the message box stays at the bottom. There it is a \`role="dialog"\` with \`aria-modal\`, labelled by the conversation title; Tab stays inside, and Escape goes back unless another dialog or menu is open. The media view is dark in every theme (\`data-theme="dark"\`), so host actions should use library components or theme tokens. Inside a transformed ancestor (a Motion sheet) \`fixed\` can't cover the screen; render SuperChat outside it. In both layouts, a clip floating in picture in picture keeps the media view mounted but hidden after Back, until its window closes.
 - Needs a bounded height (\`h-full\` root) and a flex-capable parent. The sidebar is \`w-64\` on \`sm\`+ and full-width below. RTL: the list divider (\`border-e\`) and message accents (\`borderInlineStart\`) are logical and flip with \`dir\`.
 - i18n: "Conversations", "New conversation", "No conversation selected", "Chat: …" and the panel's strings are English. Peers: \`react-markdown\`, \`remark-gfm\`, \`rehype-sanitize\` (core) plus per-plugin optional peers; import from \`@mieweb/ui/components/SuperChat\`.`,
@@ -1079,6 +1088,164 @@ export const MessageFooter: Story = {
     },
   },
   render: () => <MessageFooterInbox />,
+};
+
+// Conversation actions in the panel header via `headerActions`, plus panel
+// props the inbox now forwards (placeholder, agent selector, streaming stop).
+// A sixth participant fills the header's face-pile, so narrow screens show the
+// title block giving way to the actions.
+const crowdedConversation: SuperChatConversation = {
+  ...richConversation,
+  participants: [
+    ...richConversation.participants,
+    { id: 'u3', kind: 'human', name: 'Priya Shah', color: '#c2410c' },
+  ],
+};
+
+function HeaderActionsInbox() {
+  const [conversations, setConversations] = React.useState<
+    SuperChatConversation[]
+  >([crowdedConversation, secondConversation]);
+  const [activeId, setActiveId] = React.useState(richConversation.id);
+  const [agent, setAgent] = React.useState<string | null>('a1');
+  // Keyed by conversation, so Stop shows and acts only in the thread that sent.
+  const [streamingId, setStreamingId] = React.useState<string | null>(null);
+  const [notice, setNotice] = React.useState('');
+  const active = conversations.find((c) => c.id === activeId);
+
+  const rename = () => {
+    const title = window.prompt('Rename conversation', active?.title);
+    if (!title) return;
+    setConversations((prev) =>
+      prev.map((c) => (c.id === activeId ? { ...c, title } : c))
+    );
+  };
+
+  const iconButton =
+    'rounded-md p-1 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-800';
+
+  return (
+    <div className="flex h-full w-full flex-col gap-2">
+      <p role="status" className="min-h-5 text-xs text-neutral-500">
+        {notice}
+      </p>
+      <SuperChatInbox
+        className="min-h-0 w-full flex-1"
+        conversations={conversations}
+        activeConversationId={activeId}
+        onConversationOpened={(c) => setActiveId(c.id)}
+        currentParticipantId="u1"
+        headerActions={
+          <>
+            <button
+              type="button"
+              className={iconButton}
+              aria-label="Rename conversation"
+              onClick={rename}
+            >
+              <PencilIcon size={16} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className={iconButton}
+              aria-label="Copy link"
+              onClick={() =>
+                setNotice(`Copied a link to “${active?.title}” (demo)`)
+              }
+            >
+              <LinkIcon size={16} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className={iconButton}
+              aria-label="Delete conversation"
+              onClick={() => setNotice(`Deleted “${active?.title}” (demo)`)}
+            >
+              <TrashIcon size={16} aria-hidden="true" />
+            </button>
+          </>
+        }
+        placeholder="Message the care team…"
+        agents={[
+          { id: 'a1', label: 'Triage Agent' },
+          { id: 'a2', label: 'Coding Agent' },
+        ]}
+        selectedAgent={agent}
+        onAgentChange={setAgent}
+        isStreaming={streamingId === activeId}
+        onStop={() => setStreamingId(null)}
+        onMessageSent={(_text, { conversation }) =>
+          setStreamingId(conversation.id)
+        }
+        onConversationClosed={() => setNotice('Closed (demo)')}
+      />
+    </div>
+  );
+}
+
+export const HeaderActions: Story = {
+  decorators: [fullHeightChat],
+  parameters: {
+    githubSourceFooter: false,
+    docs: {
+      description: {
+        story:
+          '`headerActions` puts your conversation actions (rename, copy link, delete…) at the end of the panel header, before Close; on small screens they share the header with Back. The inbox also forwards the panel’s composer shorthands — here `placeholder`, the agent selector and `isStreaming`/`onStop` (send a message to see Stop).',
+      },
+    },
+  },
+  render: () => <HeaderActionsInbox />,
+};
+
+// A controlled `activeConversationId` the host hasn't loaded yet (e.g. a deep
+// link to an older conversation) shows the empty panel — never another
+// conversation's thread — until it arrives.
+function DeepLinkInbox() {
+  const deepLinked: SuperChatConversation = {
+    ...secondConversation,
+    id: 'deep-linked',
+    title: 'Archived: lab follow-up',
+  };
+  const [loaded, setLoaded] = React.useState(false);
+  return (
+    <div className="flex h-full w-full flex-col gap-2">
+      <ButtonGroup>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => setLoaded((v) => !v)}
+        >
+          {loaded ? 'Unload the deep-linked conversation' : 'Load it'}
+        </Button>
+      </ButtonGroup>
+      <SuperChatInbox
+        className="min-h-0 w-full flex-1"
+        conversations={
+          loaded ? [richConversation, deepLinked] : [richConversation]
+        }
+        activeConversationId="deep-linked"
+        // A deep link opens on the conversation; a phone shows the list only
+        // until it loads.
+        defaultMobileView="chat"
+        currentParticipantId="u1"
+      />
+    </div>
+  );
+}
+
+export const DeepLinkNotLoaded: Story = {
+  name: 'Deep link not loaded',
+  decorators: [fullHeightChat],
+  parameters: {
+    githubSourceFooter: false,
+    docs: {
+      description: {
+        story:
+          'With a controlled `activeConversationId` that is not in `conversations`, the inbox shows the empty panel and highlights no row, instead of opening the first conversation. Load it and the panel opens it.',
+      },
+    },
+  },
+  render: () => <DeepLinkInbox />,
 };
 
 export const SourcesAndGuards: Story = {

@@ -158,6 +158,8 @@ export const miewebUISafelist = [
   'dark:divide-neutral-700',
   'hover:bg-neutral-200/60',
   'dark:hover:bg-neutral-700/60',
+  // SuperChat's phone-only Back, in the header or the header-less bar.
+  'sm:hidden',
   // SuperChat's overlay media view: full screen on a phone, upright or
   // sideways, inside the safe areas and the visible viewport; Back over
   // the clip's corner.
