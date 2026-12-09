@@ -907,6 +907,67 @@ test.describe('Visual Regression Tests - Core Components', () => {
     });
   }
 
+  test('ChatComposer - adjacent image resize handles target only their own tile', async ({
+    page,
+  }) => {
+    await gotoStory(page, 'chat-chatcomposer--capture-docked');
+    const data = await page.evaluate(() => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 160;
+      canvas.height = 100;
+      return canvas.toDataURL();
+    });
+    await page
+      .locator('input[type="file"]')
+      .first()
+      .setInputFiles(
+        ['first.png', 'second.png'].map((name) => ({
+          name,
+          mimeType: 'image/png',
+          buffer: Buffer.from(data.split(',')[1], 'base64'),
+        }))
+      );
+    const previews = page.locator('[data-slot="attachment-preview"]');
+    await expect(previews).toHaveCount(2);
+    for (const direction of ['ltr', 'rtl']) {
+      await previews
+        .first()
+        .locator('..')
+        .evaluate((element, dir) => {
+          element.setAttribute('dir', dir);
+        }, direction);
+      for (let index = 0; index < 2; index++) {
+        const preview = previews.nth(index);
+        const tile = (await preview.boundingBox())!;
+        for (const handle of await preview
+          .locator('[data-slot="attachment-resize-handle"]')
+          .all()) {
+          const box = (await handle.boundingBox())!;
+          expect(box.x).toBeGreaterThanOrEqual(tile.x);
+          expect(box.y).toBeGreaterThanOrEqual(tile.y);
+          expect(box.x + box.width).toBeLessThanOrEqual(tile.x + tile.width);
+          expect(box.y + box.height).toBeLessThanOrEqual(tile.y + tile.height);
+        }
+        const neighbor = previews.nth(1 - index);
+        const neighborWidth = (await neighbor.boundingBox())!.width;
+        const handle = preview.getByRole('button', { name: /\(bottom-end\)/ });
+        const box = (await handle.boundingBox())!;
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(
+          box.x + box.width / 2 + (direction === 'rtl' ? 32 : -32),
+          box.y + box.height / 2,
+          { steps: 4 }
+        );
+        await page.mouse.up();
+        await expect
+          .poll(async () => (await preview.boundingBox())!.width)
+          .toBeLessThan(tile.width - 20);
+        expect((await neighbor.boundingBox())!.width).toBe(neighborWidth);
+      }
+    }
+  });
+
   test('ChatComposer - With leading slot', async ({ page }) => {
     await gotoStory(page, 'chat-chatcomposer--with-leading-slot');
     const leading = page.locator("[data-slot='chat-composer-leading-slot']");

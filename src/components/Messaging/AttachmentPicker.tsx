@@ -344,6 +344,7 @@ function AttachmentPreviewItem({
           onClick={onEdit}
           disabled={disabled}
           aria-label={editLabel ?? `Edit ${file.name}`}
+          style={canResize ? { top: 12, insetInlineEnd: 12 } : undefined}
           className={cn(
             'absolute end-1 top-1 flex h-7 w-7 items-center justify-center rounded-lg border shadow-sm',
             'border-neutral-200 bg-white/90 text-neutral-700 hover:bg-white',
@@ -372,10 +373,10 @@ function AttachmentPreviewItem({
               disabled={disabled}
               className="focus-visible:ring-primary-500 absolute z-10 flex h-5 w-5 touch-none items-center justify-center focus-visible:ring-2 focus-visible:outline-none"
               style={{
-                [corner.startsWith('top') ? 'top' : 'bottom']: -10,
+                [corner.startsWith('top') ? 'top' : 'bottom']: 0,
                 [corner.endsWith('start')
                   ? 'insetInlineStart'
-                  : 'insetInlineEnd']: -10,
+                  : 'insetInlineEnd']: 0,
                 cursor:
                   corner === 'top-start' || corner === 'bottom-end'
                     ? 'nwse-resize'

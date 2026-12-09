@@ -315,14 +315,15 @@ export interface ChatComposerProps {
   /** Maximum number of staged attachments. @default 10 */
   maxAttachments?: number;
   /**
-  /**
    * Decide what stays staged when files arrive (picker, paste, drop or
-   * `addFiles`), e.g. "one kind of attachment at a time". Called with the new
+   * `addFiles`, or image annotation), e.g. "one kind of attachment at a time".
+   * Called with the new
    * files that passed the type and size checks and the files already staged;
    * return the files to keep. Staged files left out are removed (an upload
    * in flight is aborted, a finished one discarded); new ones included are
    * added after the staged ones kept. `maxAttachments` applies to the result.
-   * Omit to append every new file.
+   * Annotation excludes the original from the staged argument; refusing the
+   * replacement leaves all staged files unchanged. Omit to append every new file.
    */
   resolveAttachments?: (incoming: File[], staged: File[]) => File[];
   /** Called with the staged files whenever they change. */
@@ -2211,12 +2212,46 @@ export const ChatComposer = React.forwardRef<
               );
               if (!acceptsFile(replacement))
                 throw new Error('Image validation failed');
-              if (
-                !uploads
-                  .current()
-                  .some((item) => item.id === editingAttachment.id)
-              )
+              const staged = uploads.current();
+              if (!staged.some((item) => item.id === editingAttachment.id))
                 return;
+              if (resolveAttachments) {
+                const others = staged.filter(
+                  (item) => item.id !== editingAttachment.id
+                );
+                let keep = Array.from(
+                  new Set(
+                    resolveAttachments(
+                      [replacement],
+                      others.map((item) => item.file)
+                    )
+                  )
+                );
+                if (keep.length > maxAttachments) {
+                  onError?.(
+                    attachmentLimitLabel ??
+                      `Attachment limit reached (max ${maxAttachments})`,
+                    {
+                      reason: 'attachment-limit',
+                    }
+                  );
+                  keep = keep.slice(0, maxAttachments);
+                }
+                // A refusal must not discard the original or any other upload.
+                if (!keep.includes(replacement))
+                  throw new Error('Image replacement rejected');
+                for (const item of others) {
+                  if (!keep.includes(item.file)) uploads.remove(item.id);
+                }
+                uploads.replace(editingAttachment.id, replacement);
+                const stagedFiles = new Set(staged.map((item) => item.file));
+                uploads.add(
+                  keep.filter(
+                    (file) => file !== replacement && !stagedFiles.has(file)
+                  )
+                );
+                return;
+              }
               uploads.replace(editingAttachment.id, replacement);
             }}
           />

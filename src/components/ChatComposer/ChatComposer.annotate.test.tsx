@@ -32,6 +32,99 @@ vi.mock('../RichMediaCaptureEditor/AnnotateImageDialog', () => ({
 }));
 
 describe('ChatComposer image annotation', () => {
+  it.each([false, true])(
+    'honors aggregate resolver limits (reject: %s) without double-counting the original',
+    async (reject) => {
+      const ref = React.createRef<ChatComposerHandle>();
+      const upload = vi.fn(async (file: File) => file.name);
+      const discard = vi.fn();
+      const changed = vi.fn();
+      const original = new File(['old'], 'camera.jpg', { type: 'image/jpeg' });
+      const other = new File(['other'], 'other.png', { type: 'image/png' });
+      const limit = other.size + (reject ? edited.size - 1 : edited.size);
+      const resolve = vi.fn((incoming: File[], staged: File[]) => {
+        const candidates = [...staged, ...incoming];
+        return candidates.reduce((size, file) => size + file.size, 0) <= limit
+          ? candidates
+          : staged;
+      });
+      renderWithTheme(
+        <ChatComposer
+          ref={ref}
+          uploadAttachment={upload}
+          discardAttachment={discard}
+          resolveAttachments={resolve}
+          onAttachmentsChange={changed}
+          maxAttachments={2}
+        />
+      );
+      act(() => {
+        ref.current?.addFiles([original, other]);
+      });
+      await waitFor(() => expect(upload).toHaveBeenCalledTimes(2));
+      changed.mockClear();
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Edit image camera.jpg' })
+      );
+      fireEvent.click(screen.getByText('Save mock annotation'));
+      expect(resolve).toHaveBeenLastCalledWith(
+        [expect.objectContaining({ name: 'camera.png' })],
+        [other]
+      );
+      if (reject) {
+        expect(screen.getByRole('dialog')).toBeVisible();
+        expect(upload).toHaveBeenCalledTimes(2);
+        expect(discard).not.toHaveBeenCalled();
+        expect(changed).not.toHaveBeenCalled();
+        expect(
+          screen.getByRole('button', { name: 'Edit image camera.jpg' })
+        ).toBeVisible();
+      } else {
+        await waitFor(() => expect(upload).toHaveBeenCalledTimes(3));
+        expect(changed).toHaveBeenLastCalledWith([
+          expect.objectContaining({ name: 'camera.png' }),
+          other,
+        ]);
+        expect(discard).toHaveBeenCalledWith(original.name, original);
+      }
+    }
+  );
+
+  it('reconciles other files removed by the annotation resolver', async () => {
+    const ref = React.createRef<ChatComposerHandle>();
+    const discard = vi.fn();
+    const original = new File(['old'], 'camera.jpg', { type: 'image/jpeg' });
+    const other = new File(['other'], 'other.png', { type: 'image/png' });
+    const changed = vi.fn();
+    renderWithTheme(
+      <ChatComposer
+        ref={ref}
+        uploadAttachment={async (file) => file.name}
+        discardAttachment={discard}
+        onAttachmentsChange={changed}
+        resolveAttachments={(incoming, staged) =>
+          incoming.some((file) => file.name === 'camera.png')
+            ? incoming
+            : [...staged, ...incoming]
+        }
+      />
+    );
+    act(() => {
+      ref.current?.addFiles([original, other]);
+    });
+    await waitFor(() => expect(changed).toHaveBeenCalled());
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Edit image camera.jpg' })
+    );
+    fireEvent.click(screen.getByText('Save mock annotation'));
+    await waitFor(() =>
+      expect(discard).toHaveBeenCalledWith(other.name, other)
+    );
+    expect(changed).toHaveBeenLastCalledWith([
+      expect.objectContaining({ name: 'camera.png' }),
+    ]);
+  });
+
   it('replaces an uploaded image at the attachment limit and sends the edited file/result', async () => {
     const ref = React.createRef<ChatComposerHandle>();
     const onSend = vi.fn();
