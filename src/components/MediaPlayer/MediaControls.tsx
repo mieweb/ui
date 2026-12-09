@@ -11,6 +11,8 @@ import {
   VolumeX,
 } from 'lucide-react';
 
+import { usePlaybackHold } from './usePlaybackHold';
+import { useVideoScrub } from './useVideoScrub';
 import { cn } from '../../utils/cn';
 import type { UseMediaTransportReturn } from '../../hooks/useMediaTransport';
 import { formatTime } from '../AudioPlayer/AudioPlayer';
@@ -291,6 +293,8 @@ export const MediaControls = React.forwardRef<
 ) {
   const labels = { ...defaultMediaControlsLabels, ...labelOverrides };
   const video = transport.mediaElement as WebKitVideo | null;
+  const scrub = useVideoScrub(transport);
+  const hold = usePlaybackHold(transport);
   const muted = useMuted(video);
   const isFullscreen = useIsFullscreen(fullscreenTarget);
   const inPip = useInPictureInPicture(video);
@@ -398,8 +402,12 @@ export const MediaControls = React.forwardRef<
         data-slot="media-controls-surface"
         aria-hidden="true"
         className="pointer-events-auto absolute inset-0 flex cursor-pointer items-center justify-center"
-        onClick={togglePlay}
+        style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
+        {...hold.surfaceEvents}
       >
+        {hold.accelerating && (
+          <span className={playBadgeClass}>{labels.rate(2)}</span>
+        )}
         {!playing && (
           <span className={playBadgeClass}>
             <Play className={playBadgeIconClass} />
@@ -434,16 +442,11 @@ export const MediaControls = React.forwardRef<
         >
           {/* The label may be RTL text ("0:01 من 0:04"): isolate its
               direction without turning the bar's layout around. */}
-          <bdi>
-            {labels.time(
-              formatMs(transport.currentTimeMs),
-              formatMs(durationMs)
-            )}
-          </bdi>
+          <bdi>{labels.time(formatMs(scrub.timeMs), formatMs(durationMs))}</bdi>
         </span>
         <Slider
           // Taller to grab on a touch screen; the track itself stays thin.
-          className="mx-1 min-w-0 flex-1 @max-md:order-first @max-md:mx-2 @max-md:basis-full pointer-coarse:[&_[data-slot=slider-track-wrapper]]:py-4"
+          className="mx-1 min-w-0 flex-1 @max-md:order-first @max-md:mx-2 @max-md:basis-full [&_[data-slot=slider-range]]:transition-none pointer-coarse:[&_[data-slot=slider-track-wrapper]]:py-4"
           // dark: too, or the dark surface's own track colour wins.
           trackClassName="bg-white/30 dark:bg-white/30"
           size="sm"
@@ -454,8 +457,10 @@ export const MediaControls = React.forwardRef<
             SEEK_STEP_MS,
             Math.round(durationMs * KEYBOARD_SEEK_FRACTION)
           )}
-          value={transport.currentTimeMs}
-          onValueChange={transport.seekToMs}
+          value={scrub.timeMs}
+          onDragStart={scrub.beginDrag}
+          onValueChange={scrub.change}
+          onValueCommit={scrub.finish}
           formatValue={formatMs}
           disabled={durationMs <= 0}
           aria-label={labels.seek}

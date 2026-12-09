@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { usePlaybackFullscreen } from './usePlaybackFullscreen';
 import { ChevronDown, ChevronUp, Maximize2 } from 'lucide-react';
 import { cn } from '../../utils/cn';
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
@@ -293,6 +294,8 @@ function MediaFeedInner<T>(
     getAuthor,
     renderActions,
     renderMedia,
+    getInitialPlaybackTimeMs,
+    onPlaybackPositionChange,
     layout = 'stacked',
     allowFullscreen: allowFullscreenProp,
     activeItemId,
@@ -303,6 +306,7 @@ function MediaFeedInner<T>(
     error,
     onRetry,
     autoPlay = true,
+    getPlaybackFullscreenTarget,
     muted = true,
     loop = true,
     labels: labelOverrides,
@@ -337,12 +341,21 @@ function MediaFeedInner<T>(
   const viewportRef = React.useRef<HTMLDivElement | null>(null);
   const cardRefs = React.useRef(new Map<string, HTMLElement>());
   const playbackPositions = React.useRef(
-    new Map<string, { src: string; timeMs: number; playRequested?: boolean }>()
+    new Map<
+      string,
+      {
+        src: string;
+        initialTimeMs?: number;
+        timeMs?: number;
+        playRequested?: boolean;
+      }
+    >()
   );
   const consumedPlaybackRequests = React.useRef(
     new Map<string, string | number>()
   );
   const fullscreenTriggerRef = React.useRef<HTMLButtonElement | null>(null);
+  const presentPlayback = usePlaybackFullscreen(getPlaybackFullscreenTarget);
   const hasObserver = typeof IntersectionObserver !== 'undefined';
   // Hydration safety: the server cannot know whether the client supports
   // IntersectionObserver, so both environments start "not visible" and the
@@ -563,7 +576,7 @@ function MediaFeedInner<T>(
     const media = getMedia(item);
     let playbackPosition = playbackPositions.current.get(id);
     if (!playbackPosition || playbackPosition.src !== media.src) {
-      playbackPosition = { src: media.src, timeMs: 0 };
+      playbackPosition = { src: media.src };
       playbackPositions.current.set(id, playbackPosition);
     }
     const ownTitle = getTitle?.(item);
@@ -580,6 +593,19 @@ function MediaFeedInner<T>(
           viewportVisible &&
           id === activeId &&
           id === visibleId);
+    if (
+      active &&
+      playbackPosition.initialTimeMs === undefined &&
+      getInitialPlaybackTimeMs &&
+      !renderMedia &&
+      (media.kind === 'video' || media.kind === 'audio')
+    ) {
+      const initial = getInitialPlaybackTimeMs(item);
+      if (initial !== undefined)
+        playbackPosition.initialTimeMs = Number.isFinite(initial)
+          ? Math.max(0, initial)
+          : 0;
+    }
     const playbackRequestId =
       active &&
       playbackRequest?.itemId === id &&
@@ -653,7 +679,14 @@ function MediaFeedInner<T>(
             loop={loop}
             labels={labels}
             onActivate={() => select(id)}
+            onVideoPlay={
+              getPlaybackFullscreenTarget ? presentPlayback : undefined
+            }
             playbackPosition={playbackPosition}
+            onPlaybackPositionChange={
+              onPlaybackPositionChange &&
+              ((ms) => onPlaybackPositionChange(item, ms))
+            }
             playbackRequestId={playbackRequestId}
             overlay={overlay}
           />

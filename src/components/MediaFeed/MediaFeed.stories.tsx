@@ -234,6 +234,7 @@ Import \`@mieweb/ui/styles.css\` once. Tailwind 4 consumers who generate their o
 - Native autoplay starts muted, depends on browser policy, and is suppressed for reduced motion. Playback controls remain available; provider embedding can still be blocked or unavailable.
 - The immersive viewer uses \`Modal\` for focus trapping, Escape and scroll lock. Feed arrow navigation is scoped to its own surface and leaves inputs and media controls alone.
 - All feed copy is overridable through \`labels\`; host-rendered captions and actions require the host’s localization. Layout uses theme tokens and logical direction.
+- To resume a clip after the feed closes, pass \`getInitialPlaybackTimeMs(item)\` and \`onPlaybackPositionChange(item, timeMs)\`. Built-in audio and video players restore after metadata, report progress periodically and checkpoint seeks, pause and page exit. A completed clip reports zero. The host chooses how to store each viewer’s progress.
 - The \`overlay\` layout is dark in every theme, as video players are. It sets \`data-theme="dark"\` on the feed, so library components inside it, including the host's \`renderActions\`, take their dark-theme colours; host markup should use theme tokens too. The title shows one line and the caption two; when either is cut off, **Show more** opens both in full (text taller than the space above the player's bar scrolls). A caption that is empty or repeats the title is left out, and an untitled item shows no title. Previous/Next are icon buttons on the end edge. The author, title and caption each take their own direction (\`dir="auto"\`), so mixed-language text reads and truncates correctly in either direction. The full-screen viewer is off unless \`allowFullscreen\` is set, since the player has its own full screen.
 - In both layouts, a clip floated into picture in picture keeps playing when the feed moves on, and pauses when its window closes over an inactive item. A clip the viewer started (with the feed's Play, the player's own controls or Play in the floating window) resumes when they come back to it. Opening the full-screen viewer brings its item's floating clip back first, or pauses it if it can't come back; another item's floating clip plays on.
 - The stories generate a local synthetic video, so the primary demonstration does not depend on YouTube or a remote media server. Live provider behavior still needs a manual integration check.
@@ -309,6 +310,12 @@ Import \`@mieweb/ui/styles.css\` once. Tailwind 4 consumers who generate their o
       control: false,
       description:
         'Explicit user playback intent for an item: { itemId, requestId }. Select the item separately and supply a fresh requestId for each Play action. Manual requests work with autoplay off or reduced motion enabled.',
+      table: { category: 'Behavior' },
+    },
+    getPlaybackFullscreenTarget: {
+      control: false,
+      description:
+        'Request element fullscreen for this container on explicit video play. In iOS WKWebView, the system can then float the playing video when the app backgrounds, according to the user’s Start PiP Automatically setting.',
       table: { category: 'Behavior' },
     },
     onRetry: {

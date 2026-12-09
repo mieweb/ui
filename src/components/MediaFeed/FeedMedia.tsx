@@ -23,7 +23,13 @@ interface FeedMediaProps {
   loop: boolean;
   labels: MediaFeedLabels;
   onActivate: () => void;
-  playbackPosition: { timeMs: number; playRequested?: boolean };
+  onVideoPlay?: (video: HTMLVideoElement) => void;
+  playbackPosition: {
+    initialTimeMs?: number;
+    timeMs?: number;
+    playRequested?: boolean;
+  };
+  onPlaybackPositionChange?: (timeMs: number) => void;
   playbackRequestId?: string | number;
   /** The feed's `overlay` layout: the player's overlay controls, no button row. */
   overlay: boolean;
@@ -62,7 +68,9 @@ function NativeFeedMedia({
   loop,
   labels,
   onActivate,
+  onVideoPlay,
   playbackPosition,
+  onPlaybackPositionChange,
   playbackRequestId,
   overlay,
 }: FeedMediaProps) {
@@ -82,68 +90,176 @@ function NativeFeedMedia({
   const attemptId = React.useRef(0);
   const activeRef = React.useRef(active);
   const canSavePosition = React.useRef(false);
+  const positionCallback = React.useRef(onPlaybackPositionChange);
+  positionCallback.current = onPlaybackPositionChange;
+  const lastReport = React.useRef({ timeMs: -1, at: 0 });
+  const savePosition = React.useCallback(
+    (element: HTMLMediaElement, checkpoint: boolean) => {
+      if (!canSavePosition.current) return;
+      const timeMs = element.ended ? 0 : Math.round(element.currentTime * 1000);
+      if (!Number.isFinite(timeMs) || timeMs < 0) return;
+      // A fresh, untouched element can emit zero while a host is still looking
+      // up its viewer. Leave room for that viewer's saved progress to arrive.
+      if (
+        timeMs === 0 &&
+        playbackPosition.timeMs === undefined &&
+        !element.ended
+      )
+        return;
+      playbackPosition.timeMs = timeMs;
+      const now = Date.now();
+      if (
+        positionCallback.current &&
+        timeMs !== lastReport.current.timeMs &&
+        (checkpoint || now - lastReport.current.at >= 5000)
+      ) {
+        lastReport.current = { timeMs, at: now };
+        positionCallback.current(timeMs);
+      }
+    },
+    [playbackPosition]
+  );
+
+  const restorePosition = React.useCallback(
+    (element: HTMLMediaElement) => {
+      const saved = playbackPosition.timeMs ?? playbackPosition.initialTimeMs;
+      if (saved !== undefined) {
+        // A replaced/shortened source or a fully watched clip starts afresh.
+        const target =
+          element.duration > 0 && saved >= element.duration * 1000 ? 0 : saved;
+        playbackPosition.timeMs = target;
+        if (Math.abs(element.currentTime * 1000 - target) >= 1)
+          element.currentTime = target / 1000;
+      }
+      canSavePosition.current = true;
+    },
+    [playbackPosition]
+  );
+
+  // Public viewers can resolve their identity after metadata. Only seed an
+  // untouched playhead; the viewer's own playback or seek always wins.
+  const initialTimeMs = playbackPosition.initialTimeMs;
+  React.useEffect(() => {
+    const element = mediaElementRef.current;
+    if (
+      initialTimeMs !== undefined &&
+      playbackPosition.timeMs === undefined &&
+      active &&
+      element &&
+      element.readyState >= 1 &&
+      element.paused &&
+      element.currentTime === 0
+    )
+      restorePosition(element);
+  }, [active, initialTimeMs, playbackPosition, restorePosition]);
+
   // The pending attempt autoplay started: that start isn't the viewer asking
   // for playback. A newer attempt, or one that's called off, isn't it.
   const autoAttempt = React.useRef<number | null>(null);
   activeRef.current = active;
 
-  const tryPlay = React.useCallback(async (automatic = false) => {
-    const element = mediaElementRef.current;
-    if (!element || !activeRef.current) return;
-    const attempt = ++attemptId.current;
-    setBlocked(false);
-    autoAttempt.current = automatic ? attempt : null;
-    try {
-      // The native promise can reject when browser autoplay policy requires a
-      // gesture. Playback state still comes from native events, never intent.
-      await element.play();
-      // A delayed request must not start a card that has since left the active
-      // surface — unless the viewer floated it into picture in picture while it
-      // was starting, which plays on as it does when the feed moves. A newer
-      // request for the same active element can finish normally.
-      if (
-        (!activeRef.current || element !== mediaElementRef.current) &&
-        !isInPictureInPicture(element)
-      )
-        element.pause();
-    } catch (error) {
-      if (!activeRef.current || attempt !== attemptId.current) return;
-      if (error instanceof Error && error.name === 'AbortError') return;
-      setBlocked(true);
-    } finally {
-      if (autoAttempt.current === attempt) autoAttempt.current = null;
-    }
-  }, []);
-
-  // A clip floating in picture in picture plays on when its item stops being
-  // the one on screen (the feed scrolls on, or its host hides it): the viewer
-  // floated it to keep watching.
+  // iOS may deliver page visibility before the presentation-mode event.
+  // Give the system a bounded opportunity to float the playing fullscreen
+  // video. Normal scrolling/navigation still pause immediately.
+  const handoffTimer = React.useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined
+  );
+  const allowHandoff = !!onVideoPlay;
   const pauseForOwnership = React.useCallback(
     (element: HTMLMediaElement | null) => {
-      if (isInPictureInPicture(element)) return;
-      if (element && element === mediaElementRef.current && !element.paused)
-        ownershipPause.current = true;
-      element?.pause();
+      if (!element || isInPictureInPicture(element)) return;
+      const pause = () => {
+        if (element === mediaElementRef.current && !element.paused)
+          ownershipPause.current = true;
+        element.pause();
+      };
+      if (
+        allowHandoff &&
+        document.hidden &&
+        !element.paused &&
+        element.isConnected &&
+        document.fullscreenElement?.contains(element)
+      ) {
+        if (handoffTimer.current === undefined) {
+          handoffTimer.current = setTimeout(() => {
+            handoffTimer.current = undefined;
+            if (document.hidden && !isInPictureInPicture(element)) pause();
+          }, 1200);
+        }
+        return;
+      }
+      pause();
     },
-    []
+    [allowHandoff]
+  );
+
+  React.useEffect(() => {
+    if (active) {
+      clearTimeout(handoffTimer.current);
+      handoffTimer.current = undefined;
+    }
+    return () => clearTimeout(handoffTimer.current);
+  }, [active]);
+
+  const tryPlay = React.useCallback(
+    async (automatic = false) => {
+      const element = mediaElementRef.current;
+      if (!element || !activeRef.current) return;
+      const attempt = ++attemptId.current;
+      setBlocked(false);
+      autoAttempt.current = automatic ? attempt : null;
+      try {
+        // The native promise can reject when browser autoplay policy requires a
+        // gesture. Playback state still comes from native events, never intent.
+        await element.play();
+        // A delayed request must not start a card that has since left the active
+        // surface — unless the viewer floated it into picture in picture while it
+        // was starting, which plays on as it does when the feed moves. A newer
+        // request for the same active element can finish normally.
+        if (
+          (!activeRef.current || element !== mediaElementRef.current) &&
+          !isInPictureInPicture(element)
+        )
+          pauseForOwnership(element);
+      } catch (error) {
+        if (!activeRef.current || attempt !== attemptId.current) return;
+        if (error instanceof Error && error.name === 'AbortError') return;
+        setBlocked(true);
+      } finally {
+        if (autoAttempt.current === attempt) autoAttempt.current = null;
+      }
+    },
+    [pauseForOwnership]
   );
 
   React.useEffect(() => {
     const element = mediaElementRef.current;
     const attempts = attemptId;
-    const restorePosition = () => {
-      if (!element || !activeRef.current) return;
-      if (playbackPosition.timeMs > 0) {
-        element.currentTime = playbackPosition.timeMs / 1000;
-      }
-      canSavePosition.current = true;
+    const onMetadata = () => {
+      if (element && activeRef.current) restorePosition(element);
     };
+    const checkpoint = () => {
+      if (element && (active || isInPictureInPicture(element)))
+        savePosition(element, true);
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') checkpoint();
+    };
+    // A backgrounded clip can enter PiP after the device hides the page.
+    // Its element listeners then checkpoint native controls in the floating window.
+    element?.addEventListener('seeked', checkpoint);
+    element?.addEventListener('pause', checkpoint);
+    element?.addEventListener('ended', checkpoint);
+    if (element && (active || isInPictureInPicture(element))) {
+      document.addEventListener('visibilitychange', onVisibilityChange);
+      window.addEventListener('pagehide', checkpoint);
+    }
     if (active && element) {
       // Another surface can clear shared manual intent while this inline copy
       // is paused (for example, the user pauses inside fullscreen).
       wantsPlayback.current = playbackPosition.playRequested ?? false;
-      if (element.readyState >= 1) restorePosition();
-      else element.addEventListener('loadedmetadata', restorePosition);
+      if (element.readyState >= 1) onMetadata();
+      else element.addEventListener('loadedmetadata', onMetadata);
     }
     if (
       active &&
@@ -160,6 +276,7 @@ function NativeFeedMedia({
       if (
         element &&
         fullscreen &&
+        !(allowHandoff && document.hidden) &&
         (fullscreen === element ||
           fullscreen === element.closest('[data-slot="media-player-box"]'))
       )
@@ -169,17 +286,24 @@ function NativeFeedMedia({
     }
     return () => {
       attempts.current++;
-      element?.removeEventListener('loadedmetadata', restorePosition);
-      if (element && canSavePosition.current)
-        playbackPosition.timeMs = element.currentTime * 1000;
+      element?.removeEventListener('loadedmetadata', onMetadata);
+      element?.removeEventListener('seeked', checkpoint);
+      element?.removeEventListener('pause', checkpoint);
+      element?.removeEventListener('ended', checkpoint);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pagehide', checkpoint);
+      checkpoint();
       pauseForOwnership(element);
     };
   }, [
     active,
     autoPlay,
+    allowHandoff,
     pauseForOwnership,
     playbackPosition,
     retryVersion,
+    restorePosition,
+    savePosition,
     tryPlay,
   ]);
 
@@ -189,14 +313,18 @@ function NativeFeedMedia({
   React.useEffect(() => {
     const element = mediaElementRef.current;
     if (!element) return;
+    let floating = isInPictureInPicture(element);
     const landed = () => {
-      if (!activeRef.current && !isInPictureInPicture(element)) element.pause();
+      const wasFloating = floating;
+      floating = isInPictureInPicture(element);
+      if (wasFloating && !floating) savePosition(element, true);
+      if (!activeRef.current && !floating) element.pause();
     };
     for (const name of PIP_EVENTS) element.addEventListener(name, landed);
     return () => {
       for (const name of PIP_EVENTS) element.removeEventListener(name, landed);
     };
-  }, [retryVersion]);
+  }, [retryVersion, savePosition]);
 
   React.useEffect(() => {
     if (
@@ -278,6 +406,9 @@ function NativeFeedMedia({
             ) {
               wantsPlayback.current = true;
               playbackPosition.playRequested = true;
+              const video = mediaElementRef.current;
+              if (activeRef.current && video instanceof HTMLVideoElement)
+                onVideoPlay?.(video);
             }
           }
           if (next === 'paused') {
@@ -294,8 +425,10 @@ function NativeFeedMedia({
             ownershipPause.current = false;
           }
         }}
-        onTimeUpdate={(timeMs) => {
-          if (canSavePosition.current) playbackPosition.timeMs = timeMs;
+        onTimeUpdate={() => {
+          const element = mediaElementRef.current;
+          if (element && (activeRef.current || isInPictureInPicture(element)))
+            savePosition(element, false);
         }}
         onRetry={() => {
           ownershipPause.current = false;

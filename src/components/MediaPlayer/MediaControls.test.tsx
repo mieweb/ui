@@ -367,6 +367,177 @@ describe('MediaPlayer overlay controls', () => {
     expect(video.currentTime).toBe(1);
   });
 
+  describe('pointer gestures', () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    function pointer(target: Element, type: string, x: number, y = 0) {
+      const event = new MouseEvent(type, {
+        bubbles: true,
+        clientX: x,
+        clientY: y,
+      });
+      Object.defineProperty(event, 'pointerId', { value: 7 });
+      fireEvent(target, event);
+    }
+
+    function pictureAndTrack() {
+      const view = renderOverlay();
+      loadMetadata(view.video, 10);
+      const picture = view.container.querySelector<HTMLElement>(
+        '[data-slot="media-controls-surface"]'
+      )!;
+      const track = screen.getByRole('slider', { name: 'Seek' });
+      for (const element of [picture, track]) {
+        element.setPointerCapture = vi.fn();
+        element.releasePointerCapture = vi.fn();
+      }
+      vi.spyOn(track, 'getBoundingClientRect').mockReturnValue({
+        left: 0,
+        right: 100,
+        width: 100,
+      } as globalThis.DOMRect);
+      return { ...view, picture, track };
+    }
+
+    it.each([true, false])(
+      'tracks the finger through pending seeks and restores the prior playing state (%s)',
+      (playing) => {
+        const { video, track } = pictureAndTrack();
+        if (playing) act(() => void video.play());
+        let time = 0;
+        let seeking = false;
+        const writeTime = vi.fn((seconds: number) => {
+          time = seconds;
+          seeking = true;
+        });
+        Object.defineProperties(video, {
+          currentTime: { configurable: true, get: () => time, set: writeTime },
+          seeking: { configurable: true, get: () => seeking },
+        });
+        pointer(track, 'pointerdown', 20);
+        expect(video.paused).toBe(true);
+        pointer(track, 'pointermove', 40);
+        act(() => vi.advanceTimersByTime(100));
+        expect(writeTime.mock.calls).toEqual([[4]]);
+        pointer(track, 'pointermove', 60);
+        act(() => vi.advanceTimersByTime(200));
+        fireEvent.timeUpdate(video);
+        expect(track).toHaveAttribute('aria-valuenow', '6000');
+        expect(screen.getByText('0:06 / 0:10')).toBeInTheDocument();
+        expect(writeTime).toHaveBeenCalledTimes(1);
+        seeking = false;
+        fireEvent.seeked(video);
+        act(() => vi.advanceTimersByTime(100));
+        expect(writeTime.mock.calls).toEqual([[4], [6]]);
+        // Release can carry the last few pixels even without a pointermove.
+        pointer(track, 'pointerup', 80);
+        pointer(track, 'lostpointercapture', 80);
+        seeking = false;
+        fireEvent.seeked(video);
+        expect(writeTime.mock.calls).toEqual([[4], [6], [8]]);
+        expect(track).toHaveAttribute('aria-valuenow', '8000');
+        expect(video.paused).toBe(!playing);
+      }
+    );
+
+    it('applies an unfinished drag before other pagehide listeners save progress', () => {
+      const { video, track } = pictureAndTrack();
+      act(() => void video.play());
+      pointer(track, 'pointerdown', 20);
+      pointer(track, 'pointermove', 80);
+      expect(video.currentTime).toBe(0); // Still waiting to decode a preview.
+      let savedTime = 0;
+      window.addEventListener(
+        'pagehide',
+        () => {
+          savedTime = video.currentTime;
+        },
+        { once: true }
+      );
+      fireEvent(window, new Event('pagehide'));
+      expect(savedTime).toBe(8);
+      expect(video.paused).toBe(true);
+      act(() => vi.advanceTimersByTime(100));
+      expect(video.currentTime).toBe(8);
+    });
+
+    it('lands at the last drag target on cancellation and never fires a delayed preview after unmount', () => {
+      const { video, track, unmount } = pictureAndTrack();
+      pointer(track, 'pointerdown', 40);
+      pointer(track, 'pointercancel', 40);
+      expect(video.currentTime).toBe(4);
+      pointer(track, 'pointerdown', 90);
+      unmount();
+      act(() => vi.advanceTimersByTime(100));
+      expect(video.currentTime).toBe(4);
+    });
+
+    it('finishes gestures at the edge when the host has no pointer capture methods', () => {
+      const { video, picture, track } = pictureAndTrack();
+      for (const element of [picture, track]) {
+        Object.defineProperties(element, {
+          setPointerCapture: { value: undefined },
+          hasPointerCapture: { value: undefined },
+          releasePointerCapture: { value: undefined },
+        });
+      }
+      act(() => void video.play());
+      pointer(track, 'pointerdown', 40);
+      pointer(track, 'pointerout', 40);
+      expect(video.currentTime).toBe(4);
+      expect(video.paused).toBe(false);
+      pointer(picture, 'pointerdown', 0);
+      act(() => vi.advanceTimersByTime(600));
+      expect(video.playbackRate).toBe(2);
+      pointer(picture, 'pointerout', 32);
+      expect(video.playbackRate).toBe(1);
+    });
+
+    it('temporarily doubles speed, restores the chosen rate, and consumes the release click', () => {
+      const { video, picture } = pictureAndTrack();
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Playback speed 1×' })
+      );
+      act(() => void video.play());
+      pointer(picture, 'pointerdown', 10);
+      act(() => vi.advanceTimersByTime(500));
+      expect(video.playbackRate).toBe(2);
+      expect(picture).toHaveTextContent('2×');
+      pointer(picture, 'pointerup', 10);
+      fireEvent.click(picture);
+      expect(video.playbackRate).toBe(1.5);
+      expect(video.paused).toBe(false);
+      pointer(picture, 'pointerdown', 10);
+      pointer(picture, 'pointerup', 10);
+      fireEvent.click(picture);
+      expect(video.paused).toBe(true);
+    });
+
+    it('preserves swipes, restores speed on interrupted holds, and leaves paused clips still', () => {
+      const { video, picture, unmount } = pictureAndTrack();
+      pointer(picture, 'pointerdown', 0);
+      act(() => vi.advanceTimersByTime(600));
+      expect(video.paused).toBe(true);
+      expect(video.playbackRate).toBe(1);
+      act(() => void video.play());
+      pointer(picture, 'pointerdown', 0);
+      pointer(picture, 'pointermove', 0, 32);
+      act(() => vi.advanceTimersByTime(600));
+      fireEvent.click(picture);
+      expect(video.paused).toBe(false);
+      expect(video.playbackRate).toBe(1);
+      pointer(picture, 'pointerdown', 0);
+      act(() => vi.advanceTimersByTime(600));
+      pointer(picture, 'pointercancel', 0);
+      expect(video.playbackRate).toBe(1);
+      pointer(picture, 'pointerdown', 0);
+      act(() => vi.advanceTimersByTime(600));
+      unmount();
+      expect(video.playbackRate).toBe(1);
+    });
+  });
+
   it('cycles the playback speed: 1×, 1.5×, 2× and back', () => {
     const { video } = renderOverlay();
     const speed = () =>

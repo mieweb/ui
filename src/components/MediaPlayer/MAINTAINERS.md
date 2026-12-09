@@ -46,6 +46,8 @@
   controls unmount (`MediaFeed` unmounts them on every inactive item while
   the video stays). Several caption
   languages need `native`, which has a menu.
+- **Holding the playing picture** temporarily sets the rate to 2×. Release, pointer cancellation, a swipe, pause and loss of visibility restore the pre-hold speed. The surface allows normal scroll gestures and consumes the click after a hold.
+- **Scrubbing** pauses a playing clip during a drag. The displayed time follows the finger independently of native time updates. Preview seeks are limited to one at a time and the latest target, and release seeks precisely and restores playback if it was playing. Keyboard seeking remains immediate.
 - **The tap surface is `aria-hidden`.** It duplicates the bar's Play for
   pointers. Keyboard and screen-reader users use the bar; don't make the
   surface focusable.

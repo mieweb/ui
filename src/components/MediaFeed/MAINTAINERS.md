@@ -61,6 +61,14 @@ change it for every consumer: its visual baselines are the regression check.
   still floating after that (Safari can fail to return it), it pauses there.
   Only the item being opened is brought back: another item's floating clip
   plays on, as it does when the feed scrolls on from it.
+- **Automatic PiP in an iOS app.** A WKWebView host can supply
+  `getPlaybackFullscreenTarget` to present its overlay and composer together
+  with the Fullscreen API on explicit video play. The active video then
+  enters [WebKit's PiP standby](https://bugs.webkit.org/show_bug.cgi?id=180942).
+  iOS decides whether to float it when the app leaves the foreground according
+  to **Settings → General → Picture in Picture → Start PiP Automatically**.
+  The feed allows the presentation-mode event to arrive after page visibility
+  changes. A declined fullscreen request keeps playback inline.
 - **Condensed mode leaves the overlay alone.** The root carries
   `data-layout`, and `condensed-view.css` scopes its padding, gap and radius
   rules to the stacked layout.
@@ -119,6 +127,11 @@ floating window is the viewer's, as one on the active item is: the item
 stays paused, or plays again, when they come back to it.
 Native media position is retained per item ID and source URL, and restored when
 metadata is ready, so inline/fullscreen switches continue from the same time.
+For history across feed lifetimes, `getInitialPlaybackTimeMs` supplies the host's
+saved position and `onPlaybackPositionChange` reports checkpoints from the active
+or floating element. An unresolved initial position can arrive after metadata,
+until the viewer establishes a different position. The host owns storage and
+viewer identity. A completed clip reports zero.
 Provider iframe playback has no time-capture API here and restarts when its
 surface remounts. Custom renderers own any provider-specific continuity.
 

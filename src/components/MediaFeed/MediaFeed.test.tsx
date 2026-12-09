@@ -364,6 +364,103 @@ describe('MediaFeed', () => {
     await waitFor(() => expect(clip.paused).toBe(false));
   });
 
+  it('prepares the host presentation on manual video play once and releases it on Back', async () => {
+    let fullscreen: Element | null = null;
+    const target = document.documentElement;
+    const request = vi.fn(async () => {
+      fullscreen = target;
+    });
+    const exit = vi.fn(async () => {
+      fullscreen = null;
+    });
+    Object.defineProperty(target, 'requestFullscreen', {
+      configurable: true,
+      value: request,
+    });
+    Object.defineProperties(document, {
+      fullscreenEnabled: { configurable: true, value: true },
+      fullscreenElement: { configurable: true, get: () => fullscreen },
+      exitFullscreen: { configurable: true, value: exit },
+    });
+    try {
+      const { container, unmount } = renderFeed({
+        layout: 'overlay',
+        getPlaybackFullscreenTarget: () => target,
+      });
+      visibility([0.9, 0.1, 0]);
+      const video = container.querySelector('video')!;
+      await waitFor(() => expect(video.paused).toBe(false));
+      expect(request).not.toHaveBeenCalled(); // scroll/autoplay
+      request.mockRejectedValueOnce(new Error('User activation expired'));
+      act(() => video.pause());
+      await act(() => video.play());
+      expect(fullscreen).toBeNull();
+      act(() => video.pause());
+      await act(() => video.play());
+      expect(fullscreen).toBe(target);
+      expect(request).toHaveBeenCalledTimes(2);
+
+      // The user can exit and keep watching inline.
+      await exit();
+      act(() => video.pause());
+      await act(() => video.play());
+      expect(request).toHaveBeenCalledTimes(2);
+      unmount();
+      expect(exit).toHaveBeenCalledOnce();
+
+      observers.length = 0;
+      const next = renderFeed({
+        autoPlay: false,
+        layout: 'overlay',
+        getPlaybackFullscreenTarget: () => target,
+        playbackRequest: { itemId: 'first', requestId: 'card tap' },
+      });
+      visibility([0.9, 0.1, 0]);
+      await waitFor(() => expect(request).toHaveBeenCalledTimes(3));
+      next.unmount();
+      expect(exit).toHaveBeenCalledTimes(2);
+    } finally {
+      Reflect.deleteProperty(target, 'requestFullscreen');
+      Reflect.deleteProperty(document, 'fullscreenEnabled');
+      Reflect.deleteProperty(document, 'fullscreenElement');
+      Reflect.deleteProperty(document, 'exitFullscreen');
+    }
+  });
+
+  it.each([true, false])(
+    'allows time for iOS to finish or decline automatic PiP (floats: %s)',
+    async (floats) => {
+      vi.useFakeTimers();
+      Object.defineProperty(document, 'fullscreenElement', {
+        configurable: true,
+        value: document.documentElement,
+      });
+      try {
+        const { container } = renderFeed({
+          layout: 'overlay',
+          getPlaybackFullscreenTarget: () => document.documentElement,
+        });
+        visibility([0.9, 0.1, 0]);
+        const video = container.querySelector('video')!;
+        expect(video.paused).toBe(false);
+        pageVisible = false;
+        fireEvent(document, new Event('visibilitychange'));
+        expect(video.paused).toBe(false);
+        if (floats) {
+          Object.defineProperty(video, 'webkitPresentationMode', {
+            value: 'picture-in-picture',
+          });
+          fireEvent(video, new Event('webkitpresentationmodechanged'));
+        }
+        await act(() => vi.advanceTimersByTimeAsync(2000));
+        expect(video.paused).toBe(!floats);
+      } finally {
+        Reflect.deleteProperty(document, 'fullscreenElement');
+        vi.useRealTimers();
+      }
+    }
+  );
+
   it("leaves a full screen the host page entered, not the clip's player", () => {
     const exit = vi.fn(() => Promise.resolve());
     Object.defineProperty(document, 'fullscreenElement', {
@@ -519,6 +616,78 @@ describe('MediaFeed', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     );
     expect(inline.currentTime).toBe(12);
+  });
+
+  it('reopens a fresh feed on its saved seek and ignores inactive copies', () => {
+    let saved = 12000;
+    const save = vi.fn((_item: Update, ms: number) => {
+      saved = ms;
+    });
+    const props = {
+      autoPlay: false,
+      getInitialPlaybackTimeMs: () => saved,
+      onPlaybackPositionChange: save,
+    };
+    let view = renderFeed(props);
+    visibility([1, 0, 0]);
+    const [video, inactive] = view.container.querySelectorAll('video');
+    Object.defineProperty(video, 'readyState', {
+      configurable: true,
+      value: 1,
+    });
+    fireEvent.loadedMetadata(video);
+    expect(video.currentTime).toBe(12);
+    video.currentTime = 2.125;
+    fireEvent.seeked(video);
+    expect(save).toHaveBeenLastCalledWith(updates[0], 2125);
+    inactive.currentTime = 99;
+    fireEvent.timeUpdate(inactive);
+    expect(saved).toBe(2125);
+    // Leaving during a second seek can precede the browser's seeked event.
+    video.currentTime = 8.75;
+    window.dispatchEvent(new Event('pagehide'));
+    expect(saved).toBe(8750);
+    view.unmount();
+    observers.length = 0;
+    view = renderFeed(props);
+    visibility([1, 0, 0]);
+    const reopened = view.container.querySelector('video')!;
+    fireEvent.loadedMetadata(reopened);
+    expect(reopened.currentTime).toBe(8.75);
+    Object.defineProperty(reopened, 'ended', {
+      configurable: true,
+      value: true,
+    });
+    fireEvent.ended(reopened);
+    expect(save).toHaveBeenLastCalledWith(updates[0], 0);
+  });
+
+  it('accepts a late saved position before watching, and keeps a viewer’s own seek', () => {
+    let saved: number | undefined;
+    const getInitialPlaybackTimeMs = () => saved;
+    const props = {
+      items: updates,
+      ...accessors,
+      getInitialPlaybackTimeMs,
+      autoPlay: false,
+    };
+    const view = render(<MediaFeed {...props} />);
+    visibility([1, 0, 0]);
+    const videos = view.container.querySelectorAll('video');
+    for (const video of videos)
+      Object.defineProperty(video, 'readyState', {
+        configurable: true,
+        value: 1,
+      });
+    fireEvent.loadedMetadata(videos[0]);
+    videos[0].currentTime = 3;
+    fireEvent.seeked(videos[0]);
+    visibility([0, 1, 0]);
+    saved = 12500;
+    view.rerender(<MediaFeed {...props} />);
+    expect(videos[1].currentTime).toBe(12.5);
+    visibility([1, 0, 0]);
+    expect(videos[0].currentTime).toBe(3);
   });
 
   it('shows localized empty, loading, and retry states without mounting players', async () => {

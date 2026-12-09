@@ -104,6 +104,13 @@ export interface MediaFeedProps<T> extends Omit<
   getTitle?: (item: T) => string;
   getCaption?: (item: T) => React.ReactNode;
   getAuthor?: (item: T) => MediaFeedAuthor;
+  /** Initial playhead in milliseconds for built-in audio and video. Return
+   * undefined while unknown, or zero to start at the beginning. */
+  getInitialPlaybackTimeMs?: (item: T) => number | undefined;
+  /** A progress checkpoint for an active or floating clip. Fired periodically
+   * during playback, on seeks, pause, and when leaving the clip or page.
+   * A finished clip reports zero so reopening it starts a new viewing. */
+  onPlaybackPositionChange?: (item: T, timeMs: number) => void;
   /** Host-owned actions, such as reactions or opening a conversation. */
   renderActions?: (item: T) => React.ReactNode;
   /**
@@ -143,6 +150,12 @@ export interface MediaFeedProps<T> extends Omit<
   onRetry?: () => void | Promise<void>;
   /** Attempt visible playback unless reduced motion is preferred; a gesture may be required. */
   autoPlay?: boolean;
+  /**
+   * Opt into element fullscreen on the first explicit video play in this feed.
+   * Return a container that also contains any surrounding controls or composer.
+   * On iOS WKWebView this prepares the playing video for automatic system PiP.
+   */
+  getPlaybackFullscreenTarget?: (video: HTMLVideoElement) => HTMLElement | null;
   /** Native playback begins muted by default. Native controls can unmute it. */
   muted?: boolean;
   loop?: boolean;

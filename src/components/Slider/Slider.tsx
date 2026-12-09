@@ -103,6 +103,8 @@ export interface SliderProps
    * e.g. a media seek bar.
    */
   keyboardStep?: number;
+  /** Called before the first value change of a pointer drag. */
+  onDragStart?: () => void;
   /** Callback when value changes */
   onValueChange?: (value: number) => void;
   /** Callback when interaction ends (mouseup / touchend) */
@@ -169,6 +171,7 @@ const Slider = React.forwardRef<HTMLInputElement, SliderProps>(
       keyboardStep,
       onValueChange,
       onValueCommit,
+      onDragStart,
       disabled = false,
       label,
       showValue = false,
@@ -212,6 +215,7 @@ const Slider = React.forwardRef<HTMLInputElement, SliderProps>(
     const inputId = id ?? generatedId;
 
     const trackRef = React.useRef<HTMLDivElement>(null);
+    const dragPointer = React.useRef<number | null>(null);
     const latestValueRef = React.useRef(clampedValue);
     latestValueRef.current = clampedValue;
 
@@ -251,20 +255,28 @@ const Slider = React.forwardRef<HTMLInputElement, SliderProps>(
 
     const handlePointerDown = React.useCallback(
       (e: React.PointerEvent) => {
-        if (disabled) return;
+        if (
+          disabled ||
+          e.button !== 0 ||
+          e.isPrimary === false ||
+          dragPointer.current !== null
+        )
+          return;
+        dragPointer.current = e.pointerId;
         e.preventDefault();
         (e.currentTarget as HTMLElement).focus();
-        (e.target as HTMLElement).setPointerCapture(e.pointerId);
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+        onDragStart?.();
         const newValue = computeValueFromPointer(e.clientX);
         setValue(newValue);
       },
-      [disabled, computeValueFromPointer, setValue]
+      [disabled, computeValueFromPointer, setValue, onDragStart]
     );
 
     const handlePointerMove = React.useCallback(
       (e: React.PointerEvent) => {
         if (disabled) return;
-        if (!(e.target as HTMLElement).hasPointerCapture(e.pointerId)) return;
+        if (dragPointer.current !== e.pointerId) return;
         const newValue = computeValueFromPointer(e.clientX);
         setValue(newValue);
       },
@@ -273,16 +285,21 @@ const Slider = React.forwardRef<HTMLInputElement, SliderProps>(
 
     const handlePointerUp = React.useCallback(
       (e: React.PointerEvent) => {
+        if (dragPointer.current !== e.pointerId) return;
+        dragPointer.current = null;
         if (disabled) return;
-        (e.target as HTMLElement).releasePointerCapture(e.pointerId);
-        onValueCommit?.(latestValueRef.current);
+        const finalValue = computeValueFromPointer(e.clientX);
+        if (finalValue !== latestValueRef.current) setValue(finalValue);
+        onValueCommit?.(finalValue);
       },
-      [disabled, onValueCommit]
+      [disabled, computeValueFromPointer, setValue, onValueCommit]
     );
 
-    const handleLostPointerCapture = React.useCallback(() => {
+    const handleLostPointerCapture = (e: React.PointerEvent) => {
+      if (dragPointer.current !== e.pointerId) return;
+      dragPointer.current = null;
       onValueCommit?.(latestValueRef.current);
-    }, [onValueCommit]);
+    };
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
       const newValue = parseFloat(e.target.value);
@@ -412,6 +429,12 @@ const Slider = React.forwardRef<HTMLInputElement, SliderProps>(
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
+          onPointerLeave={(event) => {
+            // Without pointer capture, a release outside would never reach us.
+            if (!event.currentTarget.hasPointerCapture?.(event.pointerId))
+              handleLostPointerCapture(event);
+          }}
+          onPointerCancel={handleLostPointerCapture}
           onLostPointerCapture={handleLostPointerCapture}
           onKeyDown={handleKeyDown}
         >

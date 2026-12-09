@@ -1375,6 +1375,13 @@ export function SuperChat({
             )}
             <MediaFeed
               {...mediaFeedProps}
+              // Back can leave this feed mounted for a floating clip. Release
+              // its foreground presentation as soon as the thread opens.
+              getPlaybackFullscreenTarget={
+                mediaViewOpen
+                  ? mediaFeedProps?.getPlaybackFullscreenTarget
+                  : undefined
+              }
               // In the overlay layout the media view is already the full view
               // (the whole screen on a phone), and the player's own controls
               // go full screen: no viewer on top unless the host asks.
