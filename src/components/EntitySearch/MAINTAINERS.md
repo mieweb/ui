@@ -46,7 +46,7 @@ import { EntitySearch } from '@mieweb/ui/components/EntitySearch';
       setQuery(label);
     }}
   />
-</>
+</>;
 ```
 
 Start the lookup when the user enters a search term. Discard older responses when the term changes. When a user selects a protected match, call the provider’s `read` operation with its source-scoped reference. A masked selection is a valid form value.
@@ -81,3 +81,11 @@ const onSelect = (row: (typeof items)[number]) =>
 ```
 
 Call `read` when the host needs the current authorized chart details. For paged lists, `searchPage` returns `items` and an optional `nextCursor`. `search` collects all pages and rejects a cyclic continuation with `EntitySearchProtocolError`. An unsuccessful HTTP response throws `EntitySearchRequestError` with the provider’s status. The host owns session confirmation, expiry, cancellation and clearing affected views. The Storybook handlers load fictional records during development. [HTTP contract](../../../docs/masked-entity-search/openapi.yaml)
+
+## Authority-qualified lookup
+
+Send the typed query through the same source-scoped search operation. For example, POST `{"q":"EH-1826648"}` to `/api/entity-search/protected/search`. The provider resolves `EH` in its own numbering-system registry and matches the entire string value `1826648` in that namespace. Preserve leading zeros, case and punctuation in the value. A FHIR adapter can translate the resolved pair into an `identifier=system|value` token search using its normal URL encoding. [FHIR R4 token search](https://hl7.org/fhir/R4/search.html#token) · [Authority registration and UUID/OID mapping](../ContactImport/MAINTAINERS.md#identifiers-and-assigning-authorities)
+
+For a local directory, the public `createContactIdentifierLookup(query, identifierOptions)` helper returns a predicate for a registered short name and `undefined` for ordinary free text. Run the predicate on each readable record’s identifiers.
+
+Apply the caller’s source, discovery and field-search policy before matching. A caller allowed to discover the chart by its identifier may still receive a masked row. Return the normal opaque reference, permitted display fields and available actions. A separate authorized detail read can include `identifiers` for a visible record. A device provider applies the same rule within the address book the user has granted it permission to read. [OpenAPI search and detail contract](../../../docs/masked-entity-search/openapi.yaml)

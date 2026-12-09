@@ -32,6 +32,8 @@ const meta: Meta<typeof DocumentScanner> = {
 
 ### Don't use it when
 
+- To scan a contact QR, business card or license locally and review the suggested contact fields before saving, use [ContactImport](?path=/docs/records-contact-import--docs).
+
 - You just need to **attach files** to a record without validation, preview or a server round-trip — \`FileManager\`, or \`DropzoneOverlay\` for a drag target over existing content.
 - The upload result is stored as-is (no extraction step): \`onScan\` must still return something for \`onResult\`; use the plain upload components instead.
 - You need multi-page capture with reordering, cropping or client-side OCR — none are built in.

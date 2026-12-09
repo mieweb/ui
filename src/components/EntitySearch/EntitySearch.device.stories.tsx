@@ -40,7 +40,7 @@ Native address book permission dialogs and device contact writes need an applica
 
 ### Example
 
-Open **Search guide** in the running example for names to try, what each permission allows, and a link to the fictional directory. Device Address Book starts with permission **Not requested**. In **More options**, grant **Full access**, then open Monica and choose **Save to list**. Limit access to Rachel and open **Saved**. Grant access to Monica again and her bookmark resolves to the original contact. To try identifiers, choose **Add local contact → Enter manually → Add identifier**. Choose an existing numbering system or add one for an outside issuer. The new choice is available when you add another contact during the same story session.
+Open **Search guide** in the running example for names to try, what each permission allows, and a link to the fictional directory. Device Address Book starts with permission **Not requested**. In **More options**, grant **Full access**, then open Monica and choose **Save to list**. Limit access to Rachel and open **Saved**. Grant access to Monica again and her bookmark resolves to the original contact. To try identifiers, choose **Add local contact → Enter manually → Add identifier**. Choose an existing numbering system or add one for an outside issuer. Supply a full name, short name and optional OID. Use the same authority for the next contact, or enter its short name and the complete number in search. In Connected Device, try **EH-1826648** with the protected source enabled.
 
 ### Limitations
 

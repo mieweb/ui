@@ -34,11 +34,11 @@ A host controls which sources, results, labels and actions a user may see. Pass 
 
 ### Don't use it when
 
-For a simple local list of suggestions, use Autocomplete directly.
+For a simple local list of suggestions, use [Autocomplete](?path=/docs/choice-inputs-autocomplete--docs).
 
 ### Example
 
-Open **Search guide** in the running example for sample queries, expected matches, and the fictional directory behind the demo. Search All for **Phil** to find the local Phil Dunphy and the corporate Darryl Philbin. In Protected, search **Patel**, confirm Break Glass with a reason, and end the session. The discovery-only grant returns the masked row until it ends. To try identifiers, choose **Add local contact → Enter manually → Add identifier**. The EHR supplies a fixed list of numbering systems. Give the contact a North Clinic medical record number and employee number, then save to see both on its card.
+Open **Search guide** in the running example for sample queries, expected matches, and the fictional directory behind the demo. Search All for **Phil** to find the local Phil Dunphy and the corporate Darryl Philbin. In Protected, search **Patel**, confirm Break Glass with a reason, and end the session. The discovery-only grant returns the masked row until it ends. To try identifiers, choose **Add local contact → Enter manually → Add identifier**. The EHR supplies a fixed list of numbering systems. Give the contact a North Clinic medical record number and employee number, then save to see both on its card. Try searching **EH-1826648** for the fictional Enterprise Health MRN. Open the masked chart and choose **Unmask** to see its identifier and issuer.
 
 ### Limitations
 

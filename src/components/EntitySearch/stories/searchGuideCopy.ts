@@ -37,6 +37,11 @@ const searches = {
     en: 'In Corporate, the organization appears alongside its employees. Open Darryl Philbin’s card to see his employer and role.',
     ar: 'في دليل الشركة تظهر المؤسسة مع موظفيها. افتح بطاقة Darryl Philbin للاطلاع على جهة عمله ودوره.',
   },
+  qualifiedIdentifier: {
+    query: 'EH-1826648',
+    en: 'Look up the complete Enterprise Health medical record number. Open the masked chart and choose Unmask to see Doug Horner and the issuing authority. In the chart picker, Unmask is beside the suggestion.',
+    ar: 'ابحث برقم السجل الطبي الكامل الصادر عن Enterprise Health. افتح الملف المحجوب واختر كشف الهوية لعرض Doug Horner والجهة المصدرة. في حقل اختيار الملف يظهر زر كشف الهوية بجوار النتيجة.',
+  },
   protectedCard: {
     query: 'Horner',
     en: 'In Protected, open Dou••• H. to see his age. Choose Unmask to see Doug Horner, his portrait and his date of birth. Mask again hides those details.',
@@ -62,6 +67,7 @@ const searches = {
 const pickerSearches = [
   searches.corporate,
   searches.maskedSuggestion,
+  searches.qualifiedIdentifier,
   searches.bulk,
   searches.discovery,
 ];
@@ -72,6 +78,7 @@ const examples = {
     searches.acrossSources,
     searches.organization,
     searches.protectedCard,
+    searches.qualifiedIdentifier,
     searches.discovery,
   ],
   personal: [searches.rachel, searches.saved],
@@ -80,6 +87,7 @@ const examples = {
     searches.rachel,
     searches.permission,
     searches.protectedCard,
+    searches.qualifiedIdentifier,
     searches.discovery,
   ],
 } satisfies Record<GuideContext, (typeof searches)[keyof typeof searches][]>;
