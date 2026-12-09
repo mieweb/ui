@@ -426,6 +426,9 @@ const longConversation = makeLongConversation(300, 'long');
 // ============================================================================
 
 export const Playground: Story = {
+  parameters: {
+    composerEditor: 'plain',
+  },
   args: {
     currentParticipantId: 'u1',
     readOnly: false,
@@ -448,6 +451,21 @@ export const Playground: Story = {
       linkBuilder={(ref) => `#/${ref.refType}/${ref.refId}`}
     />
   ),
+};
+
+/** Rich formatting is separate until the rich composer supports participant mentions. */
+export const RichComposer: Story = {
+  ...Playground,
+  parameters: {
+    ...Playground.parameters,
+    composerEditor: 'rich',
+    docs: {
+      description: {
+        story:
+          'Rich-text composing with Markdown shortcuts and the formatting toolbar. Participant mention autocomplete is currently available only in the plain-input Playground.',
+      },
+    },
+  },
 };
 
 // Reverse (newest-first, social-feed style) ordering. Same conversation and

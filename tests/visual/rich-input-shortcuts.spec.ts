@@ -6,9 +6,15 @@ import { gotoStory } from './helpers';
 // rich composer input so chat surfaces are covered too.
 const inputs = [
   ['ChatComposer', 'chat-chatcomposer--capture-menu'],
-  ['SuperChat (Panel) Playground', 'superchat-superchat-panel--playground'],
-  ['SuperChat Inbox Playground', 'superchat-inbox--playground'],
-  ['SuperChat Inbox With Capture Ribbon', 'superchat-inbox--with-capture-ribbon'],
+  [
+    'SuperChat (Panel) Rich Composer',
+    'superchat-superchat-panel--rich-composer',
+  ],
+  ['SuperChat Inbox Rich Composer', 'superchat-inbox--rich-composer'],
+  [
+    'SuperChat Inbox With Capture Ribbon',
+    'superchat-inbox--with-capture-ribbon',
+  ],
   ['AIChat', 'chat-aichat--empty-chat'],
   ['RichEditor', 'editors-richeditor--basic'],
   ['TextAreaRich (Kerebron)', 'editors-textarearich-kerebron--basic'],
@@ -55,23 +61,46 @@ test.describe('Rich inputs - Markdown shortcuts', () => {
   }
 });
 
-// The SuperChat Playgrounds must not pin the plain input: the `+` menu has to
-// offer the formatting toolbar.
+// Rich composing has dedicated stories so the participant-mention Playgrounds
+// can retain their supported plain input.
 test.describe('SuperChat - formatting toolbar', () => {
   for (const story of [
-    'superchat-superchat-panel--playground',
-    'superchat-inbox--playground',
+    'superchat-superchat-panel--rich-composer',
+    'superchat-inbox--rich-composer',
   ]) {
     test(`${story} offers the formatting toolbar`, async ({ page }) => {
       await gotoStory(page, story, { globals: 'composerEditor:rich' });
       await expect(editor(page)).toBeVisible();
-      await page.getByRole('button', { name: 'Add to message' }).first().click();
+      await page
+        .getByRole('button', { name: 'Add to message' })
+        .first()
+        .click();
       await page
         .getByRole('menuitem', { name: /show formatting toolbar/i })
         .click();
       await expect(
         page.locator('[data-slot="chat-composer-rich-toolbar"]')
       ).toBeVisible();
+    });
+  }
+});
+
+test.describe('SuperChat - Playground participant mentions', () => {
+  for (const story of [
+    'superchat-superchat-panel--playground',
+    'superchat-inbox--playground',
+  ]) {
+    test(`${story} keeps participant autocomplete with rich globals`, async ({
+      page,
+    }) => {
+      await gotoStory(page, story, { globals: 'composerEditor:rich' });
+      const input = page.locator('[data-slot="chat-composer-input"]').first();
+      await expect(input).toBeVisible();
+      await input.fill('@');
+      await expect(
+        page.locator('[data-slot="chat-composer-mention-list"]')
+      ).toBeVisible();
+      await expect(page.getByRole('option').first()).toBeVisible();
     });
   }
 });

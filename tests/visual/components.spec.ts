@@ -666,18 +666,28 @@ test.describe('Visual Regression Tests - Core Components', () => {
     expect(leadingBox?.x).toBeLessThan(addBox?.x ?? 0);
   });
 
-  test('ChatComposer - With leading slot (mobile stacked)', async ({
+  test('ChatComposer - With leading slot (mobile expands on focus)', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await gotoStory(page, 'chat-chatcomposer--with-leading-slot');
     const leading = page.locator("[data-slot='chat-composer-leading-slot']");
     const input = page.locator("[data-slot='chat-composer-input']");
-    const [leadingBox, inputBox] = await Promise.all([
-      leading.boundingBox(),
-      input.boundingBox(),
-    ]);
-    expect(leadingBox?.y).toBeGreaterThan(inputBox?.y ?? Infinity);
+    const inputCell = page
+      .locator('[data-slot="chat-composer-grid"] > div')
+      .first();
+    await expect(inputCell).toHaveCSS('grid-column-start', '2');
+    await input.focus();
+    await expect(inputCell).toHaveCSS('grid-column-end', 'span 3');
+    await expect
+      .poll(async () => {
+        const [leadingBox, inputBox] = await Promise.all([
+          leading.boundingBox(),
+          input.boundingBox(),
+        ]);
+        return (leadingBox?.y ?? 0) > (inputBox?.y ?? Infinity);
+      })
+      .toBe(true);
   });
 
   test('ChatComposer - With leading slot (condensed)', async ({ page }) => {
@@ -2914,6 +2924,11 @@ test.describe('Visual Regression Tests - RichEditor (kerebron.css)', () => {
     // command path.
     await expect(page).toHaveScreenshot('richeditor-lists-dropdown.png');
 
+    const lists = page.locator('.kb-editor ul');
+    const nestedLists = page.locator('.kb-editor ul ul');
+    const initialLists = await lists.count();
+    const initialNestedLists = await nestedLists.count();
+
     // Activate "Bullet List" via its ICON with the cursor in a plain
     // paragraph: the click lands inside the inner menu button, which must
     // dispatch the command exactly once (guards the dom.contains() fix —
@@ -2929,8 +2944,8 @@ test.describe('Visual Regression Tests - RichEditor (kerebron.css)', () => {
       .locator('.kb-icon')
       .first()
       .click();
-    await expect(page.locator('.kb-editor ul')).toHaveCount(2);
-    await expect(page.locator('.kb-editor ul ul')).toHaveCount(0);
+    await expect(lists).toHaveCount(initialLists + 1);
+    await expect(nestedLists).toHaveCount(initialNestedLists);
     await expect(page.locator('.kb-editor ol')).toHaveCount(1);
   });
 
@@ -3034,14 +3049,11 @@ test.describe('Visual Regression Tests - EmailEditor', () => {
     await expect(editor).toContainText('{{first_name}}');
     await expect(page).toHaveScreenshot('emaileditor-text-block-kerebron.png');
     // Typing round-trips through onChange onto the canvas with tags intact.
-    // Click past the end of the last line — a centred click would land on the
-    // atomic merge-tag chip and select it instead of placing the caret.
+    // Collapse the paragraph selection at its end. Coordinate clicks can land
+    // outside the text after typography changes or select an atomic merge tag.
     const lastPara = editor.locator('p').last();
-    const paraBox = (await lastPara.boundingBox())!;
-    await lastPara.click({
-      position: { x: paraBox.width - 2, y: paraBox.height / 2 },
-    });
-    await page.keyboard.press('End');
+    await lastPara.selectText();
+    await page.keyboard.press('ArrowRight');
     await page.keyboard.type(' Cheers!');
     const canvas = page.getByRole('region', { name: 'Email canvas' });
     await expect(canvas).toContainText('in October. Cheers!');

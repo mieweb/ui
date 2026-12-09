@@ -397,6 +397,7 @@ export const Playground: Story = {
   // a scrolling reference page, so the decorator is per-story, not meta-level.
   decorators: [fullHeightChat],
   parameters: {
+    composerEditor: 'plain',
     githubSourceFooter: false,
     mobilePreview: { mode: 'standalone' },
   },
@@ -417,6 +418,21 @@ export const Playground: Story = {
       linkBuilder={(ref) => `#/${ref.refType}/${ref.refId}`}
     />
   ),
+};
+
+/** Keep rich formatting independent of the plain-input participant mention demo. */
+export const RichComposer: Story = {
+  ...Playground,
+  parameters: {
+    ...Playground.parameters,
+    composerEditor: 'rich',
+    docs: {
+      description: {
+        story:
+          'Rich-text composing with Markdown shortcuts and the formatting toolbar. Participant mention autocomplete is currently available only in the plain-input Playground.',
+      },
+    },
+  },
 };
 
 // ============================================================================
