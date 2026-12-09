@@ -733,6 +733,53 @@ test.describe('Visual Regression Tests - Core Components', () => {
     await page.keyboard.press('Escape');
   });
 
+  for (const width of [320, 390, 1280]) {
+    test(`MessagingSplitView - Responsive navigation ${width}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await gotoStory(page, 'chat-messaging--split-view-story');
+      const split = page.locator('[data-slot="messaging-split-view"]');
+      const list = page.locator('[data-slot="messaging-list-pane"]');
+      const thread = page.locator('[data-slot="messaging-thread-pane"]');
+      const checkOverflow = async () => {
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth
+          )
+        ).toBe(true);
+      };
+      await expect(thread).toBeVisible();
+      const send = page.getByRole('button', {
+        name: 'Send message',
+        exact: true,
+      });
+      const sendBox = await send.boundingBox();
+      expect(sendBox!.x).toBeGreaterThanOrEqual(0);
+      expect(sendBox!.x + sendBox!.width).toBeLessThanOrEqual(width);
+      if (width < 768) {
+        await expect(list).toBeHidden();
+        await page
+          .getByRole('button', { name: 'Go back', exact: true })
+          .click();
+        await expect(list).toBeVisible();
+        await expect(thread).toBeHidden();
+        expect((await list.boundingBox())!.width).toBeCloseTo(
+          (await split.boundingBox())!.width,
+          0
+        );
+        await checkOverflow();
+        await list.getByRole('button').first().click();
+        await expect(thread).toBeVisible();
+        await expect(list).toBeHidden();
+      } else {
+        await expect(list).toBeVisible();
+        await expect(list).toHaveCSS('width', '320px');
+      }
+      await checkOverflow();
+    });
+  }
+
   test('ChatComposer - With leading slot', async ({ page }) => {
     await gotoStory(page, 'chat-chatcomposer--with-leading-slot');
     const leading = page.locator("[data-slot='chat-composer-leading-slot']");
