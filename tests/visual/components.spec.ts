@@ -261,14 +261,16 @@ test.describe('Visual Regression Tests - Core Components', () => {
       );
       // Record leads Capture in reading order: physically right of it under
       // RTL, left of it otherwise.
-      const [record, capture] = await Promise.all([
-        ribbon.getByRole('group', { name: 'Record' }).boundingBox(),
-        ribbon.getByRole('group', { name: 'Capture' }).boundingBox(),
-      ]);
-      if (name === '-rtl') {
-        expect(record!.x).toBeGreaterThan(capture!.x);
-      } else {
-        expect(record!.x).toBeLessThan(capture!.x);
+      if (!viewport) {
+        const [record, capture] = await Promise.all([
+          ribbon.getByRole('group', { name: 'Record' }).boundingBox(),
+          ribbon.getByRole('group', { name: 'Capture' }).boundingBox(),
+        ]);
+        if (name === '-rtl') {
+          expect(record!.x).toBeGreaterThan(capture!.x);
+        } else {
+          expect(record!.x).toBeLessThan(capture!.x);
+        }
       }
       if (viewport) {
         const box = await ribbon.boundingBox();
@@ -284,16 +286,15 @@ test.describe('Visual Regression Tests - Core Components', () => {
         `chat-composer-capture-ribbon${name}.png`
       );
       if (viewport) {
-        // The ribbon deliberately scrolls locally; its final action must
-        // remain reachable without widening the document or hiding controls.
+        // Compact actions and undock fit without scrolling or wrapping.
         expect(
           await ribbon.evaluate(
             (element) => element.scrollWidth - element.clientWidth
           )
-        ).toBeGreaterThan(0);
-        await ribbon.evaluate((element) => {
-          element.scrollLeft = element.scrollWidth;
-        });
+        ).toBeLessThanOrEqual(1);
+        await expect(
+          ribbon.getByRole('button', { name: 'More capture actions' })
+        ).toBeVisible();
         const undock = ribbon.getByRole('button', {
           name: 'Undock capture ribbon',
           exact: true,
@@ -405,7 +406,7 @@ test.describe('Visual Regression Tests - Core Components', () => {
       const ribbon = page.getByRole('toolbar', { name: 'Record and capture' });
       await expect(
         ribbon.getByText('Medien und Dokumente erfassen:')
-      ).toBeVisible();
+      ).toBeHidden();
       await expect(
         ribbon.getByRole('button', { name: 'Dateien zur Nachricht hinzufügen' })
       ).toBeVisible();
@@ -652,6 +653,86 @@ test.describe('Visual Regression Tests - Core Components', () => {
     );
   });
 
+  for (const width of [320, 390]) {
+    for (const rtl of [false, true]) {
+      test(`ChatComposer - Compact capture ribbon ${width}${rtl ? ' RTL' : ''}`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 844 });
+        await gotoStory(
+          page,
+          'chat-chatcomposer--capture-docked',
+          rtl ? { globals: 'direction:rtl' } : undefined
+        );
+        const ribbon = page.getByRole('toolbar', {
+          name: 'Record and capture',
+        });
+        await expect(
+          ribbon.getByRole('button', { name: 'Capture image', exact: true })
+        ).toBeVisible();
+        await expect(
+          ribbon.getByRole('button', { name: 'Attach files', exact: true })
+        ).toBeVisible();
+        await expect(
+          ribbon.getByRole('button', { name: 'Undock capture ribbon' })
+        ).toBeVisible();
+        const more = ribbon.getByRole('button', {
+          name: 'More capture actions',
+        });
+        if (width === 390) {
+          // A narrow desktop/sidebar container must behave like a narrow phone.
+          await page.locator('[data-slot="chat-composer"]').evaluate((el) => {
+            el.style.maxWidth = '280px';
+          });
+        }
+        await more.click();
+        await expect(
+          page.getByRole('menuitem', { name: 'Record audio', exact: true })
+        ).toBeFocused();
+        await page.keyboard.press('End');
+        await expect(
+          page.getByRole('menuitem', { name: 'Capture screen', exact: true })
+        ).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(more).toBeFocused();
+        expect(
+          await ribbon.evaluate((el) => el.scrollWidth <= el.clientWidth)
+        ).toBe(true);
+        await page.setViewportSize({ width: 1280, height: 844 });
+        await page.locator('[data-slot="chat-composer"]').evaluate((el) => {
+          el.style.maxWidth = '';
+        });
+        await expect(more).not.toBeVisible();
+        await expect(
+          ribbon.getByRole('button', { name: 'Record audio', exact: true })
+        ).toBeVisible();
+      });
+    }
+  }
+
+  test('RichMediaCaptureEditor - Narrow capture overflow', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 844 });
+    await gotoStory(
+      page,
+      'editors-richmediacaptureeditor--native-with-document'
+    );
+    const ribbon = page.getByRole('toolbar', { name: 'Record and capture' });
+    await expect(
+      ribbon.getByRole('button', { name: 'Capture image', exact: true })
+    ).toBeVisible();
+    await expect(
+      ribbon.getByRole('button', { name: 'Attach files', exact: true })
+    ).toBeVisible();
+    await ribbon.getByRole('button', { name: 'More capture actions' }).click();
+    await expect(
+      page.getByRole('menuitem', { name: 'Scan document', exact: true })
+    ).toBeVisible();
+    expect(
+      await ribbon.evaluate((el) => el.scrollWidth <= el.clientWidth)
+    ).toBe(true);
+    await page.keyboard.press('Escape');
+  });
+
   test('ChatComposer - With leading slot', async ({ page }) => {
     await gotoStory(page, 'chat-chatcomposer--with-leading-slot');
     const leading = page.locator("[data-slot='chat-composer-leading-slot']");
@@ -688,6 +769,42 @@ test.describe('Visual Regression Tests - Core Components', () => {
         return (leadingBox?.y ?? 0) > (inputBox?.y ?? Infinity);
       })
       .toBe(true);
+  });
+
+  test('ChatComposer - Mobile model popup preserves composing layout', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await gotoStory(page, 'chat-chatcomposer--with-selectors');
+    const composer = page.locator('[data-slot="chat-composer"]');
+    const input = composer.locator('[data-slot="chat-composer-input"]');
+    const inputCell = composer
+      .locator('[data-slot="chat-composer-grid"] > div')
+      .first();
+    const trigger = composer.locator(
+      '[data-slot="composer-model-selector-trigger"]'
+    );
+    await input.fill('Keep this draft');
+    await expect(inputCell).toHaveCSS('grid-column-end', 'span 3');
+    await trigger.click();
+    const list = page.getByRole('listbox', { name: 'Model', exact: true });
+    await expect(list).toBeFocused();
+    await expect(inputCell).toHaveCSS('grid-column-end', 'span 3');
+    await page.getByRole('button', { name: 'OpenAI', exact: true }).focus();
+    await expect(inputCell).toHaveCSS('grid-column-end', 'span 3');
+    await page.getByRole('option', { name: 'GPT-5 mini', exact: true }).click();
+    await expect(trigger).toContainText('GPT-5 mini');
+    await expect(trigger).toBeFocused();
+    await expect(inputCell).toHaveCSS('grid-column-end', 'span 3');
+    await trigger.click();
+    await expect(list).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(list).not.toBeVisible();
+    await expect(trigger).toBeFocused();
+    await expect(inputCell).toHaveCSS('grid-column-end', 'span 3');
+    await page.getByRole('link', { name: /View source on GitHub/ }).focus();
+    await expect(inputCell).toHaveCSS('grid-column-end', 'span 1');
+    await expect(input).toHaveValue('Keep this draft');
   });
 
   test('ChatComposer - With leading slot (condensed)', async ({ page }) => {

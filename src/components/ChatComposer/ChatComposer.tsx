@@ -2092,8 +2092,24 @@ export const ChatComposer = React.forwardRef<
       }}
       onBlurCapture={(event) => {
         // Moving into controls keeps the composing layout until focus leaves
-        // the composer. Portaled menus are covered by their open state.
-        if (!event.currentTarget.contains(event.relatedTarget)) {
+        // the composer, including the model selector's portaled list and filters.
+        const target = event.relatedTarget;
+        const modelMenu =
+          target instanceof Element
+            ? target.closest('[data-slot="composer-model-selector-menu"]')
+            : null;
+        const ownsModelMenu =
+          modelMenu &&
+          Array.from(
+            event.currentTarget.querySelectorAll(
+              '[data-slot="composer-model-selector-trigger"][aria-controls]'
+            )
+          ).some((trigger) => {
+            const id = trigger.getAttribute('aria-controls');
+            const list = id && trigger.ownerDocument.getElementById(id);
+            return !!list && modelMenu.contains(list);
+          });
+        if (!event.currentTarget.contains(target) && !ownsModelMenu) {
           layoutAnimation.capture();
           setInputFocused(false);
         }

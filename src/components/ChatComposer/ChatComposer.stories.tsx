@@ -132,6 +132,8 @@ Host integration escape hatches: \`textareaProps\` spreads extra props onto the 
 
 ### Capture attachments
 
+The docked ribbon stays on one row. When its available width cannot fit all actions, **Capture image** and **Attach files** stay inline and the remaining actions move into **More capture actions**. Active recording controls stay inline until stopped, and the undock button remains visible. This responds to the ribbon's width, including narrow desktop panels, rather than a device breakpoint.
+
 The \`+\` menu offers all supported capture actions by default, including in surfaces that embed ChatComposer. Users can choose **Dock capture ribbon** to move them into the card above the input, or undock them back into the menu. Pass \`captureRibbon={{ defaultMode: 'docked' }}\` to start docked, or \`captureRibbon={false}\` to keep **Attach files** and host menu items without built-in capture or docking. Use \`actions\` to choose a subset: \`record-audio\`, \`record-screen\`, \`image\`, \`screenshot\`, \`file\`, and \`document\`. Omitting \`file\` from the subset hides the regular file picker in both placements; paste and drop still follow \`allowAttachments\`.
 
 \`\`\`tsx
