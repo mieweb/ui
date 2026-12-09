@@ -8,12 +8,15 @@ import {
   formatContactIdentifierLabel,
   contactIdentifierTypeLabel,
   isContactIdentifierValue,
+  normalizeContactAuthorityOid,
+  normalizeContactAuthorityShortName,
   MAX_CONTACT_ENTRIES,
   MAX_CONTACT_IDENTIFIER_VALUE_LENGTH,
   type ContactIdentifier,
   type ContactIdentifierOption,
   type ContactIdentifierOptionRequest,
 } from './contactImport';
+import { contactIdentifierPrefix } from './contactAuthority';
 import type { ContactImportLabels } from './contactImportLabels';
 
 export function identifierInputId(
@@ -36,8 +39,21 @@ export function withIdentifierOption(
   option: ContactIdentifierOption,
   value: string
 ): ContactIdentifier {
-  const { system, type, assigner } = option;
-  return { system, type, ...(assigner && { assigner }), value };
+  const { system, type, assigner, authority } = option;
+  return {
+    system,
+    type,
+    ...(assigner && { assigner }),
+    ...(authority && { authority }),
+    value,
+  };
+}
+
+function optionTitle(option: ContactIdentifierOption) {
+  const issuer = option.authority?.longName;
+  return issuer && !option.label.includes(issuer)
+    ? option.label + ' · ' + issuer
+    : option.label;
 }
 
 export function ContactIdentifierEditor({
@@ -116,8 +132,11 @@ export function ContactIdentifierEditor({
           : row.system
             ? 'existing'
             : '';
-        const label =
-          match?.label || (row.system && formatContactIdentifierLabel(row));
+        const label = match
+          ? optionTitle(match)
+          : row.system && formatContactIdentifierLabel(row);
+        const prefix = contactIdentifierPrefix(row, match);
+        const prefixId = id + '-prefix-' + index;
         const rowName = copy.numbered(copy.identifier, index + 1);
         const problem = error?.index === index ? error.part : undefined;
         const errorId = id + '-error-' + index;
@@ -167,7 +186,7 @@ export function ContactIdentifierEditor({
                   )}
                   {options.map((option, i) => (
                     <option key={i} value={i}>
-                      {option.label}
+                      {optionTitle(option)}
                     </option>
                   ))}
                   {onCreate && (
@@ -175,22 +194,36 @@ export function ContactIdentifierEditor({
                   )}
                 </select>
               </div>
-              <input
-                className="contact-import__entry-value"
-                type="text"
-                dir="auto"
-                autoComplete="off"
-                id={identifierInputId(formId, index, 'value')}
-                value={row.value}
-                aria-label={copy.numbered(copy.identifierValue, index + 1)}
-                placeholder={copy.identifierValue}
-                maxLength={MAX_CONTACT_IDENTIFIER_VALUE_LENGTH}
-                aria-invalid={problem === 'value' || undefined}
-                aria-describedby={problem === 'value' ? errorId : undefined}
-                onChange={(event) =>
-                  replace(index, { ...row, value: event.target.value })
-                }
-              />
+              <div className="contact-import__identifier-value" dir="auto">
+                {prefix && (
+                  <span
+                    id={prefixId}
+                    className="contact-import__identifier-prefix"
+                  >
+                    {prefix}-
+                  </span>
+                )}
+                <input
+                  className="contact-import__entry-value"
+                  type="text"
+                  dir="auto"
+                  autoComplete="off"
+                  id={identifierInputId(formId, index, 'value')}
+                  value={row.value}
+                  aria-label={copy.numbered(copy.identifierValue, index + 1)}
+                  placeholder={copy.identifierValue}
+                  maxLength={MAX_CONTACT_IDENTIFIER_VALUE_LENGTH}
+                  aria-invalid={problem === 'value' || undefined}
+                  aria-describedby={
+                    [prefix && prefixId, problem === 'value' && errorId]
+                      .filter(Boolean)
+                      .join(' ') || undefined
+                  }
+                  onChange={(event) =>
+                    replace(index, { ...row, value: event.target.value })
+                  }
+                />
+              </div>
               <Button
                 type="button"
                 variant="ghost"
@@ -248,9 +281,13 @@ export function NewIdentifierOptionForm({
   onSubmit: (request: ContactIdentifierOptionRequest) => void;
 }) {
   const [issuer, setIssuer] = useState('');
-  const [invalid, setInvalid] = useState(false);
+  const [shortName, setShortName] = useState('');
+  const [oid, setOid] = useState('');
+  const [invalid, setInvalid] = useState<'issuer' | 'shortName' | 'oid'>();
   const [selected, setSelected] = useState<ContactIdentifier['type']>();
   const issuerInput = useRef<HTMLInputElement>(null);
+  const shortNameInput = useRef<HTMLInputElement>(null);
+  const oidInput = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => {
     issuerInput.current?.focus();
   }, []);
@@ -280,11 +317,28 @@ export function NewIdentifierOptionForm({
         event.stopPropagation();
         if (disabled) return;
         if (!issuer.trim()) {
-          setInvalid(true);
+          setInvalid('issuer');
           issuerInput.current?.focus();
           return;
         }
-        onSubmit({ issuer: issuer.trim(), type: selected ?? types[0] });
+        const prefix = normalizeContactAuthorityShortName(shortName);
+        if (!prefix) {
+          setInvalid('shortName');
+          shortNameInput.current?.focus();
+          return;
+        }
+        const registeredOid = normalizeContactAuthorityOid(oid.trim());
+        if (oid.trim() && !registeredOid) {
+          setInvalid('oid');
+          oidInput.current?.focus();
+          return;
+        }
+        onSubmit({
+          issuer: issuer.trim(),
+          shortName: prefix,
+          ...(registeredOid && { oid: registeredOid }),
+          type: selected ?? types[0],
+        });
       }}
     >
       <fieldset disabled={disabled} className="contact-import__fields">
@@ -294,10 +348,28 @@ export function NewIdentifierOptionForm({
           required
           maxLength={200}
           value={issuer}
-          error={invalid ? copy.issuerRequired : undefined}
+          placeholder={copy.issuerExample}
+          error={invalid === 'issuer' ? copy.issuerRequired : undefined}
           onChange={(event) => {
-            setInvalid(false);
+            if (invalid === 'issuer') setInvalid(undefined);
             setIssuer(event.target.value);
+          }}
+        />
+        <Input
+          ref={shortNameInput}
+          label={copy.authorityShortName}
+          required
+          dir="auto"
+          autoCapitalize="characters"
+          spellCheck={false}
+          value={shortName}
+          error={
+            invalid === 'shortName' ? copy.invalidAuthorityShortName : undefined
+          }
+          helperText={copy.authorityPrefixHint}
+          onChange={(event) => {
+            if (invalid === 'shortName') setInvalid(undefined);
+            setShortName(event.target.value);
           }}
         />
         <label className="contact-import__field">
@@ -314,6 +386,20 @@ export function NewIdentifierOptionForm({
             ))}
           </select>
         </label>
+        <Input
+          ref={oidInput}
+          label={copy.authorityOid}
+          helperText={copy.authorityOidHint}
+          dir="ltr"
+          autoCapitalize="none"
+          spellCheck={false}
+          value={oid}
+          error={invalid === 'oid' ? copy.invalidAuthorityOid : undefined}
+          onChange={(event) => {
+            if (invalid === 'oid') setInvalid(undefined);
+            setOid(event.target.value);
+          }}
+        />
       </fieldset>
     </form>
   );

@@ -399,7 +399,7 @@
     grid-template-columns: minmax(0, 1fr) auto;
   }
 
-  .contact-import__entry-line .contact-import__entry-value {
+  .contact-import__entry-line > .contact-import__entry-value {
     grid-row: 2;
     grid-column: 1 / -1;
     border-block-start: 1px solid var(--mieweb-border);
@@ -450,12 +450,30 @@
   }
 }
 
+.contact-import__identifier-value {
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+}
+
+.contact-import__identifier-prefix {
+  flex: none;
+  max-inline-size: 45%;
+  overflow-wrap: anywhere;
+  padding-inline-start: 0.625rem;
+  color: var(--mieweb-muted-foreground);
+}
+
+.contact-import__identifier-prefix + .contact-import__entry-value {
+  padding-inline-start: 0;
+}
+
 @container contact-entry (max-width: 24rem) {
   .contact-import__identifier-line {
     grid-template-columns: minmax(0, 1fr) auto;
   }
 
-  .contact-import__identifier-line .contact-import__entry-value {
+  .contact-import__identifier-line .contact-import__identifier-value {
     grid-row: 2;
     grid-column: 1 / -1;
     border-block-start: 1px solid var(--mieweb-border);

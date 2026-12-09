@@ -1084,6 +1084,7 @@ it('retries creation from scanned review, reuses the host definition and preserv
   tap('Add numbering system');
   expect(create).not.toHaveBeenCalled();
   fill('Issuing authority', 'Outside Clinic');
+  fill('Short name', 'OC');
   tap('Add numbering system');
   await screen.findByText(
     'Could not add the numbering system. Check the issuer and try again.'
@@ -1099,6 +1100,7 @@ it('retries creation from scanned review, reuses the host definition and preserv
   expect(create).toHaveBeenCalledWith(
     {
       issuer: 'Outside Clinic',
+      shortName: 'OC',
       type: {
         coding: [{ ...mrn.type.coding[0], display: 'Medical record number' }],
       },
@@ -1127,6 +1129,79 @@ it('retries creation from scanned review, reuses the host definition and preserv
     expect.any(AbortSignal)
   );
 });
+it('validates the authority prefix and OID and saves the raw identifier separately', async () => {
+  const uuid = 'c470da06-2dd1-4d02-af65-f55232c2c01c';
+  const oid = '1.3.6.1.4.1.32473.1';
+  const authority = {
+    uuid,
+    oid,
+    shortName: 'EH',
+    longName: 'Enterprise Health',
+  };
+  const enterprise = {
+    ...mrn,
+    system: 'urn:uuid:' + uuid,
+    label: authority.shortName,
+    assigner: { display: authority.longName },
+    authority,
+  };
+  const create = vi.fn<
+    NonNullable<ContactImportDialogProps['onCreateIdentifierOption']>
+  >(() => enterprise);
+  const config = props({ onCreateIdentifierOption: create });
+  render(<ContactImportDialog {...config} />);
+  tap('Enter manually');
+  fill('Name', 'Sample');
+  tap('Add identifier');
+  pick('Numbering system 1', 'Add a numbering system…');
+  fill('Issuing authority', 'Enterprise Health');
+  fill('Short name', 'EH-');
+  tap('Add numbering system');
+  const shortName = screen.getByRole('textbox', { name: 'Short name' });
+  expect(shortName).toHaveFocus();
+  expect(shortName).toHaveAttribute('aria-invalid', 'true');
+  expect(create).not.toHaveBeenCalled();
+
+  fill('Short name', 'EH');
+  fill('Object identifier (OID)', '2.01.1');
+  tap('Add numbering system');
+  const objectId = screen.getByRole('textbox', {
+    name: 'Object identifier (OID)',
+  });
+  expect(objectId).toHaveFocus();
+  expect(objectId).toHaveAccessibleDescription(/valid dotted OID/);
+  expect(create).not.toHaveBeenCalled();
+
+  fill('Object identifier (OID)', 'urn:oid:' + oid);
+  tap('Add numbering system');
+  const value = await screen.findByRole('textbox', {
+    name: 'Identifier value 1',
+  });
+  expect(create).toHaveBeenCalledWith(
+    expect.objectContaining({
+      issuer: 'Enterprise Health',
+      shortName: 'EH',
+      oid,
+    }),
+    expect.any(AbortSignal)
+  );
+  expect(value).toHaveAccessibleDescription('EH-');
+  expect(
+    screen.getByRole('combobox', { name: 'Numbering system 1' })
+  ).toHaveDisplayValue('EH · Enterprise Health');
+  fill('Identifier value 1', '0018-2');
+  tap('Save contact');
+  await waitFor(() => expect(config.onClose).toHaveBeenCalledWith('saved'));
+  expect(vi.mocked(config.onSave).mock.calls[0][0].draft.identifiers).toEqual([
+    {
+      system: enterprise.system,
+      type: enterprise.type,
+      assigner: enterprise.assigner,
+      authority,
+      value: '0018-2',
+    },
+  ]);
+});
 it('aborts pending numbering system creation on Back and ignores late results', async () => {
   const pending = deferred<typeof outsideMrn>();
   const create = vi.fn<
@@ -1139,6 +1214,7 @@ it('aborts pending numbering system creation on Back and ignores late results', 
   tap('Add identifier');
   pick('Numbering system 1', 'Add a numbering system…');
   fill('Issuing authority', 'Outside Clinic');
+  fill('Short name', 'OC');
   tap('Add numbering system');
   expect(
     screen.getByRole('button', { name: 'Add numbering system' })
@@ -1171,6 +1247,7 @@ it('withdraws the creation capability while its request is pending', async () =>
   fill('Identifier value 1', '004271');
   pick('Numbering system 1', 'Add a numbering system…');
   fill('Issuing authority', 'Outside Clinic');
+  fill('Short name', 'OC');
   tap('Add numbering system');
   rerender(
     <ContactImportDialog {...config} onCreateIdentifierOption={undefined} />
