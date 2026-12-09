@@ -446,6 +446,12 @@ export const miewebUISafelist = [
   'md:py-1',
   'md:p-1',
   // Unfocused mobile ChatComposer uses the desktop grid placement.
+  'max-md:!h-auto',
+  'max-md:overflow-clip',
+  'overflow-clip',
+  'md:overflow-auto',
+  'max-md:[&_.ProseMirror]:h-[1lh]',
+  'max-md:[&_.ProseMirror]:!overflow-visible',
   'col-span-1',
   'col-start-2',
   'self-end',

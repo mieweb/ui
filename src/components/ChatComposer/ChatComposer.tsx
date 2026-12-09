@@ -250,8 +250,9 @@ export interface ChatComposerProps {
   submitOnEnter?: 'desktop' | 'always' | 'never';
   /**
    * How the input and its controls are arranged.
-   * - `'responsive'`: below `md` the input expands from a single row on focus,
-   *   placing the controls underneath; at `md+` everything shares one row.
+   * - `'responsive'`: below `md` the input shows the draft's first line at
+   *   rest and expands above the controls on focus. At `md+` everything
+   *   shares one row.
    * - `'stacked'`: the input always sits on its own full-width row with the
    *   controls underneath, at every width — for hosts that put labelled
    *   buttons in `leadingSlot`, which need the room.
@@ -604,8 +605,8 @@ interface SendTarget {
 
 /**
  * Standardized chat input. At `md+` it renders as a single-row pill — `+`
- * menu, text input and actions (mic, send/stop) side by side; below `md` the
- * input stacks above the icon row. The optional agent/model selector row
+ * menu, text input and actions (mic, send/stop) side by side. Below `md` the
+ * input expands above the icon row while composing. The optional selector row
  * hangs below the card on the page background.
  */
 export const ChatComposer = React.forwardRef<
@@ -798,7 +799,6 @@ export const ChatComposer = React.forwardRef<
   const [sendMenuOpen, setSendMenuOpen] = React.useState(false);
   const expanded =
     layout === 'stacked' || inputFocused || addMenuOpen || sendMenuOpen;
-  const layoutAnimation = useComposerLayoutAnimation(expanded);
   const sendMenuRef = React.useRef<HTMLDivElement>(null);
   const sendMenuTriggerRef = React.useRef<HTMLButtonElement>(null);
   // The send options act as a menu: the first option takes focus on open (the
@@ -961,7 +961,10 @@ export const ChatComposer = React.forwardRef<
     textarea.style.height = `${textarea.scrollHeight}px`;
   }, []);
 
-  React.useLayoutEffect(resizeTextarea, [resizeTextarea, value]);
+  // Measure at the new column width before the focus animation takes its
+  // destination measurements. A draft can wrap differently in the two rows.
+  React.useLayoutEffect(resizeTextarea, [resizeTextarea, value, expanded]);
+  const layoutAnimation = useComposerLayoutAnimation(expanded);
 
   // Re-measure when the textarea's box changes for reasons other than
   // typing: the container becoming visible, width changes, font loading,
@@ -1651,11 +1654,18 @@ export const ChatComposer = React.forwardRef<
               ref={richInputRef}
               data-mieweb-chat-input=""
               data-slot="chat-composer-rich-input"
-              className={cn('relative min-w-0', cells.textarea)}
+              className={cn(
+                'relative min-w-0',
+                cells.textarea,
+                // Clip at the field so its scroll position returns on focus.
+                // The editor supplies its own line height and overflows the row.
+                expanded
+                  ? 'overflow-auto'
+                  : 'overflow-clip md:overflow-auto max-md:[&_.ProseMirror]:h-[1lh] max-md:[&_.ProseMirror]:!overflow-visible'
+              )}
               style={{
                 maxHeight:
                   typeof maxHeight === 'number' ? `${maxHeight}px` : maxHeight,
-                overflowY: 'auto',
               }}
               // Enter sends (Shift+Enter is a new line), before the editor
               // splits the paragraph — unless the reference list is open, in
@@ -1769,6 +1779,8 @@ export const ChatComposer = React.forwardRef<
                 // with a smaller font.
                 'rounded-lg text-base sm:text-sm',
                 cells.textarea,
+                // rows={1} supplies the resting height at either text density.
+                !expanded && 'max-md:!h-auto max-md:overflow-clip',
                 'text-neutral-900 placeholder:text-neutral-400 dark:text-white dark:placeholder:text-neutral-500',
                 // Ring the input itself on focus rather than the whole shell.
                 'focus:ring-primary-500 focus:ring-1 focus:outline-none',
