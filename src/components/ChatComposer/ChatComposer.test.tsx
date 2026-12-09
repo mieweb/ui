@@ -544,6 +544,24 @@ describe('ChatComposer', () => {
       }
     });
 
+    it('keeps expansion through an owned capture menu and its restored trigger', async () => {
+      renderWithTheme(<ChatComposer onSend={vi.fn()} allowAttachments />);
+      act(() => getInput().focus());
+      const trigger = screen.getByRole('button', { name: /add to message/i });
+      act(() => trigger.focus());
+      fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+      const item = await screen.findByRole('menuitem', {
+        name: 'Attach files',
+      });
+      act(() => item.focus());
+      expect(addCell()).toHaveClass('row-start-2');
+      fireEvent.keyDown(item, { key: 'Escape' });
+      expect(trigger).toHaveFocus();
+      expect(addCell()).toHaveClass('row-start-2');
+      act(() => trigger.blur());
+      expect(addCell()).toHaveClass('row-start-1');
+    });
+
     it('keeps the controls under the input when stacked', () => {
       renderWithTheme(
         <ChatComposer onSend={vi.fn()} allowAttachments layout="stacked" />

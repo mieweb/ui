@@ -780,6 +780,55 @@ test.describe('Visual Regression Tests - Core Components', () => {
     });
   }
 
+  test('ChatComposer - Compact capture menus preserve focus and expansion', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 844 });
+    await gotoStory(page, 'chat-chatcomposer--capture-menu');
+    const composer = page.locator('[data-slot="chat-composer"]');
+    const input = composer.getByRole('textbox');
+    const cell = composer
+      .locator('[data-slot="chat-composer-grid"] > div')
+      .first();
+    const add = composer.getByRole('button', {
+      name: 'Add to message',
+      exact: true,
+    });
+    await input.fill('Keep this capture draft');
+    await expect(cell).toHaveClass(/col-span-3/);
+    await add.focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(
+      page.getByRole('menuitem', { name: 'Record audio', exact: true })
+    ).toBeFocused();
+    await expect(cell).toHaveClass(/col-span-3/);
+    await page.keyboard.press('Escape');
+    await expect(add).toBeFocused();
+    await expect(cell).toHaveClass(/col-span-3/);
+    await page.keyboard.press('ArrowDown');
+    const dock = page.getByRole('menuitem', { name: 'Dock capture ribbon' });
+    await dock.focus();
+    await page.keyboard.press('Enter');
+    const ribbon = composer.getByRole('toolbar', {
+      name: 'Record and capture',
+    });
+    await expect(
+      ribbon.getByRole('button', { name: 'Capture image', exact: true })
+    ).toBeFocused();
+    const more = ribbon.getByRole('button', { name: 'More capture actions' });
+    await more.click();
+    await expect(
+      page.getByRole('menuitem', { name: 'Record audio', exact: true })
+    ).toBeFocused();
+    await expect(cell).toHaveClass(/col-span-3/);
+    await page.keyboard.press('Escape');
+    await expect(more).toBeFocused();
+    await expect(cell).toHaveClass(/col-span-3/);
+    await page.getByRole('link', { name: /View source on GitHub/ }).focus();
+    await expect(cell).toHaveClass(/col-span-1/);
+    await expect(input).toHaveValue('Keep this capture draft');
+  });
+
   test('ChatComposer - With leading slot', async ({ page }) => {
     await gotoStory(page, 'chat-chatcomposer--with-leading-slot');
     const leading = page.locator("[data-slot='chat-composer-leading-slot']");

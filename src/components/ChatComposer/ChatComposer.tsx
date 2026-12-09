@@ -1093,8 +1093,17 @@ export const ChatComposer = React.forwardRef<
   React.useLayoutEffect(() => {
     if (!focusAfterDock.current) return;
     focusAfterDock.current = false;
-    if (docked) ribbonRef.current?.querySelector('button')?.focus();
-    else addButtonRef.current?.focus();
+    if (!docked) {
+      addButtonRef.current?.focus();
+      return;
+    }
+    // Let the ribbon's measured compact layout settle before choosing an action.
+    const frame = requestAnimationFrame(() => {
+      Array.from(ribbonRef.current?.querySelectorAll('button') ?? [])
+        .find((button) => !button.disabled && !button.closest('[inert]'))
+        ?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
   }, [docked]);
 
   const changeCaptureDock = (next: boolean) => {
@@ -2092,24 +2101,33 @@ export const ChatComposer = React.forwardRef<
       }}
       onBlurCapture={(event) => {
         // Moving into controls keeps the composing layout until focus leaves
-        // the composer, including the model selector's portaled list and filters.
+        // the composer, including owned portaled menus and model provider filters.
         const target = event.relatedTarget;
         const modelMenu =
           target instanceof Element
             ? target.closest('[data-slot="composer-model-selector-menu"]')
             : null;
-        const ownsModelMenu =
-          modelMenu &&
+        const ownsPortal =
+          target instanceof Node &&
           Array.from(
-            event.currentTarget.querySelectorAll(
-              '[data-slot="composer-model-selector-trigger"][aria-controls]'
-            )
+            event.currentTarget.querySelectorAll('[aria-controls]')
           ).some((trigger) => {
-            const id = trigger.getAttribute('aria-controls');
-            const list = id && trigger.ownerDocument.getElementById(id);
-            return !!list && modelMenu.contains(list);
+            return trigger
+              .getAttribute('aria-controls')
+              ?.split(/\s+/)
+              .some((id) => {
+                const panel = trigger.ownerDocument.getElementById(id);
+                return (
+                  !!panel &&
+                  (panel.contains(target) ||
+                    (trigger.matches(
+                      '[data-slot="composer-model-selector-trigger"]'
+                    ) &&
+                      !!modelMenu?.contains(panel)))
+                );
+              });
           });
-        if (!event.currentTarget.contains(target) && !ownsModelMenu) {
+        if (!event.currentTarget.contains(target) && !ownsPortal) {
           layoutAnimation.capture();
           setInputFocused(false);
         }
