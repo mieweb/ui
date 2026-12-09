@@ -180,7 +180,10 @@ function AttachmentPreviewItem({
         {/* Image/Video preview */}
         {(isImage || isVideo) && previewUrl ? (
           <div
-            className={cn('relative', canResize ? 'w-full' : 'h-20 w-20')}
+            className={cn(
+              'relative',
+              canResize ? 'max-h-[min(16rem,35dvh)] w-full' : 'h-20 w-20'
+            )}
             style={canResize ? { aspectRatio: imageRatio } : undefined}
           >
             {isVideo ? (
@@ -205,7 +208,8 @@ function AttachmentPreviewItem({
                     setImageRatio(image.naturalWidth / image.naturalHeight);
                 }}
                 className={cn(
-                  'h-full w-full object-cover',
+                  'h-full w-full',
+                  canResize ? 'object-contain' : 'object-cover',
                   (isUploading || isFailed) && 'opacity-50'
                 )}
               />
@@ -371,16 +375,17 @@ function AttachmentPreviewItem({
                 'Drag to resize, or use arrow keys. Home sets the smallest size and End fits the available width.'
               )}
               disabled={disabled}
-              className="focus-visible:ring-primary-500 absolute z-10 flex h-5 w-5 touch-none items-center justify-center focus-visible:ring-2 focus-visible:outline-none"
+              className={cn(
+                'focus-visible:ring-primary-500 absolute z-10 flex h-5 w-5 touch-none items-center justify-center focus-visible:ring-2 focus-visible:outline-none',
+                corner === 'top-start' || corner === 'bottom-end'
+                  ? 'cursor-nwse-resize rtl:cursor-nesw-resize'
+                  : 'cursor-nesw-resize rtl:cursor-nwse-resize'
+              )}
               style={{
                 [corner.startsWith('top') ? 'top' : 'bottom']: 0,
                 [corner.endsWith('start')
                   ? 'insetInlineStart'
                   : 'insetInlineEnd']: 0,
-                cursor:
-                  corner === 'top-start' || corner === 'bottom-end'
-                    ? 'nwse-resize'
-                    : 'nesw-resize',
               }}
               onPointerDown={(event) => {
                 if (event.button !== 0) return;

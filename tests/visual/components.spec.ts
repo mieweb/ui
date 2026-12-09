@@ -1,6 +1,22 @@
 import { test, expect, type Page } from '@playwright/test';
 import { gotoStory, expectDocumentDirection } from './helpers';
 
+async function previewPng(page: Page, width: number, height: number) {
+  const data = await page.evaluate(
+    ([width, height]) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext('2d')!;
+      context.fillStyle = 'white';
+      context.fillRect(0, 0, width, height);
+      return canvas.toDataURL();
+    },
+    [width, height]
+  );
+  return Buffer.from(data.split(',')[1], 'base64');
+}
+
 // Warm up the server before running tests
 test.beforeAll(async ({ browser }) => {
   const page = await browser.newPage();
@@ -836,20 +852,11 @@ test.describe('Visual Regression Tests - Core Components', () => {
       await gotoStory(page, 'chat-chatcomposer--capture-docked', {
         globals: `composerEditor:${editor}`,
       });
-      const data = await page.evaluate(() => {
-        const canvas = document.createElement('canvas');
-        canvas.width = 160;
-        canvas.height = 100;
-        const ctx = canvas.getContext('2d')!;
-        ctx.fillStyle = 'white';
-        ctx.fillRect(0, 0, 160, 100);
-        return canvas.toDataURL();
-      });
       const picker = page.locator('input[type="file"]').first();
       await picker.setInputFiles({
         name: 'screenshot.png',
         mimeType: 'image/png',
-        buffer: Buffer.from(data.split(',')[1], 'base64'),
+        buffer: await previewPng(page, 160, 100),
       });
       const preview = page.locator('[data-slot="attachment-preview"]');
       const handle = preview.getByRole('button', {
@@ -907,16 +914,51 @@ test.describe('Visual Regression Tests - Core Components', () => {
     });
   }
 
+  test('ChatComposer - tall image previews keep mobile composer controls in view', async ({
+    page,
+  }) => {
+    const viewport = { width: 390, height: 667 };
+    await page.setViewportSize(viewport);
+    await gotoStory(page, 'chat-chatcomposer--capture-docked');
+    const composer = page.locator('[data-slot="chat-composer"]');
+    await composer
+      .locator('input[type="file"]')
+      .first()
+      .setInputFiles({
+        name: 'scrolling-screenshot.png',
+        mimeType: 'image/png',
+        buffer: await previewPng(page, 400, 4000),
+      });
+    const preview = composer.locator('[data-slot="attachment-preview"]');
+    const image = preview.getByRole('img', {
+      name: 'scrolling-screenshot.png',
+    });
+    await expect(image).toHaveJSProperty('naturalHeight', 4000);
+    await expect(image).toHaveCSS('object-fit', 'contain');
+    const expectControlsInView = async () => {
+      expect((await image.boundingBox())!.height).toBeLessThanOrEqual(
+        viewport.height * 0.35 + 1
+      );
+      await expect(preview).toBeInViewport({ ratio: 1 });
+      await expect(composer.getByRole('textbox')).toBeInViewport({ ratio: 1 });
+      await expect(
+        composer.getByRole('button', { name: 'Send message', exact: true })
+      ).toBeInViewport({ ratio: 1 });
+    };
+    await expectControlsInView();
+    const initialWidth = (await preview.boundingBox())!.width;
+    await preview.getByRole('button', { name: /\(bottom-end\)/ }).press('End');
+    await expect
+      .poll(async () => (await preview.boundingBox())!.width)
+      .toBeGreaterThan(initialWidth);
+    await expectControlsInView();
+  });
+
   test('ChatComposer - adjacent image resize handles target only their own tile', async ({
     page,
   }) => {
     await gotoStory(page, 'chat-chatcomposer--capture-docked');
-    const data = await page.evaluate(() => {
-      const canvas = document.createElement('canvas');
-      canvas.width = 160;
-      canvas.height = 100;
-      return canvas.toDataURL();
-    });
+    const buffer = await previewPng(page, 160, 100);
     await page
       .locator('input[type="file"]')
       .first()
@@ -924,7 +966,7 @@ test.describe('Visual Regression Tests - Core Components', () => {
         ['first.png', 'second.png'].map((name) => ({
           name,
           mimeType: 'image/png',
-          buffer: Buffer.from(data.split(',')[1], 'base64'),
+          buffer,
         }))
       );
     const previews = page.locator('[data-slot="attachment-preview"]');
@@ -939,14 +981,22 @@ test.describe('Visual Regression Tests - Core Components', () => {
       for (let index = 0; index < 2; index++) {
         const preview = previews.nth(index);
         const tile = (await preview.boundingBox())!;
-        for (const handle of await preview
-          .locator('[data-slot="attachment-resize-handle"]')
-          .all()) {
+        const handles = preview.locator(
+          '[data-slot="attachment-resize-handle"]'
+        );
+        await expect(handles).toHaveCount(4);
+        for (const handle of await handles.all()) {
           const box = (await handle.boundingBox())!;
           expect(box.x).toBeGreaterThanOrEqual(tile.x);
           expect(box.y).toBeGreaterThanOrEqual(tile.y);
           expect(box.x + box.width).toBeLessThanOrEqual(tile.x + tile.width);
           expect(box.y + box.height).toBeLessThanOrEqual(tile.y + tile.height);
+          const atLeft = box.x + box.width / 2 < tile.x + tile.width / 2;
+          const atTop = box.y + box.height / 2 < tile.y + tile.height / 2;
+          await expect(handle).toHaveCSS(
+            'cursor',
+            atLeft === atTop ? 'nwse-resize' : 'nesw-resize'
+          );
         }
         const neighbor = previews.nth(1 - index);
         const neighborWidth = (await neighbor.boundingBox())!.width;

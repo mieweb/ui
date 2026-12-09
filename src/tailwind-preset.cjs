@@ -227,6 +227,12 @@ module.exports = {
     'leading-5',
     // ChatComposer rich placeholder matches the editor's first-line height.
     'leading-[1.6]',
+    // Resizable staged image previews in ChatComposer.
+    'max-h-[min(16rem,35dvh)]',
+    'cursor-nwse-resize',
+    'cursor-nesw-resize',
+    'rtl:cursor-nwse-resize',
+    'rtl:cursor-nesw-resize',
     'self-center',
     'md:self-center',
     'md:py-1',
