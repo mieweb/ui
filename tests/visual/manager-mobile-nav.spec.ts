@@ -189,3 +189,21 @@ test('mobile footer measures age from the build timestamp', async ({ page }) => 
   await page.setViewportSize({ width: 900, height: 844 });
   await expect(time).toBeHidden();
 });
+
+test.describe('Mobile breadcrumbs for badged catalog entries', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  for (const [path, name] of [
+    ['/story/chat-chatcomposer--default', 'Chat/ChatComposer/Default'],
+    ['/docs/ai-design-agents--docs', 'AI Design Agents/Docs'],
+  ]) {
+    test(name, async ({ page }) => {
+      await page.goto(`/?path=${path}`);
+      const menu = page.locator(OPEN_MENU);
+      await expect(menu).toBeVisible();
+      await expect(menu).toHaveText(name);
+      await expect(page.locator('.sb-bar [aria-current="page"]')).toHaveText(name);
+      await expect(menu).toHaveScreenshot(`${path.split('/').pop()}-breadcrumb.png`);
+    });
+  }
+});
