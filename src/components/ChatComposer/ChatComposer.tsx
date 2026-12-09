@@ -1576,7 +1576,8 @@ export const ChatComposer = React.forwardRef<
       {attachments.length > 0 && (
         <div
           data-slot="chat-composer-attachments"
-          className="flex flex-wrap gap-2 px-3 pt-3"
+          className="flex flex-wrap gap-2 overflow-y-auto px-3 pt-3 pb-3"
+          style={{ maxHeight: 'min(16rem, 35dvh)' }}
         >
           {attachments.map((attachment) => {
             const busy =
@@ -1732,7 +1733,8 @@ export const ChatComposer = React.forwardRef<
                   return;
                 }
                 for (let depth = $from.depth; depth > 0; depth--) {
-                  if ($from.node(depth).type.name === 'list_item') return;
+                  const name = $from.node(depth).type.name;
+                  if (name === 'list_item' || name === 'task_item') return;
                 }
                 if (!sendsOnEnter) return;
                 event.preventDefault();

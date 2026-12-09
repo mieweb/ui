@@ -104,3 +104,33 @@ test('touch Return still does not send outside lists', async ({ page }) => {
   await expect(input.locator('p')).toHaveText(['first', 'second']);
   await expect(page.locator('[data-slot="story-sent"]')).toHaveCount(0);
 });
+
+test('checklist Enter continues, exits an empty item, then sends', async ({
+  page,
+}) => {
+  const input = page.getByRole('textbox', { name: 'Message input' });
+  await page.keyboard.type('first');
+  await input.press('Control+Shift+9');
+  await expect(input.locator('ul[data-type="task_list"]')).toHaveCount(1);
+  await input.press('Enter');
+  await page.keyboard.type('second');
+  await expect(input.locator('li p')).toHaveText(['first', 'second']);
+  await input.press('Enter');
+  await input.press('Enter');
+  await expect(input.locator(':scope > p')).toHaveCount(1);
+  await expect(page.locator('[data-slot="story-sent"]')).toHaveCount(0);
+  await input.press('Enter');
+  await expect(page.locator('[data-slot="story-sent"]')).toContainText(
+    'second'
+  );
+});
+
+test('Shift+Enter exits a checklist without sending', async ({ page }) => {
+  const input = page.getByRole('textbox', { name: 'Message input' });
+  await page.keyboard.type('task');
+  await input.press('Control+Shift+9');
+  await input.press('Shift+Enter');
+  await page.keyboard.type('plain');
+  await expect(input.locator(':scope > p')).toHaveText('plain');
+  await expect(page.locator('[data-slot="story-sent"]')).toHaveCount(0);
+});

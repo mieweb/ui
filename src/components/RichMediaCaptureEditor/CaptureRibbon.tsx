@@ -66,6 +66,10 @@ export function CaptureRibbon({
   const ribbonRef = React.useRef<HTMLDivElement>(null);
   const fullRef = React.useRef<HTMLDivElement>(null);
   const moreRef = React.useRef<HTMLButtonElement>(null);
+  const pendingPromotionFocus = React.useRef<{
+    id: CaptureAction['id'];
+    trigger: HTMLButtonElement;
+  } | null>(null);
   const [compact, setCompact] = React.useState(false);
   const [menuOpen, setMenuOpen] = React.useState(false);
   const available = captures.filter((capture) => capture.available !== false);
@@ -74,6 +78,25 @@ export function CaptureRibbon({
       capture.id === 'image' || capture.id === 'file' || capture.active
   );
   const overflow = available.filter((capture) => !primary.includes(capture));
+
+  React.useLayoutEffect(() => {
+    const pending = pendingPromotionFocus.current;
+    if (!pending || !primary.some((c) => c.id === pending.id && c.active))
+      return;
+    pendingPromotionFocus.current = null;
+    const document = pending.trigger.ownerDocument;
+    if (
+      !pending.trigger.isConnected &&
+      (document.activeElement === document.body ||
+        document.activeElement === pending.trigger)
+    ) {
+      ribbonRef.current
+        ?.querySelector<HTMLButtonElement>(
+          `button[data-capture-action="${pending.id}"]:not([inert] *)`
+        )
+        ?.focus();
+    }
+  });
 
   React.useLayoutEffect(() => {
     const ribbon = ribbonRef.current;
@@ -120,6 +143,7 @@ export function CaptureRibbon({
     <Tooltip key={c.id} content={c.label} placement="top">
       <button
         type="button"
+        data-capture-action={c.id}
         onClick={c.run}
         aria-label={c.label}
         aria-pressed={c.active}
@@ -275,6 +299,11 @@ export function CaptureRibbon({
                             aria-label={capture.label}
                             icon={capture.icon}
                             onClick={() => {
+                              if (moreRef.current)
+                                pendingPromotionFocus.current = {
+                                  id: capture.id,
+                                  trigger: moreRef.current,
+                                };
                               closeMenu();
                               capture.run();
                             }}

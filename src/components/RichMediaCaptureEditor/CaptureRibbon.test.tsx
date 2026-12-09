@@ -124,4 +124,37 @@ describe('CaptureRibbon overflow', () => {
     expect(more).toHaveFocus();
     expect(screen.queryByRole('menu')).toBeNull();
   });
+
+  it('focuses Stop when promotion removes the focused overflow trigger', async () => {
+    measureWidth();
+    function RecordingRibbon() {
+      const [active, setActive] = React.useState(false);
+      return (
+        <CaptureRibbon
+          captures={[
+            ...actions().slice(1, 3),
+            {
+              id: 'record-audio',
+              label: active ? 'Stop recording' : 'Record audio',
+              active,
+              icon: 'A',
+              run: () => setActive(!active),
+            },
+          ]}
+        />
+      );
+    }
+    renderWithTheme(<RecordingRibbon />);
+    const more = screen.getByRole('button', { name: 'More capture actions' });
+    fireEvent.keyDown(more, { key: 'ArrowDown' });
+    const audio = await screen.findByRole('menuitem', { name: 'Record audio' });
+    expect(audio).toHaveFocus();
+    fireEvent.click(audio);
+    expect(
+      screen.queryByRole('button', { name: 'More capture actions' })
+    ).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Stop recording' })
+    ).toHaveFocus();
+  });
 });
