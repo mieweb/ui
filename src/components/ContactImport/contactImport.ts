@@ -24,7 +24,6 @@ export {
 } from './contactDraft';
 export {
   formatContactIdentifierValue,
-  matchesContactIdentifierQuery,
   splitContactIdentifierQuery,
   normalizeContactAuthorityOid,
   normalizeContactAuthorityShortName,

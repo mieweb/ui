@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Entity search reference adapter
-  version: 0.1.0
+  version: 0.2.0
   description: |
     The web EHR and on-device stories exercise this HTTP interface using the same
     in-process directory simulation. The local address book uses a separate
@@ -62,7 +62,16 @@ paths:
             schema:
               type: object
               properties:
-                q: { type: string, default: '' }
+                q:
+                  type: string
+                  default: ''
+                  description: |
+                    Free-text query or a complete authority-qualified number such as
+                    EH-1826648. Resolve the short name within the active source's registry,
+                    then match the entire identifier value as a string, including leading
+                    zeros and embedded hyphens. Short names compare case-insensitively.
+                    Enforce discovery and field-search permissions before returning matches
+                    or cursors. Search responses contain the ordinary display projection.
                 cursor:
                   type: string
                   description: Use the preceding page's nextCursor with the same source, query, page size and session.
@@ -71,6 +80,7 @@ paths:
             examples:
               browse: { value: {} }
               surname: { value: { q: Patel } }
+              medicalRecordNumber: { value: { q: EH-1826648 } }
       responses:
         '200':
           description: Only discoverable matches contribute to items or continuation.
@@ -398,14 +408,58 @@ components:
           then:
             { required: [expiresAt], properties: { state: { const: visible } } }
       unevaluatedProperties: false
+    ContactIdentifier:
+      type: object
+      description: An authorized identifier with FHIR Identifier fields and optional adapter-specific authority metadata.
+      required: [system, value, type]
+      properties:
+        system: { type: string, format: uri, description: Stable identifier namespace. }
+        value: { type: string, minLength: 1, description: Original issued value. }
+        type:
+          type: object
+          required: [coding]
+          properties:
+            text: { type: string }
+            coding:
+              type: array
+              minItems: 1
+              items:
+                type: object
+                required: [system, code]
+                properties:
+                  system: { type: string, format: uri }
+                  code: { type: string }
+                  display: { type: string }
+        assigner:
+          type: object
+          properties:
+            reference: { type: string }
+            display: { type: string }
+        authority:
+          type: object
+          required: [longName, shortName]
+          anyOf:
+            - required: [uuid]
+            - required: [oid]
+          properties:
+            longName: { type: string, description: Full display name of the assigning authority. }
+            shortName: { type: string, description: Lookup prefix defined by the source registry. }
+            uuid: { type: string, format: uuid }
+            oid: { type: string, description: Dotted-decimal OID mapped to the same numbering system by the host. }
     Detail:
       allOf:
         - $ref: '#/components/schemas/View'
+        - if: { properties: { state: { const: masked } } }
+          then: { not: { required: [identifiers] } }
       type: object
       required: [canReveal]
       unevaluatedProperties: false
       properties:
         canReveal: { type: boolean }
+        identifiers:
+          type: array
+          items: { $ref: '#/components/schemas/ContactIdentifier' }
+          description: Available only when the caller can read these fields on a visible record.
         role: { type: string }
         company: { type: string }
         notes:

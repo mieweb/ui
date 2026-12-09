@@ -11,11 +11,8 @@ import {
   UnlockKeyhole,
   type LucideIcon,
 } from 'lucide-react';
-import {
-  findContactIdentifierOption,
-  formatContactIdentifierLabel,
-  type ContactIdentifierOption,
-} from '../../ContactImport';
+import type { ContactIdentifierOption } from '../../ContactImport';
+import { identifierDetailFields } from '../demo/identifierCatalog';
 import { contactImportLabels } from '../../ContactImport/contactImportLabels';
 import { contactDetailFields } from '../../ContactImport/contactMethodLabels';
 import { Avatar } from '../../Avatar';
@@ -189,11 +186,12 @@ export function ContactDetail({
     },
     {
       label: importLabels.identifiers,
-      fields: (contactFields?.identifiers ?? []).map((identifier) => [
-        findContactIdentifierOption(identifierOptions, identifier)?.label ??
-          formatContactIdentifierLabel(identifier),
-        identifier.value,
-      ]),
+      fields: identifierDetailFields(
+        visible
+          ? (contactFields?.identifiers ?? loaded?.identifiers)
+          : undefined,
+        identifierOptions
+      ),
     },
     {
       label: copy.clinical,

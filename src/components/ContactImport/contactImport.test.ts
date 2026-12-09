@@ -10,7 +10,6 @@ import {
   createContactIdentifierLookup,
   formatContactIdentifierLabel,
   formatContactIdentifierValue,
-  matchesContactIdentifierQuery,
   normalizeContactAuthorityOid,
   normalizeContactAuthorityShortName,
   normalizeContactAuthorityUuid,
@@ -658,7 +657,9 @@ describe('capture and editor boundaries', () => {
       shortName: 'eh',
       value: '001a-27',
     });
-    expect(matchesContactIdentifierQuery(id, 'eh-001a-27')).toBe(true);
+    expect(createContactIdentifierLookup('eh-001a-27', [mrn])?.([id])).toBe(
+      true
+    );
     for (const q of [
       '001a-27',
       'EH-001A-27',
@@ -669,13 +670,17 @@ describe('capture and editor boundaries', () => {
       'EH -001a-27',
       'RG-001a-27',
     ])
-      expect(matchesContactIdentifierQuery(id, q)).toBe(false);
+      expect(createContactIdentifierLookup(q, [mrn])?.([id]) ?? false).toBe(
+        false
+      );
     expect(splitContactIdentifierQuery('EH-')).toBeUndefined();
     expect(normalizeContactAuthorityShortName(' مشفى ')).toBe('مشفى');
     const localized = { ...id, authority: { ...authority, shortName: 'ÅB' } };
-    expect(matchesContactIdentifierQuery(localized, 'A\u030Ab-001a-27')).toBe(
-      true
-    );
+    expect(
+      createContactIdentifierLookup('A\u030Ab-001a-27', [localized])?.([
+        localized,
+      ])
+    ).toBe(true);
   });
 
   it('rejects incomplete identifiers, invalid namespaces and non-string numbers at the save boundary', () => {

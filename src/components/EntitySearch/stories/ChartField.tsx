@@ -13,6 +13,8 @@ import { Avatar } from '../../Avatar';
 import { Button } from '../../Button';
 import { RequiredMark } from '../../Input';
 import { TextAreaPlain } from '../../TextAreaPlain';
+import type { ContactIdentifierOption } from '../../ContactImport';
+import { identifierDetailFields } from '../demo/identifierCatalog';
 import { EntitySearch } from '../EntitySearch';
 import type {
   EntitySearchDetail,
@@ -52,12 +54,14 @@ function AccessExpiry({
 
 function SelectedChart({
   detail,
+  identifierOptions,
   locale,
   copy,
   showExpiry,
   action,
 }: {
   detail: EntitySearchDetail;
+  identifierOptions: readonly ContactIdentifierOption[];
   locale: string;
   copy: WorkbenchCopy;
   showExpiry: boolean;
@@ -99,6 +103,21 @@ function SelectedChart({
               </div>
             </dl>
           )}
+          {visible && detail.identifiers?.length ? (
+            <dl>
+              {identifierDetailFields(
+                detail.identifiers,
+                identifierOptions
+              ).map(([label, number], index) => (
+                <div key={index}>
+                  <dt>{label}</dt>{' '}
+                  <dd>
+                    <bdi>{number}</bdi>
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          ) : null}
           {!visible && !detail.canReveal && (
             <p className="text-muted-foreground text-xs">{copy.maskedOnly}</p>
           )}
@@ -403,6 +422,7 @@ function ChartField({
       {detail?.source === 'protected' && (
         <SelectedChart
           detail={detail}
+          identifierOptions={contactImport.identifierOptions}
           locale={locale}
           copy={copy}
           showExpiry={detail.expiresAt !== session?.expiresAt}

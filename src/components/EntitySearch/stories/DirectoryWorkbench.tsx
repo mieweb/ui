@@ -164,14 +164,6 @@ export function DirectoryWorkbench({
     refresh,
     invalidateSession: invalidSelector,
   });
-  const includeLocal =
-    source === 'all' || source === 'local' || source === 'saved';
-  const localMatches = includeLocal
-    ? searchLocal(local, query).filter(
-        (row) => source !== 'saved' || bookmarks.some((b) => sameRecord(row, b))
-      )
-    : [];
-  const results = [...localMatches, ...remote.items];
   const protectedEnabled = remotes.includes('protected');
   React.useEffect(() => {
     setCapabilities(undefined);
@@ -293,6 +285,14 @@ export function DirectoryWorkbench({
       setSelected({ source: row.source, ref: row.ref });
     },
   });
+  const includeLocal =
+    source === 'all' || source === 'local' || source === 'saved';
+  const localMatches = includeLocal
+    ? searchLocal(local, query, contactImport.identifierOptions).filter(
+        (row) => source !== 'saved' || bookmarks.some((b) => sameRecord(row, b))
+      )
+    : [];
+  const results = [...localMatches, ...remote.items];
   const warning =
     closeStatus === 'failed'
       ? copy.rejected

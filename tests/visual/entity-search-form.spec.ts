@@ -1210,3 +1210,28 @@ for (const trigger of ['suggestion', 'selected chart']) {
     await expect(resultChoice(page, /Doug Horner/)).toHaveCount(0);
   });
 }
+
+for (const story of ['playground', 'chart-field-in-a-form'] as const) {
+  test(
+    story + ' finds a chart by its authority-qualified MRN',
+    async ({ page }) => {
+      await openPicker(page, story);
+      const input = page.getByRole('combobox', { name: 'Chart', exact: true });
+      await input.fill('EH-1826648');
+      const masked = resultRow(page, /Dou••• H\./);
+      await expect(masked).toBeVisible();
+      await expect(masked).not.toContainText('1826648');
+      await masked.getByRole('button', { name: 'Unmask', exact: true }).click();
+      await resultChoice(page, /Doug Horner/).click();
+      const selected = page.getByRole('region', { name: 'Selected chart' });
+      await expect(selected).toContainText(
+        'Enterprise Health · Medical record number'
+      );
+      await expect(selected).toContainText('EH-1826648');
+      await selected
+        .getByRole('button', { name: 'Mask again', exact: true })
+        .click();
+      await expect(selected).not.toContainText('1826648');
+    }
+  );
+}

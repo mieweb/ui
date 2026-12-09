@@ -1,4 +1,11 @@
 {
+  "numberingAuthorities": {
+    "enterpriseHealth": {
+      "uuid": "0a0334bb-6b87-4eaf-bd97-e8bb83b67e87",
+      "longName": "Enterprise Health",
+      "shortName": "EH"
+    }
+  },
   "contacts": [
     {
       "realm": "personal",
@@ -529,6 +536,9 @@
         "cacheAllowed": true
       },
       "id": "protected-001",
+      "identifiers": [
+        { "system": "urn:uuid:0a0334bb-6b87-4eaf-bd97-e8bb83b67e87", "type": "MR", "value": "1826648" }
+      ],
       "partitionIds": ["country-us"],
       "photo": "/portraits/protected-001.jpg",
       "name": "Doug Horner",
@@ -772,6 +782,9 @@
         "cacheAllowed": false
       },
       "id": "protected-010",
+      "identifiers": [
+        { "system": "urn:uuid:0a0334bb-6b87-4eaf-bd97-e8bb83b67e87", "type": "MR", "value": "2764821" }
+      ],
       "partitionIds": ["country-us"],
       "photo": "/portraits/protected-010.jpg",
       "name": "Alex Patel",

@@ -1,11 +1,14 @@
 import directory from '../../../../docs/masked-entity-search/directory-fixtures.json';
 import {
+  createContactIdentifierLookup,
   getContactMethods,
   type ContactDraft,
+  type ContactIdentifierOption,
   type NewContact,
 } from '../../ContactImport';
 import { preferredContactMethodValue } from '../../ContactImport/contactDraft';
 import { formatContactAddress } from '../../ContactImport/contactMethodLabels';
+import { storyIdentifierOptions } from '../demo/identifierCatalog';
 import { portraitForFixture } from '../demo/portraitAssets';
 import type { EntitySearchItem } from '../EntitySearch';
 import type { EntitySearchDetail } from '../entitySearchClient';
@@ -127,16 +130,28 @@ export function localRecords(
     }));
 }
 
+const defaultIdentifierOptions = storyIdentifierOptions('en');
+
 // Match the prototype's accent-insensitive lookup across fields the local provider may read.
 export function searchLocal(
   records: LocalRecord[],
-  query: string
+  query: string,
+  identifierOptions: readonly ContactIdentifierOption[] = defaultIdentifierOptions
 ): EntitySearchItem[] {
   const normalize = (value: string) =>
     value.normalize('NFKD').replace(/\p{M}/gu, '').toLocaleLowerCase();
+  const identifierLookup = createContactIdentifierLookup(
+    query,
+    identifierOptions
+  );
   const terms = normalize(query).trim().split(/\s+/u).filter(Boolean);
   return records
     .filter((record) => {
+      if (identifierLookup)
+        return (
+          record.state === 'visible' &&
+          identifierLookup(record.contactFields?.identifiers)
+        );
       const text = normalize(record.terms.join(' '));
       return terms.every((term) => text.includes(term));
     })

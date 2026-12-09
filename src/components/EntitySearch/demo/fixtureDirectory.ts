@@ -1,4 +1,11 @@
 import fixtures from '../../../../docs/masked-entity-search/directory-fixtures.json';
+import {
+  CONTACT_IDENTIFIER_TYPE_SYSTEM,
+  createContactIdentifierLookup,
+  findContactIdentifierOption,
+  type ContactIdentifier,
+} from '../../ContactImport';
+import { storyIdentifierOptions } from './identifierCatalog';
 import { directoryBaseUrl } from '../entitySearchClient';
 import { portraitForFixture } from './portraitAssets';
 import { protectedPortraitForFixture } from './protectedPortraits';
@@ -30,6 +37,7 @@ interface Entry {
   source: EntitySearchRemoteSource;
   name: string;
   contact?: Contact;
+  identifiers?: ContactIdentifier[];
 }
 interface Cursor {
   source: EntitySearchRemoteSource;
@@ -85,13 +93,31 @@ export function createFixtureDirectory(options: DirectoryMockOptions = {}) {
     options.principal ?? fixtures.demoPrincipal
   );
   const entries = new Map<string, Entry>();
+  const catalog = storyIdentifierOptions('en');
   function register(
     source: EntitySearchRemoteSource,
     name: string,
     contact?: Contact
   ) {
     const ref = newRef();
-    entries.set(ref, { ref, source, name, contact });
+    const identifiers = contact?.identifiers?.map(
+      ({ system, value, type: code }) => {
+        const type = {
+          coding: [{ system: CONTACT_IDENTIFIER_TYPE_SYSTEM, code }],
+        };
+        const option = findContactIdentifierOption(catalog, { system, type });
+        if (!option)
+          throw new Error('Unknown fixture numbering system: ' + system);
+        return {
+          system,
+          value,
+          type: option.type,
+          assigner: option.assigner,
+          authority: option.authority,
+        };
+      }
+    );
+    entries.set(ref, { ref, source, name, contact, identifiers });
   }
   for (const contact of fixtures.contacts) {
     if (contact.realm === 'company')
@@ -269,6 +295,9 @@ export function createFixtureDirectory(options: DirectoryMockOptions = {}) {
       ...(contactMethods && c
         ? { phone: c.phone, email: c.email, secondary: c.phone || c.email }
         : {}),
+      ...(contactMethods && entry.identifiers?.length
+        ? { identifiers: entry.identifiers }
+        : {}),
       ...(permittedNotes?.length ? { notes: permittedNotes } : {}),
       ...(deadlines.length
         ? { expiresAt: new Date(Math.min(...deadlines)).toISOString() }
@@ -298,10 +327,17 @@ export function createFixtureDirectory(options: DirectoryMockOptions = {}) {
       }
       offset = page.offset;
     }
+    const identifierLookup = createContactIdentifierLookup(query, catalog);
     const terms = normalize(query).trim().split(/\s+/u).filter(Boolean);
     const items: EntitySearchRow[] = [];
     for (const entry of entries.values()) {
       if (entry.source !== source || !discover(entry, selector)) continue;
+      // Identifier lookup follows discovery policy and never grants a detail read.
+      if (
+        identifierLookup &&
+        (principal.role === 'auditor' || !identifierLookup(entry.identifiers))
+      )
+        continue;
       const view = detail(entry, selector);
       const c = entry.contact;
       const fields = [
@@ -326,7 +362,11 @@ export function createFixtureDirectory(options: DirectoryMockOptions = {}) {
       const searchable = normalize(
         fields.filter((field) => field !== undefined).join(' ')
       );
-      if (!terms.every((term) => searchable.includes(term))) continue;
+      if (
+        !identifierLookup &&
+        !terms.every((term) => searchable.includes(term))
+      )
+        continue;
       const {
         ref,
         kind,

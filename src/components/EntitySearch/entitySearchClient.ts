@@ -1,4 +1,5 @@
 import type { EntitySearchItem } from './EntitySearch';
+import type { ContactIdentifier } from '../ContactImport';
 
 export type EntitySearchRemoteSource = 'corporate' | 'protected';
 export interface EntitySearchSessionPolicy {
@@ -29,6 +30,8 @@ export interface EntitySearchDetail extends Omit<
   email?: string;
   appointment?: string;
   complaint?: string;
+  /** Permitted identifiers from an authorized detail read. */
+  identifiers?: ContactIdentifier[];
   canReveal: boolean;
 }
 export interface EntitySearchPage {

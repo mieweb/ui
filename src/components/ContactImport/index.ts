@@ -18,7 +18,6 @@ export {
   createContactIdentifierLookup,
   formatContactIdentifierLabel,
   formatContactIdentifierValue,
-  matchesContactIdentifierQuery,
   splitContactIdentifierQuery,
   normalizeContactAuthorityOid,
   normalizeContactAuthorityShortName,

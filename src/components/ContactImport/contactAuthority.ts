@@ -148,19 +148,3 @@ export function splitContactIdentifierQuery(query: string) {
   if (shortName && code === code.trim() && isContactIdentifierValue(value))
     return { shortName, value };
 }
-
-/** A qualified query matches the authority case-insensitively and the complete value exactly. */
-export function matchesContactIdentifierQuery(
-  identifier: ContactIdentifier,
-  query: string,
-  option?: ContactIdentifierOption
-) {
-  const parts = splitContactIdentifierQuery(query);
-  const prefix = contactIdentifierPrefix(identifier, option);
-  return (
-    !!parts &&
-    !!prefix &&
-    parts.shortName.toLowerCase() === prefix.toLowerCase() &&
-    parts.value === identifier.value
-  );
-}

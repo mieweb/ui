@@ -38,6 +38,71 @@ beforeEach(() => {
 afterAll(() => server.close());
 
 describe('directory HTTP contract', () => {
+  it('uses the complete authority-qualified MRN for protected discovery and projects it only after reveal', async () => {
+    const query = 'EH-1826648';
+    const [row] = await protectedDirectory.search(query);
+    expect(row).toMatchObject({
+      label: 'Dou••• H.',
+      state: 'masked',
+      ordinaryAction: 'reveal',
+    });
+    expect(await protectedDirectory.search('eh-1826648')).toEqual([row]);
+    for (const other of [
+      '1826648',
+      'EH-18266',
+      'EH-01826648',
+      'INDL-1826648',
+    ]) {
+      expect(await protectedDirectory.search(other)).toEqual([]);
+    }
+    expect(await corporate.search(query)).toEqual([]);
+    expect(JSON.stringify(row)).not.toContain('1826648');
+    expect(await protectedDirectory.read(row.ref)).not.toHaveProperty(
+      'identifiers'
+    );
+    const revealed = await protectedDirectory.reveal(row.ref);
+    expect(revealed.identifiers).toEqual([
+      expect.objectContaining({
+        authority: fixtures.numberingAuthorities.enterpriseHealth,
+        value: '1826648',
+        system:
+          'urn:uuid:' + fixtures.numberingAuthorities.enterpriseHealth.uuid,
+      }),
+    ]);
+    expect((await protectedDirectory.search(query))[0]).not.toHaveProperty(
+      'identifiers'
+    );
+    expect(await protectedDirectory.remask(row.ref)).not.toHaveProperty(
+      'identifiers'
+    );
+    expect(await protectedDirectory.read(row.ref)).not.toHaveProperty(
+      'identifiers'
+    );
+  });
+
+  it('checks scope and role before confirming a qualified number and keeps the value out of audit', async () => {
+    const query = 'EH-2764821';
+    expect(await protectedDirectory.search(query)).toEqual([]);
+    const session = await start();
+    const [row] = await protectedDirectory.search(query, session.id);
+    expect(row).toMatchObject({ state: 'masked', label: 'Ale••• P.' });
+    expect(JSON.stringify(row)).not.toContain('2764821');
+    expect(
+      await protectedDirectory.read(row.ref, session.id)
+    ).not.toHaveProperty('identifiers');
+    await protectedDirectory.endSession(session.id);
+    expect(await protectedDirectory.search(query)).toEqual([]);
+    await expect(
+      protectedDirectory.search(query, session.id)
+    ).rejects.toMatchObject({ status: 403 });
+    configure({ principal: { ...fixtures.demoPrincipal, role: 'auditor' } });
+    expect(await protectedDirectory.search('EH-1826648')).toEqual([]);
+    const mock = createDirectoryMock({ baseUrl });
+    server.resetHandlers(...mock.handlers);
+    await protectedDirectory.search('EH-1826648');
+    expect(JSON.stringify(mock.readAudit())).not.toContain('1826648');
+  });
+
   it.each([
     ['repeated', ['a', 'a']],
     ['cycling', ['a', 'b', 'a']],

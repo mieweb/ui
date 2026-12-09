@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
+  type ContactIdentifierOption,
   findContactDuplicates,
   parseScannedContact,
 } from '../../ContactImport';
@@ -307,6 +308,7 @@ it('keeps a device-created numbering system available across adds for the curren
   );
   const request = {
     issuer: 'Sample West Clinic',
+    shortName: 'SW',
     type: result.current.identifierOptions[0].type,
   };
   const signal = new AbortController().signal;
@@ -338,5 +340,69 @@ it('keeps a device-created numbering system available across adds for the curren
       controller.signal
     )
   ).toBeNull();
-  expect(result.current.identifierOptions).toHaveLength(4);
+  expect(result.current.identifierOptions).toHaveLength(5);
+});
+
+it('retains the UUID on later OID assignment, finds the saved number under both mappings and rejects conflicting authorities', () => {
+  const { result } = renderHook(() =>
+    useDirectoryContactImport({
+      locale: 'en',
+      local: [],
+      remote: [],
+      onSave: vi.fn(),
+      onExisting: vi.fn(),
+      allowNewIdentifierSystems: true,
+    })
+  );
+  const signal = new AbortController().signal;
+  const create = result.current.onCreateIdentifierOption!;
+  const request = {
+    issuer: 'County Clinic',
+    shortName: 'CC',
+    type: result.current.identifierOptions[0].type,
+  };
+  let initial: ContactIdentifierOption | undefined;
+  act(() => {
+    initial = create(request, signal)!;
+  });
+  const { system, type, assigner, authority } = initial!;
+  const raw = '00-A1';
+  const uuidRecord = createLocalRecord({
+    name: 'Example Contact',
+    kind: 'person',
+    draft: { identifiers: [{ system, type, assigner, authority, value: raw }] },
+  });
+  const oid = '2.25.211312513960530929686667944489633632102';
+  act(() => {
+    create({ ...request, oid }, signal);
+  });
+  const catalog = result.current.identifierOptions;
+  const updated = catalog.find((option) => option.system === system)!;
+  expect(updated.authority).toEqual({ ...authority, oid });
+  expect(
+    catalog.filter((option) => option.authority?.shortName === 'CC')
+  ).toHaveLength(1);
+  expect(uuidRecord.contactFields!.identifiers![0]).toMatchObject({
+    system,
+    value: raw,
+  });
+  const oidRecord = createLocalRecord({
+    name: 'OID Contact',
+    kind: 'person',
+    draft: { identifiers: [{ system: 'urn:oid:' + oid, type, value: raw }] },
+  });
+  const records = [uuidRecord, oidRecord];
+  expect(
+    searchLocal(records, 'cc-00-A1', catalog).map((row) => row.label)
+  ).toEqual(['Example Contact', 'OID Contact']);
+  for (const other of ['00-A1', 'CC-0-A1', 'CC-00-a1', 'CC-00', 'EH-00-A1'])
+    expect(searchLocal(records, other, catalog)).toEqual([]);
+  expect(
+    JSON.stringify(searchLocal(records, 'CC-00-A1', catalog))
+  ).not.toContain(raw);
+  expect(() =>
+    create({ ...request, issuer: 'Other Clinic' }, signal)
+  ).toThrow();
+  expect(() => create({ ...request, shortName: 'QC', oid }, signal)).toThrow();
+  expect(() => create({ ...request, oid: '2.25.1' }, signal)).toThrow();
 });

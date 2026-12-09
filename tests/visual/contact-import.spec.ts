@@ -510,10 +510,10 @@ test('EHR identifiers keep equal numbers from two curated systems distinct', asy
   }
   await editor.getByRole('button', { name: 'Save contact' }).click();
   const detail = page.getByRole('dialog', { name, exact: true });
-  for (const label of systems) {
+  for (const [i, label] of systems.entries()) {
     await expect(
       detail.getByText(label, { exact: true }).locator('+ dd')
-    ).toHaveText('004271');
+    ).toHaveText(['NCMR-004271', 'NCEI-004271'][i]);
   }
 });
 
@@ -547,6 +547,9 @@ test('device identifiers can add an issuing authority and reuse it for another c
   await page
     .getByRole('textbox', { name: 'Issuing authority', exact: true })
     .fill('River Hospital');
+  await page
+    .getByRole('textbox', { name: 'Short name', exact: true })
+    .fill('RH');
   await expect(create).toBeInViewport({ ratio: 1 });
   const bounds = await create.boundingBox();
   expect(bounds!.height).toBeGreaterThanOrEqual(44);
@@ -563,7 +566,7 @@ test('device identifiers can add an issuing authority and reuse it for another c
   const detail = page.getByRole('dialog', { name, exact: true });
   await expect(
     detail.getByText(system, { exact: true }).locator('+ dd')
-  ).toHaveText('000813');
+  ).toHaveText('RH-000813');
   await detail.getByRole('button', { name: 'Back to results' }).click();
   await add(page).click();
   await editor.getByRole('button', { name: 'Enter manually' }).click();
@@ -572,6 +575,27 @@ test('device identifiers can add an issuing authority and reuse it for another c
   await expect(
     editor.getByRole('textbox', { name: 'Identifier value 1', exact: true })
   ).toHaveValue('');
+  // The host maps the numbering system after a contact has already used it.
+  await picker.selectOption({ label: 'Add a numbering system…' });
+  await page
+    .getByRole('textbox', { name: 'Issuing authority', exact: true })
+    .fill('River Hospital');
+  await page
+    .getByRole('textbox', { name: 'Short name', exact: true })
+    .fill('RH');
+  await page
+    .getByRole('textbox', { name: 'Object identifier (OID)', exact: true })
+    .fill('1.3.6.1.4.1.32473.7');
+  await create.click();
+  await expect(picker.locator('option:checked')).toHaveText(system);
+  await expect(
+    picker.getByRole('option', { name: system, exact: true })
+  ).toHaveCount(1);
+  await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
+  const search = page.getByRole('searchbox', { name: 'Search contacts' });
+  await search.fill('rh-000813');
+  await page.getByRole('button', { name: new RegExp(name) }).click();
+  await expect(detail).toContainText('RH-000813');
 });
 
 test('a narrow RTL device can leave numbering system creation and keep the identifier', async ({
@@ -623,3 +647,50 @@ test('a narrow RTL device can leave numbering system creation and keep the ident
   await expect(picker).toBeFocused();
   await expect(number).toHaveValue('00007');
 });
+
+for (const story of [
+  'records-entity-search--web-ehr',
+  'records-entity-search-device--connected-device',
+]) {
+  test(
+    story +
+      ' looks up EH-1826648 and reveals the issuer only on authorized detail',
+    async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 760 });
+      await openStory(page, story);
+      const query = 'EH-1826648';
+      const search = page.getByRole('searchbox', {
+        name: 'Search contacts',
+        exact: true,
+      });
+      const response = page.waitForResponse(
+        (r) =>
+          r.url().endsWith('/protected/search') &&
+          r.request().postDataJSON()?.q === query
+      );
+      await search.fill(query);
+      const { items } = await (await response).json();
+      expect(items).toHaveLength(1);
+      expect(items[0]).toMatchObject({ state: 'masked', label: 'Dou••• H.' });
+      expect(JSON.stringify(items)).not.toMatch(
+        /1826648|Enterprise Health|Doug Horner/
+      );
+      await page.getByRole('button', { name: /Dou••• H\./ }).click();
+      const masked = page.getByRole('dialog', { name: 'Dou••• H.' });
+      await expect(masked).not.toContainText('1826648');
+      await masked.getByRole('button', { name: 'Unmask', exact: true }).click();
+      const visible = page.getByRole('dialog', { name: 'Doug Horner' });
+      await expect(
+        visible.getByText('Enterprise Health · Medical record number', {
+          exact: true,
+        })
+      ).toBeVisible();
+      await expect(visible.getByText(query, { exact: true })).toBeVisible();
+      await visible
+        .getByRole('button', { name: 'Mask again', exact: true })
+        .click();
+      await expect(masked).toBeVisible();
+      await expect(masked).not.toContainText('1826648');
+    }
+  );
+}
