@@ -162,16 +162,30 @@ test.describe('Manager navigation - 600px desktop breakpoint', () => {
 });
 
 test('mobile footer measures age from the build timestamp', async ({ page }) => {
+  await page.clock.install();
   await page.setViewportSize({ width: 390, height: 844 });
   await gotoManager(page);
   const time = page.locator('mieweb-build-age time');
   await expect(time).toBeVisible();
   const builtAt = await time.getAttribute('datetime');
-  await page.clock.install({ time: new Date(Date.parse(builtAt!) + 2 * 3600_000) });
+  await page.clock.setSystemTime(new Date(Date.parse(builtAt!) + 2 * 3600_000));
   await page.reload();
   await expect(time).toHaveText('Built 2 hours ago');
   await page.clock.fastForward(3600_000);
   await expect(time).toHaveText('Built 3 hours ago');
+  const trigger = page.getByRole('button', { name: 'Built 3 hours ago' });
+  await trigger.click();
+  const details = page.getByRole('dialog', { name: 'Build details' });
+  const exactTime = await page.evaluate(
+    (stamp) => new Date(stamp).toLocaleString(undefined, { dateStyle: 'full', timeStyle: 'long' }),
+    builtAt!
+  );
+  await expect(details).toContainText(exactTime);
+  const commit = await page.locator('meta[name="storybook-build-commit"]').getAttribute('content');
+  expect(commit).toMatch(/^[a-f0-9]{40}$/);
+  await expect(details.locator('code')).toHaveText(commit!);
+  await details.getByRole('button', { name: 'Close' }).click();
+  await expect(trigger).toBeFocused();
   await page.setViewportSize({ width: 900, height: 844 });
   await expect(time).toBeHidden();
 });
