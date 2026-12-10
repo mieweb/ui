@@ -10,6 +10,7 @@ import { cn } from '../../utils/cn';
 import type {
   AIMessage,
   AIMessageContent,
+  AIRenderCustomContent,
   AIRenderMessageFooter,
   AIRenderTextContent,
   MCPResourceLink,
@@ -23,6 +24,7 @@ import {
 import { SparklesIcon } from './icons';
 import { CollapsiblePill } from './CollapsiblePill';
 import { AudioPlayer } from '../AudioPlayer';
+import { formatFileSize } from '../../utils/fileSize';
 
 // ============================================================================
 // Avatar Component
@@ -221,7 +223,12 @@ function ThinkingBlock({
         defaultOpen={!defaultCollapsed && !autoCollapsed}
         pillClassName="bg-violet-50 border-violet-200 text-violet-600 hover:bg-violet-100 dark:bg-violet-950/30 dark:border-violet-800 dark:text-violet-400 dark:hover:bg-violet-950/50 focus-visible:ring-violet-500"
       >
-        <div className="border-s-2 border-violet-200 ps-3 text-[13px] leading-relaxed text-neutral-600 italic dark:border-violet-700 dark:text-neutral-400">
+        {/* The writer's direction, not the English label's; long URLs and
+            identifiers wrap within the pill. */}
+        <div
+          dir="auto"
+          className="border-s-2 border-violet-200 ps-3 text-[13px] leading-relaxed break-words text-neutral-600 italic dark:border-violet-700 dark:text-neutral-400"
+        >
           {text}
         </div>
       </CollapsiblePill>
@@ -240,6 +247,7 @@ interface ContentBlockProps {
   streaming: boolean;
   role: AIMessage['role'];
   renderTextContent?: AIRenderTextContent;
+  renderCustomContent?: AIRenderCustomContent;
 }
 
 function ContentBlock({
@@ -249,6 +257,7 @@ function ContentBlock({
   streaming,
   role,
   renderTextContent,
+  renderCustomContent,
 }: ContentBlockProps) {
   if (content.type === 'text' && content.text) {
     if (renderTextContent) {
@@ -262,6 +271,13 @@ function ContentBlock({
       <div className="prose prose-sm dark:prose-invert max-w-none">
         <p className="whitespace-pre-wrap">{content.text}</p>
       </div>
+    );
+  }
+
+  // Host-owned widgets (e.g. players) are not prose, so no `prose` wrapper.
+  if (content.type === 'custom') {
+    return (
+      <>{renderCustomContent?.(content.data, { messageId, streaming, role })}</>
     );
   }
 
@@ -411,13 +427,6 @@ function ContentBlock({
   return null;
 }
 
-/** Human-readable file size (e.g. "1.2 MB"). */
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
 // ============================================================================
 // AI Message Component
 // ============================================================================
@@ -439,7 +448,11 @@ const messageVariants = cva('flex gap-3', {
 const bubbleVariants = cva('rounded-2xl px-4 py-2.5 w-fit max-w-[85%]', {
   variants: {
     variant: {
-      user: 'bg-primary-800 text-white dark:bg-primary-800',
+      // Links inherit the bubble's white text: a Markdown link's own
+      // `text-primary-800` is the bubble's background, so it would vanish.
+      // A reference chip keeps its own colours — white on its light tint
+      // would vanish instead.
+      user: 'bg-primary-800 text-white dark:bg-primary-800 [&_a:not([data-slot=reference-chip])]:text-current [&_a:not([data-slot=reference-chip]):hover]:text-current',
       assistant:
         'bg-neutral-100 text-neutral-900 dark:bg-neutral-800 dark:text-white',
       system:
@@ -458,6 +471,8 @@ export interface ChatBubbleProps
     VariantProps<typeof bubbleVariants> {
   /** Show error styling (red border). */
   hasError?: boolean;
+  /** Show the message as not delivered yet (e.g. scheduled): dashed outline, no fill. */
+  pending?: boolean;
   /**
    * Optional inline-start border accent color. Used by multi-participant
    * surfaces (e.g. SuperChat) to tint a speaker's bubble; AI chat leaves it
@@ -473,15 +488,27 @@ export interface ChatBubbleProps
  */
 const ChatBubble = React.forwardRef<HTMLDivElement, ChatBubbleProps>(
   (
-    { className, variant, hasError, accent, style, children, ...props },
+    {
+      className,
+      variant,
+      hasError,
+      pending,
+      accent,
+      style,
+      children,
+      ...props
+    },
     ref
   ) => {
     return (
       <div
         ref={ref}
         data-slot="chat-bubble"
+        data-pending={pending || undefined}
         className={cn(
           bubbleVariants({ variant }),
+          pending &&
+            'border-2 border-dashed border-neutral-400 bg-transparent text-neutral-900 dark:border-neutral-500 dark:bg-transparent dark:text-white',
           hasError && 'border border-red-300 dark:border-red-700',
           className
         )}
@@ -517,6 +544,12 @@ export interface AIMessageDisplayProps {
    */
   renderTextContent?: AIRenderTextContent;
   /**
+   * Optional renderer for `custom` content blocks. Called per custom block with
+   * its `data` and `{ messageId, streaming, role }`. Without it, custom blocks
+   * render nothing.
+   */
+  renderCustomContent?: AIRenderCustomContent;
+  /**
    * Optional renderer for a per-message footer shown below the bubble (e.g.
    * message action controls). Aligned with the message (right for user, left
    * for assistant).
@@ -543,12 +576,14 @@ function MessageContentBlocks({
   streaming,
   onLinkClick,
   renderTextContent,
+  renderCustomContent,
   toolCallGroup,
 }: {
   message: AIMessage;
   streaming: boolean;
   onLinkClick?: (link: MCPResourceLink) => void;
   renderTextContent?: AIRenderTextContent;
+  renderCustomContent?: AIRenderCustomContent;
   toolCallGroup?: MCPToolCallGroupOptions;
 }) {
   const nodes: React.ReactNode[] = [];
@@ -581,6 +616,7 @@ function MessageContentBlocks({
         streaming={streaming}
         role={message.role}
         renderTextContent={renderTextContent}
+        renderCustomContent={renderCustomContent}
       />
     );
   });
@@ -599,6 +635,7 @@ export function AIMessageDisplay({
   showTimestamp = false,
   onLinkClick,
   renderTextContent,
+  renderCustomContent,
   renderMessageFooter,
   toolCallGroup,
   className,
@@ -612,6 +649,7 @@ export function AIMessageDisplay({
       streaming={isStreaming}
       onLinkClick={onLinkClick}
       renderTextContent={renderTextContent}
+      renderCustomContent={renderCustomContent}
       toolCallGroup={toolCallGroup}
     />
   );
@@ -692,4 +730,11 @@ export function AIMessageDisplay({
   );
 }
 
-export { MessageAvatar, AITypingIndicator, ChatBubble, bubbleVariants };
+export {
+  MessageAvatar,
+  AITypingIndicator,
+  ChatBubble,
+  bubbleVariants,
+  // Internal: shared with SuperChat so reasoning renders the same in both.
+  ThinkingBlock,
+};

@@ -14,7 +14,16 @@ import { CoreEditor, type AssetLoad, type EditorKit } from '@kerebron/editor';
 import { createAssetLoad } from '@kerebron/wasm/web';
 
 import { useIsDarkMode } from '../../hooks/useIsDarkMode';
+import { MentionMenu } from '../Messaging/useMentionAutocomplete';
+import type { ReferenceTrigger } from '../ReferenceChip/references';
+import { useEditorReferences } from './editorReferences';
 import { MDY_PROJECTION_META } from './mdyTransaction';
+import { focusDismissalVersion } from './focusRestoration';
+import {
+  insertMediaFiles,
+  replaceImageSrc,
+  type InsertFilesResult,
+} from './insertMediaFiles';
 import {
   createEditorKits,
   type CollabConfig,
@@ -28,8 +37,10 @@ export type {
   MenuElement,
   ModifyMenu,
 } from './editorKits';
+export type { InsertFilesResult } from './insertMediaFiles';
 
 const MARKDOWN_TYPE = 'text/x-markdown';
+const NO_TRIGGERS: ReferenceTrigger[] = [];
 
 /**
  * The markdown converter's tree-sitter WASM init is not concurrency-safe, so
@@ -114,6 +125,15 @@ export interface RichEditorProps {
   /** Additional editor kits, installed once when the editor mounts. */
   editorKits?: EditorKit[];
   /**
+   * Inline references: one trigger per kind, e.g. `@` for people and `#` for
+   * tickets. Typing a trigger's character searches its records; a pick is an
+   * atomic chip, saved in `value` as a Markdown link (`[label](href)`), and
+   * links a trigger claims load back as chips. Whether references are on is
+   * read once, when the editor mounts; the triggers themselves (their
+   * `search`) are read on every use.
+   */
+  triggers?: ReferenceTrigger[];
+  /**
    * Reshape the stock toolbar before it renders: receives the menu's item
    * groups and returns the groups to render — append custom controls (a
    * macros toggle, dictation) or drop stock ones. Read once, when the editor
@@ -153,6 +173,33 @@ export interface RichEditorHandle {
   getContent: () => Promise<string>;
   /** Focus the editor, restoring the caret where the writer left it. */
   focus: () => void;
+  /**
+   * Insert image/video files at the current selection through the same
+   * validation and upload pipeline as paste/drop — honoring the mount-time
+   * {@link RichEditorProps.mediaUpload} options, so with an `uploadHandler`
+   * the document carries URLs and without one images embed as base64.
+   * Files the schema or limits reject come back in `skipped`; nothing throws.
+   *
+   * Optional so existing implementers of this handle (wrappers exposing
+   * `getContent`/`focus` only) keep compiling — call as `insertFiles?.()`.
+   */
+  insertFiles?: (files: File[]) => Promise<InsertFilesResult>;
+  /**
+   * Replace the `src` of the image node currently showing `src` with `file`,
+   * through the same mount-time {@link RichEditorProps.mediaUpload} pipeline
+   * as insertion — the save path of the annotate flow (mieweb/ui#735).
+   * `occurrence` disambiguates duplicates: the index of the target among
+   * same-src images in document order (defaults to the first).
+   * Resolves `false` when the file fails validation, the upload rejects, or
+   * the image left the document mid-upload; nothing throws.
+   *
+   * Optional for the same compatibility reason as `insertFiles`.
+   */
+  replaceImage?: (
+    src: string,
+    file: File,
+    occurrence?: number
+  ) => Promise<boolean>;
 }
 
 /**
@@ -181,6 +228,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(
       assetLoad,
       mediaUpload,
       editorKits: additionalEditorKits,
+      triggers,
       modifyMenu,
       omitExtensions,
       valueType = MARKDOWN_TYPE,
@@ -189,6 +237,9 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(
     ref
   ) {
     const isDark = useIsDarkMode();
+    const references = useEditorReferences(triggers ?? NO_TRIGGERS);
+    // Installed once, with the editor, like the other kits.
+    const referencesKitRef = useRef(triggers?.length ? references.kit : null);
     const hostRef = useRef<HTMLDivElement>(null);
     const editorInstance = useRef<CoreEditor | null>(null);
     const onChangeRef = useRef(onChange);
@@ -208,6 +259,9 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(
     const loadedDocRef = useRef<unknown>(null);
     const disabledRef = useRef(disabled);
     const readOnlyRef = useRef(readOnly);
+    // `mediaUpload` is read once, on mount (see the prop docs); the handle's
+    // `insertFiles` must honor those same options, so hold the mount value.
+    const mediaUploadRef = useRef(mediaUpload);
 
     const [md, setMd] = useState<string>('');
     // A strict surface reconciles in an after-render effect, but publishing
@@ -240,6 +294,14 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(
       () =>
         ariaLabel || ariaLabelledBy
           ? {
+              // setProps REPLACES the attributes createView installed, so
+              // Kerebron's own `class: 'kb-editor'` must be restated or the
+              // surface loses every `.kb-editor` rule — kerebron.css restores
+              // the heading/list styles Tailwind preflight strips, so without
+              // this, "## " and the Heading menu still convert blocks but
+              // h1–h6 render identically to body text (mieweb/ui#796). Same
+              // move as the TextAreaRich adapter's own setProps.
+              class: 'kb-editor',
               role: 'textbox',
               'aria-multiline': 'true',
               ...(ariaLabel ? { 'aria-label': ariaLabel } : {}),
@@ -324,18 +386,20 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(
           // host-composed update (macro pick, finding) lands mid-flow and
           // the next keystroke should keep going into the editable.
           const hadFocus = editor.view.hasFocus();
+          const input = editor.view.dom as HTMLElement;
+          const dismissalVersion = focusDismissalVersion(input);
           await editor.loadDocumentText(valueTypeRef.current, value);
           if (editorInstance.current !== editor) return;
           loadedDocRef.current = editor.view.state.doc;
           lastSerializedDoc.current = editor.view.state.doc;
-          if (hadFocus) {
+          if (hadFocus && dismissalVersion === focusDismissalVersion(input)) {
             // The load can take long enough for the writer to move on —
             // only reclaim the caret when no other control has taken it.
-            const active = document.activeElement;
+            const active = input.ownerDocument.activeElement;
             if (
               !active ||
-              active === document.body ||
-              (editor.view.dom as HTMLElement).contains(active)
+              active === input.ownerDocument.body ||
+              input.contains(active)
             ) {
               editor.view.focus();
             }
@@ -464,7 +528,11 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(
           element: mount,
           uri: 'file:///untitled.md',
           assetLoad: assetLoad ?? createAssetLoad('/kerebron-wasm'),
-          editorKits: [...editorKits, ...(additionalEditorKits ?? [])],
+          editorKits: [
+            ...editorKits,
+            ...(referencesKitRef.current ? [referencesKitRef.current] : []),
+            ...(additionalEditorKits ?? []),
+          ],
           readOnly: disabledRef.current || readOnlyRef.current,
         });
 
@@ -604,6 +672,35 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(
           if (editorInstance.current) apply();
           else void readyRef.current?.then(apply, () => undefined);
         },
+        insertFiles: async (files: File[]): Promise<InsertFilesResult> => {
+          // Setup failures surface through `onError`; here they just mean
+          // there is no document to insert into, so everything is skipped.
+          await readyRef.current?.catch(() => undefined);
+          const editor = editorInstance.current;
+          if (!editor || !files.length)
+            return { inserted: [], skipped: [...files] };
+          return insertMediaFiles(
+            editor.view,
+            files,
+            mediaUploadRef.current ?? {}
+          );
+        },
+        replaceImage: async (
+          src: string,
+          file: File,
+          occurrence?: number
+        ): Promise<boolean> => {
+          await readyRef.current?.catch(() => undefined);
+          const editor = editorInstance.current;
+          if (!editor) return false;
+          return replaceImageSrc(
+            editor.view,
+            src,
+            file,
+            mediaUploadRef.current ?? {},
+            occurrence
+          );
+        },
       }),
       []
     );
@@ -631,6 +728,12 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(
             }}
           />
         </div>
+
+        <MentionMenu
+          mention={references.menu}
+          label={references.activeTrigger?.label}
+          dataSlot="rich-editor-reference-list"
+        />
 
         {showPreview && (
           <div>

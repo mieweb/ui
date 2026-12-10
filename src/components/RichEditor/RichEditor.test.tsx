@@ -5,6 +5,7 @@ import { renderWithTheme } from '../../test/test-utils';
 import { RichEditor, type RichEditorHandle } from './RichEditor';
 import { CodeEditor } from './CodeEditor';
 import { MDY_PROJECTION_META } from './mdyTransaction';
+import { dismissEditorFocus } from './focusRestoration';
 
 // The Kerebron editor loads tree-sitter WASM grammars at runtime, which isn't
 // available under jsdom. Mock the editor so these stay fast, deterministic
@@ -15,6 +16,16 @@ const setProps = vi.fn();
 // to tell an edit from a selection change, so tests swap the object to mean
 // "the document changed" and leave it alone to mean "only the caret moved".
 const docMock = { current: { id: 'doc-0' } as object };
+// insertFiles support: node factories and the dispatch sink it writes to.
+const imageNodeCreate = vi.fn((attrs: Record<string, unknown>) => ({
+  nodeSize: 1,
+  attrs,
+}));
+const videoNodeCreate = vi.fn((attrs: Record<string, unknown>) => ({
+  nodeSize: 1,
+  attrs,
+}));
+const dispatch = vi.fn();
 const editorMock = {
   addEventListener: vi.fn(),
   removeEventListener: vi.fn(),
@@ -28,9 +39,26 @@ const editorMock = {
     setProps,
     hasFocus: () => false,
     focus: vi.fn(),
+    dispatch,
     dom: document.createElement('div'),
     get state() {
-      return { doc: docMock.current };
+      // insertFiles clamps against doc.content.size; give every stand-in doc
+      // one without disturbing its identity (tests compare references).
+      const doc = docMock.current as { content?: { size: number } };
+      doc.content ??= { size: 1000 };
+      return {
+        doc,
+        selection: { from: 1 },
+        schema: {
+          nodes: {
+            image: { create: imageNodeCreate },
+            video: { create: videoNodeCreate },
+          },
+        },
+        tr: {
+          insert: (pos: number, node: unknown) => ({ pos, node }),
+        },
+      };
     },
   },
 };
@@ -52,6 +80,9 @@ const transactionHandler = () =>
 const coreEditorCreate = vi.fn((_opts: unknown) => editorMock);
 vi.mock('@kerebron/editor', () => ({
   CoreEditor: { create: (opts: unknown) => coreEditorCreate(opts) },
+  // Base classes the references kit extends (editorReferences.tsx).
+  Extension: class {},
+  Node: class {},
 }));
 // A stand-in for the real kit's extension list: enough of it to observe which
 // extensions the wrapper drops and which it replaces.
@@ -228,6 +259,78 @@ describe('RichEditor', () => {
     renderWithTheme(<RichEditor ref={ref} value="# hello" />);
     await waitFor(() => expect(coreEditorCreate).toHaveBeenCalled());
     await expect(ref.current?.getContent()).resolves.toBe('# hello');
+  });
+
+  // insertFiles mirrors the paste/drop pipeline (ExtensionMediaUpload): same
+  // validation, upload-or-embed, and node insertion at the selection — so the
+  // capture ribbon and pasting produce identical documents (mieweb/ui#733).
+  describe('insertFiles', () => {
+    const png = (name = 'shot.png', content = 'x') =>
+      new File([content], name, { type: 'image/png' });
+
+    it('uploads through mediaUpload.uploadHandler and inserts an image node at the selection', async () => {
+      const uploadHandler = vi
+        .fn()
+        .mockResolvedValue('https://cdn.test/shot.png');
+      const ref = createRef<RichEditorHandle>();
+      renderWithTheme(<RichEditor ref={ref} mediaUpload={{ uploadHandler }} />);
+      await waitFor(() => expect(coreEditorCreate).toHaveBeenCalled());
+
+      const file = png();
+      const result = await ref.current!.insertFiles!([file]);
+
+      expect(uploadHandler).toHaveBeenCalledWith(file);
+      expect(imageNodeCreate).toHaveBeenCalledWith({
+        src: 'https://cdn.test/shot.png',
+        alt: 'shot.png',
+      });
+      expect(dispatch).toHaveBeenCalledTimes(1);
+      expect(result).toEqual({ inserted: [file], skipped: [] });
+    });
+
+    it('embeds images as base64 data URLs without an uploadHandler, like paste does', async () => {
+      const ref = createRef<RichEditorHandle>();
+      renderWithTheme(<RichEditor ref={ref} />);
+      await waitFor(() => expect(coreEditorCreate).toHaveBeenCalled());
+
+      const result = await ref.current!.insertFiles!([png()]);
+
+      expect(imageNodeCreate).toHaveBeenCalledWith({
+        src: expect.stringMatching(/^data:image\/png;base64,/) as string,
+        alt: 'shot.png',
+      });
+      expect(result.inserted).toHaveLength(1);
+    });
+
+    it('skips files the schema or limits reject, without throwing', async () => {
+      const uploadHandler = vi.fn();
+      const ref = createRef<RichEditorHandle>();
+      renderWithTheme(
+        <RichEditor ref={ref} mediaUpload={{ uploadHandler, maxFileSize: 1 }} />
+      );
+      await waitFor(() => expect(coreEditorCreate).toHaveBeenCalled());
+
+      const pdf = new File(['x'], 'doc.pdf', { type: 'application/pdf' });
+      const oversize = png('big.png', 'xx'); // 2 bytes > maxFileSize: 1
+      const result = await ref.current!.insertFiles!([pdf, oversize]);
+
+      expect(result).toEqual({ inserted: [], skipped: [pdf, oversize] });
+      expect(dispatch).not.toHaveBeenCalled();
+      expect(uploadHandler).not.toHaveBeenCalled();
+    });
+
+    it('reports an upload failure as skipped, not thrown', async () => {
+      const uploadHandler = vi.fn().mockRejectedValue(new Error('offline'));
+      const ref = createRef<RichEditorHandle>();
+      renderWithTheme(<RichEditor ref={ref} mediaUpload={{ uploadHandler }} />);
+      await waitFor(() => expect(coreEditorCreate).toHaveBeenCalled());
+
+      const file = png();
+      const result = await ref.current!.insertFiles!([file]);
+
+      expect(result).toEqual({ inserted: [], skipped: [file] });
+      expect(dispatch).not.toHaveBeenCalled();
+    });
   });
 
   it('retains the exact loaded Markdown and emits no change on opening or selection', async () => {
@@ -470,6 +573,45 @@ describe('RichEditor', () => {
     expect(editorMock.saveDocument).toHaveBeenCalledTimes(2);
   });
 
+  it.each(['ordinary reload', 'dismissed reload', 'another control'])(
+    'respects focus ownership after a pending %s',
+    async (scenario) => {
+      const ref = createRef<RichEditorHandle>();
+      const { rerender, container } = renderWithTheme(
+        <RichEditor ref={ref} value="# one" />
+      );
+      await ref.current!.getContent();
+      const input = editorMock.view.dom;
+      input.tabIndex = 0;
+      container.appendChild(input);
+      input.focus();
+      const hasFocus = vi
+        .spyOn(editorMock.view, 'hasFocus')
+        .mockReturnValue(true);
+      editorMock.view.focus.mockClear();
+      let finishLoad!: () => void;
+      editorMock.loadDocumentText.mockReturnValueOnce(
+        new Promise<void>((resolve) => {
+          finishLoad = resolve;
+        })
+      );
+      rerender(<RichEditor ref={ref} value="# two" />);
+      await waitFor(() => expect(finishLoad).toBeDefined());
+      if (scenario === 'dismissed reload') dismissEditorFocus(input);
+      else input.blur();
+      const other = document.createElement('button');
+      container.appendChild(other);
+      if (scenario === 'another control') other.focus();
+      finishLoad();
+      await ref.current!.getContent();
+      expect(editorMock.view.focus).toHaveBeenCalledTimes(
+        scenario === 'ordinary reload' ? 1 : 0
+      );
+      hasFocus.mockRestore();
+      input.remove();
+    }
+  );
+
   it('reloads when value changes, without echoing the load back', async () => {
     const onChange = vi.fn();
     const { rerender } = renderWithTheme(
@@ -673,6 +815,16 @@ describe('RichEditor', () => {
     expect(names).toContain('bold');
   });
 
+  // The textbox-surface attributes from the most recent `setProps` call.
+  const lastSurfaceAttributes = () =>
+    setProps.mock.calls
+      .map(
+        ([props]) =>
+          (props as { attributes?: Record<string, string> }).attributes
+      )
+      .filter(Boolean)
+      .pop();
+
   it('disabled makes the surface read-only and labelled', async () => {
     const { container } = renderWithTheme(
       <RichEditor disabled id="note-body" aria-labelledby="note-label" />
@@ -702,14 +854,7 @@ describe('RichEditor', () => {
     expect(container.querySelector('#note-body')).not.toHaveAttribute(
       'aria-readonly'
     );
-    const attributes = setProps.mock.calls
-      .map(
-        ([props]) =>
-          (props as { attributes?: Record<string, string> }).attributes
-      )
-      .filter(Boolean)
-      .pop();
-    expect(attributes).toMatchObject({
+    expect(lastSurfaceAttributes()).toMatchObject({
       role: 'textbox',
       'aria-readonly': 'true',
     });
@@ -722,6 +867,35 @@ describe('RichEditor', () => {
     // it back with an owned tabindex (disabled surfaces must not).
     expect(editorMock.view.dom.getAttribute('tabindex')).toBe('0');
   });
+
+  it.each([
+    { label: 'aria-label', props: { 'aria-label': 'Note body' } },
+    { label: 'aria-labelledby', props: { 'aria-labelledby': 'note-label' } },
+  ])(
+    'restates kb-editor in the surface attributes set for $label',
+    async ({ props }) => {
+      // `setProps({ attributes })` REPLACES the attributes createView
+      // installed — including Kerebron's own `class: 'kb-editor'`, which every
+      // kerebron.css rule is scoped to. Dropping it leaves headings/lists
+      // rendering as plain text (mieweb/ui#796), so the class must survive
+      // both the initial labelling pass and later read-state updates.
+      const { rerender } = renderWithTheme(<RichEditor {...props} />);
+      await waitFor(() => expect(coreEditorCreate).toHaveBeenCalled());
+      expect(lastSurfaceAttributes()).toMatchObject({
+        class: 'kb-editor',
+        ...props,
+      });
+
+      setProps.mockClear();
+      rerender(<RichEditor {...props} readOnly />);
+      await waitFor(() => expect(setProps).toHaveBeenCalled());
+      expect(lastSurfaceAttributes()).toMatchObject({
+        class: 'kb-editor',
+        'aria-readonly': 'true',
+        ...props,
+      });
+    }
+  );
 
   it('follows dark mode changes without remounting the editor', async () => {
     const root = document.documentElement;

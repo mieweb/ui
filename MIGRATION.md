@@ -133,6 +133,14 @@ serve `@kerebron/wasm`'s `assets/` directory at that path (or pass your own
 `<Textarea richText={false}>` or `TextAreaPlain` — but the peers must be
 installable for the package to resolve.
 
+`Textarea` (and `EmailEditor`'s text block) loads the Kerebron surface the
+first time a rich field renders, not when you import `@mieweb/ui`: the editor
+stays out of an app's startup code, and plain fields never load it. Until it has loaded, a rich field shows
+its empty frame, as tall as its empty editor will be. Unit tests that query a rich
+field right after rendering can load it once up front: render one rich
+`Textarea`, then wait until its `[data-slot="textarea-rich-loading"]` frame
+is gone.
+
 Because every consumer now resolves Kerebron, the **ProseMirror version
 overrides and the Kerebron patches** described under
 [eSheet and EncounterVisit](#esheet-and-encountervisit) above also apply to
@@ -291,3 +299,38 @@ the internal `ChatComposer`). Legacy `MessageComposerProps`-era keys —
 `inputTrailing`, `onSend`, controlled `value` / `onValueChange` — are still
 accepted and mapped for compatibility, but new code should use the
 `ChatComposerProps` names directly.
+
+## SuperChat attachments and the media view (0.12.0)
+
+SuperChat now lays a message's attachments out as in a messaging app, and its
+media view can fill a phone. Hosts that only pass messages need no code
+changes; check the points below if you style SuperChat's DOM, extend its
+types, or rely on what the composer accepts.
+
+- **Attachments sit after the bubble, not inside it.** The text keeps its
+  bubble and each attachment follows as its own tile; two or more pictures
+  share one gallery tile. A message's actions (⋯) moved to the avatar's
+  column. CSS that targeted `superchat-message-media` inside the bubble needs
+  a fresh look; the current `data-slot` names are in the
+  [SuperChat README](src/components/SuperChat/README.md).
+- **The composer accepts fewer picture formats.** `image/*` became JPEG, PNG,
+  GIF, WebP and AVIF, the formats every browser can show. Anything else, a
+  HEIC from an iPhone for example, is refused with a reason through
+  `onComposerError` instead of being sent as a tile that can't load. Convert
+  such files before they reach the composer if you need them.
+- **`AttachmentKind` gains `'document'`.** An exhaustive `switch` over it
+  needs a new case.
+- **`SuperChatMediaLabels` gains required keys** (`openMediaNamed`,
+  `playMediaNamed`, `moreMedia`, `gallery`, `sending`, `sendingProgress`,
+  `mediaUnavailable`, `editAttachments`, `removeAttachment`,
+  `attachmentName`, `attachmentsPreview`). A partial `mediaLabels` override
+  keeps working; a full object needs them.
+- **`onMessageEdited` can receive `''`** as the text, when the author clears
+  it and attachments remain.
+- **One send at a time per conversation.** `isSending` blocks a second send
+  in the same conversation until the first settles.
+- **Escape leaves the media view on every screen** and stops there, so a
+  `Modal` or `Sheet` around SuperChat stays open.
+- **`Dropdown` closes when a scroll carries its trigger out of view.**
+  Scrolling inside the menu, the page itself, or the on-screen keyboard's own
+  scroll leaves it open.

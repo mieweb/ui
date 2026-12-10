@@ -12,11 +12,17 @@
  * subpath: `@mieweb/ui/components/SuperChat/plugins`.
  */
 
-export { SuperChat, type SuperChatProps } from './SuperChat';
+export {
+  SuperChat,
+  type SuperChatProps,
+  type SuperChatComposerProps,
+  type SuperChatComposerHandle,
+} from './SuperChat';
 
 export {
   SuperChatConversations,
   type SuperChatConversationsProps,
+  type SuperChatConversationsSearch,
 } from './SuperChatConversations';
 
 export { SuperChatInbox, type SuperChatInboxProps } from './SuperChatInbox';
@@ -25,6 +31,7 @@ export { getConversationMediaItems } from './media';
 
 export {
   createMarkdownRenderer,
+  MarkdownLink,
   type CreateMarkdownRendererOptions,
 } from './render/createMarkdownRenderer';
 
@@ -43,15 +50,21 @@ export type {
   SuperChatConversation,
   SuperChatMessage,
   SuperChatMediaAttachment,
+  SuperChatFileAttachment,
   SuperChatMediaItem,
   SuperChatMediaFeedProps,
   SuperChatMediaLabels,
+  SuperChatMessageLabels,
+  SuperChatMessageMediaRenderProps,
+  SuperChatRenderMessageMedia,
   SuperChatView,
   SuperChatItemType,
   SuperChatChannel,
   SuperChatCopyFormat,
   SuperChatRef,
   SuperChatLinkBuilder,
+  SuperChatMessageFooterContext,
+  SuperChatRenderMessageFooter,
   ComposerAttachment,
   AttachmentKind,
   // render pipeline
@@ -71,4 +84,7 @@ export type {
   AIMessageContent,
   AIMessageStatus,
   MCPResourceLink,
+  MCPToolCall,
+  MCPToolCallGroupOptions,
+  MCPToolCallGroupLabelOverrides,
 } from './types';

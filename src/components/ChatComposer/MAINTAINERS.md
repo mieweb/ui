@@ -6,26 +6,65 @@ Short notes on the invariants that are easy to break. User-facing docs live in
 In-repo hosts: `SuperChat`, `AIChat` and Messaging's `MessageThread` all mount
 this composer — run their suites too when changing send/attachment behavior.
 
-## Object-URL lifecycle
+## Staged files live in `useAttachmentUploads`
 
-Staged image/video attachments get a `URL.createObjectURL` preview. Every URL
-must be revoked exactly once. The three revoke paths are:
+The composer's staged files are the `useAttachmentUploads` hook's list
+(exported for hosts' own composers). `addFiles` only validates (type, size,
+room) and calls `uploads.add`; everything else is the hook's:
 
-1. `removeAttachment` — user removes a chip.
-2. `handleSend` — draft is sent, previews are no longer needed.
-3. Unmount cleanup effect — reads `attachmentsRef.current` (a ref mirror of
-   state) because the effect runs once.
+- **Object URLs.** Images and videos get one preview URL each, revoked exactly
+  once: on `remove`, on `take` (a send) and `clear`, and at unmount. A new
+  path that drops items must go through `drop()` in the hook, which revokes.
+  `resolveAttachments` drops the staged files its result leaves out with
+  `remove`, so they are revoked (and their uploads aborted or discarded) too.
+- **Synchronous list.** `uploads.current()` (a ref) is updated synchronously
+  on every add/remove/take, so same-batch `addFiles` calls see accurate room.
+  State updaters stay pure; side effects (URLs, ids, aborts, `onError`) happen
+  outside them, because StrictMode may run updaters twice.
+- **Uploads start in `add`,** never in an effect, so StrictMode's
+  double-mount can't start one twice.
 
-If you add a new path that drops attachments, revoke their `previewUrl`s.
+## Upload on attach (`uploadAttachment`)
 
-## `addFiles` stays pure-ish
+With `uploadAttachment`, each file uploads as it's staged: progress on its
+tile (`processing` once every byte is in), `signal` aborted on remove,
+`discardAttachment` for a finished one removed before sending, Retry on
+failure. Without it, files stay `pending` and nothing below applies.
 
-All side effects (URL creation/revocation, id generation, `onError`) happen
-**outside** the state updaters — React may invoke updaters more than once in
-StrictMode. `attachmentsRef.current` is updated **synchronously** on every
-add/remove/send so same-batch calls see accurate room and the unmount cleanup
-never re-revokes. The updaters themselves are pure merges/filters. Keep it
-that way.
+- **Send waits, it isn't disabled.** Pressed with uploads in flight it sets
+  `awaitingUploads` (busy spinner, Enter blocked) and awaits `settle()`, which
+  loops until nothing is in flight. Each in-flight entry is raced against its
+  abort, so a removed upload stops holding the wait up even when the host
+  ignores `signal`.
+- **Where it goes is fixed at press, what goes is read at the end.** Send
+  captures a `SendTarget`: the `onSend` and reply target of that moment and
+  the draft's generation. A host that reuses the composer (SuperChatInbox
+  switching conversations) rebinds `onSend`, and a waiting send must still
+  land where it was written; if the host swaps in another draft meanwhile,
+  it's dropped and the tiles stay. The text is read when the wait ends (with
+  `editor="rich"`, from the editor, after the wait), and nothing is sent if
+  every tile was removed and the text is empty. A failed upload stops the
+  send (`'upload-failed'`) and keeps the draft.
+- **Checked again before every send.** `handleSend` → `sendWhenUploaded` →
+  `sendDraft` → `sendText`. A file attached during the rich editor's
+  `getContent()` sends the flow back to `sendWhenUploaded`, so `take()` never
+  sees an upload still in flight.
+- **`take()` before `onSend`.** It empties the list without discarding: the
+  results now belong to the message. If the host's send fails, SuperChat puts
+  them back with `restoreAttachments` (no re-upload).
+- **Unmount** aborts uploads in flight and discards finished ones — nothing
+  will send them — unless `keepUploadingOnUnmount` (for uploads that land
+  where they're going by themselves). It also clears the list, so effects that
+  rerun without a real unmount don't keep dead tiles.
+- **An aborted upload that succeeds anyway is discarded.** A host may ignore
+  `signal`, or the server may finish before the abort lands: its result goes
+  to `discardAttachment`, as a finished upload taken off does. A rejected one
+  is left alone.
+- **Announcements** are `UploadAnnouncer`'s (shared with hosts that draw their
+  own tiles): starts and finishes politely, failures as an alert, never each
+  percent. Messages wait in a per-file queue with its own 50 ms timer, apart
+  from the render effect, so a progress update can't cancel one; a file taken
+  off takes its queued message with it.
 
 ## Imperative `addFiles` bypasses `allowAttachments`
 
@@ -55,15 +94,32 @@ its own open state; change the look there, not per selector. It is internal
 'send-failed'`) is the stable machine-readable key hosts localize on. Don't
 change reason strings without a major-version note.
 
+## Host attachment rules
+
+`resolveAttachments(incoming, staged)` lets a host decide what stays staged
+(e.g. one kind of attachment at a time). Type and size checks run first, so
+it only sees files that passed them; `maxAttachments` applies to its result.
+Staged entries are matched by `File` identity, so kept files keep their id,
+preview URL and upload; the ones left out go through `uploads.remove`
+(aborted while uploading, discarded once uploaded), and new ones kept are
+added after them. Without it, `addFiles` appends as before.
+
 ## Shared mention module
 
-`mentionOptions` delegates to `useMentionAutocomplete` / `MentionMenu` in
+`mentionOptions` / `onMentionSearch` / `onMentionSelect` delegate to
+`useMentionAutocomplete` / `MentionMenu` in
 `../Messaging/useMentionAutocomplete.tsx` — the module extracted from the
 retired MessageComposer; its invariants live in
 [Messaging/MAINTAINERS.md](../Messaging/MAINTAINERS.md). ChatComposer-specific
 contract: keyboard priority in the textarea `onKeyDown` is host
 `textareaProps.onKeyDown` (preventDefault claims the event) → mention menu
 navigation → Enter-to-send. Don't reorder.
+
+With `onMentionSearch`, the options picked are kept by id until a send, which
+reports the ones still in the text as whole `@tokens` (`matchMentionTokens`)
+and forgets them all. A host that puts a failed send's text back puts its
+`mentions` back with `restoreMentions` too (SuperChat does, under the same
+guard as the text), or the retry reports none.
 
 ## Mobile keyboard behavior
 
@@ -89,6 +145,14 @@ navigation → Enter-to-send. Don't reorder.
   the keyboard animates) and pad only the composer dock by
   `--mieweb-keyboard-inset`; resizing the whole shell from the visual
   viewport snaps on iOS because it only updates after the animation.
+
+### Reading messages while composing
+
+SuperChat (including its virtualized thread), AIChat and MessageThread dismiss the keyboard on a single-finger vertical pan in the message history. The handlers leave the original touch event uncanceled, so the same gesture scrolls. Starting a drag in the editor, using a slider or making a two-finger gesture leaves the draft focused.
+
+For a custom chat that pairs a timeline with `ChatComposer`, put `data-mieweb-chat=""` on their common container and spread the handlers returned by `useChatTimelineSwipe()` onto the timeline. Each chat responds only for its own focused composer. The [Mobile Keyboard Shell story](./ChatComposer.stories.tsx) demonstrates the composition.
+
+`ChatComposer` identifies its plain input and rich editor with `data-mieweb-chat-input`. A native host may use that marker on the focused editable or an ancestor to choose its accessory-bar policy. Keep field navigation available in ordinary forms. When the shell publishes `data-keyboard-open` through `useKeyboardInset`, a focused composer offers a single-tap, accessible dismissal in its existing action row. Localize the action through `dismissKeyboardLabel`.
 
 ## Drag-and-drop delegates validation
 
@@ -118,6 +182,9 @@ auto-clear-on-send; hosts own the state.
   it inherits the cell's responsive row placement; the cell renders even when
   the `+` menu is hidden. Same `h-8` wrapper and `disabled` contract as
   `micSlot` (`data-slot="chat-composer-leading-slot"`).
+- `headerSlot` — host node directly above the card (e.g. a docked toolbar of
+  capture actions), in `data-slot="chat-composer-header-slot"`. No sizing
+  wrapper; same `disabled` contract as `micSlot`.
 - `addMenuItems` — host actions in the `+` menu; `checked` items render as
   `menuitemcheckbox` via `DropdownItem`'s native `checked` prop.
 - `modelSelectorProps` — passed through to `ComposerModelSelector`

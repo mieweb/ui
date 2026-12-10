@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { cn } from '../../utils/cn';
+import { useChatTimelineSwipe } from '../ChatComposer/useChatTimelineSwipe';
 import type {
   Message,
   MessageParticipant,
@@ -173,6 +174,8 @@ export interface MessageThreadProps {
   onBack?: () => void;
   /** Custom header actions */
   headerActions?: React.ReactNode;
+  /** Accessible label for the composer’s keyboard dismissal action. */
+  dismissKeyboardLabel?: string;
   /** Composer placeholder */
   placeholder?: string;
   /** Maximum message length */
@@ -248,6 +251,7 @@ const MessageThread = React.forwardRef<HTMLDivElement, MessageThreadProps>(
       onBack,
       headerActions,
       placeholder = 'Type a message...',
+      dismissKeyboardLabel,
       maxMessageLength = 1600,
       showCharacterCount = false,
       showAttachmentPicker = true,
@@ -273,6 +277,7 @@ const MessageThread = React.forwardRef<HTMLDivElement, MessageThreadProps>(
       senderName: string;
     } | null>(null);
 
+    const timelineSwipe = useChatTimelineSwipe();
     // Composer handle so files dropped on the message list (and camera
     // captures) are staged in the composer.
     const composerRef = React.useRef<ChatComposerHandle>(null);
@@ -348,6 +353,7 @@ const MessageThread = React.forwardRef<HTMLDivElement, MessageThreadProps>(
     return (
       <div
         ref={ref}
+        data-mieweb-chat=""
         data-slot="message-thread"
         className={cn(
           'flex h-full flex-col',
@@ -380,23 +386,25 @@ const MessageThread = React.forwardRef<HTMLDivElement, MessageThreadProps>(
           disabled={!showAttachmentPicker}
           className="flex-1 overflow-hidden"
         >
-          <MessageList
-            messages={messages}
-            currentUser={currentUser}
-            isLoading={isLoading}
-            hasMore={hasMore}
-            isLoadingMore={isLoadingMore}
-            typingState={typingState}
-            showAvatars={showAvatars}
-            showSenderNames={showSenderNames}
-            groupByDate={groupByDate}
-            onLoadMore={eventHandlers.onLoadMore}
-            onRetryMessage={eventHandlers.onRetryMessage}
-            onAttachmentClick={handleAttachmentClick}
-            emptyState={emptyState}
-            formatTimestamp={formatTimestamp}
-            className="h-full"
-          />
+          <div className="h-full" {...timelineSwipe}>
+            <MessageList
+              messages={messages}
+              currentUser={currentUser}
+              isLoading={isLoading}
+              hasMore={hasMore}
+              isLoadingMore={isLoadingMore}
+              typingState={typingState}
+              showAvatars={showAvatars}
+              showSenderNames={showSenderNames}
+              groupByDate={groupByDate}
+              onLoadMore={eventHandlers.onLoadMore}
+              onRetryMessage={eventHandlers.onRetryMessage}
+              onAttachmentClick={handleAttachmentClick}
+              emptyState={emptyState}
+              formatTimestamp={formatTimestamp}
+              className="h-full"
+            />
+          </div>
         </DragDropZone>
 
         {/* Composer — the shared ChatComposer pill, framed with the same
@@ -411,6 +419,7 @@ const MessageThread = React.forwardRef<HTMLDivElement, MessageThreadProps>(
             onValueChange={handleDraftChange}
             onSend={handleSendMessage}
             placeholder={placeholder}
+            dismissKeyboardLabel={dismissKeyboardLabel}
             maxLength={maxMessageLength}
             showCharacterCount={showCharacterCount}
             isSending={isSending}

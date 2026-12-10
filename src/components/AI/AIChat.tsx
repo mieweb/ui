@@ -11,11 +11,13 @@
 import * as React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '../../utils/cn';
+import { useChatTimelineSwipe } from '../ChatComposer/useChatTimelineSwipe';
 import type {
   AIMessage,
   AIChatSession,
   AISuggestedAction,
   AIChatCallbacks,
+  AIRenderCustomContent,
   AIRenderMessageFooter,
   AIRenderTextContent,
   MCPResourceLink,
@@ -335,6 +337,11 @@ export interface AIChatProps
    * text block with `{ messageId, streaming, role }`. Host must sanitize.
    */
   renderTextContent?: AIRenderTextContent;
+  /**
+   * Optional renderer for `custom` content blocks. Called per custom block with
+   * its `data` and `{ messageId, streaming, role }`.
+   */
+  renderCustomContent?: AIRenderCustomContent;
   /** Optional per-message footer rendered below each bubble (e.g. actions). */
   renderMessageFooter?: AIRenderMessageFooter;
   /**
@@ -377,6 +384,7 @@ export function AIChat({
   onClear,
   onClose,
   renderTextContent,
+  renderCustomContent,
   renderMessageFooter,
   toolCallGroup,
 }: AIChatProps) {
@@ -384,6 +392,7 @@ export function AIChat({
     notifyComposerMigrationOnce('AIChat');
   }, []);
 
+  const timelineSwipe = useChatTimelineSwipe();
   const messages = React.useMemo(
     () => session?.messages || messagesProp || [],
     [session?.messages, messagesProp]
@@ -541,6 +550,7 @@ export function AIChat({
       showTimestamp={showTimestamps}
       onLinkClick={handleLinkClick}
       renderTextContent={renderTextContent}
+      renderCustomContent={renderCustomContent}
       renderMessageFooter={renderMessageFooter}
       toolCallGroup={toolCallGroup}
     />
@@ -664,6 +674,7 @@ export function AIChat({
 
   return (
     <div
+      data-mieweb-chat=""
       data-slot="ai-chat"
       className={cn(chatVariants({ variant, size }), className)}
       style={{ height: height || undefined }}
@@ -739,6 +750,7 @@ export function AIChat({
       >
         <div
           ref={messagesContainerRef}
+          {...timelineSwipe}
           data-slot="ai-chat-messages"
           className="flex-1 overflow-y-auto px-4 py-4"
         >
