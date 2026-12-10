@@ -342,7 +342,7 @@ export function DirectoryWorkbench({
         <h1 className="entity-workbench__heading">{copy[host]}</h1>
       </header>
       <SearchGuide
-        context={host}
+        context={registration ?? host}
         locale={locale}
         mayRevealIdentity={
           session?.sessionPolicy.mayRevealIdentity ?? policy?.mayRevealIdentity

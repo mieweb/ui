@@ -4,9 +4,21 @@ export type GuideContext =
   | 'ehr'
   | 'personal'
   | 'device'
-  | 'connected';
+  | 'connected'
+  | 'clinic'
+  | 'phone';
 
 const searches = {
+  assignedMrn: {
+    query: 'NCMR-000001',
+    en: 'Save the contact. Its card shows the medical record number assigned by North Clinic. Close the card and search for the full number shown, including NCMR- and the leading zeros. NCMR-000001 is an example.',
+    ar: 'احفظ جهة الاتصال. تعرض بطاقتها رقم الملف الطبي الذي خصصته عيادة الشمال. أغلق البطاقة وابحث بالرقم الكامل الظاهر فيها، بما في ذلك البادئة NCMR- والأصفار في البداية. الرقم NCMR-000001 مثال.',
+  },
+  registeredName: {
+    query: 'Morgan',
+    en: 'Try Morgan as the contact’s name. Save the contact, close the card and search for Morgan to see the mobile numbers you entered.',
+    ar: 'جرّب Morgan اسمًا لجهة الاتصال. احفظ جهة الاتصال ثم أغلق البطاقة وابحث عن Morgan لعرض أرقام الهاتف المحمول التي أدخلتها.',
+  },
   corporate: {
     query: 'Darryl',
     en: 'Darryl Philbin appears as a corporate contact. Choose his name to select his chart.',
@@ -72,6 +84,8 @@ const pickerSearches = [
   searches.discovery,
 ];
 const examples = {
+  clinic: [searches.assignedMrn],
+  phone: [searches.registeredName],
   picker: pickerSearches,
   form: pickerSearches,
   ehr: [
@@ -107,6 +121,12 @@ const labels = {
       'This directory also lets you add a numbering system and reuse it on another contact during this visit.',
     examples: 'Searches to try',
     hint: (first: string, second: string) => `Try ${first} or ${second}.`,
+    clinicHint: 'Add a contact to get a medical record number.',
+    clinicIntro:
+      'Choose Add local contact (the person-plus button), then Enter manually. Enter a name. Work and home email fields are ready to use, and you can enter a North Clinic employee number if you have one. The clinic assigns the medical record number when you save.',
+    registrationPhoneHint: 'Try registering a contact with two mobile numbers.',
+    registrationPhoneIntro:
+      'Choose Add local contact (the person-plus button), then Enter manually. Enter a name and the required Mobile number. Work mobile is optional. Expand Email addresses if you want to collect email.',
     pickerIntro:
       'Type in the Chart field to see matching people and organizations in the fictional directory. Local starts empty. Choose the person-plus button to add a local contact.',
     formEnd:
@@ -150,6 +170,12 @@ const labels = {
       'يمكنك أيضًا إضافة نظام ترقيم إلى هذا الدليل واستخدامه لجهة اتصال أخرى خلال هذه الجلسة.',
     examples: 'عمليات بحث يمكنك تجربتها',
     hint: (first: string, second: string) => `جرّب ${first} أو ${second}.`,
+    clinicHint: 'أضف جهة اتصال للحصول على رقم ملف طبي.',
+    clinicIntro:
+      'اختر «إضافة جهة اتصال محلية» (رمز الشخص مع علامة الجمع) ثم «إدخال يدوي». أدخل اسمًا. ستجد حقلين لبريد العمل والبريد المنزلي، ويمكنك إدخال رقم الموظف لدى عيادة الشمال إن توفر. تخصص العيادة رقم الملف الطبي عند الحفظ.',
+    registrationPhoneHint: 'جرّب تسجيل جهة اتصال لها رقما هاتف محمول.',
+    registrationPhoneIntro:
+      'اختر «إضافة جهة اتصال محلية» (رمز الشخص مع علامة الجمع) ثم «إدخال يدوي». أدخل اسمًا ورقم الهاتف المحمول المطلوب. رقم هاتف العمل المحمول اختياري. وسّع قسم عناوين البريد الإلكتروني إذا أردت إضافة بريد إلكتروني.',
     pickerIntro:
       'اكتب في حقل الملف لعرض الأشخاص والمؤسسات المطابقين في الدليل التجريبي. يبدأ الدليل المحلي فارغًا. اختر رمز الشخص مع علامة الجمع لإضافة جهة اتصال محلية.',
     formEnd:
@@ -198,6 +224,16 @@ export function searchGuideCopy(
   const guides = {
     picker,
     form: picker,
+    clinic: {
+      hint: copy.clinicHint,
+      introduction: copy.clinicIntro,
+      guidance: undefined,
+    },
+    phone: {
+      hint: copy.registrationPhoneHint,
+      introduction: copy.registrationPhoneIntro,
+      guidance: undefined,
+    },
     ehr: {
       hint: copy.hint('Phil', 'Horner'),
       introduction: copy.directoryIntro,
@@ -219,6 +255,7 @@ export function searchGuideCopy(
       guidance: copy.phoneOptions,
     },
   };
+  const registration = context === 'clinic' || context === 'phone';
   const directory = context === 'ehr' || context === 'connected';
   const effect =
     directory && mayRevealIdentity !== false
@@ -229,9 +266,12 @@ export function searchGuideCopy(
   return {
     ...copy,
     ...guides[context],
-    identifierTip: ['connected', 'device', 'personal'].includes(context)
-      ? copy.identifiersTip + ' ' + copy.newSystemTip
-      : copy.identifiersTip,
+    addTip: registration ? undefined : copy.addTip,
+    identifierTip: registration
+      ? undefined
+      : ['connected', 'device', 'personal'].includes(context)
+        ? copy.identifiersTip + ' ' + copy.newSystemTip
+        : copy.identifiersTip,
     formEnd: context === 'form' ? copy.formEnd : undefined,
     searches: examples[context].map((step) => ({
       query: step.query,

@@ -168,3 +168,45 @@ for (const story of ['personal-contacts', 'device-address-book']) {
     ).toBeVisible();
   });
 }
+
+test('the clinic registration guide explains how to receive and find the assigned MRN', async ({
+  page,
+}) => {
+  await openGuideStory(page, 'records-entity-search--ehr-registration');
+  const trigger = page.getByRole('button', { name: 'Search guide' });
+  await expect(trigger).toHaveAccessibleDescription(/medical record number/);
+  await trigger.click();
+  const guide = page.getByRole('dialog', { name: guideTitle });
+  await expect(guide).toHaveAccessibleDescription(
+    /Add local contact.*Enter manually/
+  );
+  await expect(guide).toContainText(/Work and home email.*employee number/);
+  await expect(guide).toContainText(
+    /search for the full number.*leading zeros/
+  );
+  await expect(guide.getByText('NCMR-000001', { exact: true })).toBeVisible();
+});
+
+test('the Arabic phone registration guide explains typed numbers and optional email', async ({
+  page,
+}) => {
+  await openGuideStory(
+    page,
+    'records-entity-search-device--phone-registration',
+    'locale:ar'
+  );
+  const trigger = page.getByRole('button', { name: 'دليل البحث' });
+  await expect(trigger).toHaveAccessibleDescription(/رقما هاتف محمول/);
+  await trigger.click();
+  const guide = page.getByRole('dialog', {
+    name: 'دليل البحث في البيانات التجريبية',
+  });
+  await expect(guide).toHaveAccessibleDescription(
+    /إضافة جهة اتصال محلية.*إدخال يدوي/
+  );
+  await expect(guide).toContainText(
+    /الهاتف المحمول المطلوب.*العمل المحمول اختياري/
+  );
+  await expect(guide).toContainText(/وسّع قسم عناوين البريد الإلكتروني/);
+  await expect(guide.getByText('Morgan', { exact: true })).toBeVisible();
+});
