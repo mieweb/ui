@@ -407,7 +407,7 @@ export function useHeyOzwell(
               ...m,
               mkMsg(
                 'assistant',
-                `Heard: “${t}”. Wire me to the Ozwell backend and I'd answer.`
+                "I can't answer yet: no Ozwell API key is configured. Set `apiKey` in localStorage['ozwellConfig'] or window.__ozwell, then send your message again."
               ),
             ]),
           350
