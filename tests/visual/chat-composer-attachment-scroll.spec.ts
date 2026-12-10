@@ -34,7 +34,7 @@ test('portrait attachments scroll without hiding the input or send button at 320
     .toBe(true);
   await expect
     .poll(async () => (await attachments.boundingBox())!.height)
-    .toBeLessThanOrEqual(200);
+    .toBeLessThanOrEqual(226);
   const input = page.getByRole('textbox', { name: 'Message input' });
   await input.fill('Send these pages');
   for (const control of [

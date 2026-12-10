@@ -1577,7 +1577,9 @@ export const ChatComposer = React.forwardRef<
         <div
           data-slot="chat-composer-attachments"
           className="flex flex-wrap gap-2 overflow-y-auto px-3 pt-3 pb-3"
-          style={{ maxHeight: 'min(16rem, 35dvh)' }}
+          // Include vertical padding and the preview border so one image at
+          // its own height limit remains fully visible inside the scroll area.
+          style={{ maxHeight: 'calc(min(16rem, 35dvh) + 26px)' }}
         >
           {attachments.map((attachment) => {
             const busy =
