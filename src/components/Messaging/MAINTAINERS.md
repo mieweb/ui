@@ -52,9 +52,11 @@ extracted **verbatim** from the retired `MessageComposer` (now in
   [ChatComposer/MAINTAINERS.md](../ChatComposer/MAINTAINERS.md) for its exact
   ordering.
 - Picking an option inserts `@` followed by `option.value ?? option.label` and
-  a trailing space. Insertion and recipient matching both use the full label
-  by default. Hosts can set `value` to use a handle. A layout effect restores
-  the caret when React commits the inserted text, before the next keystroke.
+  a trailing space. When Markdown would reinterpret a name such as `_ops_`,
+  the composer escapes its punctuation in the draft so the sent message
+  displays the literal name and addresses the selected ID. Hosts can set
+  `value` to use a handle. A layout effect restores the caret when React
+  commits the inserted text, before the next keystroke.
 - `MentionOption.id` is the React key / `aria-activedescendant` identity, and
   the id a host gets back for a picked mention. `onSelect` runs before an
   option is inserted and can cancel it (`false`, or a promise resolving to

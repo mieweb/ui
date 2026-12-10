@@ -2,9 +2,10 @@ import * as React from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from '../../utils/cn';
 import { useAnchoredPosition } from '../../hooks/useAnchoredPosition';
-import type {
-  ReferenceOption,
-  ReferenceTrigger,
+import {
+  readMentionContent,
+  type ReferenceOption,
+  type ReferenceTrigger,
 } from '../ReferenceChip/references';
 
 // ============================================================================
@@ -94,6 +95,25 @@ const MENTION_WORD = '\\p{L}\\p{N}\\p{M}_';
 
 function mentionToken(option: MentionOption): string {
   return option.value ?? option.label;
+}
+
+/** Serialize a picked ordinary mention so its visible name and recipient agree. */
+function plainMentionMarkdown(
+  option: MentionOption,
+  triggers: readonly ReferenceTrigger[]
+): string {
+  const name = mentionToken(option);
+  const mention = `@${name}`;
+  const { plainText } = readMentionContent(mention, triggers, [option]);
+  if (plainText.trimEnd() === mention) return mention;
+
+  // CommonMark allows a backslash before any ASCII punctuation. This keeps
+  // names like _ops_ literal and prevents www.example.org becoming a link.
+  const literalName = name.replace(
+    /[\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e]/g,
+    '\\$&'
+  );
+  return `@${literalName}`;
 }
 
 /**
@@ -517,7 +537,7 @@ export function useMentionAutocomplete({
       activeTrigger && results.some((record) => record.id === option.id);
     const insertText = linked
       ? `${referenceLink(option.label, activeTrigger.toHref(option.id))} `
-      : `@${mentionToken(option)} `;
+      : `${plainMentionMarkdown(option, triggers ?? [])} `;
     const commit = () => {
       if (insertAt(token, insertText) && !linked) onPlainInsert?.(option);
     };

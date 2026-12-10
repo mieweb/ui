@@ -22,6 +22,15 @@ const triggers = [
 ];
 
 describe('readMentionContent', () => {
+  it('matches the rendered names when prose contains HTML character references', () => {
+    const text =
+      'Ask @Sam&#117;el and @Jos&eacute;. Spell @Jos\\&eacute; literally.';
+    const { plainText } = readMentionContent(text, []);
+    expect(plainText.trim()).toBe(
+      'Ask @Samuel and @José. Spell @Jos&eacute; literally.'
+    );
+  });
+
   it('uses the destination for linked identity and finds bare names only in prose', () => {
     const content = [
       'Ask **@Ann Lee** about [@Sam Carter][person] and [Fix @Jane Doe](/tickets/t-12).',

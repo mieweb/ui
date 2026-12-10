@@ -5,6 +5,7 @@ import type { ReferenceOption } from '../ReferenceChip/references';
 import { renderWithTheme } from '../../test/test-utils';
 import { Modal } from '../Modal';
 import { focusDismissalVersion } from '../RichEditor/focusRestoration';
+import { createMarkdownRenderer } from '../SuperChat/render/createMarkdownRenderer';
 import {
   ChatComposer,
   type ChatComposerHandle,
@@ -1622,6 +1623,65 @@ describe('ChatComposer', () => {
       expect(onSend.mock.calls[0][0]).toMatchObject({
         content,
         mentions: [mentionOptions[1]],
+      });
+    });
+
+    it.each(['_ops_', 'www.example.org'])(
+      'sends the selected literal handle %s',
+      (value) => {
+        const support = { id: 'support', label: 'Support desk', value };
+        const ops = { id: 'ops', label: 'ops' };
+        const onSend = vi.fn();
+        renderWithTheme(
+          <ChatComposer onSend={onSend} mentionOptions={[ops, support]} />
+        );
+        const input = getInput() as HTMLTextAreaElement;
+        const prefix = 'The examples are `@ops` and [@ops](/notes). Ask ';
+        fireEvent.change(input, { target: { value: prefix + '@Support' } });
+        fireEvent.mouseDown(
+          screen.getByRole('option', { name: 'Support desk' })
+        );
+        const draft = input.value.trim();
+        fireEvent.keyDown(input, { key: 'Enter' });
+        expect(onSend.mock.calls[0][0]).toMatchObject({
+          content: draft,
+          mentions: [support],
+        });
+        const renderMessage = createMarkdownRenderer();
+        const message = renderMessage(draft, {
+          messageId: 'sent',
+          streaming: false,
+          role: 'user',
+        });
+        expect(renderWithTheme(<>{message}</>).container).toHaveTextContent(
+          `The examples are @ops and @ops. Ask @${value}`
+        );
+
+        const quoted = `Examples: \`@${value}\` and [@${value}](/notes).`;
+        fireEvent.change(input, { target: { value: quoted } });
+        fireEvent.keyDown(input, { key: 'Enter' });
+        expect(onSend).toHaveBeenLastCalledWith({
+          content: quoted,
+          attachments: [],
+        });
+      }
+    );
+
+    it('resolves names containing HTML character references as rendered', () => {
+      const sam = { id: 'sam', label: 'Sam' };
+      const samuel = { id: 'samuel', label: 'Samuel' };
+      const jose = { id: 'jose', label: 'José' };
+      const onSend = vi.fn();
+      renderWithTheme(
+        <ChatComposer onSend={onSend} mentionOptions={[sam, samuel, jose]} />
+      );
+      const input = getInput();
+      const content = 'Ask @Sam&#117;el and @Jos&eacute; to review.';
+      fireEvent.change(input, { target: { value: content } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      expect(onSend.mock.calls[0][0]).toMatchObject({
+        content,
+        mentions: [samuel, jose],
       });
     });
 

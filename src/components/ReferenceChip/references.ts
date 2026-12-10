@@ -202,6 +202,14 @@ function literal(text: string, amp: string): string {
   return unmask(text, amp, same, '\\&');
 }
 
+function inlineTokenText(token: Nested, amp: string): string {
+  return unmask(
+    token.text ?? '',
+    amp,
+    token.type === 'text' ? decodeReferences : same
+  );
+}
+
 function plainText(tokens: readonly Nested[], amp: string): string {
   return tokens
     .map((token) => {
@@ -210,9 +218,7 @@ function plainText(tokens: readonly Nested[], amp: string): string {
       if (token.type === 'br') return ' ';
       if (token.type === 'codespan') return literal(text, amp);
       if (token.tokens) return plainText(token.tokens, amp);
-      return token.type === 'text'
-        ? unmask(text, amp, decodeReferences)
-        : unmask(text, amp, same);
+      return inlineTokenText(token, amp);
     })
     .join('');
 }
@@ -245,7 +251,7 @@ export function readMentionContent(
         !inHtmlLinkOrCode &&
         (token.type === 'text' || token.type === 'escape')
       ) {
-        prose.push(literal(token.text ?? '', masked.amp));
+        prose.push(inlineTokenText(token, masked.amp));
       } else {
         // Code, images, link definitions, and block breaks separate names.
         prose.push('\n');
