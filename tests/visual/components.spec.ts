@@ -1,6 +1,22 @@
 import { test, expect, type Page } from '@playwright/test';
 import { gotoStory, expectDocumentDirection } from './helpers';
 
+async function previewPng(page: Page, width: number, height: number) {
+  const data = await page.evaluate(
+    ([width, height]) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext('2d')!;
+      context.fillStyle = 'white';
+      context.fillRect(0, 0, width, height);
+      return canvas.toDataURL();
+    },
+    [width, height]
+  );
+  return Buffer.from(data.split(',')[1], 'base64');
+}
+
 // Warm up the server before running tests
 test.beforeAll(async ({ browser }) => {
   const page = await browser.newPage();
@@ -123,10 +139,19 @@ test.describe('Visual Regression Tests - Core Components', () => {
   });
 
   test('ChatComposer - With selectors (mobile stacked)', async ({ page }) => {
-    // Below the md breakpoint the composer stacks the input above the icon
-    // row instead of the single-row pill.
+    // Focusing below md expands the input above the controls.
     await page.setViewportSize({ width: 390, height: 844 });
     await gotoStory(page, 'chat-chatcomposer--with-selectors');
+    await page.getByRole('textbox').focus();
+    await page
+      .locator('[data-slot="chat-composer-grid"]')
+      .evaluate(async (el) => {
+        await Promise.all(
+          el
+            .getAnimations({ subtree: true })
+            .map((animation) => animation.finished)
+        );
+      });
     await expect(page).toHaveScreenshot(
       'chat-composer-with-selectors-mobile.png'
     );
@@ -144,6 +169,18 @@ test.describe('Visual Regression Tests - Core Components', () => {
       await gotoStory(page, 'chat-chatcomposer--with-selectors-end-slot', {
         ...options,
       });
+      if (viewport) {
+        await page.getByRole('textbox').focus();
+        await page
+          .locator('[data-slot="chat-composer-grid"]')
+          .evaluate(async (el) => {
+            await Promise.all(
+              el
+                .getAnimations({ subtree: true })
+                .map((animation) => animation.finished)
+            );
+          });
+      }
       // The end slot follows the model selector in reading order, so it
       // sits physically left of it under RTL and right of it otherwise.
       const [model, slot] = await Promise.all([
@@ -203,33 +240,53 @@ test.describe('Visual Regression Tests - Core Components', () => {
     await expect(page).toHaveScreenshot('chat-composer-with-record-button.png');
   });
 
-  // Capture ribbon POC (#637): docked Record/Capture ribbon above the input.
+  // The docked ribbon is inside the card above the input.
   for (const [name, options, viewport] of [
     ['', {}, null],
     ['-dark', { globals: 'theme:dark' }, null],
     ['-rtl', { globals: 'direction:rtl' }, null],
-    ['-mobile', {}, { width: 390, height: 844 }],
+    ['-mobile', {}, { width: 320, height: 844 }],
   ] as const) {
     test(`ChatComposer capture ribbon - Docked${name}`, async ({ page }) => {
       if (viewport) await page.setViewportSize(viewport);
-      await gotoStory(
-        page,
-        'chat-chatcomposer-action-ribbon-poc--native-with-document',
-        { ...options }
-      );
+      await gotoStory(page, 'chat-chatcomposer--capture-document', {
+        ...options,
+      });
       if (name === '-rtl') await expectDocumentDirection(page, 'rtl');
+      if (viewport) {
+        await page.getByRole('textbox').focus();
+        await page
+          .locator('[data-slot="chat-composer-grid"]')
+          .evaluate(async (el) => {
+            await Promise.all(
+              el
+                .getAnimations({ subtree: true })
+                .map((animation) => animation.finished)
+            );
+          });
+      }
       const ribbon = page.locator("[data-slot='chat-composer-capture-ribbon']");
       await expect(ribbon).toBeVisible();
+      await expect(
+        page.locator('[data-slot="chat-composer-card"]').locator(ribbon)
+      ).toBeVisible();
+      const input = await page.getByRole('textbox').boundingBox();
+      const ribbonBounds = await ribbon.boundingBox();
+      expect(ribbonBounds!.y + ribbonBounds!.height).toBeLessThanOrEqual(
+        input!.y
+      );
       // Record leads Capture in reading order: physically right of it under
       // RTL, left of it otherwise.
-      const [record, capture] = await Promise.all([
-        ribbon.getByRole('group', { name: 'Record' }).boundingBox(),
-        ribbon.getByRole('group', { name: 'Capture' }).boundingBox(),
-      ]);
-      if (name === '-rtl') {
-        expect(record!.x).toBeGreaterThan(capture!.x);
-      } else {
-        expect(record!.x).toBeLessThan(capture!.x);
+      if (!viewport) {
+        const [record, capture] = await Promise.all([
+          ribbon.getByRole('group', { name: 'Record' }).boundingBox(),
+          ribbon.getByRole('group', { name: 'Capture' }).boundingBox(),
+        ]);
+        if (name === '-rtl') {
+          expect(record!.x).toBeGreaterThan(capture!.x);
+        } else {
+          expect(record!.x).toBeLessThan(capture!.x);
+        }
       }
       if (viewport) {
         const box = await ribbon.boundingBox();
@@ -245,16 +302,15 @@ test.describe('Visual Regression Tests - Core Components', () => {
         `chat-composer-capture-ribbon${name}.png`
       );
       if (viewport) {
-        // The ribbon deliberately scrolls locally; its final action must
-        // remain reachable without widening the document or hiding controls.
+        // Compact actions and undock fit without scrolling or wrapping.
         expect(
           await ribbon.evaluate(
             (element) => element.scrollWidth - element.clientWidth
           )
-        ).toBeGreaterThan(0);
-        await ribbon.evaluate((element) => {
-          element.scrollLeft = element.scrollWidth;
-        });
+        ).toBeLessThanOrEqual(1);
+        await expect(
+          ribbon.getByRole('button', { name: 'More capture actions' })
+        ).toBeVisible();
         const undock = ribbon.getByRole('button', {
           name: 'Undock capture ribbon',
           exact: true,
@@ -288,33 +344,96 @@ test.describe('Visual Regression Tests - Core Components', () => {
   test('ChatComposer capture ribbon - Dock and undock from the + menu', async ({
     page,
   }) => {
-    await gotoStory(page, 'chat-chatcomposer-action-ribbon-poc--menu-only');
+    await gotoStory(page, 'chat-chatcomposer--capture-menu');
     const ribbon = page.locator("[data-slot='chat-composer-capture-ribbon']");
     await expect(ribbon).toHaveCount(0);
 
-    await page.locator("[data-slot='chat-composer-add-button']").click();
+    const add = page.locator("[data-slot='chat-composer-add-button']");
+    await add.click();
+    await add.press('ArrowUp');
+    await expect(
+      page.getByRole('menuitem', { name: 'Dock capture ribbon' })
+    ).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toBeHidden();
+    await expect(add).toBeFocused();
+    await add.focus();
+    await add.press('ArrowDown');
+    await expect(page.getByRole('menuitem').first()).toBeFocused();
     const dockToggle = page.getByRole('menuitem', {
       name: 'Dock capture ribbon',
     });
-    await dockToggle.click();
+    await page.keyboard.press('End');
+    await expect(dockToggle).toBeFocused();
+    await page.keyboard.press('Enter');
     await expect(ribbon).toBeVisible();
+    await expect(ribbon.getByRole('button').first()).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(ribbon.getByRole('button').nth(1)).toBeFocused();
 
     await ribbon.getByRole('button', { name: 'Undock capture ribbon' }).click();
     await expect(ribbon).toHaveCount(0);
+    await expect(add).toBeFocused();
   });
 
   test('ChatComposer capture ribbon - Scan document attaches a page', async ({
     page,
   }) => {
-    await gotoStory(
-      page,
-      'chat-chatcomposer-action-ribbon-poc--native-with-document'
-    );
+    await gotoStory(page, 'chat-chatcomposer--capture-document');
     await page.getByRole('button', { name: 'Scan document' }).click();
-    await expect(page.getByRole('status')).toHaveText('Scanned 1 page(s)');
+    await expect(page.getByText('Capture files attached: 1')).toBeVisible();
     await expect(
       page.locator("[data-slot='chat-composer-attachments']")
     ).toBeVisible();
+  });
+
+  test('SuperChat Playground inherits the default capture menu', async ({
+    page,
+  }) => {
+    await gotoStory(page, 'superchat-superchat-panel--playground');
+    const composer = page.locator('[data-slot="chat-composer-card"]');
+    const ribbon = composer.getByRole('toolbar', {
+      name: 'Record and capture',
+    });
+    await expect(ribbon).toHaveCount(0);
+    await composer.getByRole('button', { name: 'Add to message' }).click();
+    await expect(
+      page.getByRole('menuitem', { name: 'Attach files' })
+    ).toBeVisible();
+    await expect(
+      page.getByRole('menuitem', { name: 'Capture image' })
+    ).toBeVisible();
+    await page.getByRole('menuitem', { name: 'Dock capture ribbon' }).click();
+    await expect(ribbon).toBeVisible();
+  });
+
+  test('ChatComposer capture ribbon - Translated touch layout in Enterprise Health', async ({
+    browser,
+  }) => {
+    const page = await browser.newPage({
+      viewport: { width: 320, height: 760 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    try {
+      await gotoStory(page, 'chat-chatcomposer--capture-translated', {
+        globals: 'brand:enterprise-health;theme:dark',
+      });
+      const ribbon = page.getByRole('toolbar', { name: 'Record and capture' });
+      await expect(
+        ribbon.getByText('Medien und Dokumente erfassen:')
+      ).toBeHidden();
+      await expect(
+        ribbon.getByRole('button', { name: 'Dateien zur Nachricht hinzufügen' })
+      ).toBeVisible();
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - innerWidth
+        )
+      ).toBeLessThanOrEqual(1);
+    } finally {
+      await page.close();
+    }
   });
 
   // Clicking right after mount can land before ProseMirror is interactive,
@@ -344,7 +463,7 @@ test.describe('Visual Regression Tests - Core Components', () => {
   // node in the live Kerebron document → serialized markdown. Complements the
   // unit tests, which mock the editor because tree-sitter WASM can't run in
   // jsdom.
-  test('RichMediaCaptureEditor - Attach file round-trips into markdown via uploadHandler', async ({
+  test('RichMediaCaptureEditor - Attach files round-trips into markdown via uploadHandler', async ({
     page,
   }) => {
     await gotoStory(
@@ -354,7 +473,7 @@ test.describe('Visual Regression Tests - Core Components', () => {
     // Insertion happens at the caret, exactly like paste — put it in the
     // paragraph (markdown headings cannot carry images through serialization).
     await placeCaretInParagraph(page, 'Attach evidence below.');
-    // The unrestricted hidden input backs "Attach file" (the other is
+    // The unrestricted hidden input backs "Attach files" (the other is
     // accept="image/*" for Capture image).
     await page.locator('input[type="file"]:not([accept])').setInputFiles({
       name: 'note-photo.png',
@@ -550,6 +669,355 @@ test.describe('Visual Regression Tests - Core Components', () => {
     );
   });
 
+  for (const width of [320, 390]) {
+    for (const rtl of [false, true]) {
+      test(`ChatComposer - Compact capture ribbon ${width}${rtl ? ' RTL' : ''}`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 844 });
+        await gotoStory(
+          page,
+          'chat-chatcomposer--capture-docked',
+          rtl ? { globals: 'direction:rtl' } : undefined
+        );
+        const ribbon = page.getByRole('toolbar', {
+          name: 'Record and capture',
+        });
+        await expect(
+          ribbon.getByRole('button', { name: 'Capture image', exact: true })
+        ).toBeVisible();
+        await expect(
+          ribbon.getByRole('button', { name: 'Attach files', exact: true })
+        ).toBeVisible();
+        await expect(
+          ribbon.getByRole('button', { name: 'Undock capture ribbon' })
+        ).toBeVisible();
+        const more = ribbon.getByRole('button', {
+          name: 'More capture actions',
+        });
+        if (width === 390) {
+          // A narrow desktop/sidebar container must behave like a narrow phone.
+          await page.locator('[data-slot="chat-composer"]').evaluate((el) => {
+            el.style.maxWidth = '280px';
+          });
+        }
+        await more.click();
+        await expect(
+          page.getByRole('menuitem', { name: 'Record audio', exact: true })
+        ).toBeFocused();
+        await page.keyboard.press('End');
+        await expect(
+          page.getByRole('menuitem', { name: 'Capture screen', exact: true })
+        ).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(more).toBeFocused();
+        expect(
+          await ribbon.evaluate((el) => el.scrollWidth <= el.clientWidth)
+        ).toBe(true);
+        await page.setViewportSize({ width: 1280, height: 844 });
+        await page.locator('[data-slot="chat-composer"]').evaluate((el) => {
+          el.style.maxWidth = '';
+        });
+        await expect(more).not.toBeVisible();
+        await expect(
+          ribbon.getByRole('button', { name: 'Record audio', exact: true })
+        ).toBeVisible();
+      });
+    }
+  }
+
+  test('RichMediaCaptureEditor - Narrow capture overflow', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 844 });
+    await gotoStory(
+      page,
+      'editors-richmediacaptureeditor--native-with-document'
+    );
+    const ribbon = page.getByRole('toolbar', { name: 'Record and capture' });
+    await expect(
+      ribbon.getByRole('button', { name: 'Capture image', exact: true })
+    ).toBeVisible();
+    await expect(
+      ribbon.getByRole('button', { name: 'Attach files', exact: true })
+    ).toBeVisible();
+    await ribbon.getByRole('button', { name: 'More capture actions' }).click();
+    await expect(
+      page.getByRole('menuitem', { name: 'Scan document', exact: true })
+    ).toBeVisible();
+    expect(
+      await ribbon.evaluate((el) => el.scrollWidth <= el.clientWidth)
+    ).toBe(true);
+    await page.keyboard.press('Escape');
+  });
+
+  for (const width of [320, 390, 1280]) {
+    test(`MessagingSplitView - Responsive navigation ${width}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await gotoStory(page, 'chat-messaging--split-view-story');
+      const split = page.locator('[data-slot="messaging-split-view"]');
+      const list = page.locator('[data-slot="messaging-list-pane"]');
+      const thread = page.locator('[data-slot="messaging-thread-pane"]');
+      const checkOverflow = async () => {
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth
+          )
+        ).toBe(true);
+      };
+      await expect(thread).toBeVisible();
+      const send = page.getByRole('button', {
+        name: 'Send message',
+        exact: true,
+      });
+      const sendBox = await send.boundingBox();
+      expect(sendBox!.x).toBeGreaterThanOrEqual(0);
+      expect(sendBox!.x + sendBox!.width).toBeLessThanOrEqual(width);
+      if (width < 768) {
+        await expect(list).toBeHidden();
+        await page
+          .getByRole('button', { name: 'Go back', exact: true })
+          .click();
+        await expect(list).toBeVisible();
+        await expect(thread).toBeHidden();
+        expect((await list.boundingBox())!.width).toBeCloseTo(
+          (await split.boundingBox())!.width,
+          0
+        );
+        await checkOverflow();
+        await list.getByRole('button').first().click();
+        await expect(thread).toBeVisible();
+        await expect(list).toBeHidden();
+      } else {
+        await expect(list).toBeVisible();
+        await expect(list).toHaveCSS('width', '320px');
+      }
+      await checkOverflow();
+    });
+  }
+
+  test('ChatComposer - Compact capture menus preserve focus and expansion', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 844 });
+    await gotoStory(page, 'chat-chatcomposer--capture-menu');
+    const composer = page.locator('[data-slot="chat-composer"]');
+    const input = composer.getByRole('textbox');
+    const cell = composer
+      .locator('[data-slot="chat-composer-grid"] > div')
+      .first();
+    const add = composer.getByRole('button', {
+      name: 'Add to message',
+      exact: true,
+    });
+    await input.fill('Keep this capture draft');
+    await expect(cell).toHaveClass(/col-span-3/);
+    await add.focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(
+      page.getByRole('menuitem', { name: 'Record audio', exact: true })
+    ).toBeFocused();
+    await expect(cell).toHaveClass(/col-span-3/);
+    await page.keyboard.press('Escape');
+    await expect(add).toBeFocused();
+    await expect(cell).toHaveClass(/col-span-3/);
+    await page.keyboard.press('ArrowDown');
+    const dock = page.getByRole('menuitem', { name: 'Dock capture ribbon' });
+    await dock.focus();
+    await page.keyboard.press('Enter');
+    const ribbon = composer.getByRole('toolbar', {
+      name: 'Record and capture',
+    });
+    await expect(
+      ribbon.getByRole('button', { name: 'Capture image', exact: true })
+    ).toBeFocused();
+    const more = ribbon.getByRole('button', { name: 'More capture actions' });
+    await more.click();
+    await expect(
+      page.getByRole('menuitem', { name: 'Record audio', exact: true })
+    ).toBeFocused();
+    await expect(cell).toHaveClass(/col-span-3/);
+    await page.keyboard.press('Escape');
+    await expect(more).toBeFocused();
+    await expect(cell).toHaveClass(/col-span-3/);
+    await page.getByRole('link', { name: /View source on GitHub/ }).focus();
+    await expect(cell).toHaveClass(/col-span-1/);
+    await expect(input).toHaveValue('Keep this capture draft');
+  });
+
+  for (const editor of ['plain', 'rich']) {
+    test(`ChatComposer - Annotates staged images with ${editor} input`, async ({
+      page,
+    }) => {
+      await gotoStory(page, 'chat-chatcomposer--capture-docked', {
+        globals: `composerEditor:${editor}`,
+      });
+      const picker = page.locator('input[type="file"]').first();
+      await picker.setInputFiles({
+        name: 'screenshot.png',
+        mimeType: 'image/png',
+        buffer: await previewPng(page, 160, 100),
+      });
+      const preview = page.locator('[data-slot="attachment-preview"]');
+      const handle = preview.getByRole('button', {
+        name: 'Resize image preview screenshot.png (bottom-end)',
+      });
+      const before = (await preview.boundingBox())!;
+      const corner = (await handle.boundingBox())!;
+      await page.mouse.move(
+        corner.x + corner.width / 2,
+        corner.y + corner.height / 2
+      );
+      await page.mouse.down();
+      await page.mouse.move(
+        corner.x + corner.width / 2 - 48,
+        corner.y + corner.height / 2 - 30,
+        { steps: 6 }
+      );
+      await page.mouse.up();
+      await expect
+        .poll(async () => (await preview.boundingBox())!.width)
+        .toBeLessThan(before.width - 30);
+      const resized = (await preview.boundingBox())!;
+      expect(resized.width / resized.height).toBeCloseTo(1.6, 1);
+      await handle.focus();
+      await page.keyboard.press('End');
+      await page.keyboard.press('Home');
+      await expect(preview).toHaveCSS('width', '64px');
+      const original = await preview.locator('img').getAttribute('src');
+      await page
+        .getByRole('button', { name: 'Edit image screenshot.png', exact: true })
+        .click();
+      await expect(
+        page.getByRole('button', { name: 'Send message', exact: true })
+      ).toBeDisabled();
+      const canvas = page.locator('[data-slot="annotate-canvas"]');
+      await expect(canvas).toBeVisible();
+      const box = (await canvas.boundingBox())!;
+      await page.mouse.move(box.x + 20, box.y + 20);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 80, box.y + 50, { steps: 6 });
+      await page.mouse.up();
+      await page.getByRole('button', { name: 'Save annotation' }).click();
+      await expect(canvas).toBeHidden();
+      await expect(preview).toHaveCount(1);
+      await expect(preview.locator('img')).not.toHaveAttribute(
+        'src',
+        original!
+      );
+      const edited = await preview.locator('img').getAttribute('src');
+      await page
+        .getByRole('button', { name: 'Edit image screenshot.png', exact: true })
+        .click();
+      await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+      await expect(preview.locator('img')).toHaveAttribute('src', edited!);
+    });
+  }
+
+  test('ChatComposer - tall image previews keep mobile composer controls in view', async ({
+    page,
+  }) => {
+    const viewport = { width: 390, height: 667 };
+    await page.setViewportSize(viewport);
+    await gotoStory(page, 'chat-chatcomposer--capture-docked');
+    const composer = page.locator('[data-slot="chat-composer"]');
+    await composer
+      .locator('input[type="file"]')
+      .first()
+      .setInputFiles({
+        name: 'scrolling-screenshot.png',
+        mimeType: 'image/png',
+        buffer: await previewPng(page, 400, 4000),
+      });
+    const preview = composer.locator('[data-slot="attachment-preview"]');
+    const image = preview.getByRole('img', {
+      name: 'scrolling-screenshot.png',
+    });
+    await expect(image).toHaveJSProperty('naturalHeight', 4000);
+    await expect(image).toHaveCSS('object-fit', 'contain');
+    const expectControlsInView = async () => {
+      expect((await image.boundingBox())!.height).toBeLessThanOrEqual(
+        viewport.height * 0.35 + 1
+      );
+      await expect(preview).toBeInViewport({ ratio: 1 });
+      await expect(composer.getByRole('textbox')).toBeInViewport({ ratio: 1 });
+      await expect(
+        composer.getByRole('button', { name: 'Send message', exact: true })
+      ).toBeInViewport({ ratio: 1 });
+    };
+    await expectControlsInView();
+    const initialWidth = (await preview.boundingBox())!.width;
+    await preview.getByRole('button', { name: /\(bottom-end\)/ }).press('End');
+    await expect
+      .poll(async () => (await preview.boundingBox())!.width)
+      .toBeGreaterThan(initialWidth);
+    await expectControlsInView();
+  });
+
+  test('ChatComposer - adjacent image resize handles target only their own tile', async ({
+    page,
+  }) => {
+    await gotoStory(page, 'chat-chatcomposer--capture-docked');
+    const buffer = await previewPng(page, 160, 100);
+    await page
+      .locator('input[type="file"]')
+      .first()
+      .setInputFiles(
+        ['first.png', 'second.png'].map((name) => ({
+          name,
+          mimeType: 'image/png',
+          buffer,
+        }))
+      );
+    const previews = page.locator('[data-slot="attachment-preview"]');
+    await expect(previews).toHaveCount(2);
+    for (const direction of ['ltr', 'rtl']) {
+      await previews
+        .first()
+        .locator('..')
+        .evaluate((element, dir) => {
+          element.setAttribute('dir', dir);
+        }, direction);
+      for (let index = 0; index < 2; index++) {
+        const preview = previews.nth(index);
+        const tile = (await preview.boundingBox())!;
+        const handles = preview.locator(
+          '[data-slot="attachment-resize-handle"]'
+        );
+        await expect(handles).toHaveCount(4);
+        for (const handle of await handles.all()) {
+          const box = (await handle.boundingBox())!;
+          expect(box.x).toBeGreaterThanOrEqual(tile.x);
+          expect(box.y).toBeGreaterThanOrEqual(tile.y);
+          expect(box.x + box.width).toBeLessThanOrEqual(tile.x + tile.width);
+          expect(box.y + box.height).toBeLessThanOrEqual(tile.y + tile.height);
+          const atLeft = box.x + box.width / 2 < tile.x + tile.width / 2;
+          const atTop = box.y + box.height / 2 < tile.y + tile.height / 2;
+          await expect(handle).toHaveCSS(
+            'cursor',
+            atLeft === atTop ? 'nwse-resize' : 'nesw-resize'
+          );
+        }
+        const neighbor = previews.nth(1 - index);
+        const neighborWidth = (await neighbor.boundingBox())!.width;
+        const handle = preview.getByRole('button', { name: /\(bottom-end\)/ });
+        const box = (await handle.boundingBox())!;
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(
+          box.x + box.width / 2 + (direction === 'rtl' ? 32 : -32),
+          box.y + box.height / 2,
+          { steps: 4 }
+        );
+        await page.mouse.up();
+        await expect
+          .poll(async () => (await preview.boundingBox())!.width)
+          .toBeLessThan(tile.width - 20);
+        expect((await neighbor.boundingBox())!.width).toBe(neighborWidth);
+      }
+    }
+  });
+
   test('ChatComposer - With leading slot', async ({ page }) => {
     await gotoStory(page, 'chat-chatcomposer--with-leading-slot');
     const leading = page.locator("[data-slot='chat-composer-leading-slot']");
@@ -564,18 +1032,64 @@ test.describe('Visual Regression Tests - Core Components', () => {
     expect(leadingBox?.x).toBeLessThan(addBox?.x ?? 0);
   });
 
-  test('ChatComposer - With leading slot (mobile stacked)', async ({
+  test('ChatComposer - With leading slot (mobile expands on focus)', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await gotoStory(page, 'chat-chatcomposer--with-leading-slot');
     const leading = page.locator("[data-slot='chat-composer-leading-slot']");
     const input = page.locator("[data-slot='chat-composer-input']");
-    const [leadingBox, inputBox] = await Promise.all([
-      leading.boundingBox(),
-      input.boundingBox(),
-    ]);
-    expect(leadingBox?.y).toBeGreaterThan(inputBox?.y ?? Infinity);
+    const inputCell = page
+      .locator('[data-slot="chat-composer-grid"] > div')
+      .first();
+    await expect(inputCell).toHaveCSS('grid-column-start', '2');
+    await input.focus();
+    await expect(inputCell).toHaveCSS('grid-column-end', 'span 3');
+    await expect
+      .poll(async () => {
+        const [leadingBox, inputBox] = await Promise.all([
+          leading.boundingBox(),
+          input.boundingBox(),
+        ]);
+        return (leadingBox?.y ?? 0) > (inputBox?.y ?? Infinity);
+      })
+      .toBe(true);
+  });
+
+  test('ChatComposer - Mobile model popup preserves composing layout', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await gotoStory(page, 'chat-chatcomposer--with-selectors');
+    const composer = page.locator('[data-slot="chat-composer"]');
+    const input = composer.locator('[data-slot="chat-composer-input"]');
+    const inputCell = composer
+      .locator('[data-slot="chat-composer-grid"] > div')
+      .first();
+    const trigger = composer.locator(
+      '[data-slot="composer-model-selector-trigger"]'
+    );
+    await input.fill('Keep this draft');
+    await expect(inputCell).toHaveCSS('grid-column-end', 'span 3');
+    await trigger.click();
+    const list = page.getByRole('listbox', { name: 'Model', exact: true });
+    await expect(list).toBeFocused();
+    await expect(inputCell).toHaveCSS('grid-column-end', 'span 3');
+    await page.getByRole('button', { name: 'OpenAI', exact: true }).focus();
+    await expect(inputCell).toHaveCSS('grid-column-end', 'span 3');
+    await page.getByRole('option', { name: 'GPT-5 mini', exact: true }).click();
+    await expect(trigger).toContainText('GPT-5 mini');
+    await expect(trigger).toBeFocused();
+    await expect(inputCell).toHaveCSS('grid-column-end', 'span 3');
+    await trigger.click();
+    await expect(list).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(list).not.toBeVisible();
+    await expect(trigger).toBeFocused();
+    await expect(inputCell).toHaveCSS('grid-column-end', 'span 3');
+    await page.getByRole('link', { name: /View source on GitHub/ }).focus();
+    await expect(inputCell).toHaveCSS('grid-column-end', 'span 1');
+    await expect(input).toHaveValue('Keep this draft');
   });
 
   test('ChatComposer - With leading slot (condensed)', async ({ page }) => {
@@ -2812,6 +3326,11 @@ test.describe('Visual Regression Tests - RichEditor (kerebron.css)', () => {
     // command path.
     await expect(page).toHaveScreenshot('richeditor-lists-dropdown.png');
 
+    const lists = page.locator('.kb-editor ul');
+    const nestedLists = page.locator('.kb-editor ul ul');
+    const initialLists = await lists.count();
+    const initialNestedLists = await nestedLists.count();
+
     // Activate "Bullet List" via its ICON with the cursor in a plain
     // paragraph: the click lands inside the inner menu button, which must
     // dispatch the command exactly once (guards the dom.contains() fix —
@@ -2827,8 +3346,8 @@ test.describe('Visual Regression Tests - RichEditor (kerebron.css)', () => {
       .locator('.kb-icon')
       .first()
       .click();
-    await expect(page.locator('.kb-editor ul')).toHaveCount(2);
-    await expect(page.locator('.kb-editor ul ul')).toHaveCount(0);
+    await expect(lists).toHaveCount(initialLists + 1);
+    await expect(nestedLists).toHaveCount(initialNestedLists);
     await expect(page.locator('.kb-editor ol')).toHaveCount(1);
   });
 
@@ -2932,14 +3451,11 @@ test.describe('Visual Regression Tests - EmailEditor', () => {
     await expect(editor).toContainText('{{first_name}}');
     await expect(page).toHaveScreenshot('emaileditor-text-block-kerebron.png');
     // Typing round-trips through onChange onto the canvas with tags intact.
-    // Click past the end of the last line — a centred click would land on the
-    // atomic merge-tag chip and select it instead of placing the caret.
+    // Collapse the paragraph selection at its end. Coordinate clicks can land
+    // outside the text after typography changes or select an atomic merge tag.
     const lastPara = editor.locator('p').last();
-    const paraBox = (await lastPara.boundingBox())!;
-    await lastPara.click({
-      position: { x: paraBox.width - 2, y: paraBox.height / 2 },
-    });
-    await page.keyboard.press('End');
+    await lastPara.selectText();
+    await page.keyboard.press('ArrowRight');
     await page.keyboard.type(' Cheers!');
     const canvas = page.getByRole('region', { name: 'Email canvas' });
     await expect(canvas).toContainText('in October. Cheers!');

@@ -123,9 +123,12 @@ export function detectSupport() {
 }
 
 /** One still frame of a user-picked screen/window as a PNG File. */
-export async function captureScreenFrame(): Promise<File> {
+export async function captureScreenFrame(
+  isCurrent: () => boolean = () => true
+): Promise<File> {
   const stream = await navigator.mediaDevices.getDisplayMedia({ video: true });
   try {
+    if (!isCurrent()) throw new Error('Capture cancelled');
     const video = document.createElement('video');
     video.srcObject = stream;
     video.muted = true;

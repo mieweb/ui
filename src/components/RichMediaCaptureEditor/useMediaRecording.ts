@@ -9,15 +9,18 @@ export function useMediaRecording({
   kind,
   getStream,
   onFile,
+  onError,
 }: {
   kind: 'audio' | 'video';
   getStream: () => Promise<MediaStream>;
   onFile: (file: File) => void;
+  onError?: () => void;
 }) {
   const recorderRef = React.useRef<MediaRecorder | null>(null);
-  // Bumped on unmount so a permission prompt that resolves later is discarded.
+  const releaseRef = React.useRef<(() => void) | null>(null);
+  // Bumped on cancellation so a permission prompt that resolves later is discarded.
   const sessionRef = React.useRef(0);
-  const pendingRef = React.useRef(false);
+  const pendingRef = React.useRef<number | null>(null);
   const [startedAt, setStartedAt] = React.useState<number | null>(null);
   const [now, setNow] = React.useState(0);
 
@@ -27,14 +30,21 @@ export function useMediaRecording({
     return () => window.clearInterval(id);
   }, [startedAt]);
 
-  React.useEffect(
-    () => () => {
-      sessionRef.current += 1;
-      if (recorderRef.current?.state === 'recording')
-        recorderRef.current.stop();
-    },
-    []
-  );
+  const release = React.useCallback(() => {
+    sessionRef.current += 1;
+    pendingRef.current = null;
+    const recorder = recorderRef.current;
+    recorderRef.current = null;
+    if (recorder && recorder.state !== 'inactive') recorder.stop();
+    releaseRef.current?.();
+    releaseRef.current = null;
+  }, []);
+  React.useLayoutEffect(() => release, [release]);
+
+  const cancel = React.useCallback(() => {
+    release();
+    setStartedAt(null);
+  }, [release]);
 
   const toggle = async () => {
     // The ref holds the recorder until its onstop finishes, so this also
@@ -45,20 +55,25 @@ export function useMediaRecording({
       return;
     }
     // Ignore clicks while the permission / share prompt is still open.
-    if (pendingRef.current) return;
-    pendingRef.current = true;
+    if (pendingRef.current != null) return;
     const session = sessionRef.current;
+    pendingRef.current = session;
     let stream: MediaStream;
     try {
       stream = await getStream();
     } finally {
-      pendingRef.current = false;
+      if (pendingRef.current === session) pendingRef.current = null;
     }
     if (session !== sessionRef.current) {
       stream.getTracks().forEach((t) => t.stop());
       return;
     }
-    const stopTracks = () => stream.getTracks().forEach((t) => t.stop());
+    let stopped = false;
+    const stopTracks = () => {
+      if (stopped) return;
+      stopped = true;
+      stream.getTracks().forEach((t) => t.stop());
+    };
     let recorder: MediaRecorder;
     try {
       recorder = new MediaRecorder(stream);
@@ -68,8 +83,11 @@ export function useMediaRecording({
       };
       recorder.onstop = () => {
         stopTracks();
-        if (recorderRef.current === recorder) recorderRef.current = null;
         if (session !== sessionRef.current) return;
+        recorderRef.current = null;
+        releaseRef.current = null;
+        setStartedAt(null);
+        if (!chunks.length) return;
         const type = recorder.mimeType || `${kind}/webm`;
         const prefix = kind === 'audio' ? 'audio' : 'screen-recording';
         onFile(
@@ -77,7 +95,11 @@ export function useMediaRecording({
             type,
           })
         );
-        setStartedAt(null);
+      };
+      recorder.onerror = () => {
+        if (session !== sessionRef.current) return;
+        cancel();
+        onError?.();
       };
       // The user can end a screen share from the browser's own UI.
       stream.getVideoTracks()[0]?.addEventListener('ended', () => {
@@ -91,6 +113,7 @@ export function useMediaRecording({
       throw error;
     }
     recorderRef.current = recorder;
+    releaseRef.current = stopTracks;
     setStartedAt(Date.now());
     setNow(Date.now());
   };
@@ -99,5 +122,6 @@ export function useMediaRecording({
     recording: startedAt != null,
     elapsed: startedAt != null ? formatElapsed(now - startedAt) : '',
     toggle,
+    cancel,
   };
 }

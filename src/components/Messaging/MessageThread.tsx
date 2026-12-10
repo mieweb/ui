@@ -527,12 +527,14 @@ function MessagingSplitView({
       <div
         data-slot="messaging-list-pane"
         className={cn(
-          'h-full w-full flex-shrink-0',
+          'h-full w-full min-w-0 flex-shrink-0',
           'border-e border-neutral-200 dark:border-neutral-700',
           hideMobileClasses[mobileBreakpoint]
         )}
         style={{
-          width: typeof listWidth === 'number' ? `${listWidth}px` : listWidth,
+          // Only the desktop flex layout uses this basis; mobile stays full width.
+          flexBasis:
+            typeof listWidth === 'number' ? `${listWidth}px` : listWidth,
         }}
       >
         {conversationList}
