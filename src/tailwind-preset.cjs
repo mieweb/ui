@@ -90,6 +90,7 @@ module.exports = {
     'pt-3',
     'rounded-none',
     'shadow-none',
+    'shadow-sm',
     'sm:col-span-1',
     'sm:px-3',
     'sm:w-auto',

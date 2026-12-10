@@ -460,6 +460,32 @@ function AttachmentPreviewItem({
           )
         )}
 
+      {canResize && (
+        <div
+          className="absolute flex gap-1"
+          style={{ bottom: 24, insetInlineStart: 4 }}
+        >
+          {([-16, 16] as const).map((change) => (
+            <button
+              key={change}
+              type="button"
+              aria-label={m(
+                change < 0
+                  ? 'Make preview smaller {name}'
+                  : 'Make preview larger {name}',
+                { name: file.name }
+              )}
+              disabled={disabled}
+              title={m(change < 0 ? 'Smaller' : 'Larger')}
+              className="focus-visible:ring-primary-500 flex h-6 w-6 items-center justify-center rounded bg-white text-xs text-neutral-900 shadow-sm focus-visible:ring-2 focus-visible:outline-none"
+              onClick={() => resizePreview(previewWidth + change)}
+            >
+              <span aria-hidden="true">{change < 0 ? '−' : '+'}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* Remove button */}
       <button
         type="button"

@@ -125,6 +125,34 @@ describe('CaptureRibbon overflow', () => {
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
+  it('does not steal focus after an asynchronous stop when the user moved elsewhere', () => {
+    measureWidth();
+    const captures = actions().slice(0, 3);
+    const { rerender } = renderWithTheme(
+      <>
+        <button>Outside</button>
+        <CaptureRibbon
+          captures={captures.map((c) =>
+            c.id === 'record-audio'
+              ? { ...c, active: true, label: 'Stop recording' }
+              : c
+          )}
+        />
+      </>
+    );
+    const stop = screen.getByRole('button', { name: 'Stop recording' });
+    act(() => stop.focus());
+    fireEvent.click(stop);
+    act(() => screen.getByRole('button', { name: 'Outside' }).focus());
+    rerender(
+      <>
+        <button>Outside</button>
+        <CaptureRibbon captures={captures} />
+      </>
+    );
+    expect(screen.getByRole('button', { name: 'Outside' })).toHaveFocus();
+  });
+
   it('focuses Stop when promotion removes the focused overflow trigger', async () => {
     measureWidth();
     function RecordingRibbon() {
@@ -155,6 +183,11 @@ describe('CaptureRibbon overflow', () => {
     ).toBeNull();
     expect(
       screen.getByRole('button', { name: 'Stop recording' })
+    ).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Stop recording' }));
+    expect(screen.queryByRole('button', { name: 'Stop recording' })).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'More capture actions' })
     ).toHaveFocus();
   });
 });

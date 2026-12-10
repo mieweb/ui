@@ -50,3 +50,46 @@ test('portrait attachments scroll without hiding the input or send button at 320
     .poll(() => attachments.evaluate((el) => el.scrollTop))
     .toBeGreaterThan(0);
 });
+
+for (const direction of ['ltr', 'rtl']) {
+  test(`preview click controls resize without dragging in ${direction}`, async ({
+    page,
+  }) => {
+    await gotoStory(page, 'chat-chatcomposer--capture-document', {
+      globals: `direction:${direction}`,
+    });
+    await page
+      .getByRole('button', { name: 'Scan document', exact: true })
+      .click();
+    const preview = page.locator('[data-slot="attachment-preview"]');
+    await expect(preview).toBeVisible();
+    const smaller = preview.getByRole('button', {
+      name: /Make preview smaller/,
+    });
+    const larger = preview.getByRole('button', { name: /Make preview larger/ });
+    expect((await smaller.boundingBox())!.width).toBeGreaterThanOrEqual(24);
+    expect((await smaller.boundingBox())!.height).toBeGreaterThanOrEqual(24);
+    await larger.click();
+    await expect
+      .poll(async () => (await preview.boundingBox())!.width)
+      .toBe(176);
+    await smaller.click();
+    await expect
+      .poll(async () => (await preview.boundingBox())!.width)
+      .toBe(160);
+    for (let index = 0; index < 8; index++) await smaller.click();
+    await expect
+      .poll(async () => (await preview.boundingBox())!.width)
+      .toBe(64);
+    await larger.click();
+    await expect
+      .poll(async () => (await preview.boundingBox())!.width)
+      .toBe(80);
+    await preview.getByRole('button', { name: /\(bottom-end\)/ }).press('End');
+    const maximum = (await preview.boundingBox())!.width;
+    await larger.click();
+    await expect
+      .poll(async () => (await preview.boundingBox())!.width)
+      .toBe(maximum);
+  });
+}

@@ -70,6 +70,7 @@ export function CaptureRibbon({
     id: CaptureAction['id'];
     trigger: HTMLButtonElement;
   } | null>(null);
+  const pendingStopFocus = React.useRef<HTMLButtonElement | null>(null);
   const [compact, setCompact] = React.useState(false);
   const [menuOpen, setMenuOpen] = React.useState(false);
   const available = captures.filter((capture) => capture.available !== false);
@@ -80,6 +81,12 @@ export function CaptureRibbon({
   const overflow = available.filter((capture) => !primary.includes(capture));
 
   React.useLayoutEffect(() => {
+    const stopped = pendingStopFocus.current;
+    if (stopped && !stopped.isConnected) {
+      pendingStopFocus.current = null;
+      if (stopped.ownerDocument.activeElement === stopped.ownerDocument.body)
+        moreRef.current?.focus();
+    }
     const pending = pendingPromotionFocus.current;
     if (!pending || !primary.some((c) => c.id === pending.id && c.active))
       return;
@@ -144,7 +151,15 @@ export function CaptureRibbon({
       <button
         type="button"
         data-capture-action={c.id}
-        onClick={c.run}
+        onClick={(event) => {
+          if (
+            compact &&
+            c.active &&
+            event.currentTarget === document.activeElement
+          )
+            pendingStopFocus.current = event.currentTarget;
+          c.run();
+        }}
         aria-label={c.label}
         aria-pressed={c.active}
         className={cn(

@@ -43,6 +43,37 @@ vi.mock('../RichMediaCaptureEditor/AnnotateImageDialog', () => ({
 }));
 
 describe('ChatComposer image annotation', () => {
+  it('disables pointer resize controls when the composer is locked', () => {
+    const ref = React.createRef<ChatComposerHandle>();
+    const { rerender } = renderWithTheme(<ChatComposer ref={ref} />);
+    act(() =>
+      ref.current?.addFiles([
+        new File(['image'], 'page.png', { type: 'image/png' }),
+      ])
+    );
+    const smaller = screen.getByRole('button', {
+      name: 'Make preview smaller page.png',
+    });
+    const larger = screen.getByRole('button', {
+      name: 'Make preview larger page.png',
+    });
+    Object.defineProperty(
+      larger.closest('[data-slot="attachment-preview"]')!.parentElement,
+      'clientWidth',
+      { value: 300 }
+    );
+    fireEvent.click(larger);
+    expect(larger.closest('[data-slot="attachment-preview"]')).toHaveStyle({
+      width: '176px',
+    });
+    rerender(<ChatComposer ref={ref} disabled />);
+    expect(smaller).toBeDisabled();
+    expect(larger).toBeDisabled();
+    fireEvent.click(smaller);
+    expect(larger.closest('[data-slot="attachment-preview"]')).toHaveStyle({
+      width: '176px',
+    });
+  });
   it('keeps each resizable image frame aligned to its own height', () => {
     const ref = React.createRef<ChatComposerHandle>();
     renderWithTheme(<ChatComposer ref={ref} />);
