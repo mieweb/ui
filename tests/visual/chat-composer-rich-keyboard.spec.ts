@@ -84,6 +84,51 @@ test('Shift+Enter exits a nested bullet list', async ({ page }) => {
   await expect(input.locator('li li')).toHaveText('child');
 });
 
+for (const list of [false, true]) {
+  test(`Shift+Enter preserves table cells${list ? ' when exiting a list' : ''}`, async ({
+    page,
+  }) => {
+    const input = page.getByRole('textbox', { name: 'Message input' });
+    await input.evaluate((el, inList) => {
+      const data = new DataTransfer();
+      const content = inList
+        ? '<ul><li><p>leftright</p></li></ul>'
+        : '<p>leftright</p>';
+      data.setData(
+        'text/html',
+        `<table><tbody><tr><td>${content}</td><td><p>neighbor</p></td></tr></tbody></table>`
+      );
+      data.setData('text/plain', 'leftright\tneighbor');
+      el.dispatchEvent(
+        new ClipboardEvent('paste', {
+          clipboardData: data,
+          bubbles: true,
+          cancelable: true,
+        })
+      );
+    }, list);
+    await expect(input.locator('table')).toHaveCount(1);
+    const cell = input.locator('td').first();
+    await expect(cell).toContainText('leftright');
+    await cell.evaluate((el) =>
+      el.ownerDocument
+        .getSelection()!
+        .collapse(el.querySelector('p')!.firstChild!, 4)
+    );
+    await page.waitForTimeout(600);
+    await input.press('Shift+Enter');
+    await expect(input.locator('table')).toHaveCount(1);
+    await expect(input.locator('td')).toHaveCount(2);
+    await expect(cell.locator('p')).toHaveText(['left', 'right']);
+    await expect(input.locator(':scope > p')).not.toContainText('right');
+    await expect(input.locator('td').nth(1)).toHaveText('neighbor');
+    if (list) await expect(cell.locator(':scope > p')).toHaveText('right');
+    await expect(page.locator('[data-slot="story-sent"]')).toHaveCount(0);
+    await input.press('ControlOrMeta+z');
+    await expect(cell.locator('p')).toHaveText('leftright');
+  });
+}
+
 test('touch Return still does not send outside lists', async ({ page }) => {
   // Override the pointer query, which determines the default send policy.
   await page.addInitScript(() => {

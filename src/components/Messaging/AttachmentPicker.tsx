@@ -155,7 +155,16 @@ function AttachmentPreviewItem({
   } | null>(null);
   const canResize = resizable && isImage && !!previewUrl;
   const resizePreview = (width: number) => {
-    const available = frameRef.current?.parentElement?.clientWidth ?? 160;
+    const parent = frameRef.current?.parentElement;
+    const style = parent ? getComputedStyle(parent) : undefined;
+    const available = parent
+      ? Math.max(
+          0,
+          parent.clientWidth -
+            (parseFloat(style!.paddingInlineStart) || 0) -
+            (parseFloat(style!.paddingInlineEnd) || 0)
+        )
+      : 160;
     setPreviewWidth(
       Math.max(Math.min(64, available), Math.min(width, available))
     );

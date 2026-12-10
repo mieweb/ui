@@ -1710,9 +1710,24 @@ export const ChatComposer = React.forwardRef<
                   tr.deleteSelection().split(tr.selection.from, 1, [
                     { type: paragraph },
                   ]);
-                  if (tr.selection.$from.depth > 1) {
+                  let listTarget: number | undefined;
+                  for (
+                    let depth = tr.selection.$from.depth - 1;
+                    depth > 0;
+                    depth--
+                  ) {
+                    const node = tr.selection.$from.node(depth);
+                    if (node.type.spec.isolating) break;
+                    if (
+                      ['bullet_list', 'ordered_list', 'task_list'].includes(
+                        node.type.name
+                      )
+                    )
+                      listTarget = depth - 1;
+                  }
+                  if (listTarget !== undefined) {
                     const range = tr.selection.$from.blockRange();
-                    if (range) tr.lift(range, 0);
+                    if (range) tr.lift(range, listTarget);
                   }
                   // Kerebron's pairing plugin reads step ranges against the
                   // original document. Combine split/lift into one replacement

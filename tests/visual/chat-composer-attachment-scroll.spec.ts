@@ -91,5 +91,15 @@ for (const direction of ['ltr', 'rtl']) {
     await expect
       .poll(async () => (await preview.boundingBox())!.width)
       .toBe(maximum);
+    await smaller.click();
+    await expect
+      .poll(async () => (await preview.boundingBox())!.width)
+      .toBe(maximum - 16);
+    const handle = preview.getByRole('button', { name: /\(bottom-end\)/ });
+    await handle.press('End');
+    await handle.press(direction === 'rtl' ? 'ArrowRight' : 'ArrowLeft');
+    await expect
+      .poll(async () => (await preview.boundingBox())!.width)
+      .toBe(maximum - 16);
   });
 }
