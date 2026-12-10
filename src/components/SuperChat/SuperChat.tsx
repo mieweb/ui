@@ -46,15 +46,13 @@ import {
 } from '../MediaPlayer/pictureInPicture';
 import { getConversationMediaItems, previewOfAttachments } from './media';
 import { linkifyCaption } from './captionLinks';
-import type { NewMessage } from '../Messaging/types';
-import { matchMentionTokens } from '../Messaging/useMentionAutocomplete';
+import type { MessageMention, NewMessage } from '../Messaging/types';
 import { createMarkdownRenderer } from './render/createMarkdownRenderer';
 import {
   ParticipantAvatar,
   MessageRow,
   MessageFooterContext,
   byTime,
-  detectMentions,
   filesToComposerAttachments,
   acceptTokensFor,
   DEFAULT_ATTACHMENT_LABELS,
@@ -138,11 +136,10 @@ export interface SuperChatProps {
    * Props for the message box (`ChatComposer`), applied over SuperChat's own
    * defaults: e.g. `placeholder`, `leadingSlot` for the host's own buttons
    * beside `+`, `layout: 'stacked'`, `maxFileSize`, `canSendWhenEmpty`, or
-   * `mentionOptions: []` to turn @mentions off. With your own `mentionOptions`,
-   * `onMessageSent`'s `mentions` holds the ids of the options whose token
-   * (`value`, or the first word of `label`) appears in the text; with
-   * `onMentionSearch`, the ids of the options picked from its results that
-   * are still in the text. `onMentionSelect` can confirm a pick first, and
+   * `mentionOptions: []` to omit the built-in participant list. `triggers`
+   * can supply linked people and tickets. The send callback includes every
+   * record in `mentionRecords` and the IDs addressed by `@` in `mentions`.
+   * `onMentionSelect` can confirm a person pick first, and
    * `resolveAttachments` decides what stays staged. `className` is merged.
    */
   composerProps?: SuperChatComposerProps;
@@ -286,7 +283,10 @@ export interface SuperChatProps {
     text: string,
     meta: {
       conversation: SuperChatConversation;
+      /** IDs of the people and agents addressed by ordinary or linked @mentions. */
       mentions: string[];
+      /** All mentions in the sent message, including linked tickets and other records. */
+      mentionRecords: MessageMention[];
       attachments: ComposerAttachment[];
       sendOption?: string;
     }
@@ -1213,7 +1213,7 @@ export function SuperChat({
   );
 
   // Agents/humans addressable via `@` (exclude the system participant).
-  const mentionOptions = React.useMemo(
+  const participantMentionOptions = React.useMemo(
     () =>
       conversation.participants
         .filter((p) => p.kind !== 'system')
@@ -1226,6 +1226,8 @@ export function SuperChat({
         })),
     [conversation.participants]
   );
+  const mentionOptions =
+    composerProps?.mentionOptions ?? participantMentionOptions;
 
   const composerAccept = React.useMemo(
     () => acceptTokensFor(acceptedFileTypes),
@@ -1297,22 +1299,16 @@ export function SuperChat({
       setSendingIn((current) => new Set(current).add(conversationId));
       try {
         const text = message.content;
-        // With `onMentionSearch` the composer reports the options picked from
-        // its results; otherwise a host's own `mentionOptions` decide what
-        // counts as a mention, by the token each one inserts (`[]` turns
-        // mentions off entirely), and by default the participants do.
-        const hostOptions = composerProps?.mentionOptions;
-        const mentions = composerProps?.onMentionSearch
-          ? (message.mentions ?? []).map((option) => option.id)
-          : hostOptions
-            ? matchMentionTokens(
-                text,
-                hostOptions.map((o) => ({
-                  id: o.id,
-                  token: o.value ?? o.label.split(' ')[0],
-                }))
-              )
-            : detectMentions(text, conversation.participants);
+        const mentionRecords = message.mentions ?? [];
+        const recipientKind = composerProps?.triggers?.find(
+          (trigger) => trigger.char === '@'
+        )?.kind;
+        const mentions = mentionRecords
+          .filter(
+            (record) =>
+              record.href === undefined || record.kind === recipientKind
+          )
+          .map((record) => record.id);
         const converted = await filesToComposerAttachments(
           message.attachments ?? [],
           { dataUrls: attachmentDataUrls }
@@ -1332,6 +1328,7 @@ export function SuperChat({
           onMessageSent?.(text, {
             conversation,
             mentions,
+            mentionRecords,
             attachments,
             ...(sendMeta?.sendOption !== undefined
               ? { sendOption: sendMeta.sendOption }
@@ -1372,8 +1369,7 @@ export function SuperChat({
     [
       conversation,
       onMessageSent,
-      composerProps?.mentionOptions,
-      composerProps?.onMentionSearch,
+      composerProps?.triggers,
       readOnly,
       attachmentDataUrls,
     ]
@@ -1712,7 +1708,6 @@ export function SuperChat({
             ? 'Read-only conversation'
             : (placeholder ?? 'Type a message… use @ to address an agent')
         }
-        mentionOptions={mentionOptions}
         allowAttachments={!readOnly && (allowAttachments ?? true)}
         acceptedFileTypes={composerAccept}
         maxFileSize={maxFileSize}
@@ -1743,6 +1738,7 @@ export function SuperChat({
           ) : undefined
         }
         {...composerProps}
+        mentionOptions={mentionOptions}
         // A host may disable a writable composer, never enable a read-only one.
         disabled={readOnly || composerProps?.disabled}
         // Matches the thread's p-4 gutter so the composer card lines up with

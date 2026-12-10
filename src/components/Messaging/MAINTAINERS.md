@@ -51,20 +51,24 @@ extracted **verbatim** from the retired `MessageComposer` (now in
   claims the event); see
   [ChatComposer/MAINTAINERS.md](../ChatComposer/MAINTAINERS.md) for its exact
   ordering.
-- Insertion is `option.value ?? option.label.split(' ')[0]`, written as
-  `@X ` (trailing space), with the caret restored in a `requestAnimationFrame`
-  because the value update re-renders the textarea.
+- Picking an option inserts `@` followed by `option.value ?? option.label` and
+  a trailing space. When Markdown would reinterpret a name such as `_ops_`,
+  the composer escapes its punctuation in the draft so the sent message
+  displays the literal name and addresses the selected ID. Hosts can set
+  `value` to use a handle. A layout effect restores the caret when React
+  commits the inserted text, before the next keystroke.
 - `MentionOption.id` is the React key / `aria-activedescendant` identity, and
   the id a host gets back for a picked mention. `onSelect` runs before an
   option is inserted and can cancel it (`false`, or a promise resolving to
   `false`); an async confirmation inserts at the `@query` captured when the
-  option was picked, and only if that token is still in the text. Reference
-  triggers' picks don't go through `onSelect`. With `search`, `@` candidates
-  come from the host per query (latest query wins) instead of filtering
-  `options`, a trigger on `@` still adds its results after them, and the
-  query may hold one more `@` (an email address); ChatComposer then reports
-  the picked options still in the text as `NewMessage.mentions`. Without
-  `search`, hosts detect mentions from the sent text (as SuperChat does).
+  option was picked, and only if that token is still in the text. Linked
+  `@` picks use the same confirmation. With `search`, `@` candidates come
+  from the host per query (latest query wins), and the query may include an
+  email address. An `@` trigger adds linked records to this list. Options
+  sharing a person ID produce one choice that saves the profile link.
+- ChatComposer reports plain and linked mentions in `NewMessage.mentions`.
+  SuperChat passes these records to its host as `mentionRecords` and the
+  recipient IDs for ordinary and linked `@` mentions as `mentions`.
 - `MentionMenu` renders through a portal positioned by `useAnchoredPosition`
   (`top-start`, `maxHeight: 224`); the anchor is the composer's textarea
   wrapper (`anchorRef`), not the textarea itself.
