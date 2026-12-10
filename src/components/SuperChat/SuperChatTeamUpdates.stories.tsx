@@ -1,26 +1,44 @@
 import * as React from 'react';
-import { Check, ChevronDown, Clock, Users } from 'lucide-react';
+import { Clock } from 'lucide-react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { SuperChatInbox } from './index';
+import type { SuperChatComposerHandle } from './index';
 import { createReferencesPlugin } from './plugins';
 import type { SuperChatRenderMessageMedia } from './types';
 import { fullHeightChat } from '../../../.storybook/full-height';
 import { getSampleVideo } from '../AudioPlayer/sampleVideo';
 import { Button } from '../Button';
 import { ButtonGroup } from '../ButtonGroup';
-import { Dropdown, DropdownItem } from '../Dropdown';
 import { Text } from '../Text';
 import { PersonIcon, sampleTriggers } from '../ReferenceChip/storyData';
 import {
+  ConversationMenu,
+  DestinationMenu,
+  ListControls,
+  NewConversationDialog,
+  NotifyMenu,
+  ScheduledPostsButton,
+  TicketButton,
+  type RenameMode,
+} from './teamUpdatesParts';
+import {
   GROUP_BY_LABELS,
+  PERSONAL_VIEW,
   VIEWER_ID,
   groupUpdates,
   isNoticeMedia,
   noticeIdOf,
   olderPosts,
+  olderTopics,
+  postsInView,
+  searchConversations,
+  teams,
+  topics as initialTopics,
   updatePosts,
   withWorkingTimer,
   type GroupBy,
+  type NotifyLevel,
+  type Topic,
   type UpdatePost,
 } from './teamUpdatesStoryData';
 
@@ -34,6 +52,8 @@ const GROUP_BY_OPTIONS = Object.keys(GROUP_BY_LABELS) as GroupBy[];
 interface TeamUpdatesInboxProps {
   /** How the feed is cut into conversations. */
   groupBy: GroupBy;
+  /** The team shown, or Personal for the viewer's own posts. */
+  teamId: string;
   /** The feed, before grouping. */
   posts: UpdatePost[];
   /** Whether "Load older updates" fails, to show the retry. */
@@ -50,6 +70,11 @@ const meta: Meta<TeamUpdatesInboxProps> = {
       options: GROUP_BY_OPTIONS,
       description: 'How the host cuts the feed into conversations.',
     },
+    teamId: {
+      control: 'select',
+      options: [PERSONAL_VIEW, ...teams.map((team) => team.id)],
+      description: 'The team shown; Personal is the viewer’s own posts.',
+    },
     posts: { control: false },
     loadOlderFails: {
       control: 'boolean',
@@ -64,19 +89,27 @@ const meta: Meta<TeamUpdatesInboxProps> = {
       description: {
         component: [
           'A team’s running feed of updates as a `SuperChatInbox`, the way an app',
-          'wires one: the **host** groups its posts into conversations (by day,',
-          'person or ticket), and `SuperChatInbox` only sees the result. Nothing',
-          'here is new library API; it is a recipe over the existing extension points:',
+          'wires one: the **host** groups its posts into conversations (by',
+          'conversation, session, author or ticket) and `SuperChatInbox` only sees',
+          'the result. Nothing here is new library API; every control sits in an',
+          'existing slot:',
           '',
-          '- `listHeader`: a “Group by” menu that re-cuts the feed',
-          '- `listFooter`: a “Load older updates” control (loading, failed, all caught up)',
-          '- `renderPlugins`: [`createReferencesPlugin`] chips for people and tickets,',
-          '  wrapped with a host plugin that draws a running timer beside a ticket',
+          '- `search`: the list’s search box; the host filters `listConversations`',
+          '  so the open conversation stays open while searching',
+          '- `listHeader`: the Team and Group by `Select`s (options carry a `description`)',
+          '- `onNewConversation`: the “+” in the list header, opening a host dialog',
+          '- `headerActions`: the notification bell and the conversation menu (rename)',
+          '- `listFooter`: “Load older updates” (loading, failed with Retry, all caught up)',
+          '- `composerProps`: `leadingSlot` (where the post goes, Ticket, Scheduled),',
+          '  `triggers` (`@` and `#` references) and `sendOptions` (“Send later”)',
+          '- `renderPlugins`: reference chips, plus a host plugin drawing a running',
+          '  timer beside a ticket',
           '- `renderMessageMedia`: a host card (Approve / Decline) inside a message',
-          '- `composerProps`: `leadingSlot` (where the post goes), `triggers` (`@` and',
-          '  `#` references) and `sendOptions` (“Send later”)',
-          '- `type: "system"` messages for clock-in and clock-out lines, `files`,',
-          '  `media` (video), `editedAt` and `scheduledFor`',
+          '- messages: `type: "system"` clock lines, `files`, `media` (video),',
+          '  `editedAt` and `scheduledFor`',
+          '',
+          'Not in the library, so not here: Huddle’s Catch up walk-through, its',
+          'Pulse video recorder, and renaming from a conversation’s row in the list.',
         ].join('\n'),
       },
     },
@@ -178,70 +211,31 @@ function LoadOlderFooter({
   );
 }
 
-function GroupByMenu({
-  value,
-  onChange,
-}: {
-  value: GroupBy;
-  onChange: (next: GroupBy) => void;
-}) {
-  const [open, setOpen] = React.useState(false);
-  return (
-    <div className="px-3 pb-2">
-      <Dropdown
-        open={open}
-        onOpenChange={setOpen}
-        trigger={
-          <Button
-            variant="outline"
-            size="sm"
-            className="w-full justify-between"
-            aria-label={`Group by: ${GROUP_BY_LABELS[value]}`}
-          >
-            <span className="truncate">Group by: {GROUP_BY_LABELS[value]}</span>
-            <ChevronDown className="h-4 w-4 shrink-0" aria-hidden="true" />
-          </Button>
-        }
-      >
-        {GROUP_BY_OPTIONS.map((option) => (
-          <DropdownItem
-            key={option}
-            icon={
-              option === value ? (
-                <Check className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <span className="inline-block h-4 w-4" />
-              )
-            }
-            onClick={() => {
-              onChange(option);
-              // DropdownItem doesn't close its menu on its own.
-              setOpen(false);
-            }}
-          >
-            {GROUP_BY_LABELS[option]}
-          </DropdownItem>
-        ))}
-      </Dropdown>
-    </div>
-  );
-}
+const CONVERSATION_PREFIX = 'conversation:';
 
-/** A day older than the sample feed, so "Load older" has something to bring. */
 function TeamUpdatesInbox({
   groupBy: initialGroupBy,
+  teamId: initialTeamId,
   posts: initialPosts,
   loadOlderFails,
 }: TeamUpdatesInboxProps) {
   const [groupBy, setGroupBy] = React.useState(initialGroupBy);
+  const [teamId, setTeamId] = React.useState(initialTeamId);
   const [posts, setPosts] = React.useState(initialPosts);
+  const [allTopics, setAllTopics] = React.useState(initialTopics);
+  const [query, setQuery] = React.useState('');
   const [olderState, setOlderState] = React.useState<LoadOlder>('idle');
   const [answers, setAnswers] = React.useState<Record<string, Answer>>({});
+  const [notify, setNotify] = React.useState<Record<string, NotifyLevel>>({});
   const [videoUrl, setVideoUrl] = React.useState('');
   const [activeId, setActiveId] = React.useState<string | undefined>();
+  const [destinationId, setDestinationId] = React.useState<string | null>(null);
+  const [newOpen, setNewOpen] = React.useState(false);
+  const composerRef = React.useRef<SuperChatComposerHandle>(null);
   const failedOnce = React.useRef(false);
 
   React.useEffect(() => setGroupBy(initialGroupBy), [initialGroupBy]);
+  React.useEffect(() => setTeamId(initialTeamId), [initialTeamId]);
   React.useEffect(() => setPosts(initialPosts), [initialPosts]);
   React.useEffect(() => {
     let cancelled = false;
@@ -252,17 +246,42 @@ function TeamUpdatesInbox({
   }, []);
 
   const conversations = React.useMemo(
-    () => groupUpdates(posts, groupBy, videoUrl),
-    [posts, groupBy, videoUrl]
+    () => groupUpdates(posts, groupBy, videoUrl, allTopics, teamId),
+    [posts, groupBy, videoUrl, allTopics, teamId]
+  );
+  const listConversations = React.useMemo(
+    () => searchConversations(conversations, query, groupBy),
+    [conversations, query, groupBy]
   );
 
-  // The open conversation belongs to a grouping: fall back to the newest one
-  // when the grouping changes, or when it has no conversations yet.
+  // The open conversation belongs to a grouping and team: fall back to the
+  // first one listed when either changes or the search hides it.
   const active = conversations.some((c) => c.id === activeId)
     ? activeId
-    : conversations[0]?.id;
-  const activeTitle =
-    conversations.find((c) => c.id === active)?.title ?? 'Today';
+    : (listConversations[0] ?? conversations[0])?.id;
+
+  const topicsInView =
+    teamId === PERSONAL_VIEW
+      ? allTopics
+      : allTopics.filter((topic) => topic.teamId === teamId);
+  const activeTopic =
+    groupBy === 'conversation' && active
+      ? allTopics.find(
+          (topic) => topic.id === active.slice(CONVERSATION_PREFIX.length)
+        )
+      : undefined;
+  // Where a post goes: the one picked, else the conversation being read, else
+  // the team's latest workday.
+  const destination =
+    topicsInView.find((topic) => topic.id === destinationId) ??
+    activeTopic ??
+    [...topicsInView].reverse().find((topic) => topic.kind === 'workday') ??
+    topicsInView[0];
+
+  const team = teams.find((t) => t.id === teamId);
+  const scheduled = postsInView(posts, teamId).filter(
+    (post) => post.scheduledFor && post.authorId === VIEWER_ID
+  );
 
   const loadOlder = () => {
     setOlderState('loading');
@@ -273,9 +292,22 @@ function TeamUpdatesInbox({
         return;
       }
       setPosts((prev) => [...olderPosts, ...prev]);
+      setAllTopics((prev) => [...olderTopics, ...prev]);
       setOlderState('done');
     }, 700);
   };
+
+  const rename = (topic: Topic, mode: RenameMode, name: string) =>
+    setAllTopics((prev) =>
+      prev.map((t) =>
+        t.id === topic.id
+          ? {
+              ...t,
+              [mode === 'everyone' ? 'label' : 'myLabel']: name || undefined,
+            }
+          : t
+      )
+    );
 
   return (
     <AnswersContext.Provider
@@ -288,17 +320,57 @@ function TeamUpdatesInbox({
       <SuperChatInbox
         className="w-full"
         conversations={conversations}
+        listConversations={listConversations}
         activeConversationId={active}
         onConversationOpened={(conversation) => setActiveId(conversation.id)}
         currentParticipantId={VIEWER_ID}
         virtualized
         resizableSidebar
+        defaultSidebarWidth={340}
         defaultMobileView="chat"
-        listTitle="Updates"
-        listHeader={<GroupByMenu value={groupBy} onChange={setGroupBy} />}
+        listTitle="Huddle"
+        search={{
+          value: query,
+          onChange: setQuery,
+          label: 'Search posts',
+          placeholder: 'Search posts, people, tickets, dates…',
+        }}
+        listHeader={
+          <ListControls
+            teamId={teamId}
+            onTeamChange={setTeamId}
+            groupBy={groupBy}
+            onGroupByChange={setGroupBy}
+            noMatches={query.trim() !== '' && listConversations.length === 0}
+          />
+        }
+        // A new conversation belongs to a team, so Personal has none.
+        onNewConversation={
+          teamId === PERSONAL_VIEW ? undefined : () => setNewOpen(true)
+        }
         listFooter={<LoadOlderFooter state={olderState} onLoad={loadOlder} />}
+        headerActions={
+          <>
+            {team && (
+              <NotifyMenu
+                teamName={team.name}
+                level={notify[team.id] ?? 'all'}
+                onChange={(level) =>
+                  setNotify((prev) => ({ ...prev, [team.id]: level }))
+                }
+              />
+            )}
+            {activeTopic && (
+              <ConversationMenu
+                topic={activeTopic}
+                onRename={(mode, name) => rename(activeTopic, mode, name)}
+              />
+            )}
+          </>
+        }
         renderPlugins={renderPlugins}
         renderMessageMedia={renderMessageMedia}
+        composerRef={composerRef}
         composerProps={{
           layout: 'stacked',
           placeholder: 'Share an update…',
@@ -310,25 +382,47 @@ function TeamUpdatesInbox({
               icon: <Clock className="h-4 w-4" aria-hidden="true" />,
             },
           ],
-          // Where the post goes: here, the open conversation.
           leadingSlot: (
-            <Button
-              variant="outline"
-              size="sm"
-              aria-label={`This post goes to ${activeTitle}`}
-              className="max-w-full"
-            >
-              <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="truncate">To: {activeTitle}</span>
-            </Button>
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+              <DestinationMenu
+                options={topicsInView}
+                current={destination}
+                onChoose={setDestinationId}
+              />
+              {teamId !== PERSONAL_VIEW && (
+                <TicketButton composerRef={composerRef} />
+              )}
+              <ScheduledPostsButton
+                posts={scheduled}
+                onSendNow={(post) =>
+                  setPosts((prev) =>
+                    prev.map((p) =>
+                      p.id === post.id
+                        ? {
+                            ...p,
+                            scheduledFor: undefined,
+                            time: new Date().toISOString(),
+                          }
+                        : p
+                    )
+                  )
+                }
+                onDelete={(post) =>
+                  setPosts((prev) => prev.filter((p) => p.id !== post.id))
+                }
+              />
+            </div>
           ),
         }}
         onMessageSent={(text, { sendOption }) => {
+          if (!destination) return;
           const now = new Date();
           setPosts((prev) => [
             ...prev,
             {
               id: `sent-${now.getTime()}`,
+              teamId: destination.teamId,
+              conversationId: destination.id,
               authorId: VIEWER_ID,
               kind: 'update',
               time: now.toISOString(),
@@ -344,6 +438,16 @@ function TeamUpdatesInbox({
           ]);
         }}
       />
+      <NewConversationDialog
+        open={newOpen}
+        onOpenChange={setNewOpen}
+        teamId={teamId}
+        onCreate={(topic) => {
+          setAllTopics((prev) => [...prev, topic]);
+          setGroupBy('conversation');
+          setActiveId(`conversation:${topic.id}`);
+        }}
+      />
     </AnswersContext.Provider>
   );
 }
@@ -353,7 +457,8 @@ function TeamUpdatesInbox({
 // ============================================================================
 
 const baseArgs = {
-  groupBy: 'day' as GroupBy,
+  groupBy: 'conversation' as GroupBy,
+  teamId: 'alpha',
   posts: updatePosts,
   loadOlderFails: false,
 };
@@ -370,13 +475,18 @@ export const Playground: Story = {
     docs: {
       description: {
         story:
-          'Open a conversation, switch “Group by”, answer the request, @-mention a person or `#`-link a ticket, send, or choose “Send later” from the send menu.',
+          'Search, switch team or “Group by”, open “+” for a new conversation, use the bell and “⋯” (rename) in the header, answer the request, `@`-mention a person or press Ticket to link one, send, or choose “Send later” from the send menu.',
       },
     },
   },
 };
 
-export const GroupedByPerson: Story = {
+export const GroupedBySession: Story = {
+  ...pageStory,
+  args: { ...baseArgs, groupBy: 'session' },
+};
+
+export const GroupedByAuthor: Story = {
   ...pageStory,
   args: { ...baseArgs, groupBy: 'person' },
 };
@@ -386,9 +496,22 @@ export const GroupedByTicket: Story = {
   args: { ...baseArgs, groupBy: 'ticket' },
 };
 
-export const AllUpdates: Story = {
+export const AllPosts: Story = {
   ...pageStory,
   args: { ...baseArgs, groupBy: 'all' },
+};
+
+export const PersonalView: Story = {
+  ...pageStory,
+  args: { ...baseArgs, groupBy: 'all', teamId: PERSONAL_VIEW },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Personal shows only the viewer’s own posts across teams; there is no team to notify or add a conversation to, so the bell and “+” are left out.',
+      },
+    },
+  },
 };
 
 export const EmptyFeed: Story = {
@@ -398,7 +521,7 @@ export const EmptyFeed: Story = {
     docs: {
       description: {
         story:
-          'No posts yet: the list and thread are empty and the composer still works.',
+          'No posts yet: the conversations list empty and the composer still works.',
       },
     },
   },
