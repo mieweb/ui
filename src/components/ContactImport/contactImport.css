@@ -158,6 +158,12 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+/* Restore full text contrast as soon as a scan action becomes available. */
+.contact-import__actions > button {
+  transition-property:
+    background-color, border-color, color, box-shadow, transform, scale;
+}
+
 .contact-import__actions > button:only-child {
   grid-column: 1 / -1;
 }
