@@ -46,3 +46,12 @@ export {
   type ContactDuplicate,
 } from './contactDuplicates';
 export type { ContactImportLabels } from './contactImportLabels';
+export type {
+  ContactRegistrationTemplate,
+  ContactRegistrationSection,
+  ContactRegistrationSectionName,
+  ContactRegistrationMethodRow,
+  ContactRegistrationAddressRow,
+  ContactRegistrationIdentifierRow,
+  ContactIdentifierRequest,
+} from './contactRegistrationTemplate';

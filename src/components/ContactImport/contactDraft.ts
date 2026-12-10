@@ -64,6 +64,19 @@ export interface ContactIdentifierOption extends Omit<
   label: string;
 }
 
+/** Copy identifier metadata from the directory option into a save or assignment request. */
+export function contactIdentifierFields(
+  option: ContactIdentifierOption
+): Omit<ContactIdentifier, 'value'> {
+  const { system, type, authority, assigner } = option;
+  return {
+    system,
+    type,
+    ...(authority && { authority }),
+    ...(assigner && { assigner }),
+  };
+}
+
 export interface ContactIdentifierOptionRequest {
   /** Long name of the issuing authority. */
   issuer: string;
