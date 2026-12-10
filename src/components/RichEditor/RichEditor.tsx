@@ -14,7 +14,10 @@ import { CoreEditor, type AssetLoad, type EditorKit } from '@kerebron/editor';
 import { createAssetLoad } from '@kerebron/wasm/web';
 
 import { useIsDarkMode } from '../../hooks/useIsDarkMode';
-import { MentionMenu } from '../Messaging/useMentionAutocomplete';
+import {
+  MentionMenu,
+  type MentionSelectHandler,
+} from '../Messaging/useMentionAutocomplete';
 import type { ReferenceTrigger } from '../ReferenceChip/references';
 import { useEditorReferences } from './editorReferences';
 import { MDY_PROJECTION_META } from './mdyTransaction';
@@ -133,6 +136,8 @@ export interface RichEditorProps {
    * `search`) are read on every use.
    */
   triggers?: ReferenceTrigger[];
+  /** Confirm an `@` mention before inserting its chip. Return false to cancel. */
+  onMentionSelect?: MentionSelectHandler;
   /**
    * Reshape the stock toolbar before it renders: receives the menu's item
    * groups and returns the groups to render — append custom controls (a
@@ -229,6 +234,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(
       mediaUpload,
       editorKits: additionalEditorKits,
       triggers,
+      onMentionSelect,
       modifyMenu,
       omitExtensions,
       valueType = MARKDOWN_TYPE,
@@ -237,7 +243,10 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(
     ref
   ) {
     const isDark = useIsDarkMode();
-    const references = useEditorReferences(triggers ?? NO_TRIGGERS);
+    const references = useEditorReferences(
+      triggers ?? NO_TRIGGERS,
+      onMentionSelect
+    );
     // Installed once, with the editor, like the other kits.
     const referencesKitRef = useRef(triggers?.length ? references.kit : null);
     const hostRef = useRef<HTMLDivElement>(null);

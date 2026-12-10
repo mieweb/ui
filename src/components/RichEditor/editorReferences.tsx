@@ -21,6 +21,7 @@ import { safeHref } from '../../templates/Section';
 import {
   useSuggestionList,
   type MentionMenuState,
+  type MentionSelectHandler,
 } from '../Messaging/useMentionAutocomplete';
 import {
   matchReference,
@@ -562,7 +563,10 @@ function currentMenuViewport(): MenuViewport {
  * list for that spot. `triggers` is read on every use, so its search
  * functions may change between renders.
  */
-export function useEditorReferences(triggers: readonly ReferenceTrigger[]): {
+export function useEditorReferences(
+  triggers: readonly ReferenceTrigger[],
+  onMentionSelect?: MentionSelectHandler
+): {
   kit: EditorKit;
   menu: MentionMenuState<ReferenceOption>;
   /** The open list's trigger, for its accessible name. */
@@ -620,18 +624,34 @@ export function useEditorReferences(triggers: readonly ReferenceTrigger[]): {
 
   function insert(option: ReferenceOption) {
     const view = viewRef.current;
-    if (!view || !range || !answered) return;
+    if (!view || !view.editable || !range || !answered) return;
     setRange(null);
-    // The host may have locked the editor while the list was open.
-    if (!view.editable) return;
-    // This render's trigger, not the one captured with the range: the host
-    // may have changed `toHref`, or removed the trigger, since it opened.
-    const trigger = triggersRef.current.find(
-      (t) => t.kind === range.trigger.kind
-    );
-    if (!trigger) return;
-    view.dispatch(insertReference(view.state, { ...range, trigger }, option));
-    view.focus();
+    const pickedAt = view.state;
+    const commit = (confirmed: boolean | void) => {
+      // A host may confirm after a draft switch, a caret move or an edit.
+      if (
+        confirmed === false ||
+        view.isDestroyed ||
+        viewRef.current !== view ||
+        !view.editable ||
+        view.state.doc !== pickedAt.doc ||
+        !view.state.selection.eq(pickedAt.selection)
+      )
+        return;
+      const current = referenceQueryAt(view.state, triggersRef.current);
+      if (
+        current?.trigger.kind !== range.trigger.kind ||
+        current.from !== range.from ||
+        current.query !== range.query
+      )
+        return;
+      view.dispatch(insertReference(view.state, current, option));
+      view.focus();
+    };
+    const decision =
+      range.trigger.char === '@' ? onMentionSelect?.(option) : undefined;
+    if (decision instanceof Promise) decision.then(commit, () => {});
+    else commit(decision);
   }
 
   // Highlight, option ids and arrow / Enter / Tab: the same list logic as
