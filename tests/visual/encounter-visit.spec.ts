@@ -794,7 +794,7 @@ test('narratives use the phone width and grow with entered content', async ({
     .getByRole('button', { name: 'Block menu', exact: true })
     .click();
   await page
-    .getByRole('menuitem', { name: 'Show toolbar', exact: true })
+    .getByRole('menuitem', { name: 'Show formatting toolbar', exact: true })
     .click();
   await expect(bold).toBeVisible();
   await narrative.press('ControlOrMeta+A');

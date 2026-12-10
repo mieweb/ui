@@ -158,6 +158,8 @@ export const miewebUISafelist = [
   'dark:divide-neutral-700',
   'hover:bg-neutral-200/60',
   'dark:hover:bg-neutral-700/60',
+  // SuperChat's phone-only Back, in the header or the header-less bar.
+  'sm:hidden',
   // SuperChat's overlay media view: full screen on a phone, upright or
   // sideways, inside the safe areas and the visible viewport; Back over
   // the clip's corner.
@@ -433,6 +435,29 @@ export const miewebUISafelist = [
   'w-[22px]',
   'text-[11px]',
   'leading-[1.35]',
+  // ChatComposer rich placeholder matches the editor's first-line height.
+  'leading-[1.6]',
+  // Resizable staged image previews in ChatComposer.
+  'max-h-[min(16rem,35dvh)]',
+  'cursor-nwse-resize',
+  'cursor-nesw-resize',
+  'rtl:cursor-nwse-resize',
+  'rtl:cursor-nesw-resize',
+  'self-center',
+  'md:self-center',
+  'md:py-1',
+  'md:p-1',
+  // Unfocused mobile ChatComposer uses the desktop grid placement.
+  'max-md:!h-auto',
+  'max-md:overflow-clip',
+  'overflow-clip',
+  'md:overflow-auto',
+  'max-md:[&_.ProseMirror]:h-[1lh]',
+  'max-md:[&_.ProseMirror]:!overflow-visible',
+  'col-span-1',
+  'col-start-2',
+  'self-end',
+  'ps-0.5',
   'py-[7px]',
   '[&_[data-slot="ai-chat"]]:min-h-0',
   '[&_[data-slot="ai-chat-messages"]]:min-h-0',
@@ -818,6 +843,7 @@ export const miewebUISafelist = [
   'ms-auto',
   '-end-1',
   '-end-1.5',
+  '-start-1.5',
   '-top-1.5',
   'start-0',
   'end-0',
@@ -1520,6 +1546,9 @@ export const miewebUISafelist = [
   'mx-4',
   '-mb-px',
   'rounded-t-xl',
+  'rounded-t-2xl',
+  'mx-0',
+  'mb-0',
   'bg-neutral-50',
   'min-w-7',
   'bg-red-100',

@@ -154,6 +154,31 @@
 .kb-editor :where(h1, h2, h3, h4, h5, h6, ol, ul, a, code, pre) {
   all: revert;
 }
+
+/* Preserve the heading hierarchy while keeping each title close to its content. */
+.kb-editor :is(h1, h2, h3, h4, h5, h6) {
+  margin-block: 1rem 0.25rem;
+  line-height: 1.3;
+}
+
+.kb-editor :is(ul, ol) {
+  margin-block: 0.25rem 0.5rem;
+}
+
+.kb-editor :is(h1, h2, h3, h4, h5, h6):first-child,
+.kb-editor :is(ul, ol):first-child {
+  margin-block-start: 0;
+}
+
+/* Nested lists stay with their parent item rather than opening a new section. */
+.kb-editor :is(ul, ol) :is(ul, ol) {
+  margin-block: 0.125rem;
+}
+
+.kb-editor :is(ul, ol) > li > p {
+  margin-block: 0;
+}
+
 /* The browser's default link blue is unreadable on the dark editor surface,
    and the brand blue fails 4.5:1 on white, so each theme gets its own shade.
    Dark uses primary-400: primary-500 (#64748b) is only ~3.9:1 on the default
@@ -509,6 +534,14 @@
   border-start-end-radius: calc(var(--mieweb-radius-lg, 0.75rem) - 1px);
 }
 
+/* With the mediaCapture ribbon attached above it, the ribbon owns the
+ * field's top corners and the toolbar butts squarely against it. */
+[data-slot='textarea-rich']:has(> [data-slot='capture-ribbon'])
+  .kb-custom-menu {
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+
 /* Disabled/readOnly: the toolbar is made `inert` (see TextAreaRichKerebron);
  * dim it so it also reads as unavailable. */
 [data-slot='textarea-rich'][data-inert] .kb-custom-menu {
@@ -552,6 +585,32 @@
 }
 
 /*
+ * RichMediaCaptureEditor: like TextAreaRich, the component's card supplies
+ * the frame (border, radius, focus ring) so the capture ribbon can dock
+ * inside it. Kerebron's own frame is neutralized; its padding and the
+ * toolbar's matching overhang stay, so the toolbar butts against the ribbon.
+ */
+[data-slot='rich-media-capture-editor'] .kb-component,
+[data-slot='rich-media-capture-editor'] .kb-component:focus-within {
+  border: 0;
+  box-shadow: none;
+  border-radius: calc(var(--mieweb-radius-lg, 0.75rem) - 1px);
+}
+[data-slot='rich-media-capture-editor']:has(> [data-slot='capture-ribbon'])
+  .kb-component {
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+/* Without a ribbon (editor locked), the toolbar follows the card's corners. */
+[data-slot='rich-media-capture-editor']:not(
+    :has(> [data-slot='capture-ribbon'])
+  )
+  .kb-custom-menu {
+  border-start-start-radius: calc(var(--mieweb-radius-lg, 0.75rem) - 1px);
+  border-start-end-radius: calc(var(--mieweb-radius-lg, 0.75rem) - 1px);
+}
+
+/*
  * ChatComposer's rich input (`editor="rich"`): the composer card is the
  * frame, so the editor drops its own border, padding and toolbar space and
  * sizes to its text, like the plain textarea.
@@ -567,8 +626,31 @@
 [data-slot='chat-composer-rich-input'] .ProseMirror {
   padding-bottom: 0 !important;
 }
-[data-slot='chat-composer-rich-input'] .kb-custom-menu {
+/* Kerebron mounts the formatting toolbar inside the editor; the composer
+ * moves it to its own row across the top of the card the first time the
+ * writer shows it from `+`. Until then it stays hidden in the input. */
+[data-slot='chat-composer-rich-input'] .kb-custom-menu,
+[data-slot='chat-composer-rich-input'] .kb-custom-menu__overflow-menu {
   display: none;
+}
+/* The moved toolbar leaves RichEditor's isolated root; the card takes over
+ * as its stacking boundary, so Kerebron's z-index: 1000 toolbar and popups
+ * stay below dialogs and overlays. */
+[data-slot='chat-composer-card']:has(
+  > [data-slot='chat-composer-rich-toolbar']
+) {
+  isolation: isolate;
+}
+/* Without Kerebron's top overhang; first in the card (no docked ribbon
+ * above it), it follows the card's top corners. */
+[data-slot='chat-composer-rich-toolbar'] .kb-custom-menu {
+  margin-top: 0;
+}
+[data-slot='chat-composer-card']
+  > [data-slot='chat-composer-rich-toolbar']:first-child
+  .kb-custom-menu {
+  border-start-start-radius: calc(0.5rem - 1px);
+  border-start-end-radius: calc(0.5rem - 1px);
 }
 [data-slot='chat-composer-rich-input'] .ProseMirror {
   min-height: 1.5rem;
