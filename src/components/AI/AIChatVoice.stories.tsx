@@ -149,7 +149,7 @@ function VoiceAIChat() {
             ...m,
             mkMsg(
               'assistant',
-              "I can't answer yet: no Ozwell API key is configured. Set `apiKey` in localStorage['ozwellConfig'] or window.__ozwell, then reload."
+              "I can't answer yet: no Ozwell API key is configured. Set `apiKey` in localStorage['ozwellConfig'] or window.__ozwell, then send your message again."
             ),
           ]),
         350
