@@ -21,6 +21,11 @@
 
 ## Gotchas
 
+- Accessibility normalization runs immediately after `initView` and on child-list
+  mutations, so replacement CodeMirror nodes retain their labels and keyboard
+  access. Attribute mutations are deliberately not observed to avoid a loop.
+  The shared story `play` waits for the named textbox and focusable scroll region
+  before the test runner audits them; do not replace this with a timed delay.
 - Requires the **`ychart` submodule** to be initialized, or the dynamic import
   404s in Storybook. (`git submodule update --init --recursive`.)
 - **Must call `destroy()` on unmount** — the editor manages DOM/SVG imperatively
