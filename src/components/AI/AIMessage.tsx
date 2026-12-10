@@ -684,7 +684,7 @@ export function AIMessageDisplay({
 
         {message.status === 'error' && (
           <span className="px-2 text-xs text-red-500">
-            {message.role === 'user' ? 'Failed to send' : 'An error occurred'}
+            {message.role === 'user' ? 'Failed to send' : 'Response failed'}
           </span>
         )}
       </div>
