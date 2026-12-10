@@ -64,6 +64,10 @@ const english = {
   identifier: 'Identifier',
   addIdentifier: 'Add identifier',
   identifierValue: 'Identifier value',
+  assignedOnSave: 'Assigned by the server when you save',
+  requiredValue: 'Enter a value for this required field.',
+  requiredAddress: 'Enter at least one address detail.',
+  requiredSlot: (name: string) => 'An entry is required for ' + name + '.',
   numberingSystem: 'Numbering system',
   chooseNumberingSystem: 'Choose a numbering system',
   newNumberingSystem: 'Add a numbering system…',
@@ -149,6 +153,8 @@ const english = {
   destination: 'Save to',
   destinationUnavailable:
     'The selected destination cannot create this type of contact.',
+  invalidRegistrationTemplate:
+    'Registration is unavailable. Ask your administrator to check the contact template.',
   invalidDraft:
     'Check the contact details. Use a complete number for each phone, a valid email, and an http or https website. Each list supports up to eight entries.',
   cameraDenied:
@@ -231,6 +237,10 @@ const arabic: typeof english = {
   identifier: 'المعرّف',
   addIdentifier: 'إضافة معرّف',
   identifierValue: 'قيمة المعرّف',
+  assignedOnSave: 'يُعيّنه الخادم عند الحفظ',
+  requiredValue: 'أدخل قيمة لهذا الحقل المطلوب.',
+  requiredAddress: 'أدخل معلومة واحدة على الأقل عن العنوان.',
+  requiredSlot: (name: string) => 'يجب إدخال قيمة لـ ' + name + '.',
   numberingSystem: 'نظام الترقيم',
   chooseNumberingSystem: 'اختر نظام ترقيم',
   newNumberingSystem: 'إضافة نظام ترقيم…',
@@ -314,6 +324,8 @@ const arabic: typeof english = {
   destination: 'حفظ في',
   destinationUnavailable:
     'لا يمكن إنشاء هذا النوع من جهات الاتصال في الوجهة المحددة.',
+  invalidRegistrationTemplate:
+    'التسجيل غير متاح. اطلب من المسؤول التحقق من قالب جهة الاتصال.',
   invalidDraft:
     'راجع بيانات الاتصال. أدخل رقم هاتف كاملًا وبريدًا إلكترونيًا صحيحًا وعنوان موقع يبدأ بـ http أو https. تدعم كل قائمة حتى ثمانية إدخالات.',
   cameraDenied:

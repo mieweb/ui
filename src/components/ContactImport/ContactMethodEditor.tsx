@@ -21,6 +21,14 @@ import {
   type ContactMethod,
 } from './contactImport';
 import type { ContactImportLabels } from './contactImportLabels';
+import {
+  ContactEditorSection,
+  type ContactSectionDisclosure,
+} from './ContactEditorSection';
+import {
+  registrationSlotBindings,
+  type ContactRegistrationTemplate,
+} from './contactRegistrationTemplate';
 import { formatContactMethodLabel } from './contactMethodLabels';
 
 const channels = {
@@ -104,21 +112,17 @@ export interface ContactEntryError {
     | 'invalidPhone'
     | 'invalidEmail'
     | 'invalidWebsite'
-    | 'customLabelRequired';
+    | 'customLabelRequired'
+    | 'requiredValue'
+    | 'requiredAddress';
 }
 
-const entryValueId = (
+export const entryValueId = (
   formId: string,
   field: Channel,
   index: number,
   part = 'value'
 ) => formId + '-' + field + '-' + index + '-' + part;
-
-export function focusContactEntry(formId: string, error: ContactEntryError) {
-  document
-    .getElementById(entryValueId(formId, error.field, error.index, error.part))
-    ?.focus();
-}
 
 function entriesFor(draft: ContactDraft, field: Channel): Entry[] {
   return field === 'addresses'
@@ -167,6 +171,9 @@ export function ContactMethodEditor({
   draft,
   copy,
   error,
+  template,
+  disclosure,
+  sectionProblem,
   onChange,
 }: {
   field: Channel;
@@ -175,11 +182,15 @@ export function ContactMethodEditor({
   draft: ContactDraft;
   copy: ContactImportLabels;
   error?: ContactEntryError;
+  template?: ContactRegistrationTemplate;
+  disclosure?: ContactSectionDisclosure;
+  sectionProblem?: string;
   onChange: (patch: Partial<ContactDraft>) => void;
 }) {
   const id = useId();
   const { group, single, type, add, Icon } = channels[field];
   const entries = entriesFor(draft, field);
+  const bindings = registrationSlotBindings(field, draft, template);
   const [expanded, setExpanded] = useState<number>();
   const [announcement, setAnnouncement] = useState('');
   const pendingFocus = useRef<string | undefined>(undefined);
@@ -238,13 +249,14 @@ export function ContactMethodEditor({
   }
 
   return (
-    <section className="contact-import__method" aria-label={copy[group]}>
-      <div className="contact-import__method-heading">
-        <h3>
-          <Icon size={17} aria-hidden="true" />
-          {copy[group]}
-        </h3>
-        {entries.length < MAX_CONTACT_ENTRIES && (
+    <ContactEditorSection
+      id={formId + '-section-' + field}
+      title={copy[group]}
+      Icon={Icon}
+      disclosure={disclosure}
+      problem={sectionProblem}
+      add={
+        entries.length < MAX_CONTACT_ENTRIES && (
           <Button
             type="button"
             variant="ghost"
@@ -258,9 +270,11 @@ export function ContactMethodEditor({
           >
             {copy.add}
           </Button>
-        )}
-      </div>
+        )
+      }
+    >
       {entries.map((entry, index) => {
+        const slot = bindings.find((binding) => binding.index === index)?.row;
         const rowName = copy.numbered(copy[single], index + 1);
         const rawTypes = entry.types?.join(',') ?? '';
         const options = field === 'phones' ? phoneTypes : commonTypes;
@@ -271,14 +285,26 @@ export function ContactMethodEditor({
         const valueId = entryValueId(formId, field, index);
         const optionsId = valueId + '-options';
         const address = field === 'addresses';
+        const addressRequirement =
+          address && slot?.required ? valueId + '-requirement' : undefined;
         const preferredLabel =
           entry.preference &&
           (entry.preference === 1
             ? copy.preferred
             : copy.preferenceRank(entry.preference));
         return (
-          <fieldset key={index} className="contact-import__entry">
+          <fieldset
+            key={index}
+            className="contact-import__entry"
+            aria-describedby={addressRequirement}
+            aria-invalid={rowError?.message === 'requiredAddress' || undefined}
+          >
             <legend className="sr-only">{rowName}</legend>
+            {addressRequirement && (
+              <span className="sr-only" id={addressRequirement}>
+                {copy.requiredAddress}
+              </span>
+            )}
             <div
               className={
                 'contact-import__entry-line' +
@@ -288,48 +314,55 @@ export function ContactMethodEditor({
               <div className="contact-import__type-picker">
                 <span
                   className="contact-import__type-description"
-                  aria-hidden="true"
+                  aria-hidden={slot ? undefined : true}
+                  id={valueId + '-type'}
                 >
                   <bdi>
                     {(entry.label ?? optionText(rawTypes, copy)) ||
                       copy.customLabel}
                   </bdi>
-                  <ChevronDown size={15} />
-                </span>
-                <select
-                  className="contact-import__entry-type"
-                  value={selectedType}
-                  aria-label={copy.numbered(copy[type], index + 1)}
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    if (value === '#custom') {
-                      pendingFocus.current = entryValueId(
-                        formId,
-                        field,
-                        index,
-                        'label'
-                      );
-                      changeRow(index, { label: '' });
-                    } else {
-                      changeRow(index, {
-                        types: value ? value.split(',') : undefined,
-                        label: undefined,
-                      });
-                    }
-                  }}
-                >
-                  {!options.includes(rawTypes) && (
-                    <option value={rawTypes}>
-                      {optionText(rawTypes, copy)}
-                    </option>
+                  {slot ? (
+                    slot.required && <span aria-hidden="true">*</span>
+                  ) : (
+                    <ChevronDown size={15} />
                   )}
-                  {options.map((value) => (
-                    <option key={value} value={value}>
-                      {optionText(value, copy)}
-                    </option>
-                  ))}
-                  <option value="#custom">{copy.customLabel}</option>
-                </select>
+                </span>
+                {!slot && (
+                  <select
+                    className="contact-import__entry-type"
+                    value={selectedType}
+                    aria-label={copy.numbered(copy[type], index + 1)}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      if (value === '#custom') {
+                        pendingFocus.current = entryValueId(
+                          formId,
+                          field,
+                          index,
+                          'label'
+                        );
+                        changeRow(index, { label: '' });
+                      } else {
+                        changeRow(index, {
+                          types: value ? value.split(',') : undefined,
+                          label: undefined,
+                        });
+                      }
+                    }}
+                  >
+                    {!options.includes(rawTypes) && (
+                      <option value={rawTypes}>
+                        {optionText(rawTypes, copy)}
+                      </option>
+                    )}
+                    {options.map((value) => (
+                      <option key={value} value={value}>
+                        {optionText(value, copy)}
+                      </option>
+                    ))}
+                    <option value="#custom">{copy.customLabel}</option>
+                  </select>
+                )}
               </div>
               {field !== 'addresses' && 'value' in entry && (
                 <input
@@ -340,13 +373,19 @@ export function ContactMethodEditor({
                   maxLength={channels[field].length}
                   value={entry.value}
                   aria-label={rowName}
+                  required={slot?.required}
                   placeholder={copy[single]}
                   autoComplete={
                     'section-' + field + index + ' ' + channels[field].inputType
                   }
                   aria-invalid={rowError?.part === 'value' || undefined}
                   aria-describedby={
-                    rowError?.part === 'value' ? errorId : undefined
+                    [
+                      slot && valueId + '-type',
+                      rowError?.part === 'value' && errorId,
+                    ]
+                      .filter(Boolean)
+                      .join(' ') || undefined
                   }
                   onChange={(event) =>
                     changeRow(index, { value: event.target.value })
@@ -379,7 +418,7 @@ export function ContactMethodEditor({
                 </span>
               )}
             </div>
-            {entry.label !== undefined && (
+            {!slot && entry.label !== undefined && (
               <div className="contact-import__custom-label">
                 <Input
                   id={entryValueId(formId, field, index, 'label')}
@@ -403,6 +442,11 @@ export function ContactMethodEditor({
                     key={key}
                     label={copy[key]}
                     id={key === 'street' ? valueId : undefined}
+                    aria-describedby={
+                      key === 'street' && rowError?.part === 'value'
+                        ? errorId
+                        : undefined
+                    }
                     autoComplete={
                       addressFields[key] === 'off'
                         ? 'off'
@@ -441,16 +485,18 @@ export function ContactMethodEditor({
               >
                 {preferredLabel || copy.preferred}
               </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                aria-label={copy.removeEntry(rowName)}
-                leftIcon={<Trash2 size={16} aria-hidden="true" />}
-                onClick={() => removeRow(index)}
-              >
-                {copy.remove}
-              </Button>
+              {!slot && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  aria-label={copy.removeEntry(rowName)}
+                  leftIcon={<Trash2 size={16} aria-hidden="true" />}
+                  onClick={() => removeRow(index)}
+                >
+                  {copy.remove}
+                </Button>
+              )}
             </div>
             {rowError && (
               <p
@@ -467,7 +513,7 @@ export function ContactMethodEditor({
       <span role="status" className="sr-only">
         {announcement}
       </span>
-    </section>
+    </ContactEditorSection>
   );
 }
 

@@ -21,6 +21,7 @@ import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 import {
   ContactDraftEditor,
   ContactDestinationField,
+  isRegistrationTemplateValid,
   draftName,
 } from './ContactDraftEditor';
 import {
@@ -44,12 +45,19 @@ import {
 } from './contactImportLabels';
 import { formatScanDetails } from './scanDetails';
 import { contactDetailFields } from './contactMethodLabels';
+import {
+  projectRegistrationDraft,
+  type ContactIdentifierRequest,
+  type ContactRegistrationTemplate,
+} from './contactRegistrationTemplate';
 import { useBrowserContactCapture } from './useBrowserContactCapture';
 
 export interface NewContact {
   name: string;
   kind: 'person' | 'organization';
   draft: ContactDraft;
+  /** Allocate these identifiers at the destination when creating the contact. */
+  identifierRequests?: readonly ContactIdentifierRequest[];
   /** Included only when the user elected to copy the full scan into Notes. */
   scanNotes?: string;
   destination?: string;
@@ -95,6 +103,8 @@ export interface ContactImportDialogProps extends ContactIdentifierPickerOptions
   labels?: Partial<ContactImportLabels>;
   title?: string;
   initialName?: string;
+  /** Field defaults, disclosures and identifier assignment for a new registration. */
+  registrationTemplate?: ContactRegistrationTemplate;
   /** Omit to discover camera and recognition support in the browser. */
   adapter?: ContactCaptureAdapter;
   /** URL of the host’s local OCR assets for browser business-card recognition. */
@@ -176,6 +186,7 @@ function problemFor(reason: unknown, capture: boolean): Problem {
 export function ContactImportDialog(props: ContactImportDialogProps) {
   const scope = JSON.stringify([
     props.initialName,
+    props.registrationTemplate,
     props.destinations?.map(({ id, kinds }) => [id, kinds]),
   ]);
   // The dialog portals into the owning document after hydration.
@@ -190,6 +201,7 @@ function ContactImportSession({
   labels,
   title,
   initialName = '',
+  registrationTemplate,
   adapter: hostAdapter,
   ocrAssetRoot,
   candidates = noCandidates,
@@ -203,6 +215,10 @@ function ContactImportSession({
 }: ContactImportDialogProps) {
   useKeyboardInset();
   const copy = { ...contactImportLabels(locale), ...labels };
+  const templateValid = React.useMemo(
+    () => isRegistrationTemplateValid(registrationTemplate),
+    [registrationTemplate]
+  );
   const [cameraActions, setCameraActions] =
     React.useState<HTMLDivElement | null>(null);
   const browser = useBrowserContactCapture({
@@ -507,7 +523,10 @@ function ContactImportSession({
         const { displayText } = formatScanDetails(mode, result);
         let draft: ContactDraft = {};
         try {
-          draft = parseScannedContact(mode, result);
+          draft = projectRegistrationDraft(
+            parseScannedContact(mode, result),
+            registrationTemplate
+          );
         } catch {
           /* Unsupported content remains available as inert text for review. */
         }
@@ -738,10 +757,16 @@ function ContactImportSession({
               ) : null}
             </>
           )}
-          {screen.stage === 'edit' && (
+          {screen.stage === 'edit' && !templateValid && (
+            <p role="alert" className="contact-import__entry-error">
+              {copy.invalidRegistrationTemplate}
+            </p>
+          )}
+          {screen.stage === 'edit' && templateValid && (
             <ContactDraftEditor
               formId={formId}
               initial={screen.draft}
+              registrationTemplate={registrationTemplate}
               notes={contactNotes === true ? screen.notes : undefined}
               onNotesChange={(value) => setScreen({ ...screen, notes: value })}
               copy={copy}
@@ -899,7 +924,9 @@ function ContactImportSession({
               <Button
                 form={formId}
                 type="submit"
-                disabled={!!busy || destinations?.length === 0}
+                disabled={
+                  !!busy || !templateValid || destinations?.length === 0
+                }
               >
                 {creatingFor !== undefined
                   ? copy.addNumberingSystem

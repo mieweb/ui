@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Input, inputVariants } from '../Input';
 import { TextAreaPlain } from '../TextAreaPlain';
 import {
+  MAX_CONTACT_ENTRIES,
   findContactIdentifierOption,
   normalizeContactIdentifierOption,
   type ContactDraft,
@@ -19,9 +20,18 @@ import { MAX_SCAN_DETAILS_BYTES } from './scanDetails';
 import { preferredContactMethodValue } from './contactDraft';
 import { getContactMethods, normalizeContactDraft } from './contactImport';
 import {
+  initializeContactDraft,
+  projectRegistrationDraft,
+  requiredRegistrationEntry,
+  requestedIdentifierSystems,
+  type ContactRegistrationTemplate,
+  type ContactRegistrationSectionName,
+} from './contactRegistrationTemplate';
+import { formatContactMethodLabel } from './contactMethodLabels';
+import {
   ContactMethodEditor,
   contactEditorChannels,
-  focusContactEntry,
+  entryValueId,
   validateContactEntries,
   type ContactEntryError,
 } from './ContactMethodEditor';
@@ -43,6 +53,34 @@ const nameAutocomplete = {
   nameSuffix: 'honorific-suffix',
 } as const;
 const bothKinds = ['person', 'organization'] as const;
+
+/** Check collection policies before opening the editor so an invalid template cannot lose requested rows. */
+export function isRegistrationTemplateValid(
+  template?: ContactRegistrationTemplate
+) {
+  if (!template) return true;
+  for (const field of [...contactEditorChannels, 'identifiers'] as const) {
+    const section = template[field];
+    if (section?.display === 'hidden' || section?.rows === undefined) continue;
+    if (
+      !Array.isArray(section.rows) ||
+      section.rows.length > MAX_CONTACT_ENTRIES
+    )
+      return false;
+    if (section.rows.some((row) => !row || typeof row !== 'object'))
+      return false;
+  }
+  const ids = template.identifiers;
+  return (
+    ids?.display === 'hidden' ||
+    !ids?.rows ||
+    ids.rows.every(
+      (row) =>
+        (row.assignment === 'manual' || row.assignment === 'server') &&
+        !!normalizeContactIdentifierOption(row.option)
+    )
+  );
+}
 
 export function draftName(draft: ContactDraft) {
   return nameParts
@@ -90,6 +128,7 @@ interface EditorProps {
   destination?: string;
   onDestinationChange: (id: string) => void;
   identifierOptions?: readonly ContactIdentifierOption[];
+  registrationTemplate?: ContactRegistrationTemplate;
   creatingFor?: number;
   onStartOption?: (index: number) => void;
   onSubmitOption: (
@@ -110,35 +149,40 @@ export function ContactDraftEditor({
   destination,
   onDestinationChange,
   identifierOptions,
+  registrationTemplate,
   creatingFor,
   onStartOption,
   onSubmitOption,
   disabled,
   onSave,
 }: EditorProps) {
-  const [draft, setDraft] = useState<ContactDraft>(() => {
-    if (getContactMethods(initial, 'phones').length) return initial;
-    return {
-      ...initial,
-      methods: { ...initial.methods, phones: [{ types: ['cell'], value: '' }] },
-    };
-  });
+  const [draft, setDraft] = useState<ContactDraft>(() =>
+    initializeContactDraft(initial, registrationTemplate)
+  );
+  const [expanded, setExpanded] = useState<
+    Partial<Record<ContactRegistrationSectionName, boolean>>
+  >({});
+  const [missingSlot, setMissingSlot] = useState<{
+    field: ContactRegistrationSectionName;
+    message: string;
+  }>();
   const [entryError, setEntryError] = useState<ContactEntryError>();
   const [identifierError, setIdentifierError] =
     useState<ReturnType<typeof validateIdentifiers>>();
   const [createdOptions, setCreatedOptions] = useState<
     ContactIdentifierOption[]
   >([]);
+  const identifierRows = registrationTemplate?.identifiers?.rows;
   const suppliedOptions = useMemo(
     () =>
-      (identifierOptions ?? [])
+      (identifierRows?.map((row) => row.option) ?? identifierOptions ?? [])
         .map(normalizeContactIdentifierOption)
         .filter((option) => option !== undefined),
-    [identifierOptions]
+    [identifierOptions, identifierRows]
   );
   const options = [
     ...suppliedOptions,
-    ...(onStartOption
+    ...(onStartOption && !identifierRows
       ? createdOptions.filter(
           (option) => !findContactIdentifierOption(suppliedOptions, option)
         )
@@ -150,7 +194,7 @@ export function ContactDraftEditor({
       document.getElementById(returnFocus.current)?.focus();
       returnFocus.current = undefined;
     }
-  }, [creatingFor, disabled]);
+  });
   const allowedKinds = destinations
     ? (destinations.find((item) => item.id === destination)?.kinds ?? [])
     : bothKinds;
@@ -174,8 +218,26 @@ export function ContactDraftEditor({
       draft.namePrefix || draft.middleName || draft.lastName || draft.nameSuffix
     );
 
+  function disclosure(field: ContactRegistrationSectionName) {
+    const section = registrationTemplate?.[field];
+    if (!section) return undefined;
+    const open = expanded[field] ?? section.display !== 'collapsed';
+    return {
+      expanded: open,
+      onToggle: () =>
+        setExpanded((current) => ({ ...current, [field]: !open })),
+    };
+  }
+  function focusProblem(
+    field: ContactRegistrationSectionName,
+    elementId: string
+  ) {
+    returnFocus.current = elementId;
+    setExpanded((current) => ({ ...current, [field]: true }));
+  }
   function update(fields: Partial<ContactDraft>) {
     setInvalid(undefined);
+    setMissingSlot(undefined);
     setEntryError(undefined);
     setIdentifierError(undefined);
     setDraft((current) => ({ ...current, ...fields }));
@@ -197,20 +259,51 @@ export function ContactDraftEditor({
       setInvalid('destinationUnavailable');
       return;
     }
-    const identifier = validateIdentifiers(draft.identifiers ?? []);
-    if (identifier) {
-      setIdentifierError(identifier);
-      document
-        .getElementById(
-          identifierInputId(formId, identifier.index, identifier.part)
-        )
-        ?.focus();
+    const projected = projectRegistrationDraft(draft, registrationTemplate);
+    const missing = requiredRegistrationEntry(projected, registrationTemplate);
+    if (missing) {
+      const { field, index, row } = missing;
+      if (index === undefined) {
+        const label =
+          'option' in row
+            ? row.option.label
+            : formatContactMethodLabel(row, copy);
+        const fieldName = [copy[field], label].filter(Boolean).join(' · ');
+        setMissingSlot({ field, message: copy.requiredSlot(fieldName) });
+        focusProblem(field, formId + '-section-' + field);
+      } else if (field === 'identifiers') {
+        setIdentifierError({ index, part: 'value' });
+        focusProblem(field, identifierInputId(formId, index, 'value'));
+      } else {
+        setEntryError({
+          field,
+          index,
+          part: 'value',
+          message: field === 'addresses' ? 'requiredAddress' : 'requiredValue',
+        });
+        focusProblem(field, entryValueId(formId, field, index));
+      }
       return;
     }
-    const entry = validateContactEntries(draft);
+    const identifier = validateIdentifiers(
+      projected.identifiers ?? [],
+      registrationTemplate
+    );
+    if (identifier) {
+      setIdentifierError(identifier);
+      focusProblem(
+        'identifiers',
+        identifierInputId(formId, identifier.index, identifier.part)
+      );
+      return;
+    }
+    const entry = validateContactEntries(projected);
     if (entry) {
       setEntryError(entry);
-      focusContactEntry(formId, entry);
+      focusProblem(
+        entry.field,
+        entryValueId(formId, entry.field, entry.index, entry.part)
+      );
       return;
     }
     if (
@@ -220,7 +313,7 @@ export function ContactDraftEditor({
       setInvalid('notesTooLong');
       return;
     }
-    const clean = normalizeContactDraft(draft);
+    const clean = normalizeContactDraft(projected);
     if (kind === 'organization' && !clean.company && name.trim())
       clean.company = name.trim();
     const label =
@@ -232,15 +325,17 @@ export function ContactDraftEditor({
       setInvalid('name');
       return;
     }
+    const requests = requestedIdentifierSystems(registrationTemplate);
     onSave({
       kind,
       name: label,
       draft: clean,
+      ...(requests.length ? { identifierRequests: requests } : {}),
       ...(destination ? { destination } : {}),
       ...(notes ? { scanNotes: notes } : {}),
     });
   }
-  if (creatingFor !== undefined && onStartOption) {
+  if (creatingFor !== undefined && onStartOption && !identifierRows) {
     return (
       <NewIdentifierOptionForm
         formId={formId}
@@ -352,33 +447,55 @@ export function ContactDraftEditor({
             </div>
           </details>
         )}
-        <ContactIdentifierEditor
-          rows={draft.identifiers ?? []}
-          formId={formId}
-          options={options}
-          copy={copy}
-          error={identifierError}
-          onChange={(identifiers) => update({ identifiers })}
-          onCreate={
-            onStartOption &&
-            ((index) => {
-              returnFocus.current = identifierInputId(formId, index, 'system');
-              onStartOption(index);
-            })
-          }
-        />
-        {contactEditorChannels.map((field) => (
-          <ContactMethodEditor
-            key={field}
-            field={field}
-            formId={formId}
-            organization={kind === 'organization'}
+        {registrationTemplate?.identifiers?.display !== 'hidden' && (
+          <ContactIdentifierEditor
             draft={draft}
+            template={registrationTemplate}
+            formId={formId}
+            options={options}
+            disclosure={disclosure('identifiers')}
+            sectionProblem={
+              missingSlot?.field === 'identifiers'
+                ? missingSlot.message
+                : undefined
+            }
             copy={copy}
-            error={entryError}
-            onChange={update}
+            error={identifierError}
+            onChange={(identifiers) => update({ identifiers })}
+            onCreate={
+              onStartOption &&
+              ((index) => {
+                returnFocus.current = identifierInputId(
+                  formId,
+                  index,
+                  'system'
+                );
+                onStartOption(index);
+              })
+            }
           />
-        ))}
+        )}
+        {contactEditorChannels
+          .filter(
+            (field) => registrationTemplate?.[field]?.display !== 'hidden'
+          )
+          .map((field) => (
+            <ContactMethodEditor
+              key={field}
+              field={field}
+              formId={formId}
+              organization={kind === 'organization'}
+              draft={draft}
+              copy={copy}
+              error={entryError}
+              template={registrationTemplate}
+              disclosure={disclosure(field)}
+              sectionProblem={
+                missingSlot?.field === field ? missingSlot.message : undefined
+              }
+              onChange={update}
+            />
+          ))}
         <details
           className="contact-import__employment"
           open={

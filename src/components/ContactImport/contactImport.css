@@ -300,6 +300,33 @@
   color: var(--mieweb-foreground);
 }
 
+.contact-import__section-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  text-align: start;
+  cursor: pointer;
+}
+
+.contact-import__section-toggle[aria-expanded='true'] > svg:last-child {
+  transform: rotate(180deg);
+}
+
+.contact-import__section-toggle:focus-visible {
+  outline: 2px solid var(--mieweb-ring);
+  outline-offset: 2px;
+}
+
+.contact-import__assigned-identifier {
+  display: grid;
+  gap: 0.125rem;
+  padding-block: 0.5rem;
+}
+
+.contact-import__assigned-identifier small {
+  color: var(--mieweb-muted-foreground);
+}
+
 .contact-import__entry {
   margin: 0 0 0.5rem;
   min-inline-size: 0;

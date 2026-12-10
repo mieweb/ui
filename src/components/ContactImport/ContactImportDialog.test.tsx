@@ -1269,3 +1269,224 @@ it('withdraws the creation capability while its request is pending', async () =>
     screen.getByRole('textbox', { name: 'Identifier value 1' })
   ).toHaveValue('004271');
 });
+
+it('uses registration defaults after scan review and omits hidden structured email from matching and save', async () => {
+  const host = props({
+    registrationTemplate: {
+      phones: { rows: [{ types: ['work'], value: '+1 317 555 0178' }] },
+      emails: { display: 'hidden' },
+    },
+    candidates: [
+      {
+        source: 'local',
+        ref: 'same-email',
+        state: 'visible',
+        label: 'Email Match',
+        emails: ['alex@example.com'],
+      },
+    ],
+  });
+  render(<ContactImportDialog {...host} />);
+  await scan();
+  expect(screen.queryByText('Email Match')).not.toBeInTheDocument();
+  expect(
+    screen.queryByText('alex@example.com', { exact: true })
+  ).not.toBeInTheDocument();
+  tap('Continue to editor');
+  expect(
+    screen.queryByRole('region', { name: 'Email addresses' })
+  ).not.toBeInTheDocument();
+  expect(screen.getByRole('textbox', { name: 'Phone number 1' })).toHaveValue(
+    '+1 317 555 0178'
+  );
+  tap('Save contact');
+  await waitFor(() => expect(host.onSave).toHaveBeenCalledOnce());
+  const saved = vi.mocked(host.onSave).mock.calls[0][0];
+  expect(saved.draft.methods?.phones).toEqual([
+    { types: ['work'], value: '+1 317 555 0178' },
+  ]);
+  expect(saved.draft).not.toHaveProperty('emails');
+  expect(saved.draft.methods).not.toHaveProperty('emails');
+});
+
+it('opens a collapsed required slot on submit and preserves both email types', async () => {
+  const host = props({
+    registrationTemplate: {
+      emails: {
+        display: 'collapsed',
+        rows: [{ types: ['work'], required: true }, { types: ['home'] }],
+      },
+    },
+  });
+  render(<ContactImportDialog {...host} />);
+  tap('Enter manually');
+  fill('Name', 'Avery');
+  const disclosure = screen.getByRole('button', { name: 'Email addresses' });
+  expect(disclosure).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByRole('textbox', { name: 'Email address 1' })).toBeNull();
+  tap('Save contact');
+  expect(disclosure).toHaveAttribute('aria-expanded', 'true');
+  const required = screen.getByRole('textbox', { name: 'Email address 1' });
+  expect(required).toBeRequired();
+  expect(required).toHaveFocus();
+  expect(required).toHaveAccessibleDescription(/Work.*required field/i);
+  expect(host.onSave).not.toHaveBeenCalled();
+  fill('Email address 1', 'avery@work.example');
+  fill('Email address 2', 'avery@home.example');
+  tap('Email addresses');
+  tap('Save contact');
+  await waitFor(() => expect(host.onClose).toHaveBeenCalledWith('saved'));
+  expect(vi.mocked(host.onSave).mock.calls[0][0].draft.methods?.emails).toEqual(
+    [
+      { types: ['work'], value: 'avery@work.example' },
+      { types: ['home'], value: 'avery@home.example' },
+    ]
+  );
+});
+
+it('requests a server-issued number without a value and can leave a preselected manual identifier blank', async () => {
+  const host = props({
+    registrationTemplate: {
+      identifiers: {
+        rows: [
+          { option: mrn, assignment: 'server' },
+          { option: outsideMrn, assignment: 'manual' },
+        ],
+      },
+    },
+    identifierOptions: [mrn, outsideMrn],
+    onCreateIdentifierOption: vi.fn(),
+  });
+  render(<ContactImportDialog {...host} />);
+  tap('Enter manually');
+  fill('Name', 'Avery');
+  expect(
+    screen.getByText('Assigned by the server when you save')
+  ).toBeVisible();
+  expect(screen.getByText(mrn.label)).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Add identifier' })).toBeNull();
+  expect(
+    screen.queryByRole('combobox', { name: /Numbering system/ })
+  ).toBeNull();
+  const manual = screen.getByRole('textbox', { name: 'Identifier value 1' });
+  expect(manual).toHaveAccessibleDescription(outsideMrn.label);
+  expect(manual).not.toBeRequired();
+  tap('Save contact');
+  await waitFor(() => expect(host.onClose).toHaveBeenCalledWith('saved'));
+  expect(vi.mocked(host.onSave).mock.calls[0][0]).toMatchObject({
+    identifierRequests: [
+      { system: mrn.system, assigner: mrn.assigner, type: mrn.type },
+    ],
+    draft: { firstName: 'Avery' },
+  });
+  expect(
+    vi.mocked(host.onSave).mock.calls[0][0].draft.identifiers
+  ).toBeUndefined();
+  expect(
+    vi.mocked(host.onSave).mock.calls[0][0].identifierRequests?.[0]
+  ).not.toHaveProperty('value');
+});
+
+it('accepts a required postal address with only a postal code', async () => {
+  const host = props({
+    registrationTemplate: {
+      addresses: {
+        display: 'collapsed',
+        rows: [{ types: ['home'], required: true }],
+      },
+    },
+  });
+  render(<ContactImportDialog {...host} />);
+  tap('Enter manually');
+  fill('Name', 'Avery');
+  tap('Save contact');
+  const street = screen.getByRole('textbox', { name: 'Street' });
+  expect(street).toHaveFocus();
+  expect(street).not.toBeRequired();
+  expect(street).toHaveAccessibleDescription(
+    'Enter at least one address detail.'
+  );
+  fill('Postal code', '46802');
+  tap('Save contact');
+  await waitFor(() => expect(host.onClose).toHaveBeenCalledWith('saved'));
+  expect(vi.mocked(host.onSave).mock.calls[0][0].draft.addresses).toEqual([
+    { types: ['home'], postalCode: '46802' },
+  ]);
+});
+
+const invalidRegistrationTemplates: [
+  string,
+  NonNullable<ContactImportDialogProps['registrationTemplate']>,
+][] = [
+  [
+    'nine required phone slots',
+    { phones: { rows: Array.from({ length: 9 }, () => ({ required: true })) } },
+  ],
+  [
+    'nine server assignments',
+    {
+      identifiers: {
+        rows: Array.from({ length: 9 }, (_, i) => ({
+          assignment: 'server',
+          option: { ...mrn, system: mrn.system + '/' + i },
+        })),
+      },
+    },
+  ],
+  ...(['manual', 'server'] as const).map(
+    (
+      assignment
+    ): [
+      string,
+      NonNullable<ContactImportDialogProps['registrationTemplate']>,
+    ] => [
+      'an invalid ' + assignment + ' numbering system',
+      {
+        identifiers: {
+          rows: [{ assignment, option: { ...mrn, system: 'not a namespace' } }],
+        },
+      },
+    ]
+  ),
+];
+
+it.each(invalidRegistrationTemplates)(
+  'blocks incomplete registration for %s',
+  (_label, template) => {
+    const host = props({ registrationTemplate: template });
+    render(<ContactImportDialog {...host} />);
+    tap('Enter manually');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Ask your administrator to check the contact template'
+    );
+    expect(screen.getByRole('button', { name: 'Save contact' })).toBeDisabled();
+    expect(screen.queryByRole('form')).not.toBeInTheDocument();
+    expect(host.onSave).not.toHaveBeenCalled();
+    tap('Cancel');
+    expect(host.onClose).toHaveBeenCalledWith('cancel');
+  }
+);
+
+it('can save when excluded sections have unused, invalid rules', async () => {
+  const host = props({
+    registrationTemplate: {
+      phones: {
+        display: 'hidden',
+        rows: Array.from({ length: 9 }, () => ({ required: true })),
+      },
+      identifiers: {
+        display: 'hidden',
+        rows: [{ assignment: 'server', option: { ...mrn, label: '' } }],
+      },
+    },
+  });
+  render(<ContactImportDialog {...host} />);
+  tap('Enter manually');
+  fill('Name', 'Avery');
+  tap('Save contact');
+  await waitFor(() => expect(host.onClose).toHaveBeenCalledWith('saved'));
+  expect(host.onSave).toHaveBeenCalledWith(
+    { name: 'Avery', kind: 'person', draft: { firstName: 'Avery' } },
+    expect.any(AbortSignal)
+  );
+});
