@@ -6,6 +6,8 @@ import {
   Clock,
   Hash,
   MoreHorizontal,
+  Plus,
+  Search,
   Users,
 } from 'lucide-react';
 import { Button } from '../Button';
@@ -71,12 +73,19 @@ const TEAM_OPTIONS = [
 ];
 
 export function ListControls({
+  query,
+  onQueryChange,
+  onNewConversation,
   teamId,
   onTeamChange,
   groupBy,
   onGroupByChange,
   noMatches,
 }: {
+  query: string;
+  onQueryChange: (query: string) => void;
+  /** Left out where there is no team to add a conversation to. */
+  onNewConversation?: () => void;
   teamId: string;
   onTeamChange: (teamId: string) => void;
   groupBy: GroupBy;
@@ -85,10 +94,41 @@ export function ListControls({
   noMatches: boolean;
 }) {
   return (
-    <div className="flex flex-col gap-2 px-3 pb-2">
+    <div className="flex flex-col gap-3 px-3 pb-2">
+      <div className="flex items-center gap-2">
+        <div className="relative min-w-0 flex-1">
+          <Search
+            aria-hidden="true"
+            className="text-muted-foreground pointer-events-none absolute start-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2"
+          />
+          <Input
+            label="Search posts"
+            hideLabel
+            size="sm"
+            type="search"
+            value={query}
+            onChange={(e) => onQueryChange(e.target.value)}
+            placeholder="Search posts, people, tickets, dates…"
+            className="ps-9"
+          />
+        </div>
+        {onNewConversation && (
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label="New conversation"
+            title="New conversation"
+            onClick={onNewConversation}
+            className="shrink-0"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+          </Button>
+        )}
+      </div>
       <div className="grid grid-cols-2 gap-2">
         <Select
           label="Team"
+          labelVariant="floating"
           size="sm"
           value={teamId}
           onValueChange={onTeamChange}
@@ -96,6 +136,7 @@ export function ListControls({
         />
         <Select
           label="Group by"
+          labelVariant="floating"
           size="sm"
           value={groupBy}
           onValueChange={(next) => onGroupByChange(next as GroupBy)}

@@ -94,10 +94,13 @@ const meta: Meta<TeamUpdatesInboxProps> = {
           'the result. Nothing here is new library API; every control sits in an',
           'existing slot:',
           '',
-          '- `search`: the list’s search box; the host filters `listConversations`',
-          '  so the open conversation stays open while searching',
-          '- `listHeader`: the Team and Group by `Select`s (options carry a `description`)',
-          '- `onNewConversation`: the “+” in the list header, opening a host dialog',
+          '- `listHeader` (with `listTitle={null}`): the search box with the “+” new',
+          '  conversation button beside it, then the Team and Group by `Select`s (options',
+          '  carry a `description`). The library’s own `search` and `onNewConversation`',
+          '  put the box and the “+” in separate rows; a host that wants them side by',
+          '  side places both here',
+          '- `listConversations`: the filtered list, so the open conversation stays open',
+          '  while searching',
           '- `headerActions`: the notification bell and the conversation menu (rename)',
           '- `listFooter`: “Load older updates” (loading, failed with Retry, all caught up)',
           '- `composerProps`: `leadingSlot` (where the post goes, Ticket, Scheduled),',
@@ -328,25 +331,21 @@ function TeamUpdatesInbox({
         resizableSidebar
         defaultSidebarWidth={340}
         defaultMobileView="chat"
-        listTitle="Huddle"
-        search={{
-          value: query,
-          onChange: setQuery,
-          label: 'Search posts',
-          placeholder: 'Search posts, people, tickets, dates…',
-        }}
+        listTitle={null}
         listHeader={
           <ListControls
+            query={query}
+            onQueryChange={setQuery}
+            // A new conversation belongs to a team, so Personal has none.
+            onNewConversation={
+              teamId === PERSONAL_VIEW ? undefined : () => setNewOpen(true)
+            }
             teamId={teamId}
             onTeamChange={setTeamId}
             groupBy={groupBy}
             onGroupByChange={setGroupBy}
             noMatches={query.trim() !== '' && listConversations.length === 0}
           />
-        }
-        // A new conversation belongs to a team, so Personal has none.
-        onNewConversation={
-          teamId === PERSONAL_VIEW ? undefined : () => setNewOpen(true)
         }
         listFooter={<LoadOlderFooter state={olderState} onLoad={loadOlder} />}
         headerActions={
