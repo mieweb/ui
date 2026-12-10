@@ -26,7 +26,7 @@ function SplitViewExample() {
   );
 
   return (
-    <div className="h-[600px] w-[800px] overflow-hidden rounded-lg border">
+    <div className="h-[600px] w-full max-w-[800px] overflow-hidden rounded-lg border">
       <MessagingSplitView
         hasSelectedConversation={!!selected}
         conversationList={
@@ -331,8 +331,14 @@ const { messages, sendMessage, retryMessage, loadMore } = useMessages({
   },
   tags: ['autodocs', 'scope:general-purpose', 'maturity:stable'],
   decorators: [
-    (Story) => (
-      <div className="w-[400px] bg-white p-4 dark:bg-neutral-900">
+    (Story, context) => (
+      <div
+        className={
+          context.parameters.responsiveSplitView
+            ? 'w-full bg-white p-4 dark:bg-neutral-900'
+            : 'w-[400px] bg-white p-4 dark:bg-neutral-900'
+        }
+      >
         <Story />
       </div>
     ),
@@ -699,6 +705,14 @@ export const ThreadWithTyping: StoryObj<typeof MessageThread> = {
 export const SplitViewStory: StoryObj<typeof MessagingSplitView> = {
   name: 'MessagingSplitView',
   parameters: {
+    responsiveSplitView: true,
+    layout: 'padded',
+    docs: {
+      description: {
+        story:
+          'Uses the available width up to 800px. Below the mobile breakpoint, selecting a conversation shows its full-width thread and Back returns to the full-width conversation list. Desktop shows both panes; listWidth controls only the desktop list.',
+      },
+    },
     // Split view renders async message list; timing-dependent violations in CI
     a11y: { test: 'off' },
   },

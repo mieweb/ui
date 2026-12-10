@@ -488,6 +488,80 @@ describe('ChatComposer', () => {
       expect(addCell().className).toContain('md:row-start-1');
     });
 
+    it('expands on input focus and collapses on dismissal without clearing the draft', () => {
+      renderWithTheme(<ChatComposer onSend={vi.fn()} allowAttachments />);
+      expect(addCell()).toHaveClass('row-start-1');
+      act(() => getInput().focus());
+      expect(addCell()).toHaveClass('row-start-2');
+      fireEvent.change(getInput(), { target: { value: 'Keep this draft' } });
+      act(() => getInput().blur());
+      expect(addCell()).toHaveClass('row-start-1');
+      expect(getInput()).toHaveValue('Keep this draft');
+    });
+
+    it('keeps the expanded layout while focus moves into composer controls', () => {
+      renderWithTheme(<ChatComposer onSend={vi.fn()} allowAttachments />);
+      act(() => getInput().focus());
+      act(() =>
+        screen.getByRole('button', { name: /add to message/i }).focus()
+      );
+      expect(addCell()).toHaveClass('row-start-2');
+      act(() => screen.getByRole('button', { name: /add to message/i }).blur());
+      expect(addCell()).toHaveClass('row-start-1');
+    });
+
+    it('preserves expansion through the owned model popup but not another composer popup', () => {
+      renderWithTheme(
+        <ChatComposer
+          onSend={vi.fn()}
+          allowAttachments
+          showModelSelector
+          modelSelectorProps={{
+            models: [{ provider: 'openai', model: 'gpt-5', label: 'GPT-5' }],
+            value: { provider: 'openai', model: 'gpt-5' },
+            onChange: vi.fn(),
+          }}
+        />
+      );
+      act(() => getInput().focus());
+      fireEvent.click(screen.getByRole('button', { name: 'GPT-5' }));
+      const list = screen.getByRole('listbox', { name: 'Model' });
+      act(() => list.focus());
+      expect(addCell()).toHaveClass('row-start-2');
+      act(() => screen.getByRole('button', { name: 'Any' }).focus());
+      expect(addCell()).toHaveClass('row-start-2');
+
+      const foreignMenu = document.createElement('div');
+      foreignMenu.dataset.slot = 'composer-model-selector-menu';
+      const foreignOption = document.createElement('button');
+      foreignMenu.append(foreignOption);
+      document.body.append(foreignMenu);
+      try {
+        act(() => foreignOption.focus());
+        expect(addCell()).toHaveClass('row-start-1');
+      } finally {
+        foreignMenu.remove();
+      }
+    });
+
+    it('keeps expansion through an owned capture menu and its restored trigger', async () => {
+      renderWithTheme(<ChatComposer onSend={vi.fn()} allowAttachments />);
+      act(() => getInput().focus());
+      const trigger = screen.getByRole('button', { name: /add to message/i });
+      act(() => trigger.focus());
+      fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+      const item = await screen.findByRole('menuitem', {
+        name: 'Attach files',
+      });
+      act(() => item.focus());
+      expect(addCell()).toHaveClass('row-start-2');
+      fireEvent.keyDown(item, { key: 'Escape' });
+      expect(trigger).toHaveFocus();
+      expect(addCell()).toHaveClass('row-start-2');
+      act(() => trigger.blur());
+      expect(addCell()).toHaveClass('row-start-1');
+    });
+
     it('keeps the controls under the input when stacked', () => {
       renderWithTheme(
         <ChatComposer onSend={vi.fn()} allowAttachments layout="stacked" />

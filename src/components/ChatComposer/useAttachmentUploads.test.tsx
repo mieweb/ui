@@ -25,6 +25,50 @@ function fakeUpload() {
 const clip = () => new File(['x'], 'clip.mp4', { type: 'video/mp4' });
 
 describe('useAttachmentUploads', () => {
+  it('replaces in place, aborts the original and discards a late upload result', async () => {
+    const revoke = vi.spyOn(URL, 'revokeObjectURL');
+    const { upload, calls } = fakeUpload();
+    const discard = vi.fn();
+    const { result } = renderHook(() =>
+      useAttachmentUploads({ upload, discard })
+    );
+    const first = clip();
+    const last = clip();
+    act(() => void result.current.add([first, last]));
+    const original = result.current.items[0];
+    const edited = new File(['edited'], 'image.png', { type: 'image/png' });
+    act(() => result.current.replace(original.id, edited));
+    expect(result.current.items.map((item) => item.file)).toEqual([
+      edited,
+      last,
+    ]);
+    expect(calls[0].ctx.signal.aborted).toBe(true);
+    expect(calls[2].file).toBe(edited);
+    expect(revoke).toHaveBeenCalledWith(original.previewUrl);
+    revoke.mockRestore();
+    await act(async () => calls[0].resolve({ id: 'old' }));
+    expect(discard).toHaveBeenCalledWith({ id: 'old' }, first);
+    await act(async () => calls[2].resolve({ id: 'edited' }));
+    expect(result.current.items[0].result).toEqual({ id: 'edited' });
+  });
+
+  it('discards a completed original upload when replacing it', async () => {
+    const { upload, calls } = fakeUpload();
+    const discard = vi.fn();
+    const { result } = renderHook(() =>
+      useAttachmentUploads({ upload, discard })
+    );
+    const file = clip();
+    act(() => void result.current.add([file]));
+    await act(async () => calls[0].resolve({ id: 'original' }));
+    await act(async () =>
+      result.current.replace(result.current.items[0].id, clip())
+    );
+    expect(discard).toHaveBeenCalledWith({ id: 'original' }, file);
+    expect(result.current.items).toHaveLength(1);
+    expect(result.current.items[0].state).toBe('uploading');
+  });
+
   it('starts uploading as soon as a file is added', () => {
     const { upload } = fakeUpload();
     const { result } = renderHook(() => useAttachmentUploads({ upload }));
