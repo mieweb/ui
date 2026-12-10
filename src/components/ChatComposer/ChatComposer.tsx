@@ -49,9 +49,13 @@ import {
   type MentionSearchHandler,
   type MentionSelectHandler,
 } from '../Messaging/useMentionAutocomplete';
-import type { AttachmentState, NewMessage } from '../Messaging/types';
+import type {
+  AttachmentState,
+  MessageMention,
+  NewMessage,
+} from '../Messaging/types';
 import {
-  referencesIn,
+  readMentionContent,
   type ReferenceTrigger,
 } from '../ReferenceChip/references';
 import type { RichEditorHandle } from '../RichEditor/RichEditor';
@@ -176,7 +180,7 @@ export interface ChatComposerHandle {
    * Put back mentions picked through `onMentionSearch` (a failed send's
    * `NewMessage.mentions`), so sending the restored text reports them again.
    */
-  restoreMentions: (mentions: MentionOption[]) => void;
+  restoreMentions: (mentions: MessageMention[]) => void;
   /**
    * Take off the staged attachments (aborting and discarding uploads, as a
    * user removal would) and forget the mentions picked through
@@ -356,9 +360,8 @@ export interface ChatComposerProps {
    * Look up candidates for each `@query` instead of filtering
    * `mentionOptions`, e.g. a server search that also finds people outside
    * the conversation. Only the latest query's result is shown, and the query
-   * may hold an email address (`@someone@example.com`). The sent
-   * `NewMessage` then lists the picked options still in the text as
-   * `mentions`, since the host has no full list to detect them from.
+   * may hold an email address (`@someone@example.com`). The sent message
+   * includes directory picks still in the text alongside its linked mentions.
    */
   onMentionSearch?: MentionSearchHandler;
   /**
@@ -479,11 +482,11 @@ export interface ChatComposerProps {
    */
   editor?: 'plain' | 'rich';
   /**
-   * Inline references — e.g. `@` people, `#` tickets. Typing a trigger's
-   * character searches it; a pick is a chip in the `'rich'` editor and a
-   * Markdown link (`[label](href)`) in the textarea. A trigger on `@` lists
-   * after `mentionOptions`. Sent messages carry `references`, read from the
-   * text.
+   * Search records to mention, e.g. `@` people or `#` tickets. A pick is a
+   * Markdown link in the textarea and a chip in the rich editor. For `@`,
+   * a record and a participant with the same ID share one linked suggestion.
+   * Sent messages include these records in `mentions` and its linked subset
+   * in `references`.
    */
   triggers?: ReferenceTrigger[];
 
@@ -924,21 +927,6 @@ export const ChatComposer = React.forwardRef<
   // Options picked through `onMentionSearch`, by id: the host has no full
   // list to detect mentions from, so the send reports the ones still typed.
   const pickedMentionsRef = React.useRef(new Map<string, MentionOption>());
-  const handleMentionSelect = React.useCallback<MentionSelectHandler>(
-    (option) => {
-      const remember = (confirmed: boolean | void) => {
-        if (confirmed !== false && onMentionSearch) {
-          pickedMentionsRef.current.set(option.id, option);
-        }
-        return confirmed;
-      };
-      const decision = onMentionSelect?.(option);
-      return decision instanceof Promise
-        ? decision.then(remember)
-        : remember(decision);
-    },
-    [onMentionSearch, onMentionSelect]
-  );
 
   // @mention autocomplete (opt-in via `mentionOptions` or `onMentionSearch`)
   // — shared with MessageComposer so both composers behave identically.
@@ -947,8 +935,10 @@ export const ChatComposer = React.forwardRef<
     // must not write into a draft the host has locked.
     options: disabled ? undefined : mentionOptions,
     search: disabled ? undefined : onMentionSearch,
-    onSelect:
-      onMentionSearch || onMentionSelect ? handleMentionSelect : undefined,
+    onSelect: onMentionSelect,
+    onPlainInsert: onMentionSearch
+      ? (option) => pickedMentionsRef.current.set(option.id, option)
+      : undefined,
     // The rich editor handles its own triggers.
     triggers: rich || disabled ? undefined : triggers,
     value,
@@ -1245,7 +1235,14 @@ export const ChatComposer = React.forwardRef<
       restoreAttachments: uploads.restore,
       restoreMentions: (mentions) => {
         for (const option of mentions) {
-          pickedMentionsRef.current.set(option.id, option);
+          if (option.href === undefined) {
+            pickedMentionsRef.current.set(option.id, option);
+          } else if (option.value !== undefined) {
+            // This person was also named in plain text. Their URL may be
+            // edited away before retrying, while that picked handle survives.
+            const { id, label, value } = option;
+            pickedMentionsRef.current.set(id, { id, label, value });
+          }
         }
       },
       clearStaged: () => {
@@ -1375,21 +1372,24 @@ export const ChatComposer = React.forwardRef<
     if (!send || !isSendable(text, uploads.current())) return;
     const content = text.trim();
     const staged = uploads.take();
-    // Picked through `onMentionSearch` and still in the text sent, as whole
-    // `@tokens` (not `@Samuel` for Sam, nor inside an email address).
-    const picked = onMentionSearch
+    const candidates = onMentionSearch
       ? Array.from(pickedMentionsRef.current.values())
-      : [];
-    const stillMentioned = new Set(
-      matchMentionTokens(
-        content,
-        picked.map((option) => ({
-          id: option.id,
-          token: option.value ?? option.label.split(' ')[0],
-        }))
-      )
-    );
-    const mentions = picked.filter((option) => stillMentioned.has(option.id));
+      : (mentionOptions ?? []);
+    // Match ordinary mentions only in prose, even without any record triggers.
+    const { plainText, references } =
+      candidates.length || triggers?.length
+        ? readMentionContent(content, triggers ?? [], candidates)
+        : { plainText: '', references: [] };
+    const plainMentions = matchMentionTokens(plainText, candidates);
+    const peopleKind = triggers?.find((trigger) => trigger.char === '@')?.kind;
+    const linkedMentions = references.map((record) => {
+      const plain = record.kind === peopleKind && plainMentions.get(record.id);
+      if (!plain) return record;
+      // Merge both forms of the same @mention. Other kinds can share this ID.
+      plainMentions.delete(record.id);
+      return { ...record, value: plain.value ?? plain.label };
+    });
+    const mentions = [...plainMentions.values(), ...linkedMentions];
     pickedMentionsRef.current.clear();
     const message: NewMessage = {
       content,
@@ -1404,9 +1404,7 @@ export const ChatComposer = React.forwardRef<
       ...(reply ? { replyToId: reply.id } : {}),
       ...(mentions.length > 0 ? { mentions } : {}),
       // Read from the text actually sent, so the two always agree.
-      ...(triggers?.length
-        ? { references: referencesIn(content, triggers) }
-        : {}),
+      ...(triggers?.length ? { references } : {}),
     };
     setValue('');
     // The draft is cleared optimistically; hosts own retry/restore. Both a
@@ -1778,6 +1776,7 @@ export const ChatComposer = React.forwardRef<
                   // semantics: an edit the host rejects reverts on screen too.
                   strictValue={isControlled}
                   triggers={triggers}
+                  onMentionSelect={onMentionSelect}
                   disabled={disabled}
                   aria-label={inputLabel}
                 />
