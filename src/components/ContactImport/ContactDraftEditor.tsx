@@ -172,7 +172,9 @@ export function ContactDraftEditor({
   const [createdOptions, setCreatedOptions] = useState<
     ContactIdentifierOption[]
   >([]);
-  const identifierRows = registrationTemplate?.identifiers?.rows;
+  const idSection = registrationTemplate?.identifiers;
+  const identifierRows =
+    idSection?.display === 'hidden' ? undefined : idSection?.rows;
   const suppliedOptions = useMemo(
     () =>
       (identifierRows?.map((row) => row.option) ?? identifierOptions ?? [])

@@ -6,6 +6,7 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import type { ContactRegistrationTemplate } from './contactRegistrationTemplate';
 import {
   ContactImportDialog,
   type ContactImportDialogProps,
@@ -1414,10 +1415,8 @@ it('accepts a required postal address with only a postal code', async () => {
   ]);
 });
 
-const invalidRegistrationTemplates: [
-  string,
-  NonNullable<ContactImportDialogProps['registrationTemplate']>,
-][] = [
+type InvalidTemplateExample = [string, ContactRegistrationTemplate];
+const invalidRegistrationTemplates: InvalidTemplateExample[] = [
   [
     'nine required phone slots',
     { phones: { rows: Array.from({ length: 9 }, () => ({ required: true })) } },
@@ -1434,12 +1433,7 @@ const invalidRegistrationTemplates: [
     },
   ],
   ...(['manual', 'server'] as const).map(
-    (
-      assignment
-    ): [
-      string,
-      NonNullable<ContactImportDialogProps['registrationTemplate']>,
-    ] => [
+    (assignment): InvalidTemplateExample => [
       'an invalid ' + assignment + ' numbering system',
       {
         identifiers: {
