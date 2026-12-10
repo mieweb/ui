@@ -718,8 +718,6 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(
             ]
               .filter(Boolean)
               .join(' ')}
-            aria-label={ariaLabel}
-            aria-labelledby={ariaLabelledBy}
             aria-disabled={disabled || undefined}
             style={{
               isolation: 'isolate',

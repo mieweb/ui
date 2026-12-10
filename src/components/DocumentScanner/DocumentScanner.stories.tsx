@@ -96,8 +96,8 @@ Throwing from \`onScan\` shows its \`message\` in the error state with **Try aga
         },
         {
           type: 'alternative to',
-          target: 'chat-chatcomposer-action-ribbon-poc',
-          why: 'Use DocumentScanner to turn one document into fields on the web; the experimental Composer Action Ribbon POC instead opens the native iOS/Android document camera (Cordova/Capacitor plugin) and attaches the pages to a chat message.',
+          target: 'chat-chatcomposer',
+          why: 'Use DocumentScanner to turn one document into fields on the web. ChatComposer’s captureRibbon instead opens the native document camera when available and attaches the pages to a message.',
         },
       ],
     },

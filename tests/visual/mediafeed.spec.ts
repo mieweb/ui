@@ -10,7 +10,11 @@ async function gotoStory(
   options: { globals?: string; args?: string } = {}
 ) {
   const query = new URLSearchParams({ id, viewMode: 'story' });
-  if (options.globals) query.set('globals', options.globals);
+  // Pin the package-default textarea composer (Storybook defaults to rich).
+  query.set(
+    'globals',
+    [options.globals, 'composerEditor:plain'].filter(Boolean).join(';')
+  );
   if (options.args) query.set('args', options.args);
   await page.goto(`/iframe.html?${query}`);
   await expect(page.locator('body')).toHaveClass(/sb-show-main/);
