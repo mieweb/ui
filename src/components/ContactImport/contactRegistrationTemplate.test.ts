@@ -404,3 +404,24 @@ it('reassigns a compatible imported number when it is the only match for a later
   ]);
   expect(requiredRegistrationEntry(draft, template)).toBeUndefined();
 });
+
+it('keeps an optional work mobile entry separate from the required personal mobile slot during editing', () => {
+  const template: ContactRegistrationTemplate = {
+    phones: {
+      rows: [{ types: ['cell'], required: true }, { types: ['work', 'cell'] }],
+    },
+  };
+  const draft = initializeContactDraft({}, template);
+  getContactMethods(draft, 'phones')[1].value = '3175550100';
+  expect(
+    registrationSlotBindings('phones', draft, template).map((b) => b.index)
+  ).toEqual([0, 1]);
+  expect(
+    requiredRegistrationEntry(
+      projectRegistrationDraft(draft, template),
+      template
+    )
+  ).toMatchObject({ field: 'phones', index: 0 });
+  getContactMethods(draft, 'phones')[0].value = '3175550109';
+  expect(requiredRegistrationEntry(draft, template)).toBeUndefined();
+});

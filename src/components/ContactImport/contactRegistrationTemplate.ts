@@ -268,13 +268,11 @@ function hasEntryValue(entry: ContactMethod | ContactAddress) {
 function bindMetadata<
   Row extends ContactMethodMetadata & { required?: boolean },
 >(rows: readonly Row[], entries: readonly (ContactMethod | ContactAddress)[]) {
-  return bind(
-    rows,
-    entries,
-    metadataScore,
-    (row) => (row.types?.length ?? 0) + (row.label ? 1 : 0),
-    hasEntryValue
-  );
+  return bind(rows, entries, metadataScore, metadataSpecificity, hasEntryValue);
+}
+
+function metadataSpecificity(row: ContactMethodMetadata) {
+  return (row.types?.length ?? 0) + (row.label ? 1 : 0);
 }
 
 function bindIdentifiers(
@@ -306,7 +304,20 @@ export function registrationSlotBindings(
     field === 'addresses'
       ? (draft.addresses ?? [])
       : getContactMethods(draft, field);
-  return bindMetadata(slots, entries);
+  // Initialization places configured rows first, in template order. Keep the
+  // editable slot attached to that row even when a different, compatible row
+  // acquires a value (e.g. personal mobile versus optional work mobile).
+  if (
+    slots.every(
+      (slot, index) =>
+        entries[index] && metadataScore(slot, entries[index]) >= 0
+    )
+  ) {
+    return slots.map((row, index) => ({ row, index }));
+  }
+  // A full import can leave some slots without placeholders. Bind the remaining
+  // slots by metadata alone so typing or clearing a value never moves a slot.
+  return bind(slots, entries, metadataScore, metadataSpecificity, () => true);
 }
 
 /** Keep captured values even when a full import leaves no room for an empty placeholder. */
