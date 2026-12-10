@@ -80,6 +80,48 @@ Declare Notes support with `contactNotes: true` on the writable destination or t
 
 Manual entry and **Continue to editor** open the same contact editor. Each telephone number, email address, website and postal address has its own row. A person can have both a mobile number and a work number, multiple work emails, or different home and work addresses. Select the type beside each value. Row options let the user choose a preferred entry or remove an entry. A host receives the reviewed values through `onSave`.
 
+### Registration templates
+
+Pass `registrationTemplate` to `ContactImportDialog` or to `EntitySearch.contactImport`. A template describes the starting form for one registration workflow. It applies to manual entry and to the editor reached after a scan. Hosts that omit the template get the existing editor.
+
+For example, a clinic can collect a work email and a home email, preselect an employee numbering system for optional entry, and request an MRN from its registration service. Here `clinicMrn` and `employeeNumber` are entries from the host’s identifier catalog.
+
+```ts
+const clinicRegistration: ContactRegistrationTemplate = {
+  emails: {
+    rows: [{ types: ['work'] }, { types: ['home'] }],
+  },
+  identifiers: {
+    rows: [
+      { option: clinicMrn, assignment: 'server' },
+      { option: employeeNumber, assignment: 'manual' },
+    ],
+  },
+};
+
+const phoneRegistration: ContactRegistrationTemplate = {
+  phones: {
+    rows: [
+      { types: ['cell'], required: true },
+      { types: ['work', 'cell'] },
+    ],
+  },
+  emails: { display: 'collapsed' },
+};
+```
+
+Choose `expanded` to show a section immediately, `collapsed` to let the user open it, or `hidden` to omit its structured values from registration. These settings apply to `phones`, `emails`, `urls`, `addresses`, and `identifiers`. For a workflow that never collects an email field, use `emails: { display: 'hidden' }`. Full scan Notes are governed separately by the destination’s `contactNotes` permission and the user’s explicit choice.
+
+Method rows can carry a value, vCard types, a custom label, and a preference. A blank row prompts for a value. Optional blank rows are omitted from the saved draft. A scan fills matching slots with its real values and retains other methods in enabled sections. Set `required: true` on a slot when registration needs that particular type of entry. Each contact starts with a fresh draft. Each section supports up to eight configured rows. Manual and server-assigned identifiers share that limit. If an enabled section exceeds the limit or names an invalid numbering system, the editor displays a configuration error and blocks Save.
+
+When `identifiers.rows` is supplied, it defines which numbering systems apply to this registration. A manual row takes an optional initial `value` and can be required. A server row names the system and shows that a number will be assigned on save. The user can complete registration before that number exists.
+
+#### Saving server-assigned identifiers
+
+`onSave(contact, signal)` receives entered values in `contact.draft.identifiers` and value-free assignment requests in `contact.identifierRequests`. A request carries the system and type, with issuer or authority metadata when supplied. The same digits can have different meanings in different systems. Resolve the request against the destination’s registered systems and its own assignment policy. Allocate the number in the same operation that creates the contact. On a retry, return the original registration. Populate the saved card from the provider’s response so it shows the assigned value, including leading zeros.
+
+The EHR example sends `POST /api/demo/clinic-registrations` with the reviewed `NewContact` as JSON and an `Idempotency-Key` header. Its in-memory handler returns the saved `ref` and authoritative `identifiers`. It returns 201 on creation, 200 on an identical retry, 409 on reuse of a key with a different body, and 403 for a disallowed identifier. This route demonstrates a writable clinic destination. A production host connects `onSave` to its own registration service. The device example demonstrates required mobile entry and a collapsed email section. [EHR registration](http://localhost:6007/?path=/story/records-entity-search--ehr-registration) · [Phone registration](http://localhost:6008/?path=/story/records-entity-search-device--phone-registration)
+
 ### Reading a saved draft
 
 A contact with two numbers can supply the following data in `contact.draft`.

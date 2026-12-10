@@ -3,7 +3,6 @@ import {
   getContactMethods,
   type ContactImportDialogProps,
   type DuplicateCandidate,
-  type NewContact,
 } from '../../ContactImport';
 import type {
   EntitySearchDetail,
@@ -64,7 +63,7 @@ interface Props {
   sessionId?: string;
   scenario?: DemoImportScenario;
   allowNewIdentifierSystems?: boolean;
-  onSave: (contact: NewContact) => void;
+  onSave: ContactImportDialogProps['onSave'];
   onExisting: (record: EntitySearchRow) => void;
 }
 
@@ -120,7 +119,7 @@ export function useDirectoryContactImport(props: Props) {
     onSave(contact, signal) {
       if (!active(signal)) return false;
       capture.checkSave?.();
-      latest.current.onSave(contact);
+      return latest.current.onSave(contact, signal);
     },
   } satisfies Omit<ContactImportDialogProps, 'initialName' | 'onClose'>;
 }

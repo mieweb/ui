@@ -89,3 +89,17 @@ export const AddDeviceContact: Story = {
   ...ConnectedDevice,
   name: 'Add a device contact',
 };
+
+export const PhoneRegistration: Story = {
+  ...ConnectedDevice,
+  name: 'Phone registration',
+  args: { ...ConnectedDevice.args, registration: 'phone' },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Choose Add local contact, then Enter manually. Enter a mobile number and optionally a work mobile number. Expand Email addresses to collect email. Save to view the labeled contact methods in the device address book.',
+      },
+    },
+  },
+};

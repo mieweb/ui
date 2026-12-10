@@ -21,6 +21,11 @@ import type {
 import { ContactDetail } from './ContactDetail';
 import { SearchGuide } from './SearchGuide';
 import { useDirectoryContactImport } from './useDirectoryContactImport';
+import {
+  createClinicRegistrationClient,
+  registrationTemplate,
+  type RegistrationExample,
+} from '../demo/contactRegistration';
 import type { DemoImportScenario } from '../demo/contactImport';
 import type { NewContact } from '../../ContactImport';
 import { BreakGlassPrompt } from './DirectoryDialogs';
@@ -47,6 +52,7 @@ interface Props {
   initialQuery?: string;
   initialPermission?: DevicePermission;
   scenario?: DemoImportScenario;
+  registration?: RegistrationExample;
 }
 
 export function DirectoryWorkbench({
@@ -55,10 +61,16 @@ export function DirectoryWorkbench({
   initialQuery = '',
   initialPermission,
   scenario,
+  registration,
 }: Props) {
   useKeyboardInset();
   const language = locale.startsWith('ar') ? 'ar' : 'en';
   const copy = copyForLocale(locale);
+  const [registrationClient] = React.useState(createClinicRegistrationClient);
+  const template = React.useMemo(
+    () => registration && registrationTemplate(registration, locale),
+    [registration, locale]
+  );
   const device = host === 'device' || host === 'connected';
   const connected = host === 'ehr' || host === 'connected';
   const [query, setQuery] = React.useState(initialQuery);
@@ -260,9 +272,27 @@ export function DirectoryWorkbench({
         : [...list, { ref: selected.ref, source: selected.source }]
     );
   }
-  function createLocal(contact: NewContact) {
-    const record = createLocalRecord(contact, device ? 'device' : 'local');
-    setAdditions((records) => [...records, record]);
+  async function createLocal(contact: NewContact, signal: AbortSignal) {
+    const receipt =
+      registration === 'clinic'
+        ? await registrationClient.save(contact, signal)
+        : undefined;
+    if (signal.aborted || document.visibilityState === 'hidden') return false;
+    const saved = receipt
+      ? {
+          ...contact,
+          draft: { ...contact.draft, identifiers: receipt.identifiers },
+        }
+      : contact;
+    const record = createLocalRecord(
+      saved,
+      device ? 'device' : 'local',
+      receipt?.ref
+    );
+    setAdditions((records) => [
+      ...records.filter((item) => !sameRecord(item, record)),
+      record,
+    ]);
     if (device && permission !== 'full') {
       setSavedOutsideAccess(true);
       return;
@@ -364,7 +394,11 @@ export function DirectoryWorkbench({
         onSelect={({ source: origin, ref }) =>
           setSelected({ source: origin, ref })
         }
-        contactImport={contactImport}
+        contactImport={{
+          ...contactImport,
+          registrationTemplate: template,
+          onClose: registrationClient.reset,
+        }}
         labels={{
           search: copy.search,
           placeholder: copy.searchPlaceholder,

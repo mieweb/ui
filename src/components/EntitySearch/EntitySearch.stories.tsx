@@ -9,6 +9,7 @@ import {
   EncounterChartForm,
   StandaloneChartLookup,
 } from './stories/ChartField';
+import { clinicRegistrationHandler } from './demo/contactRegistration';
 import { DirectoryWorkbench } from './stories/DirectoryWorkbench';
 import portraitCredits from './demo/portraits/README.md?url';
 
@@ -53,13 +54,16 @@ const captureControls = {
   args: { scenario: 'live' as const },
   argTypes: { scenario: captureScenarioControl },
 };
-const workbench = (initialQuery = ''): Story => ({
+const workbench = (initialQuery = '', registration?: 'clinic'): Story => ({
   ...captureControls,
-  loaders: [directoryMockLoader()],
+  loaders: [
+    directoryMockLoader(undefined, registration && clinicRegistrationHandler),
+  ],
   render: ({ scenario }, context) => (
     <DirectoryWorkbench
       key={scenario}
       host="ehr"
+      registration={registration}
       initialQuery={initialQuery}
       scenario={scenario}
       locale={String(context.globals.locale ?? 'en')}
@@ -201,4 +205,17 @@ export const AuthorizedChart: Story = {
 export const AddChartContact: Story = {
   ...Playground,
   name: 'Add from chart lookup',
+};
+
+export const EhrRegistration: Story = {
+  ...workbench('', 'clinic'),
+  name: 'EHR registration',
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Choose Add local contact, then Enter manually. Enter work and home email addresses or a North Clinic employee number. Save the contact to receive a North Clinic medical record number from the simulated registration service. Close the card and search for its complete NCMR-prefixed number.',
+      },
+    },
+  },
 };

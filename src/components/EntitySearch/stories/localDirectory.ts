@@ -31,7 +31,8 @@ export interface LocalRecord
 
 export function createLocalRecord(
   contact: NewContact,
-  location: 'local' | 'device' | 'corporate' = 'local'
+  location: 'local' | 'device' | 'corporate' = 'local',
+  ref = location + ':' + globalThis.crypto.randomUUID()
 ): LocalRecord {
   const { name, kind, draft, scanNotes } = contact;
   const phones = getContactMethods(draft, 'phones');
@@ -60,7 +61,7 @@ export function createLocalRecord(
     ]),
   ].filter((value): value is string => Boolean(value));
   return {
-    ref: location + ':' + globalThis.crypto.randomUUID(),
+    ref,
     source: location === 'device' ? 'local' : location,
     kind,
     state: 'visible',

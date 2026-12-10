@@ -694,3 +694,163 @@ for (const story of [
     }
   );
 }
+
+test('clinic registration requests an MRN on save and can reopen the issued number', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 980, height: 850 });
+  const submissions: unknown[] = [];
+  page.on('request', (request) => {
+    if (
+      request.url().endsWith('/api/demo/clinic-registrations') &&
+      request.method() === 'POST'
+    )
+      submissions.push(request.postDataJSON());
+  });
+  await openStory(page, 'records-entity-search--ehr-registration');
+  await add(page).click();
+  const editor = chooser(page);
+  await editor.getByRole('button', { name: 'Enter manually' }).click();
+  await expect(
+    editor.getByText('Assigned by the server when you save')
+  ).toBeVisible();
+  await expect(
+    editor.getByRole('textbox', { name: /Identifier value/ })
+  ).toHaveCount(1);
+  const person = 'Avery Registration';
+  await editor.getByRole('textbox', { name: 'Name', exact: true }).fill(person);
+  await editor
+    .getByRole('textbox', { name: 'Email address 1', exact: true })
+    .fill('avery@work.example');
+  await editor
+    .getByRole('textbox', { name: 'Email address 2', exact: true })
+    .fill('avery@home.example');
+  await editor
+    .getByRole('textbox', { name: /Identifier value/ })
+    .fill('004271');
+  expect(submissions).toHaveLength(0);
+  await editor.getByRole('button', { name: 'Save contact' }).click();
+  const card = page.getByRole('dialog', { name: person, exact: true });
+  for (const value of [
+    'avery@work.example',
+    'avery@home.example',
+    'NCEI-004271',
+    'NCMR-000001',
+  ])
+    await expect(card.getByText(value, { exact: true })).toBeVisible();
+  expect(submissions).toHaveLength(1);
+  expect(submissions[0]).toMatchObject({
+    draft: {
+      identifiers: [{ value: '004271' }],
+      methods: {
+        emails: [
+          { types: ['work'], value: 'avery@work.example' },
+          { types: ['home'], value: 'avery@home.example' },
+        ],
+      },
+    },
+    identifierRequests: [
+      expect.objectContaining({
+        system: 'https://north.example.org/identifiers/mrn',
+      }),
+    ],
+  });
+  const { identifierRequests } = submissions[0] as {
+    identifierRequests: unknown[];
+  };
+  expect(identifierRequests[0]).not.toHaveProperty('value');
+  await card.getByRole('button', { name: 'Back to results' }).click();
+  await page
+    .getByRole('searchbox', { name: 'Search contacts' })
+    .fill('NCMR-000001');
+  await page.getByRole('button', { name: new RegExp(person) }).click();
+  await expect(card.getByText('NCMR-000001', { exact: true })).toBeVisible();
+});
+
+test('phone registration keeps optional email collapsed and requires the mobile row', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await openStory(page, 'records-entity-search-device--phone-registration');
+  await add(page).click();
+  const editor = chooser(page);
+  await editor.getByRole('button', { name: 'Enter manually' }).click();
+  const emailSection = editor.getByRole('button', {
+    name: 'Email addresses',
+    exact: true,
+  });
+  await expect(emailSection).toHaveAttribute('aria-expanded', 'false');
+  await expect(editor.getByRole('button', { name: 'Add website' })).toHaveCount(
+    0
+  );
+  const name = 'Morgan Mobile';
+  await editor.getByRole('textbox', { name: 'Name', exact: true }).fill(name);
+  const mobile = editor.getByRole('textbox', {
+    name: 'Phone number 1',
+    exact: true,
+  });
+  await editor
+    .getByRole('textbox', { name: 'Phone number 2', exact: true })
+    .fill('+1 317 555 0101');
+  await editor.getByRole('button', { name: 'Save contact' }).click();
+  await expect(mobile).toBeFocused();
+  await mobile.fill('+1 317 555 0109');
+  await emailSection.focus();
+  await emailSection.press('Enter');
+  await expect(emailSection).toHaveAttribute('aria-expanded', 'true');
+  await editor
+    .getByRole('button', { name: 'Add email address', exact: true })
+    .click();
+  await editor
+    .getByRole('textbox', { name: 'Email address 1', exact: true })
+    .fill('morgan@example.org');
+  await emailSection.click();
+  await expect(emailSection).toHaveAttribute('aria-expanded', 'false');
+  await injectAxe(page);
+  await checkA11y(page, '[role="dialog"]');
+  await editor.getByRole('button', { name: 'Save contact' }).click();
+  const card = page.getByRole('dialog', { name, exact: true });
+  for (const value of [
+    '+1 317 555 0109',
+    '+1 317 555 0101',
+    'morgan@example.org',
+  ])
+    await expect(card.getByText(value, { exact: true }).first()).toBeVisible();
+});
+
+test('Arabic phone registration keeps the email disclosure keyboard-operable and Save within thumb reach', async ({
+  page,
+}) => {
+  const copy = contactImportLabels('ar');
+  await page.setViewportSize({ width: 320, height: 568 });
+  await openStory(page, 'records-entity-search-device--phone-registration', {
+    globals: 'locale:ar;direction:rtl',
+  });
+  await page
+    .getByRole('button', { name: 'إضافة جهة اتصال محلية', exact: true })
+    .click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: copy.manual, exact: true }).click();
+  const save = dialog.getByRole('button', { name: copy.save, exact: true });
+  async function expectReachableSave() {
+    await expect(save).toBeInViewport({ ratio: 1 });
+    const bounds = await save.boundingBox();
+    expect(bounds?.height).toBeGreaterThanOrEqual(44);
+    expect(bounds?.y).toBeGreaterThanOrEqual(284);
+  }
+  await expectReachableSave();
+  const emails = dialog.getByRole('button', { name: copy.emails, exact: true });
+  await emails.focus();
+  await emails.press('Space');
+  await expect(emails).toHaveAttribute('aria-expanded', 'true');
+  await dialog
+    .getByRole('button', { name: copy.addEmail, exact: true })
+    .click();
+  const email = dialog.getByRole('textbox', {
+    name: copy.numbered(copy.email, 1),
+    exact: true,
+  });
+  await expect(email).toBeFocused();
+  await expect(email).toHaveCSS('direction', 'ltr');
+  await expectReachableSave();
+});

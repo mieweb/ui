@@ -1,3 +1,4 @@
+import type { HttpHandler } from 'msw';
 import { setupWorker } from 'msw/browser';
 import {
   createDirectoryHandlers,
@@ -16,7 +17,10 @@ export function protectContactPreview() {
   return {};
 }
 
-export function directoryMockLoader(options?: DirectoryMockOptions) {
+export function directoryMockLoader(
+  options?: DirectoryMockOptions,
+  registrationHandler?: () => HttpHandler
+) {
   return async () => {
     if (!worker) {
       worker = setupWorker();
@@ -29,7 +33,9 @@ export function directoryMockLoader(options?: DirectoryMockOptions) {
       });
     }
     await ready;
-    worker.resetHandlers(...createDirectoryHandlers(options));
+    const handlers = createDirectoryHandlers(options);
+    if (registrationHandler) handlers.push(registrationHandler());
+    worker.resetHandlers(...handlers);
     return {};
   };
 }
