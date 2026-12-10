@@ -453,8 +453,8 @@ export const RestoredReadOnly: Story = {
  * Opt-in media capture (mieweb/ui#758, generalized from EncounterVisit's
  * mieweb/ui#736): every narrative section can dock the capture ribbon —
  * natural for support tickets, where a screenshot says more than a paragraph.
- * The bar starts hidden; reveal it per field from the block (`+`) menu →
- * "Show capture bar". `uploadHandler` is mandatory: captures land as uploaded
+ * The ribbon starts undocked: each field's block (`+`) menu lists the
+ * captures, and "Dock capture ribbon" pins them above the field. `uploadHandler` is mandatory: captures land as uploaded
  * URLs, never embedded base64 bytes. Captured images live in the narrative's
  * response attributes and the MDY front matter — they render in the eSheet
  * fields but not in RichEdit, View or Export, whose Markdown body projects

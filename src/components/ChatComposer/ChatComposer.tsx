@@ -1,11 +1,23 @@
 import * as React from 'react';
 import { flushSync } from 'react-dom';
+import type { CoreEditor } from '@kerebron/editor';
+import { TextSelection } from 'prosemirror-state';
+import { Pin, Type } from 'lucide-react';
 import { Button } from '../Button';
 import { ButtonGroup } from '../ButtonGroup';
 import { focusedChatInput } from './useChatTimelineSwipe';
 import { dismissEditorFocus } from '../RichEditor/focusRestoration';
 import { cn } from '../../utils/cn';
+import { useMessages } from '../../utils/messages';
 import { Dropdown, DropdownItem, DropdownSeparator } from '../Dropdown';
+import { CaptureRibbon } from '../RichMediaCaptureEditor/CaptureRibbon';
+import { AnnotateImageDialog } from '../RichMediaCaptureEditor/AnnotateImageDialog';
+import {
+  useComposerCapture,
+  type ChatComposerCaptureRibbonOptions,
+} from './useComposerCapture';
+import { ChatComposerEditorDefault } from './editorDefault';
+import { useComposerLayoutAnimation } from './useComposerLayoutAnimation';
 import {
   ComposerModelSelector,
   type ComposerModelSelectorProps,
@@ -234,14 +246,16 @@ export interface ChatComposerProps {
    * When the Enter key sends. `'desktop'` sends on Enter only on devices
    * with a fine pointer; on touch devices Return inserts a newline and the
    * send button sends (claude.ai / chatgpt.com parity). Shift+Enter always
-   * inserts a newline, and Enter never sends mid IME composition.
+   * inserts a newline (a plain paragraph in rich mode), and Enter never
+   * sends mid IME composition or while editing a rich list item.
    * @default 'desktop'
    */
   submitOnEnter?: 'desktop' | 'always' | 'never';
   /**
    * How the input and its controls are arranged.
-   * - `'responsive'`: below `md` the input sits on its own row with the `+`
-   *   and actions underneath; at `md+` everything shares one pill-shaped row.
+   * - `'responsive'`: below `md` the input shows the draft's first line at
+   *   rest and expands above the controls on focus. At `md+` everything
+   *   shares one row.
    * - `'stacked'`: the input always sits on its own full-width row with the
    *   controls underneath, at every width — for hosts that put labelled
    *   buttons in `leadingSlot`, which need the room.
@@ -283,6 +297,8 @@ export interface ChatComposerProps {
   headerSlot?: React.ReactNode;
   /** Extra entries for the `+` menu, rendered after the built-in items. */
   addMenuItems?: ChatComposerMenuItem[];
+  /** Customize capture actions, or pass false to keep the standard file picker without the ribbon. Defaults to supported actions in the `+` menu. */
+  captureRibbon?: ChatComposerCaptureRibbonOptions | false;
   /**
    * Other ways to send the draft (e.g. "Send later…"), shown in a menu on a
    * chevron beside the send button. Choosing one sends exactly like the send
@@ -290,7 +306,7 @@ export interface ChatComposerProps {
    * decides what it means. Enter always does a plain send.
    */
   sendOptions?: ChatComposerSendOption[];
-  /** Enable file attachments (built-in "Attach files" menu item, paste-to-attach, drag-and-drop, chips). @default true */
+  /** Enable built-in file attachment controls (picker, capture ribbon, paste, and drop). @default true */
   allowAttachments?: boolean;
   /** Accepted file types for the picker/paste validation (native `accept` tokens). */
   acceptedFileTypes?: string[];
@@ -303,14 +319,15 @@ export interface ChatComposerProps {
   /** Maximum number of staged attachments. @default 10 */
   maxAttachments?: number;
   /**
-  /**
    * Decide what stays staged when files arrive (picker, paste, drop or
-   * `addFiles`), e.g. "one kind of attachment at a time". Called with the new
+   * `addFiles`, or image annotation), e.g. "one kind of attachment at a time".
+   * Called with the new
    * files that passed the type and size checks and the files already staged;
    * return the files to keep. Staged files left out are removed (an upload
    * in flight is aborted, a finished one discarded); new ones included are
    * added after the staged ones kept. `maxAttachments` applies to the result.
-   * Omit to append every new file.
+   * Annotation excludes the original from the staged argument; refusing the
+   * replacement leaves all staged files unchanged. Omit to append every new file.
    */
   resolveAttachments?: (incoming: File[], staged: File[]) => File[];
   /** Called with the staged files whenever they change. */
@@ -456,7 +473,8 @@ export interface ChatComposerProps {
 
   /**
    * The text input. `'rich'` is a compact Markdown editor (Kerebron, loaded
-   * on first use) in which {@link triggers} insert references as chips;
+   * on first use) in which {@link triggers} insert references as chips, with
+   * a formatting toolbar the writer shows from the `+` menu;
    * `'plain'` is the textarea. Experimental. @default 'plain'
    */
   editor?: 'plain' | 'rich';
@@ -477,7 +495,6 @@ export interface ChatComposerProps {
 const LazyRichEditor = React.lazy(() =>
   import('../RichEditor/RichEditor').then((m) => ({ default: m.RichEditor }))
 );
-const NO_MENU = () => [];
 // Pasted or dropped media would embed in the message (a data: URL, or a
 // sender-local blob: URL for video) and skip the attachment checks; until the
 // rich input attaches files the way the textarea does, it takes none.
@@ -491,9 +508,36 @@ const RICH_OMITTED_EXTENSIONS = ['mediaUpload'] as const;
 function enabledMenuItems(root: HTMLElement | null): HTMLButtonElement[] {
   return Array.from(
     root?.querySelectorAll<HTMLButtonElement>(
-      '[role="menuitem"]:not(:disabled)'
+      // Includes menuitemcheckbox (checked host items) and menuitemradio.
+      '[role^="menuitem"]:not(:disabled)'
     ) ?? []
   );
+}
+
+function focusMenuEdge(
+  trigger: HTMLButtonElement | null,
+  edge: 'first' | 'last'
+) {
+  const id = trigger?.getAttribute('aria-controls');
+  if (!trigger || !id) return;
+  const items = enabledMenuItems(trigger.ownerDocument.getElementById(id));
+  (edge === 'first' ? items[0] : items.at(-1))?.focus();
+}
+
+function moveMenuFocus(event: React.KeyboardEvent, items: HTMLButtonElement[]) {
+  if (!items.length) return;
+  const index = items.findIndex(
+    (item) => item === item.ownerDocument.activeElement
+  );
+  let destination: number;
+  if (event.key === 'Home') destination = 0;
+  else if (event.key === 'End') destination = items.length - 1;
+  else if (event.key === 'ArrowDown') destination = (index + 1) % items.length;
+  else if (event.key === 'ArrowUp') {
+    destination = index <= 0 ? items.length - 1 : index - 1;
+  } else return;
+  event.preventDefault();
+  items[destination].focus();
 }
 
 const iconButtonClasses = cn(
@@ -537,6 +581,7 @@ const CARD_INTERACTIVE_SELECTOR = [
   '[role="listbox"]',
   // The rich input: the editor and its toolbar take their own clicks.
   '[data-slot="chat-composer-rich-input"]',
+  '[data-slot="chat-composer-rich-toolbar"]',
   '[role="menu"]',
   '[data-slot="chat-composer-reply-preview"]',
   '[data-slot="chat-composer-attachments"]',
@@ -563,8 +608,8 @@ interface SendTarget {
 
 /**
  * Standardized chat input. At `md+` it renders as a single-row pill — `+`
- * menu, text input and actions (mic, send/stop) side by side; below `md` the
- * input stacks above the icon row. The optional agent/model selector row
+ * menu, text input and actions (mic, send/stop) side by side. Below `md` the
+ * input expands above the icon row while composing. The optional selector row
  * hangs below the card on the page background.
  */
 export const ChatComposer = React.forwardRef<
@@ -589,6 +634,7 @@ export const ChatComposer = React.forwardRef<
     leadingSlot,
     headerSlot,
     addMenuItems,
+    captureRibbon,
     sendOptions,
     allowAttachments = true,
     acceptedFileTypes,
@@ -625,7 +671,7 @@ export const ChatComposer = React.forwardRef<
     sendingLabel = 'Sending message…',
     inputLabel = 'Message input',
     addMenuLabel = 'Add to message',
-    attachFilesLabel = 'Attach files',
+    attachFilesLabel,
     micLabel = 'Start voice input',
     dismissKeyboardLabel = 'Dismiss keyboard',
     sendLabel = 'Send message',
@@ -637,14 +683,16 @@ export const ChatComposer = React.forwardRef<
     replyingToLabel = 'Replying to',
     cancelReplyLabel = 'Cancel reply',
     removeAttachmentLabel,
-    editor = 'plain',
+    editor,
     triggers,
     className,
   },
   ref
 ) {
   const richEditorRef = React.useRef<RichEditorHandle | null>(null);
-  const rich = editor === 'rich';
+  const richCoreRef = React.useRef<CoreEditor | null>(null);
+  const editorDefault = React.useContext(ChatComposerEditorDefault);
+  const rich = (editor ?? editorDefault) === 'rich';
   // A focus asked for before the lazy rich editor is ready, replayed from its
   // `onReady`: its `focus()` is a no-op until its setup has started, which is
   // after the ref attaches.
@@ -655,7 +703,8 @@ export const ChatComposer = React.forwardRef<
   React.useEffect(() => {
     if (!rich) richReadyRef.current = false;
   }, [rich]);
-  const handleRichReady = React.useCallback(() => {
+  const handleRichReady = React.useCallback((core: CoreEditor) => {
+    richCoreRef.current = core;
     richReadyRef.current = true;
     if (!pendingRichFocusRef.current) return;
     pendingRichFocusRef.current = false;
@@ -684,6 +733,12 @@ export const ChatComposer = React.forwardRef<
     discard: discardAttachment,
   });
   const attachments = uploads.items;
+  const [editingImage, setEditingImage] = React.useState<string | null>(null);
+  const imageEditGeneration = React.useRef(0);
+  const editGeneration = imageEditGeneration.current;
+  const editingAttachment = attachments.find(
+    (item) => item.id === editingImage
+  );
   const labels = React.useMemo(
     () => ({ ...DEFAULT_UPLOAD_LABELS, ...uploadLabels }),
     [uploadLabels]
@@ -691,11 +746,68 @@ export const ChatComposer = React.forwardRef<
   // A send waiting for its files to finish uploading.
   const [awaitingUploads, setAwaitingUploads] = React.useState(false);
   const showSending = isSending || awaitingUploads;
+  const imageEditGuard = React.useRef({ id: editingImage, blocked: false });
+  imageEditGuard.current = {
+    id: editingImage,
+    blocked: disabled || readOnly || showSending || isStreaming,
+  };
+  React.useEffect(() => {
+    if (
+      !editingAttachment ||
+      disabled ||
+      readOnly ||
+      showSending ||
+      isStreaming
+    ) {
+      imageEditGeneration.current += 1;
+      setEditingImage(null);
+    }
+  }, [editingAttachment, disabled, readOnly, showSending, isStreaming]);
 
   const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const fileCaptureGuard = React.useRef<(() => boolean) | null>(null);
+  const addButtonRef = React.useRef<HTMLButtonElement>(null);
+  const ribbonRef = React.useRef<HTMLDivElement>(null);
+  const focusAfterDock = React.useRef(false);
+  const [captureDocked, setCaptureDocked] = React.useState<boolean>();
+  const m = useMessages();
+  const captureEnabled = captureRibbon !== false;
+  const fileLabel =
+    attachFilesLabel ?? (captureEnabled ? m('Attach files') : 'Attach files');
 
   const [addMenuOpen, setAddMenuOpen] = React.useState(false);
+  const [inputFocused, setInputFocused] = React.useState(false);
+  // The rich input's formatting toolbar: chrome the writer shows from `+`.
+  // Kerebron mounts it inside the editor; it moves up to its own row across
+  // the top of the card (below a docked ribbon), so the input keeps its place
+  // between `+` and the actions.
+  const [richToolbar, setRichToolbar] = React.useState(false);
+  const toolbarShown = rich && richToolbar && !disabled;
+  const richInputRef = React.useRef<HTMLDivElement>(null);
+  const richToolbarRef = React.useRef<HTMLDivElement>(null);
+  React.useLayoutEffect(() => {
+    const slot = richToolbarRef.current;
+    const field = richInputRef.current;
+    if (!toolbarShown || !slot || !field) return;
+    const relocate = () => {
+      const menu = field.querySelector('.kb-custom-menu');
+      if (!menu) return false;
+      // The "…" overflow popup positions against the toolbar's container.
+      const overflow = field.querySelector('.kb-custom-menu__overflow-menu');
+      slot.replaceChildren(menu, ...(overflow ? [overflow] : []));
+      return true;
+    };
+    if (relocate() || slot.querySelector('.kb-custom-menu')) return;
+    // Shown before the lazy editor mounted its toolbar: move it once it does.
+    const observer = new MutationObserver(() => {
+      if (relocate()) observer.disconnect();
+    });
+    observer.observe(field, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [toolbarShown, readOnly, allowAttachments]);
   const [sendMenuOpen, setSendMenuOpen] = React.useState(false);
+  const expanded =
+    layout === 'stacked' || inputFocused || addMenuOpen || sendMenuOpen;
   const sendMenuRef = React.useRef<HTMLDivElement>(null);
   const sendMenuTriggerRef = React.useRef<HTMLButtonElement>(null);
   // The send options act as a menu: the first option takes focus on open (the
@@ -775,6 +887,7 @@ export const ChatComposer = React.forwardRef<
     onSend !== undefined &&
     !disabled &&
     !readOnly &&
+    !editingAttachment &&
     !isSending &&
     !isStreaming;
   /** Whether `text` (with `staged` attachments) is a sendable message. */
@@ -857,7 +970,10 @@ export const ChatComposer = React.forwardRef<
     textarea.style.height = `${textarea.scrollHeight}px`;
   }, []);
 
-  React.useLayoutEffect(resizeTextarea, [resizeTextarea, value]);
+  // Measure at the new column width before the focus animation takes its
+  // destination measurements. A draft can wrap differently in the two rows.
+  React.useLayoutEffect(resizeTextarea, [resizeTextarea, value, expanded]);
+  const layoutAnimation = useComposerLayoutAnimation(expanded);
 
   // Re-measure when the textarea's box changes for reasons other than
   // typing: the container becoming visible, width changes, font loading,
@@ -919,7 +1035,7 @@ export const ChatComposer = React.forwardRef<
       // (paste handler, + button, internal drop zone) is gated separately,
       // so this only opens the imperative `ref.addFiles()` path for hosts
       // (e.g. MessageThread's camera capture with the picker disabled).
-      if (files.length === 0) return;
+      if (files.length === 0) return 0;
       // Staging happens outside the state updater so object-URL creation,
       // id generation and onError stay out of a function React may re-invoke.
       const limitMessage =
@@ -928,7 +1044,7 @@ export const ChatComposer = React.forwardRef<
 
       if (resolveAttachments) {
         const accepted = files.filter(acceptsFile);
-        if (accepted.length === 0) return;
+        if (accepted.length === 0) return 0;
         const staged = uploads.current();
         let keep = Array.from(
           new Set(
@@ -947,19 +1063,21 @@ export const ChatComposer = React.forwardRef<
           if (!keep.includes(item.file)) uploads.remove(item.id);
         }
         const stagedFiles = new Set(staged.map((item) => item.file));
-        uploads.add(keep.filter((file) => !stagedFiles.has(file)));
-        return;
+        const additions = keep.filter((file) => !stagedFiles.has(file));
+        uploads.add(additions);
+        return additions.filter((file) => accepted.includes(file)).length;
       }
 
       const room = maxAttachments - uploads.current().length;
       if (files.length > room) {
         onError?.(limitMessage, { reason: 'attachment-limit' });
-        if (room <= 0) return;
+        if (room <= 0) return 0;
       }
       const accepted = files.slice(0, Math.max(room, 0)).filter(acceptsFile);
       // Staged synchronously (uploads.current() sees them at once), so a
       // second addFiles call in the same React batch can't overshoot the cap.
       uploads.add(accepted);
+      return accepted.length;
     },
     [
       maxAttachments,
@@ -970,6 +1088,110 @@ export const ChatComposer = React.forwardRef<
       uploads,
     ]
   );
+
+  const capture = useComposerCapture({
+    options: captureRibbon || undefined,
+    enabled: captureEnabled && allowAttachments && !disabled && !readOnly,
+    addFiles,
+    fileLabel,
+    openFilePicker: (isCurrent) => {
+      fileCaptureGuard.current = isCurrent;
+      fileInputRef.current?.click();
+    },
+  });
+  const cancelCapture = capture.cancel;
+  const legacyAttach = allowAttachments && !captureEnabled;
+  const showFilePicker =
+    legacyAttach || capture.actions.some((action) => action.id === 'file');
+  const docked =
+    (captureDocked ??
+      (captureRibbon && captureRibbon.defaultMode === 'docked')) &&
+    capture.actions.length > 0;
+  const menuCaptures = docked ? [] : capture.actions;
+  const disabledFileMenu =
+    disabled &&
+    allowAttachments &&
+    (!captureRibbon || (captureRibbon.actions?.includes('file') ?? true));
+  const showAddMenu =
+    rich ||
+    legacyAttach ||
+    disabledFileMenu ||
+    menuCaptures.length > 0 ||
+    !!addMenuItems?.length;
+
+  React.useEffect(() => {
+    if (!showAddMenu || disabled || readOnly) setAddMenuOpen(false);
+    if (!captureEnabled) setCaptureDocked(undefined);
+  }, [showAddMenu, disabled, readOnly, captureEnabled]);
+
+  React.useLayoutEffect(() => {
+    if (!focusAfterDock.current) return;
+    focusAfterDock.current = false;
+    if (!docked) {
+      addButtonRef.current?.focus();
+      return;
+    }
+    // Let the ribbon's measured compact layout settle before choosing an action.
+    const frame = requestAnimationFrame(() => {
+      Array.from(ribbonRef.current?.querySelectorAll('button') ?? [])
+        .find((button) => !button.disabled && !button.closest('[inert]'))
+        ?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [docked]);
+
+  const changeCaptureDock = (next: boolean) => {
+    focusAfterDock.current = true;
+    setAddMenuOpen(false);
+    setCaptureDocked(next);
+  };
+
+  const captureMenuKeyboard = React.useRef<'first' | 'last' | null>(null);
+  React.useEffect(() => {
+    const edge = captureMenuKeyboard.current;
+    if (!addMenuOpen || !edge) return;
+    captureMenuKeyboard.current = null;
+    const frame = requestAnimationFrame(() =>
+      focusMenuEdge(addButtonRef.current, edge)
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [addMenuOpen]);
+
+  const handleCaptureMenuKeys = (event: React.KeyboardEvent) => {
+    const trigger = addButtonRef.current;
+    if (event.target === trigger) {
+      if (!['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(event.key)) return;
+      const edge = event.key === 'ArrowUp' ? 'last' : 'first';
+      if (addMenuOpen) {
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault();
+          focusMenuEdge(trigger, edge);
+        }
+        return;
+      }
+      event.preventDefault();
+      captureMenuKeyboard.current = edge;
+      setAddMenuOpen(true);
+      return;
+    }
+    const menu = (event.target as HTMLElement).closest<HTMLElement>(
+      '[role="menu"]'
+    );
+    if (
+      !addMenuOpen ||
+      !menu ||
+      menu.id !== trigger?.getAttribute('aria-controls')
+    )
+      return;
+    if (event.key === 'Escape' || event.key === 'Tab') {
+      if (event.key === 'Escape') event.preventDefault();
+      event.stopPropagation();
+      setAddMenuOpen(false);
+      trigger?.focus();
+      return;
+    }
+    moveMenuFocus(event, enabledMenuItems(menu));
+  };
 
   // Reported when the staged files change, not on upload progress; the
   // initial empty list isn't a change.
@@ -996,8 +1218,12 @@ export const ChatComposer = React.forwardRef<
     event: React.ChangeEvent<HTMLInputElement>
   ) => {
     const files = Array.from(event.target.files ?? []);
-    addFiles(files);
     event.target.value = '';
+    const isCurrent = fileCaptureGuard.current;
+    fileCaptureGuard.current = null;
+    if (isCurrent) {
+      if (isCurrent() && files.length) capture.attach(files);
+    } else if (showFilePicker && !disabled) addFiles(files);
   };
 
   const handlePaste = (event: React.ClipboardEvent<HTMLTextAreaElement>) => {
@@ -1013,7 +1239,9 @@ export const ChatComposer = React.forwardRef<
   React.useImperativeHandle(
     ref,
     () => ({
-      addFiles,
+      addFiles: (files) => {
+        addFiles(files);
+      },
       restoreAttachments: uploads.restore,
       restoreMentions: (mentions) => {
         for (const option of mentions) {
@@ -1021,13 +1249,14 @@ export const ChatComposer = React.forwardRef<
         }
       },
       clearStaged: () => {
+        cancelCapture();
         clearUploads();
         pickedMentionsRef.current.clear();
       },
       focus: focusInput,
       getTextarea: () => textareaRef.current,
     }),
-    [addFiles, focusInput, uploads.restore, clearUploads]
+    [addFiles, focusInput, uploads.restore, clearUploads, cancelCapture]
   );
 
   // --------------------------------------------------------------------
@@ -1207,6 +1436,9 @@ export const ChatComposer = React.forwardRef<
   };
 
   const dismissKeyboard = (event: React.SyntheticEvent<HTMLButtonElement>) => {
+    // The control disappears on blur. Suppress the synthesized touch click
+    // so it cannot land on the moving card and focus the input again.
+    if (event.type === 'touchend') event.preventDefault();
     const composer = event.currentTarget.closest('[data-slot="chat-composer"]');
     const input = composer && focusedChatInput(composer);
     if (input) dismissEditorFocus(input);
@@ -1259,8 +1491,6 @@ export const ChatComposer = React.forwardRef<
     );
   }
 
-  const showAddMenu =
-    allowAttachments || (addMenuItems && addMenuItems.length > 0);
   const micVisible =
     (showMic || onMicClick !== undefined || micSlot !== undefined) &&
     (micBehavior === 'always' || !hasContent);
@@ -1269,39 +1499,51 @@ export const ChatComposer = React.forwardRef<
   const showSelectorRow =
     showAgentSelector || showModelSelector || selectorsEndSlot != null;
 
-  // One grid: the input sits on row 1 spanning all columns with the `+`/
-  // actions on row 2. In the responsive layout, at `md+` the `+`, input and
-  // actions move side by side onto row 1 as a single pill (actions pin to the
-  // bottom via self-end as the input grows); the stacked layout keeps two rows.
+  // Mobile rests in one row and expands while composing. Keep it expanded
+  // through menu interactions so controls do not move away from a tap.
+  // Desktop stays in one row; explicitly stacked hosts always keep two rows.
   const stacked = layout === 'stacked';
   const cells = {
-    // pb-3: breathing room below the textarea — otherwise its focus ring sits
-    // flush against (or, with a short gap, still crowds) row 2's buttons.
+    // Keep one small inset around the input without doubling the row gap.
     input: cn(
-      'col-span-3 col-start-1 row-start-1 px-1 pt-1 pb-3',
-      !stacked && 'md:col-span-1 md:col-start-2 md:self-end md:px-0 md:py-1.5'
+      'row-start-1 px-1',
+      expanded
+        ? 'col-span-3 col-start-1 py-1'
+        : 'col-span-1 col-start-2 self-center py-1',
+      !stacked && 'md:col-span-1 md:col-start-2 md:self-center md:px-0 md:py-1'
     ),
-    textarea: cn('px-2 pt-2 pb-1', !stacked && 'md:py-1.5'),
+    textarea: 'px-2 py-1',
     // min-w-0 + flex-wrap: a `leadingSlot` with several buttons (e.g. Huddle's
     // Pulse/Ticket chips) must wrap onto its own lines instead of forcing this
     // auto-sized grid column — and the whole composer — wider than its container.
     add: cn(
-      'col-start-1 row-start-2 min-w-0 flex-wrap pb-2 ps-2',
-      !stacked && 'md:row-start-1 md:self-end md:p-1.5 md:pe-0.5'
+      'col-start-1 flex min-w-0 flex-wrap items-center',
+      expanded ? 'row-start-2 pb-1 ps-1' : 'row-start-1 self-center p-1 pe-0.5',
+      !stacked && 'md:row-start-1 md:self-center md:p-1 md:pe-0.5'
     ),
     actions: cn(
-      'col-start-3 row-start-2 flex items-center gap-1 pb-2 pe-2',
-      !stacked && 'md:row-start-1 md:self-end md:gap-0.5 md:p-1.5 md:ps-0.5'
+      'col-start-3 flex items-center gap-1',
+      expanded ? 'row-start-2 pb-1 pe-1' : 'row-start-1 self-center p-1 ps-0.5',
+      !stacked && 'md:row-start-1 md:self-center md:gap-0.5 md:p-1 md:ps-0.5'
     ),
   };
 
   const composerCard = (
     <>
+      {rich && (
+        // Filled with Kerebron's toolbar when first shown (see richToolbarRef).
+        <div
+          ref={richToolbarRef}
+          data-slot="chat-composer-rich-toolbar"
+          hidden={!toolbarShown}
+          className="relative"
+        />
+      )}
       {replyTo && (
         <div
           data-slot="chat-composer-reply-preview"
           className={cn(
-            'flex items-center gap-2 rounded-t-2xl px-4 py-2',
+            'flex items-center gap-2 rounded-t-lg px-4 py-2',
             'bg-neutral-50 dark:bg-neutral-800/50',
             'border-b border-neutral-200 dark:border-neutral-700',
             'border-s-primary-500 border-s-4'
@@ -1334,7 +1576,10 @@ export const ChatComposer = React.forwardRef<
       {attachments.length > 0 && (
         <div
           data-slot="chat-composer-attachments"
-          className="flex flex-wrap gap-2 px-3 pt-3"
+          className="flex flex-wrap gap-2 overflow-y-auto px-3 pt-3 pb-3"
+          // Include vertical padding and the preview border so one image at
+          // its own height limit remains fully visible inside the scroll area.
+          style={{ maxHeight: 'calc(min(16rem, 35dvh) + 26px)' }}
         >
           {attachments.map((attachment) => {
             const busy =
@@ -1370,6 +1615,20 @@ export const ChatComposer = React.forwardRef<
                     : undefined
                 }
                 disabled={disabled}
+                onEdit={
+                  attachment.type === 'image' &&
+                  !disabled &&
+                  !readOnly &&
+                  !showSending &&
+                  !isStreaming
+                    ? () => {
+                        imageEditGeneration.current += 1;
+                        setEditingImage(attachment.id);
+                      }
+                    : undefined
+                }
+                editLabel={m('Edit image {name}', { name })}
+                resizable={attachment.type === 'image'}
                 progressLabel={labels.uploading(name)}
                 processingLabel={labels.processing}
                 retryLabel={labels.retry}
@@ -1389,7 +1648,11 @@ export const ChatComposer = React.forwardRef<
         <UploadAnnouncer items={attachments} labels={labels} />
       )}
 
-      <div className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)_auto]">
+      <div
+        ref={layoutAnimation.ref}
+        data-slot="chat-composer-grid"
+        className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)_auto]"
+      >
         {/* Inset cell: the textarea sits inside the card with a matching
             inner radius so focus outlines / a11y highlights render as a
             clean nested rounded rect instead of stacking on the card's
@@ -1403,26 +1666,94 @@ export const ChatComposer = React.forwardRef<
           />
           {rich ? (
             <div
+              ref={richInputRef}
               data-mieweb-chat-input=""
               data-slot="chat-composer-rich-input"
-              className={cn('min-w-0', cells.textarea)}
+              className={cn(
+                'relative min-w-0',
+                cells.textarea,
+                // Clip at the field so its scroll position returns on focus.
+                // The editor supplies its own line height and overflows the row.
+                expanded
+                  ? 'overflow-auto'
+                  : 'overflow-clip md:overflow-auto max-md:[&_.ProseMirror]:h-[1lh] max-md:[&_.ProseMirror]:!overflow-visible'
+              )}
               style={{
                 maxHeight:
                   typeof maxHeight === 'number' ? `${maxHeight}px` : maxHeight,
-                overflowY: 'auto',
               }}
-              // Enter sends (Shift+Enter is a new line), before the editor
-              // splits the paragraph — unless the reference list is open, in
-              // which case Enter picks (the editor then carries aria-controls).
+              // Lists keep native Enter behavior. Shift+Enter exits the current
+              // formatted block into a plain paragraph; ordinary Enter sends.
               onKeyDownCapture={(event) => {
                 if (
                   event.key !== 'Enter' ||
-                  event.shiftKey ||
-                  !sendsOnEnter ||
                   event.nativeEvent.isComposing ||
                   (event.target as HTMLElement).hasAttribute?.('aria-controls')
                 )
                   return;
+                const core = richCoreRef.current;
+                if (!core || core.view.dom !== event.target) return;
+                const view = core.view;
+                const { $from } = view.state.selection;
+                if (event.shiftKey) {
+                  if (
+                    disabled ||
+                    event.ctrlKey ||
+                    event.metaKey ||
+                    event.altKey
+                  )
+                    return;
+                  const paragraph = view.state.schema.nodes.paragraph;
+                  if (!paragraph || !$from.depth || !$from.parent.isTextblock)
+                    return;
+                  const tr = view.state.tr;
+                  tr.deleteSelection().split(tr.selection.from, 1, [
+                    { type: paragraph },
+                  ]);
+                  let listTarget: number | undefined;
+                  for (
+                    let depth = tr.selection.$from.depth - 1;
+                    depth > 0;
+                    depth--
+                  ) {
+                    const node = tr.selection.$from.node(depth);
+                    if (node.type.spec.isolating) break;
+                    if (
+                      ['bullet_list', 'ordered_list', 'task_list'].includes(
+                        node.type.name
+                      )
+                    )
+                      listTarget = depth - 1;
+                  }
+                  if (listTarget !== undefined) {
+                    const range = tr.selection.$from.blockRange();
+                    if (range) tr.lift(range, listTarget);
+                  }
+                  // Kerebron's pairing plugin reads step ranges against the
+                  // original document. Combine split/lift into one replacement
+                  // so ranges from intermediate documents cannot exceed it.
+                  const original = view.state.doc;
+                  const start = original.content.findDiffStart(tr.doc.content);
+                  const end = original.content.findDiffEnd(tr.doc.content);
+                  if (start == null || !end) return;
+                  const combined = view.state.tr.replace(
+                    start,
+                    Math.max(start, end.a),
+                    tr.doc.slice(start, Math.max(start, end.b))
+                  );
+                  combined.setSelection(
+                    TextSelection.create(combined.doc, tr.selection.from)
+                  );
+                  view.dispatch(combined.setStoredMarks([]).scrollIntoView());
+                  event.preventDefault();
+                  event.stopPropagation();
+                  return;
+                }
+                for (let depth = $from.depth; depth > 0; depth--) {
+                  const name = $from.node(depth).type.name;
+                  if (name === 'list_item' || name === 'task_item') return;
+                }
+                if (!sendsOnEnter) return;
                 event.preventDefault();
                 event.stopPropagation();
                 handleSend();
@@ -1447,10 +1778,22 @@ export const ChatComposer = React.forwardRef<
                   // semantics: an edit the host rejects reverts on screen too.
                   strictValue={isControlled}
                   triggers={triggers}
-                  modifyMenu={NO_MENU}
                   disabled={disabled}
                   aria-label={inputLabel}
                 />
+                {!value && placeholder && (
+                  // Laid over the editor's first line, in its padding box.
+                  <div
+                    aria-hidden="true"
+                    data-slot="chat-composer-rich-placeholder"
+                    className={cn(
+                      'text-muted-foreground pointer-events-none absolute inset-0 truncate text-base leading-[1.6]',
+                      cells.textarea
+                    )}
+                  >
+                    {placeholder}
+                  </div>
+                )}
               </React.Suspense>
             </div>
           ) : (
@@ -1511,6 +1854,8 @@ export const ChatComposer = React.forwardRef<
                 // with a smaller font.
                 'rounded-lg text-base sm:text-sm',
                 cells.textarea,
+                // rows={1} supplies the resting height at either text density.
+                !expanded && 'max-md:!h-auto max-md:overflow-clip',
                 'text-neutral-900 placeholder:text-neutral-400 dark:text-white dark:placeholder:text-neutral-500',
                 // Ring the input itself on focus rather than the whole shell.
                 'focus:ring-primary-500 focus:ring-1 focus:outline-none',
@@ -1522,11 +1867,14 @@ export const ChatComposer = React.forwardRef<
         </div>
 
         {(showAddMenu || leadingSlot != null) && (
+          // Keyboard events bubble here from the Dropdown's portaled items.
+          // eslint-disable-next-line jsx-a11y/no-static-element-interactions
           <div
             className={cn(
               cells.add,
               leadingSlot != null && 'flex items-center gap-0.5'
             )}
+            onKeyDown={menuCaptures.length ? handleCaptureMenuKeys : undefined}
           >
             {leadingSlot != null && (
               <div
@@ -1546,6 +1894,7 @@ export const ChatComposer = React.forwardRef<
                 onOpenChange={setAddMenuOpen}
                 trigger={
                   <button
+                    ref={addButtonRef}
                     type="button"
                     data-slot="chat-composer-add-button"
                     aria-label={addMenuLabel}
@@ -1556,20 +1905,56 @@ export const ChatComposer = React.forwardRef<
                   </button>
                 }
               >
-                {allowAttachments && (
+                {legacyAttach && (
                   <DropdownItem
                     icon={
                       <PaperclipIcon className="h-4 w-4" aria-hidden="true" />
                     }
                     onClick={() => {
                       setAddMenuOpen(false);
+                      fileCaptureGuard.current = null;
                       fileInputRef.current?.click();
                     }}
                   >
-                    {attachFilesLabel}
+                    {fileLabel}
                   </DropdownItem>
                 )}
-                {allowAttachments &&
+                {menuCaptures.map((action) => (
+                  <DropdownItem
+                    key={`capture:${action.id}`}
+                    icon={action.icon}
+                    onClick={() => {
+                      setAddMenuOpen(false);
+                      addButtonRef.current?.focus();
+                      action.run();
+                    }}
+                  >
+                    {action.label}
+                  </DropdownItem>
+                ))}
+                {menuCaptures.length > 0 && (
+                  <DropdownItem
+                    icon={<Pin className="h-4 w-4" aria-hidden="true" />}
+                    onClick={() => changeCaptureDock(true)}
+                  >
+                    {m('Dock capture ribbon')}
+                  </DropdownItem>
+                )}
+                {rich && (
+                  <DropdownItem
+                    icon={<Type className="h-4 w-4" aria-hidden="true" />}
+                    onClick={() => {
+                      setAddMenuOpen(false);
+                      setRichToolbar((shown) => !shown);
+                      focusInput();
+                    }}
+                  >
+                    {richToolbar
+                      ? m('Hide formatting toolbar')
+                      : m('Show formatting toolbar')}
+                  </DropdownItem>
+                )}
+                {(rich || legacyAttach || menuCaptures.length > 0) &&
                   addMenuItems &&
                   addMenuItems.length > 0 && <DropdownSeparator />}
                 {addMenuItems?.map((item) => (
@@ -1581,6 +1966,8 @@ export const ChatComposer = React.forwardRef<
                     checked={item.checked}
                     onClick={() => {
                       setAddMenuOpen(false);
+                      if (menuCaptures.length > 0)
+                        addButtonRef.current?.focus();
                       item.onSelect?.();
                     }}
                   >
@@ -1592,7 +1979,7 @@ export const ChatComposer = React.forwardRef<
           </div>
         )}
 
-        {allowAttachments && (
+        {showFilePicker && (
           <input
             ref={fileInputRef}
             type="file"
@@ -1804,10 +2191,21 @@ export const ChatComposer = React.forwardRef<
       data-slot="chat-composer-card"
       onMouseDown={focusInputFromCard}
       className={cn(
-        'cursor-text rounded-2xl border border-neutral-200 bg-white shadow-sm',
+        'cursor-text rounded-lg border border-neutral-200 bg-white shadow-sm',
         'dark:border-[#2e2e30] dark:bg-[#1c1c1e]'
       )}
     >
+      {docked && (
+        <div ref={ribbonRef}>
+          <CaptureRibbon
+            data-slot="chat-composer-capture-ribbon"
+            className="mx-0 mb-0 rounded-t-lg border-0 border-b"
+            captures={capture.actions}
+            onMouseDown={keepInputFocus}
+            onUndock={() => changeCaptureDock(false)}
+          />
+        </div>
+      )}
       {composerCard}
     </div>
   );
@@ -1815,6 +2213,45 @@ export const ChatComposer = React.forwardRef<
   return (
     <div
       data-slot="chat-composer"
+      onFocusCapture={(event) => {
+        if (focusedChatInput(event.currentTarget)) {
+          layoutAnimation.capture();
+          setInputFocused(true);
+        }
+      }}
+      onBlurCapture={(event) => {
+        // Moving into controls keeps the composing layout until focus leaves
+        // the composer, including owned portaled menus and model provider filters.
+        const target = event.relatedTarget;
+        const modelMenu =
+          target instanceof Element
+            ? target.closest('[data-slot="composer-model-selector-menu"]')
+            : null;
+        const ownsPortal =
+          target instanceof Node &&
+          Array.from(
+            event.currentTarget.querySelectorAll('[aria-controls]')
+          ).some((trigger) => {
+            return trigger
+              .getAttribute('aria-controls')
+              ?.split(/\s+/)
+              .some((id) => {
+                const panel = trigger.ownerDocument.getElementById(id);
+                return (
+                  !!panel &&
+                  (panel.contains(target) ||
+                    (trigger.matches(
+                      '[data-slot="composer-model-selector-trigger"]'
+                    ) &&
+                      !!modelMenu?.contains(panel)))
+                );
+              });
+          });
+        if (!event.currentTarget.contains(target) && !ownsPortal) {
+          layoutAnimation.capture();
+          setInputFocused(false);
+        }
+      }}
       className={cn(
         'flex w-full flex-col',
         disabled && 'opacity-60',
@@ -1837,6 +2274,95 @@ export const ChatComposer = React.forwardRef<
         card
       )}
       {selectorsRow}
+      {editingAttachment?.previewUrl &&
+        !disabled &&
+        !readOnly &&
+        !isSending &&
+        !isStreaming && (
+          <AnnotateImageDialog
+            src={editingAttachment.previewUrl}
+            onClose={() => {
+              if (
+                imageEditGeneration.current !== editGeneration ||
+                imageEditGuard.current.blocked ||
+                imageEditGuard.current.id !== editingAttachment.id
+              )
+                return;
+              imageEditGeneration.current += 1;
+              setEditingImage(null);
+              focusInput();
+            }}
+            onSave={(file) => {
+              if (
+                imageEditGeneration.current !== editGeneration ||
+                imageEditGuard.current.blocked ||
+                imageEditGuard.current.id !== editingAttachment.id
+              )
+                return;
+              // Validate before replacing so a rejected PNG leaves the original intact.
+              const replacement = new File(
+                [file],
+                `${editingAttachment.file.name.replace(/\.[^.]+$/, '')}.png`,
+                { type: 'image/png' }
+              );
+              if (!acceptsFile(replacement))
+                throw new Error('Image validation failed');
+              const staged = uploads.current();
+              if (!staged.some((item) => item.id === editingAttachment.id))
+                return;
+              if (resolveAttachments) {
+                const others = staged.filter(
+                  (item) => item.id !== editingAttachment.id
+                );
+                let keep = Array.from(
+                  new Set(
+                    resolveAttachments(
+                      [replacement],
+                      others.map((item) => item.file)
+                    )
+                  )
+                );
+                if (keep.length > maxAttachments) {
+                  onError?.(
+                    attachmentLimitLabel ??
+                      `Attachment limit reached (max ${maxAttachments})`,
+                    {
+                      reason: 'attachment-limit',
+                    }
+                  );
+                  keep = keep.slice(0, maxAttachments);
+                }
+                // A refusal must not discard the original or any other upload.
+                if (!keep.includes(replacement))
+                  throw new Error('Image replacement rejected');
+                for (const item of others) {
+                  if (!keep.includes(item.file)) uploads.remove(item.id);
+                }
+                uploads.replace(editingAttachment.id, replacement);
+                const stagedFiles = new Set(staged.map((item) => item.file));
+                uploads.add(
+                  keep.filter(
+                    (file) => file !== replacement && !stagedFiles.has(file)
+                  )
+                );
+                return;
+              }
+              uploads.replace(editingAttachment.id, replacement);
+            }}
+          />
+        )}
+      {capture.inputs}
+      {captureEnabled && allowAttachments && (
+        <div
+          aria-live="polite"
+          aria-atomic="true"
+          className={cn(
+            capture.status ? 'text-muted-foreground mt-1 text-xs' : 'sr-only'
+          )}
+        >
+          {capture.status}
+        </div>
+      )}
     </div>
   );
 });

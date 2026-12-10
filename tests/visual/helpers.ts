@@ -20,11 +20,19 @@ export async function gotoStory(
   storyId: string,
   { globals, args }: { globals?: string; args?: string } = {}
 ) {
+  // Storybook shows the rich ChatComposer input by default; these tests pin
+  // the package default (the textarea) unless a test asks otherwise.
+  const allGlobals = [
+    globals,
+    !globals?.includes('composerEditor:') && 'composerEditor:plain',
+  ]
+    .filter(Boolean)
+    .join(';');
   // Navigate to the story iframe
   await page.goto(
-    `/iframe.html?id=${storyId}&viewMode=story${
-      globals ? `&globals=${globals}` : ''
-    }${args ? `&args=${args}` : ''}`
+    `/iframe.html?id=${storyId}&viewMode=story&globals=${allGlobals}${
+      args ? `&args=${args}` : ''
+    }`
   );
 
   // Wait for either success or error state

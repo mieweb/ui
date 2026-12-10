@@ -99,8 +99,9 @@ export interface RichTextEsheetProps extends Omit<
   onSubmit?: (document: RichTextEsheetSnapshot) => void | Promise<void>;
   /**
    * Lets every narrative section dock the capture ribbon (camera, screen,
-   * document scan) in eSheet mode; each field's bar starts hidden behind the
-   * block (+) menu's "Show capture bar". Requires `uploadHandler`: captures
+   * document scan) in eSheet mode; each field's ribbon starts undocked, its
+   * captures listed in the block (+) menu beside "Dock capture ribbon".
+   * Requires `uploadHandler`: captures
    * must reference uploaded URLs, never embedded base64 bytes.
    */
   mediaCapture?: DocumentMediaCaptureOptions;

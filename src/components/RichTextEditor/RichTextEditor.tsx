@@ -78,18 +78,26 @@ export interface RichTextEditorBlockMenuLabels {
   insertMacro?: string;
   /** "Show macro library" menu item (shown when `macros` is provided). */
   showMacroLibrary?: string;
-  /** Toolbar toggle item while the toolbar is hidden. */
+  /**
+   * Toolbar toggle item while the toolbar is hidden. Defaults to "Show
+   * toolbar" ("Show formatting toolbar" on the Kerebron TextAreaRich).
+   */
   showToolbar?: string;
-  /** Toolbar toggle item while the toolbar is visible. */
+  /**
+   * Toolbar toggle item while the toolbar is visible. Defaults to "Hide
+   * toolbar" ("Hide formatting toolbar" on the Kerebron TextAreaRich).
+   */
   hideToolbar?: string;
   /**
-   * Capture-bar toggle item while the bar is hidden (Kerebron surface,
-   * shown when `mediaCapture` is enabled).
+   * Capture-ribbon toggle item while the ribbon is undocked (Kerebron
+   * surface, shown when `mediaCapture` is enabled). Defaults to
+   * "Dock capture ribbon".
    */
   showCaptureBar?: string;
   /**
-   * Capture-bar toggle item while the bar is visible (Kerebron surface,
-   * shown when `mediaCapture` is enabled).
+   * Capture-ribbon toggle item while the ribbon is docked (Kerebron
+   * surface, shown when `mediaCapture` is enabled). Defaults to
+   * "Undock capture ribbon".
    */
   hideCaptureBar?: string;
 }

@@ -832,7 +832,11 @@ describe('RichEditor', () => {
     await waitFor(() => expect(coreEditorCreate).toHaveBeenCalled());
     const host = container.querySelector('#note-body');
     expect(host).toHaveAttribute('aria-disabled', 'true');
-    expect(host).toHaveAttribute('aria-labelledby', 'note-label');
+    expect(host).not.toHaveAttribute('aria-labelledby');
+    expect(lastSurfaceAttributes()).toMatchObject({
+      role: 'textbox',
+      'aria-labelledby': 'note-label',
+    });
     expect(
       (coreEditorCreate.mock.calls[0][0] as { readOnly?: boolean }).readOnly
     ).toBe(true);
@@ -879,16 +883,25 @@ describe('RichEditor', () => {
       // kerebron.css rule is scoped to. Dropping it leaves headings/lists
       // rendering as plain text (mieweb/ui#796), so the class must survive
       // both the initial labelling pass and later read-state updates.
-      const { rerender } = renderWithTheme(<RichEditor {...props} />);
+      const { container, rerender } = renderWithTheme(
+        <RichEditor {...props} />
+      );
+      const host = container.querySelector('.kb-component');
+      // Naming a roleless wrapper is invalid, even before setup completes.
+      expect(host).not.toHaveAttribute('aria-label');
+      expect(host).not.toHaveAttribute('aria-labelledby');
       await waitFor(() => expect(coreEditorCreate).toHaveBeenCalled());
       expect(lastSurfaceAttributes()).toMatchObject({
         class: 'kb-editor',
+        role: 'textbox',
         ...props,
       });
 
       setProps.mockClear();
       rerender(<RichEditor {...props} readOnly />);
       await waitFor(() => expect(setProps).toHaveBeenCalled());
+      expect(host).not.toHaveAttribute('aria-label');
+      expect(host).not.toHaveAttribute('aria-labelledby');
       expect(lastSurfaceAttributes()).toMatchObject({
         class: 'kb-editor',
         'aria-readonly': 'true',
