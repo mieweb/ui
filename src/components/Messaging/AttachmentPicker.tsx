@@ -788,7 +788,7 @@ function DragDropZone({
             'flex items-center justify-center',
             'bg-primary-50/90 dark:bg-primary-900/90',
             'border-primary-500 border-2 border-dashed',
-            'rounded-2xl'
+            'rounded-lg'
           )}
         >
           {/* A row, not a stack: the zone can be a one-line composer pill. */}
