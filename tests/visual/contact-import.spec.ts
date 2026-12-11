@@ -711,6 +711,7 @@ test('clinic registration requests an MRN on save and can reopen the issued numb
   await add(page).click();
   const editor = chooser(page);
   await editor.getByRole('button', { name: 'Enter manually' }).click();
+  await expect(editor.locator('.esheet-renderer-root')).toBeVisible();
   await expect(
     editor.getByText('Assigned by the server when you save')
   ).toBeVisible();
@@ -775,6 +776,7 @@ test('phone registration keeps optional email collapsed and requires the mobile 
   await add(page).click();
   const editor = chooser(page);
   await editor.getByRole('button', { name: 'Enter manually' }).click();
+  await expect(editor.locator('.esheet-renderer-root')).toBeVisible();
   const emailSection = editor.getByRole('button', {
     name: 'Email addresses',
     exact: true,
@@ -853,4 +855,47 @@ test('Arabic phone registration keeps the email disclosure keyboard-operable and
   await expect(email).toBeFocused();
   await expect(email).toHaveCSS('direction', 'ltr');
   await expectReachableSave();
+});
+
+test('the eSheet Builder registers a contact using an edited phone question and default', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openStory(page, 'composite-forms-esheet-builder--contact-registration');
+  const questions = page
+    .getByRole('main')
+    .getByRole('textbox', { name: 'Question', exact: true });
+  await expect(questions.first()).toBeVisible();
+  const values = await questions.evaluateAll((inputs) =>
+    inputs.map((input) => (input as HTMLInputElement).value)
+  );
+  const index = values.indexOf('Mobile');
+  expect(index).toBeGreaterThanOrEqual(0);
+  const mobileQuestion = questions.nth(index);
+  await mobileQuestion.click();
+  await mobileQuestion.fill('Callback mobile');
+  const defaultAnswer = page.getByRole('textbox', {
+    name: 'Default answer',
+    exact: true,
+  });
+  await defaultAnswer.fill('+1 317 555 0127');
+  await page.getByRole('button', { name: 'Try registration' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Enter manually' }).click();
+  const mobile = dialog.getByRole('textbox', {
+    name: 'Phone number 1',
+    exact: true,
+  });
+  await expect(mobile).toHaveAccessibleDescription(/Callback mobile/);
+  await expect(mobile).toHaveValue('+1 317 555 0127');
+  await dialog
+    .getByRole('textbox', { name: 'Name', exact: true })
+    .fill('Avery Sample');
+  await dialog.getByRole('button', { name: 'Save contact' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(
+    page
+      .getByRole('status')
+      .filter({ hasText: 'Saved Avery Sample in this preview.' })
+  ).toBeVisible();
 });

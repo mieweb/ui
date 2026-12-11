@@ -1,4 +1,7 @@
-import { expect, test, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { formDefinitionSchema } from '@esheet/core';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { parse } from 'yaml';
 import { checkA11y, injectAxe } from 'axe-playwright';
 import directory from '../../docs/masked-entity-search/directory-fixtures.json' with { type: 'json' };
 import { waitForStoryPlay } from './helpers';
@@ -169,6 +172,39 @@ for (const story of ['personal-contacts', 'device-address-book']) {
   });
 }
 
+async function expectRegistrationSource(
+  guide: Locator,
+  linkName: string,
+  formId: string
+) {
+  const link = guide.getByRole('link', { name: linkName });
+  const url = await link.evaluate((element: HTMLAnchorElement) => element.href);
+  const response = await guide.page().request.get(url);
+  expect(response.ok()).toBe(true);
+  const yaml = await response.text();
+  const source = await readFile(
+    new URL(
+      `../../docs/masked-entity-search/${formId}.esheet.yaml`,
+      import.meta.url
+    ),
+    'utf8'
+  );
+  expect(yaml).toBe(source);
+  expect(formDefinitionSchema.parse(parse(yaml)).id).toBe(formId);
+
+  const builderId = 'composite-forms-esheet-builder--contact-registration';
+  const index = await guide.page().request.get('/index.json');
+  const builder = guide.getByRole('link', { name: /eSheet Builder/ });
+  if ((await index.json()).entries[builderId]) {
+    await expect(builder).toHaveAttribute(
+      'href',
+      './?path=/story/' + builderId
+    );
+  } else {
+    await expect(builder).toHaveCount(0);
+  }
+}
+
 test('the clinic registration guide explains how to receive and find the assigned MRN', async ({
   page,
 }) => {
@@ -185,6 +221,11 @@ test('the clinic registration guide explains how to receive and find the assigne
     /search for the full number.*leading zeros/
   );
   await expect(guide.getByText('NCMR-000001', { exact: true })).toBeVisible();
+  await expectRegistrationSource(
+    guide,
+    'View the registration eSheet (YAML)',
+    'clinic-registration'
+  );
 });
 
 test('the Arabic phone registration guide explains typed numbers and optional email', async ({
@@ -209,4 +250,9 @@ test('the Arabic phone registration guide explains typed numbers and optional em
   );
   await expect(guide).toContainText(/وسّع قسم عناوين البريد الإلكتروني/);
   await expect(guide.getByText('Morgan', { exact: true })).toBeVisible();
+  await expectRegistrationSource(
+    guide,
+    'عرض نموذج التسجيل eSheet بصيغة YAML',
+    'phone-registration'
+  );
 });

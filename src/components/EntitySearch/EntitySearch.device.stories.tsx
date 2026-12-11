@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { directoryMockLoader, protectContactPreview } from './demo/browserMock';
 import { captureScenarioControl } from './demo/contactImport';
+import { registrationForms } from './demo/registrationForms';
 import { DirectoryWorkbench } from './stories/DirectoryWorkbench';
 import portraitCredits from './demo/portraits/README.md?url';
 
@@ -97,8 +98,7 @@ export const PhoneRegistration: Story = {
   parameters: {
     docs: {
       description: {
-        story:
-          'Choose Add local contact, then Enter manually. Enter a mobile number and optionally a work mobile number. Expand Email addresses to collect email. Save to view the labeled contact methods in the device address book.',
+        story: `Choose Add local contact, then Enter manually. Enter a mobile number and optionally a work mobile number. Expand Email addresses to collect email. Save to view the labeled contact methods in the device address book. [Open the phone registration eSheet (YAML)](${registrationForms.phone.url}).`,
       },
     },
   },

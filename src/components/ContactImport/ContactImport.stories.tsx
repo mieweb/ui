@@ -55,6 +55,8 @@ Use AddContactModal for a directory form with degree, sex, and custom fields. Us
 
 ### Example
 
+The registration template is a native eSheet. Edit a question in the Builder, choose **Try registration**, and save a contact using the edited form. [Author a contact registration form](?path=/story/composite-forms-esheet-builder--contact-registration)
+
 Start in the directory and search for **Geller** to find Monica. To explore creating a contact, choose the **Add local contact** person-plus button. Choose **Enter manually** to enter a name, a mobile number and a work number. Mark the work number as preferred and save. Search for either number in the same story and open the contact to see both labels.
 
 The [EHR registration](?path=/story/records-entity-search--ehr-registration) template starts with Work and Home email rows and requests an MRN on save. [Phone registration](?path=/story/records-entity-search-device--phone-registration) starts with mobile phone rows and lets you expand Email addresses when needed.

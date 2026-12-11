@@ -82,43 +82,48 @@ Manual entry and **Continue to editor** open the same contact editor. Each telep
 
 ### Registration templates
 
-Pass `registrationTemplate` to `ContactImportDialog` or to `EntitySearch.contactImport`. A template describes the starting form for one registration workflow. It applies to manual entry and to the editor reached after a scan. Hosts that omit the template get the existing editor.
+For template-based registration, import `EntitySearch` or `ContactImportDialog` from `@mieweb/ui/esheet`. These entry points supply the eSheet runtime. Pass a `FormDefinition` as `registrationTemplate` to the dialog or to `EntitySearch.contactImport`. For an existing component tree that imports from `@mieweb/ui`, wrap that tree once in `ContactRegistrationProvider` from `@mieweb/ui/esheet` and use the same prop. The same form opens for manual entry and after a scan. The clinic and phone Storybooks render editable, single-page eSheets. In the full catalog, use **Author a contact registration form** to change a question or default, then choose **Try registration** to register from that definition. Open **Search guide → View the registration eSheet (YAML)** in either story to get the exact file it uses. To edit it in eSheet Builder, paste the YAML into the **Code** tab. You can also keep the YAML in source control or serve the equivalent JSON from a forms service. [Author and try a registration form](http://localhost:6006/?path=/story/composite-forms-esheet-builder--contact-registration) · [eSheet Builder code view](../../../packages/esheet/apps/docs/docs/builder/code-view.md)
 
-For example, a clinic can collect a work email and a home email, preselect an employee numbering system for optional entry, and request an MRN from its registration service. Here `clinicMrn` and `employeeNumber` are entries from the host’s identifier catalog.
+The registration entry uses per-form field components from `@esheet/renderer`. This branch pins the implementation in [eSheet PR #266](https://github.com/mieweb/eSheet/pull/266). When consuming published packages, use a renderer release that includes that change. The base contact editor can be used independently of the optional eSheet packages.
 
-```ts
-const clinicRegistration: ContactRegistrationTemplate = {
-  emails: {
-    rows: [{ types: ['work'] }, { types: ['home'] }],
-  },
-  identifiers: {
-    rows: [
-      { option: clinicMrn, assignment: 'server' },
-      { option: employeeNumber, assignment: 'manual' },
-    ],
-  },
-};
+- **Clinic registration** starts with slots for work and home email. The user may enter an employee number. Saving requests a medical record number from the North Clinic registration service. [Clinic registration eSheet](../../../docs/masked-entity-search/clinic-registration.esheet.yaml)
+- **Phone registration** requires a mobile number and provides a separate work mobile slot. Email starts collapsed and can be opened during registration. This form omits websites. [Phone registration eSheet](../../../docs/masked-entity-search/phone-registration.esheet.yaml)
 
-const phoneRegistration: ContactRegistrationTemplate = {
-  phones: {
-    rows: [
-      { types: ['cell'], required: true },
-      { types: ['work', 'cell'] },
-    ],
-  },
-  emails: { display: 'collapsed' },
-};
+For example, a Vite host can load the clinic file, validate it against the native eSheet schema, then pass the definition and the destination’s identifier catalog to the shared editor.
+
+```tsx
+import { EntitySearch } from '@mieweb/ui/esheet';
+import { formDefinitionSchema } from '@esheet/core';
+import { parse } from 'yaml';
+import clinicYaml from './clinic-registration.esheet.yaml?raw';
+
+const registrationTemplate = formDefinitionSchema.parse(parse(clinicYaml));
+
+<EntitySearch
+  {...searchProps}
+  contactImport={{
+    ...contactImport,
+    registrationTemplate,
+    identifierOptions: directory.identifierOptions,
+  }}
+/>;
 ```
 
-Choose `expanded` to show a section immediately, `collapsed` to let the user open it, or `hidden` to omit its structured values from registration. These settings apply to `phones`, `emails`, `urls`, `addresses`, and `identifiers`. For a workflow that never collects an email field, use `emails: { display: 'hidden' }`. Full scan Notes are governed separately by the destination’s `contactNotes` permission and the user’s explicit choice.
+In the authored page, use `fieldType: section` and `_sourceData.contact.part` to bind a section to `routing`, `name`, `employment`, `notes`, `phones`, `emails`, `urls`, `addresses` or `identifiers`. The eSheet renderer uses the form’s field IDs, order, titles and questions. Its contact controls read and write answers for those fields. Use a native text question bound to `displayName` for a single name. Both examples also include a collapsed `nameParts` section containing native `namePrefix`, `firstName`, `middleName`, `lastName` and `nameSuffix` questions for structured entry. `company` and `jobTitle` belong under employment. A long-text question bound to `notes` can hold reviewed scan Notes. The routing section uses the host’s current destinations and entity kinds.
 
-Method rows can carry a value, vCard types, a custom label, and a preference. A blank row prompts for a value. Optional blank rows are omitted from the saved draft. A scan fills matching slots with its real values and retains other methods in enabled sections. Set `required: true` on a slot when registration needs that particular type of entry. Each contact starts with a fresh draft. Each section supports up to eight configured rows. Manual and server-assigned identifiers share that limit. If an enabled section exceeds the limit or names an invalid numbering system, the editor displays a configuration error and blocks Save.
+Use `sectionCollapse: collapsed` to offer an optional section behind a disclosure. Omit a collection to exclude its structured values from registration, including when a scan supplied them. Full scan Notes are governed separately by the destination’s `contactNotes` permission and the user’s explicit choice.
 
-When `identifiers.rows` is supplied, it defines which numbering systems apply to this registration. A manual row takes an optional initial `value` and can be required. A server row names the system and shows that a number will be assigned on save. The user can complete registration before that number exists.
+Add a native eSheet text field for each phone, email or website slot. Set `inputType` to `tel`, `email` or `url`, and use `_sourceData.contact.types` for its vCard types. For example, `[cell]` means Mobile and `[work, cell]` means Work mobile. Set `required: true` to require that particular slot. A `defaultAnswer` provides an initial value. The same binding can include a `label` or a numeric `preference`, where 1 is most preferred. For postal addresses, add one child section per address with separate text questions bound to its parts, such as `street`, `city` and `postalCode`. A scan supplies its actual values for matching slots. Additional methods in an included section remain available for review. An optional blank slot produces no saved value. Each contact starts with a fresh draft.
+
+In the identifiers section, bind each text field to its canonical numbering-system URI using `_sourceData.contact.system`. The host supplies the allowed options through `identifierOptions`, including localized issuer labels. Set `assignment: manual` under `_sourceData.contact` for an editable value. For an identifier issued during registration, set `assignment: server` and `readOnly: true`. The form names the numbering system. The registration service supplies the value after Save. When more than one catalog entry shares a URI, provide `type: { system, code }` or an `assigner` reference to resolve the intended entry. Listing identifier questions constrains registration to those systems. Each collection supports up to eight configured rows, including manual and server-issued identifiers together. Invalid definitions and ambiguous catalog entries block Save until the host corrects its configuration.
 
 #### Saving server-assigned identifiers
 
-`onSave(contact, signal)` receives entered values in `contact.draft.identifiers` and value-free assignment requests in `contact.identifierRequests`. A request carries the system and type, with issuer or authority metadata when supplied. The same digits can have different meanings in different systems. Resolve the request against the destination’s registered systems and its own assignment policy. Allocate the number in the same operation that creates the contact. On a retry, return the original registration. Populate the saved card from the provider’s response so it shows the assigned value, including leading zeros.
+`onSave(contact, signal, registrationResponse?)` receives the reviewed contact and, for an authored registration eSheet, its native `FormResponse`. Its keys are the authored field IDs. For example, a completed clinic work email appears as `registrationResponse['work-email'].answer`. A host that stores completed forms can save this map alongside the definition’s ID and its own version at the same save boundary.
+
+For FHIR exchange, the corresponding R4 resources are `Questionnaire` for the authored form, `QuestionnaireResponse` for collected answers, and `Identifier` for an issued business identifier. A FHIR adapter must explicitly map the contact bindings and the destination’s assignment policy. The eSheet response uses the native eSheet format. [HL7 demographics questionnaire](https://hl7.org/fhir/uv/sdc/STU4/en/Questionnaire-demographics.html) · [FHIR Identifier](https://hl7.org/fhir/R4/datatypes.html#Identifier)
+
+The contact carries entered values in `contact.draft.identifiers` and value-free assignment requests in `contact.identifierRequests`. A request carries the system and type, with issuer or authority metadata when supplied. The same digits can have different meanings in different systems. Resolve the request against the destination’s registered systems and its own assignment policy. Allocate the number in the same operation that creates the contact. On a retry, return the original registration. Populate the saved card from the provider’s response so it shows the assigned value, including leading zeros.
 
 The EHR example sends `POST /api/demo/clinic-registrations` with the reviewed `NewContact` as JSON and an `Idempotency-Key` header. Its in-memory handler returns the saved `ref` and authoritative `identifiers`. It returns 201 on creation, 200 on an identical retry, 409 on reuse of a key with a different body, and 403 for a disallowed identifier. This route demonstrates a writable clinic destination. A production host connects `onSave` to its own registration service. The device example demonstrates required mobile entry and a collapsed email section. [EHR registration](http://localhost:6007/?path=/story/records-entity-search--ehr-registration) · [Phone registration](http://localhost:6008/?path=/story/records-entity-search-device--phone-registration)
 

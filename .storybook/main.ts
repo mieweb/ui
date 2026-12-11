@@ -419,6 +419,7 @@ const config: StorybookConfig = {
     // Define __YCHART_VERSION__ global for ychart
     config.define = {
       ...config.define,
+      'import.meta.env.STORYBOOK_HAS_REGISTRATION_BUILDER': !directoryStory,
       __LOCO_LIVE_SYNC__: JSON.stringify(locoLiveSync),
       __YCHART_VERSION__: JSON.stringify(
         (() => {

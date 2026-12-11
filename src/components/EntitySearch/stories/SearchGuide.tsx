@@ -17,10 +17,12 @@ export function SearchGuide({
   context,
   locale,
   mayRevealIdentity,
+  templateUrl,
 }: {
   context: GuideContext;
   locale: string;
   mayRevealIdentity?: boolean;
+  templateUrl?: string;
 }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -106,16 +108,36 @@ export function SearchGuide({
                 {copy.addTip && <p>{copy.addTip}</p>}
                 {copy.identifierTip && <p>{copy.identifierTip}</p>}
                 {copy.formEnd && <p>{copy.formEnd}</p>}
-                <a
-                  className="text-primary-800 focus-visible:ring-ring dark:text-primary-400 inline-flex min-h-11 items-center gap-2 rounded-sm font-medium underline underline-offset-4 focus-visible:ring-2"
-                  href={fixtureUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-describedby={id + '-new-tab'}
-                >
-                  {copy.link}
-                  <ExternalLink aria-hidden="true" size={15} />
-                </a>
+                {templateUrl && <p>{copy.templateHelp}</p>}
+                <div className="flex flex-col items-start">
+                  {[
+                    ...(templateUrl
+                      ? [{ url: templateUrl, label: copy.templateLink }]
+                      : []),
+                    ...(templateUrl &&
+                    import.meta.env.STORYBOOK_HAS_REGISTRATION_BUILDER
+                      ? [
+                          {
+                            url: './?path=/story/composite-forms-esheet-builder--contact-registration',
+                            label: copy.builderLink,
+                          },
+                        ]
+                      : []),
+                    { url: fixtureUrl, label: copy.link },
+                  ].map(({ url, label }) => (
+                    <a
+                      key={url}
+                      className="text-primary-800 focus-visible:ring-ring dark:text-primary-400 inline-flex min-h-11 items-center gap-2 rounded-sm font-medium underline underline-offset-4 focus-visible:ring-2"
+                      href={url}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-describedby={id + '-new-tab'}
+                    >
+                      {label}
+                      <ExternalLink aria-hidden="true" size={15} />
+                    </a>
+                  ))}
+                </div>
                 <span id={id + '-new-tab'} className="sr-only">
                   {copy.newTab}
                 </span>

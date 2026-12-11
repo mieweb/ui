@@ -112,6 +112,10 @@ const labels = {
     title: 'Sample directory and search guide',
     link: 'View fictional sample data (JSON)',
     newTab: 'Opens in a new tab',
+    templateLink: 'View the registration eSheet (YAML)',
+    builderLink: 'Edit and try the phone registration form in eSheet Builder',
+    templateHelp:
+      'To edit this form, open its YAML and paste it into the Code tab in eSheet Builder.',
     close: 'Close guide',
     addTip:
       'Choose the person-plus button, then Enter manually. Add a mobile and a work number, pick a preferred number and save. Search for either number to find the contact again. For a scan, enable the camera if prompted.',
@@ -161,6 +165,11 @@ const labels = {
     title: 'دليل البحث في البيانات التجريبية',
     link: 'عرض البيانات التجريبية بصيغة JSON',
     newTab: 'يفتح في علامة تبويب جديدة',
+    templateLink: 'عرض نموذج التسجيل eSheet بصيغة YAML',
+    builderLink:
+      'تعديل نموذج تسجيل جهات اتصال الهاتف وتجربته في eSheet Builder',
+    templateHelp:
+      'لتعديل النموذج، افتح ملف YAML والصق محتواه في تبويب الشفرة في محرر eSheet Builder.',
     close: 'إغلاق الدليل',
     addTip:
       'اختر رمز الشخص مع علامة الجمع ثم «إدخال يدوي». أضف رقم هاتف محمول ورقم عمل، وحدد الرقم المفضل ثم احفظ جهة الاتصال. ابحث بأي من الرقمين للعثور عليها مجددًا. للمسح، فعّل الكاميرا إذا طُلب منك ذلك.',

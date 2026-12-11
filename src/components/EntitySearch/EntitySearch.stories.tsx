@@ -10,6 +10,7 @@ import {
   StandaloneChartLookup,
 } from './stories/ChartField';
 import { clinicRegistrationHandler } from './demo/contactRegistration';
+import { registrationForms } from './demo/registrationForms';
 import { DirectoryWorkbench } from './stories/DirectoryWorkbench';
 import portraitCredits from './demo/portraits/README.md?url';
 
@@ -213,8 +214,7 @@ export const EhrRegistration: Story = {
   parameters: {
     docs: {
       description: {
-        story:
-          'Choose Add local contact, then Enter manually. Enter work and home email addresses or a North Clinic employee number. Save the contact to receive a North Clinic medical record number from the simulated registration service. Close the card and search for its complete NCMR-prefixed number.',
+        story: `Choose Add local contact, then Enter manually. Enter work and home email addresses or a North Clinic employee number. Save the contact to receive a North Clinic medical record number from the simulated registration service. Close the card and search for its complete NCMR-prefixed number. [Open the clinic registration eSheet (YAML)](${registrationForms.clinic.url}).`,
       },
     },
   },
