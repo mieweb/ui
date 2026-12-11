@@ -1238,6 +1238,7 @@ export function SuperChat({
   // (ChatComposer clears optimistically and delegates restore to the host).
   const [draft, setDraft] = React.useState('');
   const [dictationPreview, setDictationPreview] = React.useState('');
+  const [dictationActive, setDictationActive] = React.useState(false);
   const dictationTakeRef = React.useRef<{
     conversationId: string;
     epoch: number;
@@ -1266,6 +1267,13 @@ export function SuperChat({
     );
   }, []);
   const dictationProps = typeof dictation === 'object' ? dictation : undefined;
+  const dictationAvailable = !!dictation && !readOnly;
+  React.useEffect(() => {
+    if (dictationAvailable) return;
+    dictationTakeRef.current = null;
+    setDictationPreview('');
+    setDictationActive(false);
+  }, [dictationAvailable]);
   const validDictationTake = () => {
     const take = dictationTakeRef.current;
     return (
@@ -1274,6 +1282,7 @@ export function SuperChat({
     );
   };
   const visibleDraft =
+    dictationAvailable &&
     dictationTakeRef.current?.conversationId === conversation.id
       ? joinDictation(draft, dictationPreview)
       : draft;
@@ -1311,6 +1320,7 @@ export function SuperChat({
     stagedForRef.current = conversation.id;
     dictationTakeRef.current = null;
     setDictationPreview('');
+    setDictationActive(false);
     composerRef.current?.clearStaged();
   }, [conversation.id]);
   // The conversations a send is pending in: SuperChatInbox reuses this panel
@@ -1761,9 +1771,12 @@ export function SuperChat({
               showPulse
               {...dictationProps}
               disabled={
-                composerProps?.disabled || sendingIn.has(conversation.id)
+                dictationProps?.disabled ||
+                composerProps?.disabled ||
+                sendingIn.has(conversation.id)
               }
               onRecordingStart={() => {
+                setDictationActive(true);
                 dictationTakeRef.current = {
                   conversationId: conversation.id,
                   epoch: draftEpochRef.current,
@@ -1785,6 +1798,7 @@ export function SuperChat({
               onRecordingEnd={() => {
                 if (conversation.id !== dictationConversationRef.current)
                   return;
+                setDictationActive(false);
                 dictationTakeRef.current = null;
                 setDictationPreview('');
                 dictationProps?.onRecordingEnd?.();
@@ -1793,6 +1807,7 @@ export function SuperChat({
           ) : undefined
         }
         {...composerProps}
+        micBehavior={dictationActive ? 'always' : composerProps?.micBehavior}
         mentionOptions={mentionOptions}
         // A host may disable a writable composer, never enable a read-only one.
         disabled={readOnly || composerProps?.disabled}

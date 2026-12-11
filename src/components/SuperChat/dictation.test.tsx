@@ -12,21 +12,7 @@ vi.mock('../DictationButton', () => ({
     return <button type="button" aria-label="Start dictation" />;
   },
 }));
-// Keep this test focused on the controlled draft, independent of rich editor DOM behavior.
-vi.mock('../ChatComposer', () => ({
-  ChatComposer: React.forwardRef(function MockChatComposer(
-    props: { value: string; onValueChange: (text: string) => void },
-    _ref
-  ) {
-    return (
-      <textarea
-        aria-label="Message"
-        value={props.value}
-        onChange={(e) => props.onValueChange(e.target.value)}
-      />
-    );
-  }),
-}));
+// Use the real ChatComposer so slot visibility and draft reconciliation are exercised together.
 
 const conversation: SuperChatConversation = {
   id: 'one',
@@ -46,6 +32,66 @@ const final = (text: string) =>
   });
 
 describe('SuperChat dictation draft', () => {
+  it.each(['removed', 'readOnly'] as const)(
+    'clears provisional words when dictation is %s',
+    (mode) => {
+      const { rerender } = render(
+        <SuperChat conversation={conversation} dictation />
+      );
+      fireEvent.change(screen.getByRole('textbox'), {
+        target: { value: 'Committed' },
+      });
+      start();
+      partial('provisional');
+      rerender(
+        <SuperChat
+          conversation={conversation}
+          dictation={mode !== 'removed'}
+          readOnly={mode === 'readOnly'}
+        />
+      );
+      rerender(<SuperChat conversation={conversation} dictation />);
+      expect(screen.getByRole('textbox')).toHaveValue('Committed');
+    }
+  );
+  it('respects caller disabled changes during a take', () => {
+    const { rerender } = render(
+      <SuperChat conversation={conversation} dictation={{ disabled: true }} />
+    );
+    expect(mic.disabled).toBe(true);
+    rerender(
+      <SuperChat conversation={conversation} dictation={{ disabled: false }} />
+    );
+    start();
+    partial('preview');
+    rerender(
+      <SuperChat conversation={conversation} dictation={{ disabled: true }} />
+    );
+    expect(mic.disabled).toBe(true);
+  });
+  it('keeps a whenEmpty microphone mounted until final transcription ends', () => {
+    render(
+      <SuperChat
+        conversation={conversation}
+        dictation
+        composerProps={{ micBehavior: 'whenEmpty' }}
+      />
+    );
+    start();
+    partial('preview');
+    expect(
+      screen.getByRole('button', { name: 'Start dictation' })
+    ).toBeInTheDocument();
+    act(() => mic.onText('final'));
+    expect(
+      screen.getByRole('button', { name: 'Start dictation' })
+    ).toBeInTheDocument();
+    act(() => mic.onRecordingEnd?.());
+    expect(
+      screen.queryByRole('button', { name: 'Start dictation' })
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox')).toHaveValue('final');
+  });
   it('uses pulse and waveform without a visible listening caption', () => {
     render(<SuperChat conversation={conversation} dictation />);
     expect(mic.showPulse).toBe(true);

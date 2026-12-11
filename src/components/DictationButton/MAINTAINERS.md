@@ -30,7 +30,9 @@ is supplied. A custom final-only provider stays final-only and never silently
 loads Whisper. AudioContext failure leaves final transcription available.
 
 The live loop polls every 800 ms, allows one request at a time, freezes successful
-eight-second tails, and retains at most roughly twelve seconds of PCM. Stop,
+eight-second tails, and retains uncommitted PCM until recognition succeeds, even
+during a slow model download. Committed audio is discarded to free memory;
+the configured take duration still applies (`0` allows unlimited recording). Stop,
 cancel, failure, and unmount abort previews and close the audio graph without
 stopping host-owned tracks. Every result checks its session and live recorder.
 

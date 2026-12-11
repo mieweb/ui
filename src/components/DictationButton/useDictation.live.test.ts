@@ -60,6 +60,39 @@ afterEach(() => {
 });
 
 describe('live dictation', () => {
+  it('retains uncommitted audio across a provider delay longer than twelve seconds', async () => {
+    let resolve!: (text: string) => void;
+    const transcribePartial = vi
+      .fn<
+        (
+          samples: Float32Array,
+          rate: number,
+          signal: AbortSignal
+        ) => Promise<string>
+      >()
+      .mockImplementationOnce(
+        () =>
+          new Promise((r) => {
+            resolve = r;
+          })
+      )
+      .mockResolvedValue('all words');
+    const onPartialText = vi.fn();
+    const { result } = renderHook(() =>
+      useDictation({ onText: vi.fn(), onPartialText, transcribePartial })
+    );
+    await act(() => result.current.start());
+    expect(audio.open).toHaveBeenCalledWith(stream, Infinity);
+    await act(() => vi.advanceTimersByTimeAsync(800));
+    audio.count = 16000 * 15;
+    await act(() => vi.advanceTimersByTimeAsync(15000));
+    expect(transcribePartial).toHaveBeenCalledTimes(1);
+    await act(async () => resolve('first words'));
+    await act(() => vi.advanceTimersByTimeAsync(800));
+    expect(transcribePartial.mock.calls[1][0]).toHaveLength(16000 * 15);
+    expect(onPartialText).toHaveBeenLastCalledWith('all words');
+    act(() => result.current.cancel());
+  });
   it('reports replacing previews while recording, then final text before end', async () => {
     const order: string[] = [];
     const partial = vi.fn(async () => ' hello ');

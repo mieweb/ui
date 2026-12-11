@@ -335,8 +335,9 @@ export function useDictation({
       (liveProvider || !callbacksRef.current.transcribe)
     ) {
       try {
-        // Bounded audio retention even if a provider stalls. Final transcription still uses the full Blob.
-        const live = openRollingRecorder(stream, 12);
+        // Retain unrecognized audio during slow inference or first-use model loading.
+        // Committed windows are discarded below; the take's duration limit still applies.
+        const live = openRollingRecorder(stream, Infinity);
         liveRef.current = live;
         const controller = new AbortController();
         liveAbortRef.current = controller;
