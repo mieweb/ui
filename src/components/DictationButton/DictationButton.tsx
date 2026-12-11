@@ -223,7 +223,7 @@ export const DictationButton = React.forwardRef<
           className={cn(
             'text-xs',
             status === 'error' ? 'text-destructive' : 'text-muted-foreground',
-            !showStatus && 'sr-only'
+            !showStatus && status !== 'error' && 'sr-only'
           )}
         >
           {statusText}

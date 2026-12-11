@@ -1157,12 +1157,68 @@ const mockTranscribe = (_audio: Blob, signal: AbortSignal) =>
     });
   });
 
+function RealDictationPanel(args: React.ComponentProps<typeof SuperChat>) {
+  const [modelStatus, setModelStatus] = React.useState('');
+  const [dictationError, setDictationError] = React.useState('');
+  React.useEffect(() => {
+    let disposed = false;
+    let unsubscribe: (() => void) | undefined;
+    void import('../AI/whisperTranscribe')
+      .then((model) => {
+        if (disposed) return;
+        const update = () => {
+          const load = model.getDictationLoad();
+          setModelStatus(
+            load.active
+              ? `Loading speech recognition model: ${Math.round(load.progress * 100)}%. First use can take several minutes.`
+              : load.done
+                ? 'Speech recognition model ready.'
+                : 'Speech recognition model has not loaded yet.'
+          );
+        };
+        unsubscribe = model.subscribeDictationLoad(update);
+        update();
+      })
+      .catch((error: unknown) => {
+        if (!disposed)
+          setDictationError(
+            error instanceof Error ? error.message : String(error)
+          );
+      });
+    return () => {
+      disposed = true;
+      unsubscribe?.();
+    };
+  }, []);
+  return (
+    <div>
+      <p role="status" className="text-muted-foreground mb-3 text-sm">
+        {modelStatus}
+      </p>
+      {dictationError && (
+        <p role="alert" className="text-destructive mb-3 text-sm">
+          Dictation error: {dictationError}
+        </p>
+      )}
+      <InteractivePanel
+        {...args}
+        initial={conversation}
+        dictation={{
+          onRecordingStart: () => setDictationError(''),
+          onError: (error) =>
+            setDictationError(`${error.name}: ${error.message}`),
+        }}
+      />
+    </div>
+  );
+}
+
 export const Dictation: Story = {
   args: {
     currentParticipantId: 'u1',
     dictation: true,
   },
-  render: (args) => <InteractivePanel {...args} initial={conversation} />,
+  render: (args) => <RealDictationPanel {...args} />,
   parameters: {
     docs: {
       description: {

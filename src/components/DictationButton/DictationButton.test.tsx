@@ -169,6 +169,7 @@ describe('DictationButton', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'Microphone access is blocked.'
     );
+    expect(screen.getByRole('status')).not.toHaveClass('sr-only');
   });
 
   it('uses localized labels', () => {
