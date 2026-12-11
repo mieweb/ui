@@ -225,7 +225,10 @@ export function ContactImportDialog(props: ContactImportDialogProps) {
     try {
       const parsed = runtime.formDefinitionSchema.safeParse(form);
       if (parsed.success) {
-        return compileContactRegistrationForm(parsed.data, props.identifierOptions);
+        return compileContactRegistrationForm(
+          parsed.data,
+          props.identifierOptions
+        );
       }
     } catch {
       /* A malformed binding or an unavailable issuer blocks registration. */

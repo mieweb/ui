@@ -197,12 +197,10 @@ it('compiles the stock builder’s edited and hydrated definition without changi
     ])
   );
   const store = createFormStore(form);
-  store
-    .getState()
-    .updateField('mobile', {
-      question: 'Callback mobile',
-      defaultAnswer: '+1 317 555 0127',
-    });
+  store.getState().updateField('mobile', {
+    question: 'Callback mobile',
+    defaultAnswer: '+1 317 555 0127',
+  });
   const exported = store.getState().hydrateDefinition();
   const fields = exported.pages[0].fields!;
   expect(fields[1]).toMatchObject({

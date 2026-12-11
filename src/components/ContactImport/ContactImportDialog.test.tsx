@@ -1734,7 +1734,9 @@ it('keeps scanned Notes out of a native registration until the user consents', a
 it('keeps an authored form closed when the host has no eSheet registration provider', async () => {
   const host = props({ registrationTemplate: registrationForm() });
   render(<ContactImportDialog {...host} />);
-  expect(await screen.findByRole('alert')).toHaveTextContent(/registration form/i);
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    /registration form/i
+  );
   expect(screen.getByRole('button', { name: 'Enter manually' })).toBeDisabled();
   expect(screen.getByRole('button', { name: 'Scan a QR code' })).toBeDisabled();
   tap('Cancel');
