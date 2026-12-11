@@ -18,7 +18,11 @@ export type AnchoredPlacement =
 
 export type AnchoredSide = 'top' | 'bottom' | 'left' | 'right';
 
-export interface UseAnchoredPositionOptions {
+export interface UseAnchoredPositionOptions<
+  TAnchor extends HTMLElement = HTMLElement,
+> {
+  /** Optional shared anchor such as a composite field containing an input and buttons. */
+  anchorRef?: React.RefObject<TAnchor | null>;
   /** Whether the floating element is currently shown */
   open: boolean;
   /** Preferred placement relative to the anchor (flips when out of space) */
@@ -33,6 +37,8 @@ export interface UseAnchoredPositionOptions {
   viewportPadding?: number;
   /** Flip to the opposite vertical side when the preferred side is cramped */
   allowFlip?: boolean;
+  /** Constrain the popup to the visible area while zoomed or using a software keyboard. */
+  useVisualViewport?: boolean;
   /** Optional element whose visible rectangle also constrains the popup */
   boundaryRef?: React.RefObject<HTMLElement | null>;
   /**
@@ -109,17 +115,24 @@ export function useAnchoredPosition<
   TFloating extends HTMLElement = HTMLElement,
 >({
   open,
+  anchorRef: providedAnchorRef,
   placement = 'bottom-start',
   offset = 4,
   matchWidth = false,
   matchMinWidth = false,
   viewportPadding = 8,
   allowFlip = true,
+  useVisualViewport = false,
   boundaryRef,
   maxHeight,
-}: UseAnchoredPositionOptions): UseAnchoredPositionReturn<TAnchor, TFloating> {
-  const anchorRef = React.useRef<TAnchor | null>(null);
+}: UseAnchoredPositionOptions<TAnchor>): UseAnchoredPositionReturn<
+  TAnchor,
+  TFloating
+> {
+  const defaultAnchorRef = React.useRef<TAnchor | null>(null);
+  const anchorRef = providedAnchorRef ?? defaultAnchorRef;
   const floatingRef = React.useRef<TFloating | null>(null);
+  const fixedOrigin = React.useRef<HTMLElement | null>(null);
   const [style, setStyle] = React.useState<React.CSSProperties>(HIDDEN_STYLE);
   const [actualSide, setActualSide] = React.useState<AnchoredSide>(
     placement.startsWith('top')
@@ -136,31 +149,47 @@ export function useAnchoredPosition<
     const floating = floatingRef.current;
     if (!anchor || !floating) return;
 
-    const rect = anchor.getBoundingClientRect();
+    // Client rects use different origins under keyboard pan in Safari and
+    // Chromium. Measure CSS fixed (0,0) and do all geometry in fixed space.
+    const origin = fixedOrigin.current?.getBoundingClientRect();
+    function fixedRect(element: HTMLElement) {
+      const rect = element.getBoundingClientRect();
+      const x = origin?.left ?? 0;
+      const y = origin?.top ?? 0;
+      return {
+        top: rect.top - y,
+        bottom: rect.bottom - y,
+        left: rect.left - x,
+        right: rect.right - x,
+        width: rect.width,
+        height: rect.height,
+      };
+    }
+    const rect = fixedRect(anchor);
     const viewportWidth = window.innerWidth;
     const viewportHeight = window.innerHeight;
-    const boundaryRect = boundaryRef?.current?.getBoundingClientRect();
-    const bounds = boundaryRect ?? {
-      top: 0,
-      right: viewportWidth,
-      bottom: viewportHeight,
-      left: 0,
-    };
-    const leftLimit = Math.max(bounds.left + viewportPadding, viewportPadding);
-    const rightLimit = Math.min(
-      bounds.right - viewportPadding,
-      viewportWidth - viewportPadding
-    );
-    const topLimit = Math.max(bounds.top + viewportPadding, viewportPadding);
-    const bottomLimit = Math.min(
-      bounds.bottom - viewportPadding,
-      viewportHeight - viewportPadding
-    );
+    const boundaryRect = boundaryRef?.current
+      ? fixedRect(boundaryRef.current)
+      : undefined;
+    const visual = useVisualViewport ? window.visualViewport : null;
+    const leftEdge = visual?.offsetLeft ?? 0;
+    const topEdge = visual?.offsetTop ?? 0;
+    const rightEdge = leftEdge + (visual?.width ?? viewportWidth);
+    const bottomEdge = topEdge + (visual?.height ?? viewportHeight);
+    const leftLimit =
+      Math.max(boundaryRect?.left ?? leftEdge, leftEdge) + viewportPadding;
+    const rightLimit =
+      Math.min(boundaryRect?.right ?? rightEdge, rightEdge) - viewportPadding;
+    const topLimit =
+      Math.max(boundaryRect?.top ?? topEdge, topEdge) + viewportPadding;
+    const bottomLimit =
+      Math.min(boundaryRect?.bottom ?? bottomEdge, bottomEdge) -
+      viewportPadding;
 
     // Natural content size (scrollHeight so a previously applied maxHeight
     // doesn't skew the flip decision).
     const contentHeight = Math.min(
-      floating.scrollHeight,
+      floating.scrollHeight + (floating.offsetHeight - floating.clientHeight),
       maxHeight ?? Infinity
     );
     // With matchMinWidth the rendered width is at least the anchor's width,
@@ -231,8 +260,14 @@ export function useAnchoredPosition<
     }
 
     // --- Vertical: preferred side, flip when out of space -------------------
-    const spaceBelow = bottomLimit - rect.bottom - offset;
-    const spaceAbove = rect.top - topLimit - offset;
+    const belowStart = visual
+      ? Math.max(rect.bottom + offset, topLimit)
+      : rect.bottom + offset;
+    const aboveEnd = visual
+      ? Math.min(rect.top - offset, bottomLimit)
+      : rect.top - offset;
+    const spaceBelow = bottomLimit - belowStart;
+    const spaceAbove = aboveEnd - topLimit;
     const preferTop = placement.startsWith('top');
     let side: 'top' | 'bottom' = preferTop ? 'top' : 'bottom';
     if (allowFlip && preferTop) {
@@ -272,9 +307,11 @@ export function useAnchoredPosition<
     setStyle({
       position: 'fixed',
       left,
-      ...(side === 'top'
-        ? { bottom: viewportHeight - rect.top + offset }
-        : { top: rect.bottom + offset }),
+      ...(side === 'bottom'
+        ? { top: belowStart }
+        : visual
+          ? { top: aboveEnd - Math.min(contentHeight, availableHeight) }
+          : { bottom: viewportHeight - aboveEnd }),
       ...(matchWidth ? { width: rect.width } : {}),
       ...(matchMinWidth ? { minWidth: rect.width } : {}),
       maxWidth: availableWidth,
@@ -283,6 +320,7 @@ export function useAnchoredPosition<
       transition: 'none',
     });
   }, [
+    anchorRef,
     matchMinWidth,
     matchWidth,
     maxHeight,
@@ -291,16 +329,33 @@ export function useAnchoredPosition<
     viewportPadding,
     allowFlip,
     boundaryRef,
+    useVisualViewport,
   ]);
 
-  // Position synchronously before paint when opening / re-rendering open.
+  // Position synchronously before paint. Keep the zero-size origin probe only
+  // while a visual-viewport popup is mounted; it never enters the AX tree.
   React.useLayoutEffect(() => {
-    if (open) {
-      update();
-    } else {
+    if (!open) {
       setStyle(HIDDEN_STYLE);
+      return;
     }
-  }, [open, update]);
+    let probe: HTMLSpanElement | undefined;
+    if (useVisualViewport && window.visualViewport) {
+      const doc = floatingRef.current?.ownerDocument ?? document;
+      probe = doc.createElement('span');
+      probe.setAttribute('aria-hidden', 'true');
+      probe.setAttribute('data-slot', 'floating-viewport-origin');
+      probe.style.cssText =
+        'position:fixed;top:0;left:0;width:0;height:0;visibility:hidden;pointer-events:none';
+      doc.body.appendChild(probe);
+      fixedOrigin.current = probe;
+    }
+    update();
+    return () => {
+      probe?.remove();
+      fixedOrigin.current = null;
+    };
+  }, [open, update, useVisualViewport]);
 
   // Track scroll/resize and anchor/content size changes while open.
   React.useEffect(() => {
@@ -309,14 +364,28 @@ export function useAnchoredPosition<
     // Coalesce bursts (scroll/resize fire per event) into one layout
     // read + state update per frame.
     let frame = 0;
+    let afterKeyboardLayout = false;
     const scheduleUpdate = () => {
       if (frame) return;
       frame = window.requestAnimationFrame(() => {
         frame = 0;
         update();
+        if (afterKeyboardLayout) {
+          afterKeyboardLayout = false;
+          scheduleUpdate();
+        }
       });
     };
 
+    // A host may dock its field in response to the same keyboard event. Read
+    // again after that frame's layout even when the anchor's size is unchanged.
+    const scheduleViewportUpdate = () => {
+      afterKeyboardLayout = true;
+      scheduleUpdate();
+    };
+    const visual = useVisualViewport ? window.visualViewport : null;
+    visual?.addEventListener('resize', scheduleViewportUpdate);
+    visual?.addEventListener('scroll', scheduleViewportUpdate);
     window.addEventListener('scroll', scheduleUpdate, true);
     window.addEventListener('resize', scheduleUpdate);
 
@@ -329,11 +398,13 @@ export function useAnchoredPosition<
 
     return () => {
       if (frame) window.cancelAnimationFrame(frame);
+      visual?.removeEventListener('resize', scheduleViewportUpdate);
+      visual?.removeEventListener('scroll', scheduleViewportUpdate);
       window.removeEventListener('scroll', scheduleUpdate, true);
       window.removeEventListener('resize', scheduleUpdate);
       resizeObserver?.disconnect();
     };
-  }, [open, update]);
+  }, [open, update, useVisualViewport, anchorRef]);
 
   return { anchorRef, floatingRef, style, actualSide, update };
 }

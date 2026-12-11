@@ -3,12 +3,15 @@ import type { Meta, StoryObj } from '@storybook/react';
 // Shared @esheet/styles CSS is loaded globally in .storybook/preview.tsx
 // and imported automatically by both upstream entry points.
 import {
+  ContactImportDialog,
   EsheetBuilder,
   registerMieEsheetFields,
   type EsheetBuilderProps,
   type FormDefinition,
 } from '../../esheet';
 import { CodeLookup } from '../CodeLookup';
+import { Button } from '../Button';
+import { registrationDefinition } from '../EntitySearch/demo/registrationForms';
 
 // Register the @mieweb/ui custom field types (medicationList + allergyList)
 // once, before any story renders, so they appear in the builder palette.
@@ -251,5 +254,73 @@ export const EmptyForm: BuilderStory = {
       pages: [{ id: 'page-1', fields: [] }],
     };
     return <BuilderDemo {...args} definition={emptyDef} />;
+  },
+};
+
+const registrationCopy = {
+  en: {
+    open: 'Try registration',
+    instruction:
+      'Edit the Mobile question or its default answer, then try the form.',
+    saved: (name: string) => `Saved ${name} in this preview.`,
+  },
+  ar: {
+    open: 'تجربة التسجيل',
+    instruction:
+      'عدّل سؤال الهاتف المحمول أو إجابته الافتراضية، ثم جرّب النموذج.',
+    saved: (name: string) => `تم حفظ ${name} في هذه المعاينة.`,
+  },
+};
+
+function AuthorRegistration({ locale }: { locale: string }) {
+  const [form, setForm] = useState(() =>
+    registrationDefinition('phone', locale)
+  );
+  const [adding, setAdding] = useState(false);
+  const [saved, setSaved] = useState('');
+  const copy = registrationCopy[locale.startsWith('ar') ? 'ar' : 'en'];
+  return (
+    <div className="flex h-dvh min-h-0 flex-col" lang={locale}>
+      <div className="min-h-0 flex-1 overflow-auto">
+        <EsheetBuilder definition={form} onChange={setForm} dragEnabled />
+      </div>
+      <footer className="border-border bg-background flex min-h-14 shrink-0 items-center justify-between gap-3 border-t p-2 pb-[max(.5rem,env(safe-area-inset-bottom))]">
+        <p className="text-muted-foreground text-sm" role="status">
+          {saved ? copy.saved(saved) : copy.instruction}
+        </p>
+        <Button
+          type="button"
+          className="min-h-11"
+          onClick={() => setAdding(true)}
+        >
+          {copy.open}
+        </Button>
+      </footer>
+      {adding && (
+        <ContactImportDialog
+          locale={locale}
+          registrationTemplate={form}
+          onClose={() => setAdding(false)}
+          onSave={(contact) => setSaved(contact.name)}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Edit the same native phone form used in the device directory, then register from it. */
+export const ContactRegistration: BuilderStory = {
+  name: 'Author a contact registration form',
+  render: (_args, { globals }) => {
+    const locale = String(globals.locale ?? 'en');
+    return <AuthorRegistration key={locale} locale={locale} />;
+  },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Edit the Mobile question in the phone registration eSheet, then choose **Try registration → Enter manually** to use your edited form. Saving displays the name you entered in the preview.',
+      },
+    },
   },
 };

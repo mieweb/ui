@@ -13,7 +13,7 @@ const meta: Meta<typeof AddContactModal> = {
     docs: {
       description: {
         component:
-          'A modal for adding or editing provider/employer contacts with fields for name, sex, position, degree, email, address, and custom fields.',
+          'A modal for adding or editing provider/employer contacts with fields for name, sex, position, degree, email, address, and custom fields. Choose [ContactImport](?path=/docs/records-contact-import--docs) for reviewed camera capture, multiple contact methods or identifiers from issuing authorities.',
       },
       story: {
         inline: true,

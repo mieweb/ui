@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import './condensed-view.css';
+@import '../components/ContactImport/contactImport.css';
 @import './encounter-visit.css';
 @import './richtext-esheet.css';
 @import '@mieweb/datavis/styles.css';

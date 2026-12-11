@@ -1,5 +1,20 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
+export async function waitForStoryPlay(page: Page, storyId: string) {
+  // Storybook records this event after interactions and the automatic accessibility audit finish.
+  const playStatus = await page.waitForFunction((id) => {
+    const preview = window as Window & {
+      __STORYBOOK_ADDONS_CHANNEL__?: {
+        last(event: string): { storyId: string; status: string }[] | undefined;
+      };
+    };
+    const finished =
+      preview.__STORYBOOK_ADDONS_CHANNEL__?.last('storyFinished')?.[0];
+    return finished?.storyId === id && finished.status;
+  }, storyId);
+  expect(await playStatus.jsonValue()).toBe('success');
+}
+
 export async function expectArrowRightToScroll(region: Locator) {
   await expect(region).toBeFocused();
   const scrollLeft = () => region.evaluate((element) => element.scrollLeft);
@@ -72,4 +87,20 @@ export async function expectDocumentDirection(
   await expect
     .poll(() => page.evaluate(() => getComputedStyle(document.body).direction))
     .toBe(direction);
+}
+
+/** Mobile Safari preserves layout viewport height and reports keyboard geometry through visualViewport. */
+export async function setKeyboardViewport(
+  page: Page,
+  geometry: { height: number; offsetTop: number }
+) {
+  await page.evaluate(({ height, offsetTop }) => {
+    const viewport = window.visualViewport!;
+    Object.defineProperties(viewport, {
+      height: { configurable: true, value: height },
+      offsetTop: { configurable: true, value: offsetTop },
+    });
+    viewport.dispatchEvent(new Event('resize'));
+    viewport.dispatchEvent(new Event('scroll'));
+  }, geometry);
 }
