@@ -17,6 +17,7 @@ import type {
   MediaFeedAuthor,
   MediaFeedClassNames,
   MediaFeedLabels,
+  MediaFeedPlaybackIntent,
   MediaFeedProps,
 } from './types';
 
@@ -43,6 +44,8 @@ const defaultLabels: MediaFeedLabels = {
   time: defaultMediaControlsLabels.time,
   playerRate: defaultMediaControlsLabels.rate,
   playerSpeed: defaultMediaControlsLabels.speed,
+  lockSpeedHint: defaultMediaControlsLabels.lockSpeedHint,
+  unlockSpeed: defaultMediaControlsLabels.unlockSpeed,
   showCaptions: defaultMediaControlsLabels.showCaptions,
   hideCaptions: defaultMediaControlsLabels.hideCaptions,
   showMore: 'Show more',
@@ -296,6 +299,8 @@ function MediaFeedInner<T>(
     renderMedia,
     getInitialPlaybackTimeMs,
     onPlaybackPositionChange,
+    getInitialPlaybackIntent,
+    onPlaybackIntentChange,
     layout = 'stacked',
     allowFullscreen: allowFullscreenProp,
     activeItemId,
@@ -307,6 +312,7 @@ function MediaFeedInner<T>(
     onRetry,
     autoPlay = true,
     getPlaybackFullscreenTarget,
+    preferNativeFullscreen,
     muted = true,
     loop = true,
     labels: labelOverrides,
@@ -346,8 +352,9 @@ function MediaFeedInner<T>(
       {
         src: string;
         initialTimeMs?: number;
+        initialIntent?: MediaFeedPlaybackIntent | null;
         timeMs?: number;
-        playRequested?: boolean;
+        intent?: MediaFeedPlaybackIntent | null;
       }
     >()
   );
@@ -606,6 +613,15 @@ function MediaFeedInner<T>(
           ? Math.max(0, initial)
           : 0;
     }
+    if (
+      active &&
+      playbackPosition.initialIntent === undefined &&
+      getInitialPlaybackIntent &&
+      !renderMedia &&
+      (media.kind === 'video' || media.kind === 'audio')
+    ) {
+      playbackPosition.initialIntent = getInitialPlaybackIntent(item);
+    }
     const playbackRequestId =
       active &&
       playbackRequest?.itemId === id &&
@@ -679,10 +695,19 @@ function MediaFeedInner<T>(
             loop={loop}
             labels={labels}
             onActivate={() => select(id)}
+            preferNativeFullscreen={preferNativeFullscreen}
             onVideoPlay={
               getPlaybackFullscreenTarget ? presentPlayback : undefined
             }
             playbackPosition={playbackPosition}
+            intentPending={
+              !!getInitialPlaybackIntent &&
+              playbackPosition.initialIntent === undefined
+            }
+            onPlaybackIntentChange={
+              onPlaybackIntentChange &&
+              ((intent) => onPlaybackIntentChange(item, intent))
+            }
             onPlaybackPositionChange={
               onPlaybackPositionChange &&
               ((ms) => onPlaybackPositionChange(item, ms))

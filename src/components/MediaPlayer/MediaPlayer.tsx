@@ -58,6 +58,8 @@ export interface MediaPlayerProps extends VariantProps<
    * the browser's.
    */
   controlsStyle?: 'native' | 'overlay';
+  /** Open the system video player on Full screen when the platform provides one. */
+  preferNativeFullscreen?: boolean;
   /** Begin muted; the controls can still unmute it. */
   muted?: boolean;
   /** Repeat playback when the media ends. */
@@ -148,6 +150,7 @@ export const MediaPlayer = React.forwardRef<MediaPlayerRef, MediaPlayerProps>(
       kind,
       controls = true,
       controlsStyle = 'native',
+      preferNativeFullscreen,
       muted,
       loop,
       poster,
@@ -305,6 +308,7 @@ export const MediaPlayer = React.forwardRef<MediaPlayerRef, MediaPlayerProps>(
               <MediaControls
                 transport={transport}
                 fullscreenTarget={boxRef}
+                preferNativeFullscreen={preferNativeFullscreen}
                 labels={labels}
                 playbackRates={playbackRates}
               />

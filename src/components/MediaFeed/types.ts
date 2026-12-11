@@ -63,6 +63,8 @@ export interface MediaFeedLabels {
   /** The player's speed button: its text for a rate, and its name. */
   playerRate: (rate: number) => string;
   playerSpeed: (rate: string) => string;
+  lockSpeedHint?: string;
+  unlockSpeed?: string;
   showCaptions: string;
   hideCaptions: string;
   /** The overlay's toggle for a title or caption that doesn't fit. */
@@ -92,6 +94,8 @@ export interface MediaFeedClassNames {
   fullscreen?: string;
 }
 
+export type MediaFeedPlaybackIntent = 'play' | 'pause';
+
 export interface MediaFeedProps<T> extends Omit<
   React.HTMLAttributes<HTMLDivElement>,
   'children' | 'onError'
@@ -111,6 +115,15 @@ export interface MediaFeedProps<T> extends Omit<
    * during playback, on seeks, pause, and when leaving the clip or page.
    * A finished clip reports zero so reopening it starts a new viewing. */
   onPlaybackPositionChange?: (item: T, timeMs: number) => void;
+  /** Restore the viewer's choice. Null means no preference; undefined waits for identity. */
+  getInitialPlaybackIntent?: (
+    item: T
+  ) => MediaFeedPlaybackIntent | null | undefined;
+  /** A viewer played or paused the clip, or finished it (null). Transport handoffs are ignored. */
+  onPlaybackIntentChange?: (
+    item: T,
+    intent: MediaFeedPlaybackIntent | null
+  ) => void;
   /** Host-owned actions, such as reactions or opening a conversation. */
   renderActions?: (item: T) => React.ReactNode;
   /**
@@ -156,6 +169,8 @@ export interface MediaFeedProps<T> extends Omit<
    * On iOS WKWebView this prepares the playing video for automatic system PiP.
    */
   getPlaybackFullscreenTarget?: (video: HTMLVideoElement) => HTMLElement | null;
+  /** Open the system video player on Full screen when the platform provides one. */
+  preferNativeFullscreen?: boolean;
   /** Native playback begins muted by default. Native controls can unmute it. */
   muted?: boolean;
   loop?: boolean;

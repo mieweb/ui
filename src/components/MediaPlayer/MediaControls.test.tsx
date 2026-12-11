@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useMediaTransport } from '../../hooks/useMediaTransport';
 import { MediaControls } from './MediaControls';
+import { consumeScrubPlaybackEvent } from './useVideoScrub';
 import { MediaPlayer } from './MediaPlayer';
 
 /** jsdom has no playback: play/pause flip `paused` and fire their events. */
@@ -167,6 +168,48 @@ describe('MediaPlayer overlay controls', () => {
         configurable: true,
         value: false,
       });
+    }
+  });
+
+  it('can open the native video player from an already-fullscreen viewer in WKWebView', () => {
+    const page = document.documentElement;
+    Object.defineProperties(document, {
+      fullscreenEnabled: { configurable: true, value: true },
+      fullscreenElement: { configurable: true, value: page },
+    });
+    const original = HTMLElement.prototype.requestFullscreen;
+    const expandBox = vi.fn(async () => {});
+    HTMLElement.prototype.requestFullscreen = expandBox;
+    try {
+      const { container } = render(
+        <MediaPlayer
+          src="clip.mp4"
+          controlsStyle="overlay"
+          preferNativeFullscreen
+        />
+      );
+      const video = container.querySelector('video')!;
+      const enterNative = vi.fn();
+      Object.defineProperties(video, {
+        webkitSupportsFullscreen: { value: true },
+        webkitEnterFullscreen: { value: enterNative },
+      });
+      loadMetadata(video, 120);
+      expect(enterNative).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'Full screen' }));
+      expect(enterNative.mock.contexts).toEqual([video]);
+      expect(expandBox).not.toHaveBeenCalled();
+      expect(document.fullscreenElement).toBe(page);
+
+      enterNative.mockImplementationOnce(() => {
+        throw new globalThis.DOMException('Changing presentation mode');
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Full screen' }));
+      expect(expandBox).toHaveBeenCalledOnce();
+    } finally {
+      HTMLElement.prototype.requestFullscreen = original;
+      Reflect.deleteProperty(document, 'fullscreenEnabled');
+      Reflect.deleteProperty(document, 'fullscreenElement');
     }
   });
 
@@ -441,6 +484,71 @@ describe('MediaPlayer overlay controls', () => {
       }
     );
 
+    it('previews on the next frame, uses the latest target, and lands exactly after a fast seek', () => {
+      const { video, track } = pictureAndTrack();
+      const fastSeek = vi.fn((time: number) => {
+        video.currentTime = Math.floor(time);
+      });
+      Object.defineProperty(video, 'fastSeek', {
+        configurable: true,
+        value: fastSeek,
+      });
+      pointer(track, 'pointerdown', 20);
+      pointer(track, 'pointermove', 37);
+      act(() => vi.advanceTimersToNextFrame());
+      expect(fastSeek.mock.calls).toEqual([[3.7]]);
+      expect(video.currentTime).toBe(3);
+      expect(track).toHaveAttribute('aria-valuenow', '3700');
+      pointer(track, 'pointerup', 37);
+      expect(video.currentTime).toBe(3.7);
+    });
+
+    it('refines a coarse frame when the finger settles, superseding the old target on movement', () => {
+      const { video, track } = pictureAndTrack();
+      const fast = vi.fn(() => {
+        video.currentTime = 0;
+      });
+      Object.defineProperty(video, 'fastSeek', {
+        configurable: true,
+        value: fast,
+      });
+      pointer(track, 'pointerdown', 79);
+      act(() => vi.advanceTimersByTime(96));
+      expect(fast).toHaveBeenCalledWith(7.9);
+      expect(video.currentTime).toBe(0);
+      pointer(track, 'pointermove', 63);
+      act(() => vi.advanceTimersByTime(64));
+      expect(fast).toHaveBeenLastCalledWith(6.3);
+      expect(video.currentTime).toBe(0);
+      // Even a long-running approximate seek cannot strand the old keyframe.
+      Object.defineProperty(video, 'seeking', {
+        configurable: true,
+        value: true,
+      });
+      act(() => vi.advanceTimersByTime(90));
+      expect(video.currentTime).toBe(6.3);
+      pointer(track, 'pointermove', 40);
+      pointer(track, 'pointerup', 45);
+      act(() => vi.advanceTimersByTime(1000));
+      expect(video.currentTime).toBe(4.5);
+    });
+
+    it('distinguishes a scrub pause and restart from a manual play or pause', () => {
+      const { video, track } = pictureAndTrack();
+      const playbackEvents: boolean[] = [];
+      video.addEventListener('play', () =>
+        playbackEvents.push(consumeScrubPlaybackEvent(video, 'playing'))
+      );
+      video.addEventListener('pause', () =>
+        playbackEvents.push(consumeScrubPlaybackEvent(video, 'paused'))
+      );
+      act(() => void video.play());
+      pointer(track, 'pointerdown', 20);
+      pointer(track, 'pointerup', 95);
+      act(() => video.pause());
+      expect(playbackEvents).toEqual([false, true, true, false]);
+    });
+
     it('applies an unfinished drag before other pagehide listeners save progress', () => {
       const { video, track } = pictureAndTrack();
       act(() => void video.play());
@@ -512,6 +620,72 @@ describe('MediaPlayer overlay controls', () => {
       pointer(picture, 'pointerup', 10);
       fireEvent.click(picture);
       expect(video.paused).toBe(true);
+    });
+
+    it('allows immediate touch swipes and claims only a stationary hold before locking 2×', () => {
+      const { video, picture } = pictureAndTrack();
+      const touchMove = (x: number, y: number) => {
+        const event = new Event('touchmove', {
+          bubbles: true,
+          cancelable: true,
+        });
+        Object.defineProperty(event, 'touches', {
+          value: [{ clientX: x, clientY: y }],
+        });
+        fireEvent(picture, event);
+        return event.defaultPrevented;
+      };
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Playback speed 1×' })
+      );
+      act(() => void video.play());
+      pointer(picture, 'pointerdown', 8, 8);
+      expect(touchMove(8, 68)).toBe(false);
+      act(() => vi.advanceTimersByTime(500));
+      expect(video.playbackRate).toBe(1.5);
+      pointer(picture, 'pointerup', 8, 68);
+
+      pointer(picture, 'pointerdown', 8, 8);
+      act(() => vi.advanceTimersByTime(500));
+      expect(
+        picture.querySelector('[data-slot="media-controls-hold-speed"]')
+      ).toHaveTextContent('Slide down to lock');
+      expect(picture.style.userSelect).toBe('none');
+      expect(touchMove(8, 24)).toBe(true);
+      expect(screen.queryByRole('button', { name: /Unlock speed/ })).toBeNull();
+      expect(touchMove(10, 65)).toBe(true);
+      pointer(picture, 'pointerup', 10, 65);
+      fireEvent.click(picture);
+      expect(video.paused).toBe(false);
+      expect(video.playbackRate).toBe(2);
+      // The next contact can scroll the feed even while the rate is locked.
+      pointer(picture, 'pointerdown', 0);
+      expect(touchMove(0, 65)).toBe(false);
+      pointer(picture, 'pointerup', 0, 65);
+      fireEvent.click(screen.getByRole('button', { name: /Unlock speed/ }));
+      expect(video.playbackRate).toBe(1.5);
+      expect(screen.queryByRole('button', { name: /Unlock speed/ })).toBeNull();
+    });
+
+    it('locks only on a downward drag and respects a later external rate change', () => {
+      const { video, picture } = pictureAndTrack();
+      act(() => void video.play());
+      pointer(picture, 'pointerdown', 10);
+      act(() => vi.advanceTimersByTime(500));
+      pointer(picture, 'pointermove', 90, 50);
+      pointer(picture, 'pointerup', 90, 50);
+      expect(video.playbackRate).toBe(1);
+      pointer(picture, 'pointerdown', 10);
+      act(() => vi.advanceTimersByTime(500));
+      pointer(picture, 'pointermove', 12, 65);
+      pointer(picture, 'pointerup', 12, 65);
+      expect(video.playbackRate).toBe(2);
+      act(() => {
+        video.playbackRate = 1.75;
+        video.dispatchEvent(new Event('ratechange'));
+      });
+      expect(screen.queryByRole('button', { name: /Unlock speed/ })).toBeNull();
+      expect(video.playbackRate).toBe(1.75);
     });
 
     it('preserves swipes, restores speed on interrupted holds, and leaves paused clips still', () => {

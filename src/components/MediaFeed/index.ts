@@ -4,6 +4,7 @@ export type {
   MediaFeedClassNames,
   MediaFeedLabels,
   MediaFeedMedia,
+  MediaFeedPlaybackIntent,
   MediaFeedPlaybackRequest,
   MediaFeedProps,
   MediaFeedRenderContext,

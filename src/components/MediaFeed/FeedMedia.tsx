@@ -11,8 +11,14 @@ import {
 import {
   isInPictureInPicture,
   PIP_EVENTS,
+  type WebKitVideo,
 } from '../MediaPlayer/pictureInPicture';
-import type { MediaFeedLabels, MediaFeedMedia } from './types';
+import { consumeScrubPlaybackEvent } from '../MediaPlayer/useVideoScrub';
+import type {
+  MediaFeedLabels,
+  MediaFeedMedia,
+  MediaFeedPlaybackIntent,
+} from './types';
 
 interface FeedMediaProps {
   media: MediaFeedMedia;
@@ -24,11 +30,15 @@ interface FeedMediaProps {
   labels: MediaFeedLabels;
   onActivate: () => void;
   onVideoPlay?: (video: HTMLVideoElement) => void;
+  preferNativeFullscreen?: boolean;
   playbackPosition: {
     initialTimeMs?: number;
+    initialIntent?: MediaFeedPlaybackIntent | null;
     timeMs?: number;
-    playRequested?: boolean;
+    intent?: MediaFeedPlaybackIntent | null;
   };
+  intentPending: boolean;
+  onPlaybackIntentChange?: (intent: MediaFeedPlaybackIntent | null) => void;
   onPlaybackPositionChange?: (timeMs: number) => void;
   playbackRequestId?: string | number;
   /** The feed's `overlay` layout: the player's overlay controls, no button row. */
@@ -69,7 +79,10 @@ function NativeFeedMedia({
   labels,
   onActivate,
   onVideoPlay,
+  preferNativeFullscreen,
   playbackPosition,
+  intentPending,
+  onPlaybackIntentChange,
   onPlaybackPositionChange,
   playbackRequestId,
   overlay,
@@ -80,7 +93,30 @@ function NativeFeedMedia({
   const [state, setState] = React.useState<MediaPlayerState>('idle');
   const [blocked, setBlocked] = React.useState(false);
   const [retryVersion, setRetryVersion] = React.useState(0);
-  const wantsPlayback = React.useRef(playbackPosition.playRequested ?? false);
+  const intentCallback = React.useRef(onPlaybackIntentChange);
+  intentCallback.current = onPlaybackIntentChange;
+  const recordIntent = React.useCallback(
+    (intent: MediaFeedPlaybackIntent | null) => {
+      if (playbackPosition.intent === intent) return;
+      playbackPosition.intent = intent;
+      intentCallback.current?.(intent);
+    },
+    [playbackPosition]
+  );
+  // A public viewer can press Play/Pause before the host learns who they
+  // are. When that lookup completes, their newer choice wins over storage.
+  const wasPending = React.useRef(intentPending);
+  React.useEffect(() => {
+    if (
+      wasPending.current &&
+      !intentPending &&
+      playbackPosition.intent !== undefined &&
+      playbackPosition.intent !== playbackPosition.initialIntent
+    ) {
+      intentCallback.current?.(playbackPosition.intent);
+    }
+    wasPending.current = intentPending;
+  }, [intentPending, playbackPosition]);
   const latestPlaybackRequest = React.useRef(playbackRequestId);
   latestPlaybackRequest.current = playbackRequestId;
   const handledPlaybackRequest = React.useRef<string | number | undefined>(
@@ -178,7 +214,8 @@ function NativeFeedMedia({
         document.hidden &&
         !element.paused &&
         element.isConnected &&
-        document.fullscreenElement?.contains(element)
+        (document.fullscreenElement?.contains(element) ||
+          (element as WebKitVideo).webkitPresentationMode === 'fullscreen')
       ) {
         if (handoffTimer.current === undefined) {
           handoffTimer.current = setTimeout(() => {
@@ -255,19 +292,21 @@ function NativeFeedMedia({
       window.addEventListener('pagehide', checkpoint);
     }
     if (active && element) {
-      // Another surface can clear shared manual intent while this inline copy
-      // is paused (for example, the user pauses inside fullscreen).
-      wantsPlayback.current = playbackPosition.playRequested ?? false;
       if (element.readyState >= 1) onMetadata();
       else element.addEventListener('loadedmetadata', onMetadata);
     }
+    const intent =
+      playbackPosition.intent !== undefined
+        ? playbackPosition.intent
+        : playbackPosition.initialIntent;
     if (
       active &&
       (latestPlaybackRequest.current === undefined ||
         latestPlaybackRequest.current === handledPlaybackRequest.current) &&
-      (autoPlay || wantsPlayback.current)
+      (intent === 'play' || (intent == null && !intentPending && autoPlay))
     ) {
-      void tryPlay(!wantsPlayback.current);
+      // Returning to a previously playing item isn't a new Play gesture.
+      void tryPlay(true);
     } else if (!active) {
       attemptId.current++;
       // Leave a full screen this clip's own player entered: an inactive item
@@ -298,6 +337,7 @@ function NativeFeedMedia({
   }, [
     active,
     autoPlay,
+    intentPending,
     allowHandoff,
     pauseForOwnership,
     playbackPosition,
@@ -334,19 +374,16 @@ function NativeFeedMedia({
     )
       return;
     handledPlaybackRequest.current = playbackRequestId;
-    wantsPlayback.current = true;
-    playbackPosition.playRequested = true;
+    recordIntent('play');
     void tryPlay();
-  }, [active, playbackRequestId, playbackPosition, tryPlay]);
+  }, [active, playbackRequestId, recordIntent, tryPlay]);
 
   const togglePlayback = () => {
     if (state === 'playing') {
-      wantsPlayback.current = false;
-      playbackPosition.playRequested = false;
+      recordIntent('pause');
       mediaElementRef.current?.pause();
     } else {
-      wantsPlayback.current = true;
-      playbackPosition.playRequested = true;
+      recordIntent('play');
       onActivate();
       if (active) void tryPlay();
     }
@@ -389,9 +426,18 @@ function NativeFeedMedia({
         preload={active ? 'metadata' : 'none'}
         controls={active}
         controlsStyle={overlay ? 'overlay' : 'native'}
+        preferNativeFullscreen={preferNativeFullscreen}
         aria-label={title}
         onStateChange={(next) => {
           setState(next);
+          const element = mediaElementRef.current;
+          if (!element || (next !== 'playing' && next !== 'paused')) return;
+          if (consumeScrubPlaybackEvent(element, next)) return;
+          const presented =
+            isInPictureInPicture(element) ||
+            (activeRef.current && !document.hidden) ||
+            (!document.hidden &&
+              (element as WebKitVideo).webkitPresentationMode === 'fullscreen');
           if (next === 'playing') {
             ownershipPause.current = false;
             // Started by the viewer (the player's own controls, a tap on the
@@ -400,12 +446,11 @@ function NativeFeedMedia({
             // Either way the blocked-autoplay notice can go.
             setBlocked(false);
             if (
-              (activeRef.current ||
-                isInPictureInPicture(mediaElementRef.current)) &&
+              presented &&
+              !element.paused &&
               autoAttempt.current !== attemptId.current
             ) {
-              wantsPlayback.current = true;
-              playbackPosition.playRequested = true;
+              recordIntent('play');
               const video = mediaElementRef.current;
               if (activeRef.current && video instanceof HTMLVideoElement)
                 onVideoPlay?.(video);
@@ -415,15 +460,22 @@ function NativeFeedMedia({
             // A pause on the active item, or in the floating window, is the
             // viewer's: don't resume it later.
             if (
-              (activeRef.current ||
-                isInPictureInPicture(mediaElementRef.current)) &&
+              presented &&
+              element.paused &&
+              !element.ended &&
               !ownershipPause.current
             ) {
-              wantsPlayback.current = false;
-              playbackPosition.playRequested = false;
+              recordIntent('pause');
             }
             ownershipPause.current = false;
           }
+        }}
+        onEnded={() => {
+          if (
+            activeRef.current ||
+            isInPictureInPicture(mediaElementRef.current)
+          )
+            recordIntent(null);
         }}
         onTimeUpdate={() => {
           const element = mediaElementRef.current;
@@ -452,6 +504,8 @@ function NativeFeedMedia({
           time: labels.time,
           rate: labels.playerRate,
           speed: labels.playerSpeed,
+          lockSpeedHint: labels.lockSpeedHint,
+          unlockSpeed: labels.unlockSpeed,
           showCaptions: labels.showCaptions,
           hideCaptions: labels.hideCaptions,
         }}

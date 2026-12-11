@@ -17,7 +17,7 @@ export const overlayButtonClass = [
 ].join(' ');
 
 /** The large round ▶ in the middle of a paused video, and its glyph. */
-export const playBadgeClass =
-  'flex h-14 w-14 items-center justify-center rounded-full bg-black/60 text-white';
+export const overlayBadgeSurfaceClass = 'rounded-full bg-black/60 text-white';
+export const playBadgeClass = `flex h-14 w-14 items-center justify-center ${overlayBadgeSurfaceClass}`;
 // Optical centring; media glyphs don't flip in RTL.
 export const playBadgeIconClass = 'h-6 w-6 translate-x-0.5 fill-current';

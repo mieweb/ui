@@ -427,13 +427,18 @@ describe('MediaFeed', () => {
     }
   });
 
-  it.each([true, false])(
-    'allows time for iOS to finish or decline automatic PiP (floats: %s)',
-    async (floats) => {
+  it.each([
+    { native: false, floats: true },
+    { native: false, floats: false },
+    { native: true, floats: true },
+    { native: true, floats: false },
+  ])(
+    'allows iOS fullscreen to hand off or decline automatic PiP (native: $native, floats: $floats)',
+    async ({ native, floats }) => {
       vi.useFakeTimers();
       Object.defineProperty(document, 'fullscreenElement', {
         configurable: true,
-        value: document.documentElement,
+        value: native ? null : document.documentElement,
       });
       try {
         const { container } = renderFeed({
@@ -442,6 +447,10 @@ describe('MediaFeed', () => {
         });
         visibility([0.9, 0.1, 0]);
         const video = container.querySelector('video')!;
+        Object.defineProperty(video, 'webkitPresentationMode', {
+          configurable: true,
+          value: native ? 'fullscreen' : 'inline',
+        });
         expect(video.paused).toBe(false);
         pageVisible = false;
         fireEvent(document, new Event('visibilitychange'));
@@ -660,6 +669,100 @@ describe('MediaFeed', () => {
     });
     fireEvent.ended(reopened);
     expect(save).toHaveBeenLastCalledWith(updates[0], 0);
+  });
+
+  it('restores the viewer’s pause when the page returns or the feed reopens, and accepts a new Play', async () => {
+    let intent: 'play' | 'pause' | null = null;
+    const save = vi.fn((_item: Update, next: typeof intent) => {
+      intent = next;
+    });
+    const props = {
+      getInitialPlaybackIntent: () => intent,
+      onPlaybackIntentChange: save,
+    };
+    let view = renderFeed(props);
+    visibility([1, 0, 0]);
+    let video = view.container.querySelector('video')!;
+    await waitFor(() => expect(video.paused).toBe(false));
+    expect(save).not.toHaveBeenCalled(); // The feed started it automatically.
+    act(() => video.pause());
+    expect(intent).toBe('pause');
+    act(() => {
+      pageVisible = false;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    act(() => {
+      pageVisible = true;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(video.paused).toBe(true);
+    view.unmount();
+    observers.length = 0;
+    view = renderFeed(props);
+    visibility([1, 0, 0]);
+    video = view.container.querySelector('video')!;
+    expect(video.paused).toBe(true);
+    act(() => void video.play());
+    expect(intent).toBe('play');
+    act(() => {
+      pageVisible = false;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(video.paused).toBe(true);
+    expect(intent).toBe('play');
+    act(() => {
+      pageVisible = true;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await waitFor(() => expect(video.paused).toBe(false));
+    expect(save.mock.calls.map(([, state]) => state)).toEqual([
+      'pause',
+      'play',
+    ]);
+  });
+
+  it('waits for initial intent, isolates a replaced source, and honors native PiP controls when hidden', () => {
+    let initial: 'play' | 'pause' | null | undefined;
+    const save = vi.fn();
+    const props = {
+      items: updates,
+      ...accessors,
+      getInitialPlaybackIntent: () => initial,
+      onPlaybackIntentChange: save,
+    };
+    const view = render(<MediaFeed {...props} />);
+    visibility([1, 0, 0]);
+    const video = view.container.querySelector('video')!;
+    expect(play).not.toHaveBeenCalled();
+    initial = 'pause';
+    view.rerender(<MediaFeed {...props} />);
+    expect(video.paused).toBe(true);
+    // A fresh explicit gesture overrides the saved pause.
+    act(() => void video.play());
+    (
+      video as HTMLVideoElement & { webkitPresentationMode: string }
+    ).webkitPresentationMode = 'picture-in-picture';
+    act(() => {
+      pageVisible = false;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    act(() => video.pause());
+    expect(save).toHaveBeenLastCalledWith(updates[0], 'pause');
+    act(() => {
+      pageVisible = true;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(video.paused).toBe(true);
+    initial = null;
+    view.rerender(
+      <MediaFeed
+        {...props}
+        getMedia={(item) => ({ ...accessors.getMedia(item), src: 'new.mp4' })}
+      />
+    );
+    const next = view.container.querySelector('video')!;
+    expect(next).not.toBe(video);
+    expect(next.paused).toBe(false);
   });
 
   it('accepts a late saved position before watching, and keeps a viewer’s own seek', () => {

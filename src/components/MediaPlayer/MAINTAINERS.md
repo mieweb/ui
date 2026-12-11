@@ -24,8 +24,11 @@
   button hides where neither exists, or when the video sets
   `disablePictureInPicture`.
 - **Two full-screen APIs.** The box (video plus controls) goes full screen with
-  `requestFullscreen`, so the controls come along. An iPhone can't do that and
-  falls back to `webkitEnterFullscreen`, the system player. Exit only a full
+  `requestFullscreen`, so the controls come along. A host can set
+  `preferNativeFullscreen` to open the same video in Apple's system player via
+  `webkitEnterFullscreen` during the user's tap. This works in WKWebView even
+  when the document is already fullscreen for automatic PiP. The system
+  player also handles fullscreen where the box API is unavailable. Exit only a full
   screen these controls entered; a page already full screen (a kiosk) stays.
 - **Support is read after mount.** Browser capabilities go into state in an
   effect, so server and first client render match (no hydration mismatch).
@@ -46,8 +49,8 @@
   controls unmount (`MediaFeed` unmounts them on every inactive item while
   the video stays). Several caption
   languages need `native`, which has a menu.
-- **Holding the playing picture** temporarily sets the rate to 2×. Release, pointer cancellation, a swipe, pause and loss of visibility restore the pre-hold speed. The surface allows normal scroll gestures and consumes the click after a hold.
-- **Scrubbing** pauses a playing clip during a drag. The displayed time follows the finger independently of native time updates. Preview seeks are limited to one at a time and the latest target, and release seeks precisely and restores playback if it was playing. Keyboard seeking remains immediate.
+- **Holding the playing picture** temporarily sets the rate to 2×. Release restores the previous speed. Sliding down after the hold locks 2× for that clip; its corner button restores the previous speed. A swipe before the hold scrolls normally. Only an engaged hold prevents touch scrolling. Text selection and the WebKit callout are disabled on the picture.
+- **Scrubbing** pauses a playing clip during a drag. The displayed time follows the finger independently of native time updates. The next animation frame seeks to the latest target once the decoder is free. Browsers with fastSeek can preview a nearby keyframe. A stationary thumb refines to the exact frame after 120 ms, and releasing commits the final target immediately. Scrub pauses and restarts preserve the viewer’s playback intent. Keyboard seeking remains immediate.
 - **The tap surface is `aria-hidden`.** It duplicates the bar's Play for
   pointers. Keyboard and screen-reader users use the bar; don't make the
   surface focusable.

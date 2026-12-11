@@ -2,6 +2,7 @@ import * as React from 'react';
 import {
   Captions,
   CaptionsOff,
+  LockKeyhole,
   Maximize,
   Minimize,
   Pause,
@@ -20,6 +21,7 @@ import { Button } from '../Button';
 import { Slider } from '../Slider';
 import {
   overlayButtonClass,
+  overlayBadgeSurfaceClass,
   playBadgeClass,
   playBadgeIconClass,
 } from './overlayButton';
@@ -48,6 +50,10 @@ export interface MediaControlsLabels {
   rate: (rate: number) => string;
   /** The speed button's accessible name, given its text. */
   speed: (rate: string) => string;
+  /** Gesture hint while holding the picture at double speed. */
+  lockSpeedHint?: string;
+  /** Action label on the locked speed indicator. */
+  unlockSpeed?: string;
   showCaptions: string;
   hideCaptions: string;
 }
@@ -66,6 +72,8 @@ export const defaultMediaControlsLabels: MediaControlsLabels = {
   time: (current, duration) => `${current} / ${duration}`,
   rate: (rate) => `${rate}×`,
   speed: (rate) => `Playback speed ${rate}`,
+  lockSpeedHint: 'Slide down to lock',
+  unlockSpeed: 'Unlock speed',
   showCaptions: 'Show captions',
   hideCaptions: 'Hide captions',
 };
@@ -79,6 +87,8 @@ export interface MediaControlsProps extends React.HTMLAttributes<HTMLDivElement>
    * screen (an iPhone), the video opens in the system's own player instead.
    */
   fullscreenTarget?: React.RefObject<HTMLElement | null>;
+  /** Open the system video player on Full screen when the platform provides one. */
+  preferNativeFullscreen?: boolean;
   /** Localized text for every control; English by default. */
   labels?: Partial<MediaControlsLabels>;
   /** The speeds the speed button cycles through (default `[1, 1.5, 2]`). */
@@ -284,6 +294,7 @@ export const MediaControls = React.forwardRef<
   {
     transport,
     fullscreenTarget,
+    preferNativeFullscreen = false,
     labels: labelOverrides,
     playbackRates = defaultPlaybackRates,
     className,
@@ -324,18 +335,29 @@ export const MediaControls = React.forwardRef<
   };
   // The iPhone fallback only where it works: Chromium has the method too, but
   // it does nothing in a frame that isn't allowed full screen.
-  const canFullscreen =
-    support.box ||
-    (!!video?.webkitEnterFullscreen && !!video.webkitSupportsFullscreen);
+  const canOpenNativeFullscreen =
+    !!video?.webkitEnterFullscreen && video.webkitSupportsFullscreen;
+  const canFullscreen = support.box || canOpenNativeFullscreen;
   // Leaves only a full screen these controls entered: a page that is full
   // screen itself (a kiosk, a presentation) stays that way.
   const toggleFullscreen = () => {
     if (isFullscreen) {
       void document.exitFullscreen?.()?.catch(() => {});
-    } else if (support.box && fullscreenTarget?.current) {
-      void fullscreenTarget.current.requestFullscreen?.()?.catch(() => {});
-    } else {
-      video?.webkitEnterFullscreen?.();
+      return;
+    }
+    if (canOpenNativeFullscreen && (preferNativeFullscreen || !support.box)) {
+      // WKWebView can expose both APIs. The video API opens the system player
+      // for this same element, keeping its time, selected captions and audio.
+      // Call within this tap; WebKit checks transient user activation.
+      try {
+        video.webkitEnterFullscreen?.();
+        return;
+      } catch {
+        // The presentation may still be changing; the box can remain usable.
+      }
+    }
+    if (support.box) {
+      void fullscreenTarget?.current?.requestFullscreen?.().catch(() => {});
     }
   };
   // Each press moves to the next speed, and from the last back to the first.
@@ -399,14 +421,30 @@ export const MediaControls = React.forwardRef<
       {/* A pointer convenience over the picture, as in every video app. The
           bar's Play is the keyboard and screen-reader control. */}
       <div
+        ref={hold.surfaceRef}
         data-slot="media-controls-surface"
         aria-hidden="true"
         className="pointer-events-auto absolute inset-0 flex cursor-pointer items-center justify-center"
-        style={{ WebkitTouchCallout: 'none', userSelect: 'none' }}
+        style={{
+          WebkitTouchCallout: 'none',
+          WebkitUserSelect: 'none',
+          userSelect: 'none',
+        }}
         {...hold.surfaceEvents}
       >
-        {hold.accelerating && (
-          <span className={playBadgeClass}>{labels.rate(2)}</span>
+        {hold.mode === 'holding' && (
+          <span
+            data-slot="media-controls-hold-speed"
+            className={cn(
+              overlayBadgeSurfaceClass,
+              'pointer-events-none absolute end-14 top-3 flex max-w-full items-center gap-1.5 px-3 py-1 text-xs font-semibold select-none'
+            )}
+          >
+            {labels.rate(2)}{' '}
+            <span>
+              {labels.lockSpeedHint ?? defaultMediaControlsLabels.lockSpeedHint}
+            </span>
+          </span>
         )}
         {!playing && (
           <span className={playBadgeClass}>
@@ -414,6 +452,20 @@ export const MediaControls = React.forwardRef<
           </span>
         )}
       </div>
+      {hold.mode === 'locked' && (
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          className="pointer-events-auto absolute end-14 top-3 rounded-full select-none"
+          style={{ WebkitTouchCallout: 'none', WebkitUserSelect: 'none' }}
+          onClick={hold.unlock}
+        >
+          <LockKeyhole aria-hidden="true" size={16} />
+          {labels.rate(2)} ·{' '}
+          {labels.unlockSpeed ?? defaultMediaControlsLabels.unlockSpeed}
+        </Button>
+      )}
       {/* Left to right in every language: a media timeline follows the
           media, not the reading direction (Material: don't mirror playback
           controls or their progress bar). Labels keep their own direction. */}
