@@ -328,6 +328,12 @@ export function useDictation({
     setStatus('recording');
     takeStartedRef.current = true;
     callbacksRef.current.onRecordingStart?.();
+    if (
+      session !== sessionRef.current ||
+      recorderRef.current !== recorder ||
+      recorder.state !== 'recording'
+    )
+      return;
 
     const liveProvider = callbacksRef.current.transcribePartial;
     if (

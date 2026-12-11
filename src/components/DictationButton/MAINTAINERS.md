@@ -2,6 +2,12 @@
 
 How to change `DictationButton` and `useDictation` safely. Consumer docs live in the story description.
 
+## Recording start callbacks
+
+After `onRecordingStart`, recheck the take's session, recorder identity, and recording
+state before opening rolling capture or installing timers. A host may cancel or stop
+the take synchronously, including when using a shared stream that must remain live.
+
 ## Invariants
 
 - **One session at a time.** Every async step (`getUserMedia`, `recorder.onstop`, `transcribe`) checks `sessionRef`. `cancel()` bumps the session, so late results are dropped. A new async step must check the session too.
@@ -13,10 +19,10 @@ How to change `DictationButton` and `useDictation` safely. Consumer docs live in
 - **No timeslice.** Unlike `RecordButton` and `AudioRecorder` (which call `start(100)`), `useDictation` calls `recorder.start()` without a timeslice and joins every emitted chunk into the final Blob, so each take is one complete file.
 - **`handleRef` only forwards the hook's `start` / `stop` / `cancel`.** It adds no behaviour of its own, except that `start()` does nothing while `disabled`.
 - **Escape is document-wide while recording.** Listeners exist only while
-	`status` is `recording`, skip already prevented events, and are removed on
-	stop, cancel and unmount. Contenteditable surfaces use capture because rich
-	editors consume Escape before the document bubble listener receives it;
-	ordinary inputs retain bubble-phase handling so their own prevention wins.
+  `status` is `recording`, skip already prevented events, and are removed on
+  stop, cancel and unmount. Contenteditable surfaces use capture because rich
+  editors consume Escape before the document bubble listener receives it;
+  ordinary inputs retain bubble-phase handling so their own prevention wins.
 
 ## Extension point
 

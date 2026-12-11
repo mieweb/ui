@@ -1252,7 +1252,9 @@ export function SuperChat({
   // Bumped on every user edit (including the optimistic clear that precedes
   // a send), so a stale failed send never overwrites newer typed input.
   const draftEpochRef = React.useRef(0);
+  const pendingComposerEditRef = React.useRef(false);
   const handleDraftChange = React.useCallback((value: string) => {
+    pendingComposerEditRef.current = false;
     dictationTakeRef.current = null;
     setDictationPreview('');
     draftEpochRef.current += 1;
@@ -1318,6 +1320,7 @@ export function SuperChat({
   React.useEffect(() => {
     if (stagedForRef.current === conversation.id) return;
     stagedForRef.current = conversation.id;
+    pendingComposerEditRef.current = false;
     dictationTakeRef.current = null;
     setDictationPreview('');
     setDictationActive(false);
@@ -1776,6 +1779,7 @@ export function SuperChat({
                 sendingIn.has(conversation.id)
               }
               onRecordingStart={() => {
+                pendingComposerEditRef.current = false;
                 setDictationActive(true);
                 dictationTakeRef.current = {
                   conversationId: conversation.id,
@@ -1799,6 +1803,10 @@ export function SuperChat({
                 if (conversation.id !== dictationConversationRef.current)
                   return;
                 setDictationActive(false);
+                if (pendingComposerEditRef.current) {
+                  dictationProps?.onRecordingEnd?.();
+                  return;
+                }
                 dictationTakeRef.current = null;
                 setDictationPreview('');
                 dictationProps?.onRecordingEnd?.();
@@ -1817,6 +1825,22 @@ export function SuperChat({
         value={visibleDraft}
         isSending={sendingIn.has(conversation.id)}
         onValueChange={handleDraftChange}
+        onEdit={() => {
+          // Invalidate without replacing the document while rich serialization is pending.
+          pendingComposerEditRef.current = true;
+          draftEpochRef.current += 1;
+          composerProps?.onEdit?.();
+        }}
+        onSendRequested={() => {
+          // Keep the visible draft stable throughout attachment waits and rich reads.
+          draftEpochRef.current += 1;
+          if (!pendingComposerEditRef.current) {
+            dictationTakeRef.current = null;
+            setDraft(visibleDraft);
+            setDictationPreview('');
+          }
+          composerProps?.onSendRequested?.();
+        }}
         onSend={handleComposerSend}
       />
     </section>

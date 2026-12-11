@@ -1,9 +1,36 @@
 import * as React from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DictationButtonProps } from '../DictationButton';
-import { SuperChat } from './SuperChat';
+import { SuperChat, type SuperChatComposerHandle } from './SuperChat';
 import type { SuperChatConversation } from './types';
+import type {
+  RichEditorHandle,
+  RichEditorProps,
+} from '../RichEditor/RichEditor';
+
+const rich = vi.hoisted(() => ({ props: null as RichEditorProps | null }));
+vi.mock('../RichEditor/RichEditor', async () => {
+  const React = await import('react');
+  return {
+    RichEditor: React.forwardRef<RichEditorHandle, RichEditorProps>(
+      function Editor(props, ref) {
+        rich.props = props;
+        React.useImperativeHandle(ref, () => ({
+          getContent: async () => props.value ?? '',
+          focus: vi.fn(),
+        }));
+        return <div role="textbox" aria-label={props['aria-label']} />;
+      }
+    ),
+  };
+});
 
 let mic: DictationButtonProps;
 vi.mock('../DictationButton', () => ({
@@ -32,6 +59,79 @@ const final = (text: string) =>
   });
 
 describe('SuperChat dictation draft', () => {
+  it('keeps a pending rich edit while serialization and dictation results race', async () => {
+    const { rerender } = render(
+      <SuperChat
+        conversation={conversation}
+        dictation
+        composerProps={{ editor: 'rich' }}
+      />
+    );
+    await screen.findByRole('textbox');
+    start();
+    partial('preview');
+    let serialize!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      serialize = resolve;
+    });
+    act(() => rich.props?.onEdit?.());
+    const publish = pending.then(() =>
+      rich.props?.onChange?.('My pending edit')
+    );
+    partial('late preview');
+    final('late final');
+    rerender(
+      <SuperChat
+        conversation={conversation}
+        dictation
+        composerProps={{ editor: 'rich' }}
+      />
+    );
+    expect(rich.props?.value).toBe('preview');
+    await act(async () => {
+      serialize();
+      await publish;
+    });
+    final('late final');
+    expect(rich.props?.value).toBe('My pending edit');
+  });
+  it('sends the frozen visible draft when a preview arrives during upload', async () => {
+    let finishUpload!: (value: unknown) => void;
+    const uploadAttachment = vi.fn(
+      () =>
+        new Promise<unknown>((resolve) => {
+          finishUpload = resolve;
+        })
+    );
+    const composerRef = React.createRef<SuperChatComposerHandle>();
+    const onMessageSent = vi.fn();
+    render(
+      <SuperChat
+        conversation={conversation}
+        dictation
+        composerRef={composerRef}
+        onMessageSent={onMessageSent}
+        composerProps={{ uploadAttachment }}
+      />
+    );
+    fireEvent.change(screen.getByRole('textbox'), {
+      target: { value: 'Keep' },
+    });
+    start();
+    partial('preview');
+    act(() =>
+      composerRef.current?.addFiles([
+        new File(['pdf'], 'report.pdf', { type: 'application/pdf' }),
+      ])
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+    partial('late preview');
+    final('late final');
+    expect(screen.getByRole('textbox')).toHaveValue('Keep preview');
+    await act(async () => finishUpload({ id: 'uploaded' }));
+    await waitFor(() => expect(onMessageSent).toHaveBeenCalledTimes(1));
+    expect(onMessageSent.mock.calls[0][0]).toBe('Keep preview');
+  });
   it.each(['removed', 'readOnly'] as const)(
     'clears provisional words when dictation is %s',
     (mode) => {

@@ -8,6 +8,11 @@ this composer — run their suites too when changing send/attachment behavior.
 
 ## Staged files live in `useAttachmentUploads`
 
+`onSendRequested` runs synchronously before upload waits and rich content reads.
+Hosts feeding provisional content should freeze it there so external value changes
+do not invalidate the pending send. `onEdit` runs before rich serialization, allowing
+hosts to suspend provisional updates without reloading an unserialized document.
+
 The composer's staged files are the `useAttachmentUploads` hook's list
 (exported for hosts' own composers). `addFiles` only validates (type, size,
 room) and calls `uploads.add`; everything else is the hook's:

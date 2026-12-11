@@ -60,6 +60,29 @@ afterEach(() => {
 });
 
 describe('live dictation', () => {
+  it.each(['cancel', 'stop'] as const)(
+    'does not set up capture after synchronous %s in onRecordingStart',
+    async (action) => {
+      let endTake!: () => void;
+      const onPartialText = vi.fn();
+      const { result } = renderHook(() =>
+        useDictation({
+          onText: vi.fn(),
+          onPartialText,
+          getStream: () => stream,
+          onRecordingStart: () => endTake(),
+        })
+      );
+      endTake = () => result.current[action]();
+      await act(() => result.current.start());
+      await act(() => vi.advanceTimersByTimeAsync(1600));
+      expect(audio.open).not.toHaveBeenCalled();
+      expect(onPartialText).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+      expect(result.current.status).toBe('idle');
+      expect(trackStop).not.toHaveBeenCalled();
+    }
+  );
   it('retains uncommitted audio across a provider delay longer than twelve seconds', async () => {
     let resolve!: (text: string) => void;
     const transcribePartial = vi

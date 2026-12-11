@@ -223,6 +223,10 @@ export interface ChatComposerProps {
   value?: string;
   /** Called when the input value changes. */
   onValueChange?: (value: string) => void;
+  /** Called synchronously on a user edit, before rich content serialization. */
+  onEdit?: () => void;
+  /** Called when Send is accepted, before reading content or waiting for uploads. */
+  onSendRequested?: () => void;
   /** Placeholder text for the input. */
   placeholder?: string;
   /**
@@ -621,6 +625,8 @@ export const ChatComposer = React.forwardRef<
 >(function ChatComposer(
   {
     onSend,
+    onEdit,
+    onSendRequested,
     value: controlledValue,
     onValueChange,
     placeholder = 'Type a message…',
@@ -1289,6 +1295,7 @@ export const ChatComposer = React.forwardRef<
   readyToSendRef.current = readyToSend;
   const handleSend = (sendOption?: string) => {
     if (!readyToSend || awaitingUploads || readingDraftRef.current) return;
+    flushSync(() => onSendRequested?.());
     sendWhenUploaded({
       send: onSend,
       reply: replyTo,
@@ -1772,6 +1779,7 @@ export const ChatComposer = React.forwardRef<
                   omitExtensions={RICH_OMITTED_EXTENSIONS}
                   value={value}
                   onChange={setValue}
+                  onEdit={onEdit}
                   // A controlled composer keeps native controlled-input
                   // semantics: an edit the host rejects reverts on screen too.
                   strictValue={isControlled}
@@ -1811,6 +1819,7 @@ export const ChatComposer = React.forwardRef<
               data-slot="chat-composer-input"
               value={value}
               onChange={(event) => {
+                onEdit?.();
                 textareaProps?.onChange?.(event);
                 setValue(event.target.value);
                 mention.sync(
