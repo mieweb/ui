@@ -35,12 +35,22 @@ default live provider uses `transcribeSamples` only when no custom final provide
 is supplied. A custom final-only provider stays final-only and never silently
 loads Whisper. AudioContext failure leaves final transcription available.
 
-The live loop polls every 800 ms, allows one request at a time, freezes successful
+Providers may accept a fourth `onPartialText` argument to publish replacing text
+for the current window before their promise resolves. The default provider uses
+Whisper's word streamer, not a simulated typewriter animation. Repeated decodes
+do not replay shorter prefixes of already-visible text. Windows longer than
+30 seconds use completed results to avoid duplicating overlapping model chunks.
+
+The live loop polls every 400 ms, allows one request at a time, freezes successful
 eight-second tails, and retains uncommitted PCM until recognition succeeds, even
 during a slow model download. Committed audio is discarded to free memory;
 the configured take duration still applies (`0` allows unlimited recording). Stop,
 cancel, failure, and unmount abort previews and close the audio graph without
 stopping host-owned tracks. Every result checks its session and live recorder.
+The default model starts loading at microphone startup, overlapping permission
+and capture. The real SuperChat story also preloads on opening. Model download,
+initialization, and audio-window inference still add device-dependent latency.
+Custom providers never trigger this preload.
 
 `onRecordingStart` snapshots the host draft after recording starts.
 `onRecordingEnd` clears provisional text after final `onText`, cancellation,

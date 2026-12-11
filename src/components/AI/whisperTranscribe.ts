@@ -308,6 +308,18 @@ self.onmessage = async (e) => {
         if (m.want === 'segments' || m.want === 'words') opts = Object.assign({ chunk_length_s: 30, return_timestamps: m.want === 'words' ? 'word' : true }, isMulti ? { language: 'english', task: 'transcribe' } : {});
         else opts = isMulti ? { chunk_length_s: 30, language: 'english', task: 'transcribe' } : { chunk_length_s: 30 };
       }
+      if (m.want === 'preview' && m.samples.length <= 16000 * 30) {
+        const mod = await getMod();
+        let text = '';
+        opts.streamer = new mod.WhisperTextStreamer(pipe.tokenizer, {
+          skip_prompt: true,
+          skip_special_tokens: true,
+          callback_function: (word) => {
+            text += word;
+            self.postMessage({ type: 'partial', id: m.id, text: text.trim() });
+          },
+        });
+      }
       const out = await pipe(m.samples, opts);
       self.postMessage({ type: 'result', id: m.id, text: (out && out.text ? out.text : '').trim(), chunks: (out && out.chunks) || null });
     } catch (err) {
@@ -325,7 +337,11 @@ let worker: Worker | null = null;
 let reqId = 0;
 const pending = new Map<
   number,
-  { resolve: (r: WorkerResult) => void; reject: (e: Error) => void }
+  {
+    resolve: (r: WorkerResult) => void;
+    reject: (e: Error) => void;
+    onPartialText?: (text: string) => void;
+  }
 >();
 
 function buildWorkerCfg() {
@@ -358,6 +374,10 @@ function getWorker(): Worker {
     }
     if (m.type === 'progress') {
       setDictationLoad({ progress: m.frac });
+      return;
+    }
+    if (m.type === 'partial') {
+      pending.get(m.id)?.onPartialText?.(m.text);
       return;
     }
     if (m.type === 'result') {
@@ -395,13 +415,14 @@ function getWorker(): Worker {
 // Post a transcribe request to the worker; the 16 kHz mono samples are TRANSFERRED (zero-copy). Resolves
 // with the worker's { text, chunks }.
 function callWorker(
-  want: 'text' | 'segments' | 'words' | 'gate',
-  samples: Float32Array
+  want: 'text' | 'preview' | 'segments' | 'words' | 'gate',
+  samples: Float32Array,
+  onPartialText?: (text: string) => void
 ): Promise<WorkerResult> {
   const w = getWorker();
   const id = ++reqId;
   return new Promise<WorkerResult>((resolve, reject) => {
-    pending.set(id, { resolve, reject });
+    pending.set(id, { resolve, reject, onPartialText });
     w.postMessage({ type: 'transcribe', id, want, samples }, [samples.buffer]);
   });
 }
@@ -637,9 +658,14 @@ export async function transcribeBlob(
  *  the growing utterance every couple seconds; the FINAL send still uses transcribeBlob. */
 export async function transcribeSamples(
   samples: Float32Array,
-  sampleRate: number
+  sampleRate: number,
+  onPartialText?: (text: string) => void
 ): Promise<string> {
-  const out = await callWorker('text', resampleTo16kMono(samples, sampleRate));
+  const out = await callWorker(
+    onPartialText ? 'preview' : 'text',
+    resampleTo16kMono(samples, sampleRate),
+    onPartialText
+  );
   return (out.text ?? '').trim();
 }
 

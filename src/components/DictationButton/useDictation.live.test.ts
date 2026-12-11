@@ -7,12 +7,14 @@ const audio = vi.hoisted(() => ({
   close: vi.fn(),
   open: vi.fn(),
   transcribeSamples: vi.fn(async () => 'default preview'),
+  warmWhisper: vi.fn(),
 }));
 vi.mock('../AI/HeyOzwell/audio', () => ({
   openRollingRecorder: audio.open,
 }));
 vi.mock('../AI/whisperTranscribe', () => ({
   transcribeSamples: audio.transcribeSamples,
+  warmWhisper: audio.warmWhisper,
   transcribeBlob: vi.fn(async () => 'final text'),
 }));
 
@@ -60,15 +62,68 @@ afterEach(() => {
 });
 
 describe('live dictation', () => {
+  it('streams words before decode resolves and ignores prefix replay and cancelled updates', async () => {
+    let emit!: (text: string) => void;
+    let resolve!: (text: string) => void;
+    const transcribePartial = vi.fn(
+      (
+        _samples: Float32Array,
+        _rate: number,
+        _signal: AbortSignal,
+        onPartial?: (text: string) => void
+      ) => {
+        emit = onPartial!;
+        return new Promise<string>((r) => {
+          resolve = r;
+        });
+      }
+    );
+    const onPartialText = vi.fn();
+    const { result } = renderHook(() =>
+      useDictation({ onText: vi.fn(), onPartialText, transcribePartial })
+    );
+    await act(() => result.current.start());
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    expect(transcribePartial).toHaveBeenCalledTimes(1);
+    act(() => emit('hello'));
+    act(() => emit('hello world'));
+    expect(onPartialText.mock.calls).toEqual([['hello'], ['hello world']]);
+    await act(async () => resolve('hello world'));
+    audio.count = 32000;
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    onPartialText.mockClear();
+    act(() => emit('hello'));
+    expect(onPartialText).not.toHaveBeenCalled();
+    act(() => emit('hello world again'));
+    expect(onPartialText).toHaveBeenLastCalledWith('hello world again');
+    act(() => result.current.cancel());
+    act(() => emit('stale words'));
+    expect(onPartialText).toHaveBeenCalledTimes(1);
+    await act(async () => resolve('stale final'));
+  });
+
+  it('warms the default model before the first preview poll', async () => {
+    const { result } = renderHook(() =>
+      useDictation({ onText: vi.fn(), onPartialText: vi.fn() })
+    );
+    await act(() => result.current.start());
+    expect(audio.warmWhisper).toHaveBeenCalledTimes(1);
+    expect(audio.transcribeSamples).not.toHaveBeenCalled();
+    act(() => result.current.cancel());
+  });
   it.each(['cancel', 'stop'] as const)(
     'does not set up capture after synchronous %s in onRecordingStart',
     async (action) => {
       let endTake!: () => void;
       const onPartialText = vi.fn();
+      const onError = vi.fn();
       const { result } = renderHook(() =>
         useDictation({
           onText: vi.fn(),
+          onError,
           onPartialText,
+          transcribe: async () => 'final text',
+          transcribePartial: async () => 'preview',
           getStream: () => stream,
           onRecordingStart: () => endTake(),
         })
@@ -76,9 +131,11 @@ describe('live dictation', () => {
       endTake = () => result.current[action]();
       await act(() => result.current.start());
       await act(() => vi.advanceTimersByTimeAsync(1600));
+      await act(() => vi.dynamicImportSettled());
       expect(audio.open).not.toHaveBeenCalled();
       expect(onPartialText).not.toHaveBeenCalled();
       expect(vi.getTimerCount()).toBe(0);
+      expect(onError).not.toHaveBeenCalled();
       expect(result.current.status).toBe('idle');
       expect(trackStop).not.toHaveBeenCalled();
     }

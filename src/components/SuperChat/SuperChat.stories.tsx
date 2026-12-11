@@ -1224,6 +1224,7 @@ function RealDictationPanel(args: React.ComponentProps<typeof SuperChat>) {
         };
         unsubscribe = model.subscribeDictationLoad(update);
         update();
+        model.warmWhisper();
       })
       .catch((error: unknown) => {
         if (!disposed)
@@ -1270,7 +1271,7 @@ export const Dictation: Story = {
     docs: {
       description: {
         story:
-          'Real microphone dictation using on-device Whisper, not simulated text. Click the mic and speak: provisional recognition progressively appears in the composer. Click again to finalize the transcript for review; nothing is sent automatically. Escape discards the take. The first use downloads a large speech model and can take time; recognition speed depends on your device and live previews require AudioContext. Speech audio stays in the browser. Recognition is English-only. Microphone permission is required, and embedded hosts must grant allow="microphone". Use a regular supported browser if the integrated preview cannot decode microphone audio. For a custom service pass both `transcribe` and `transcribePartial`; a final-only provider stays final-only. See [DictationButton](?path=/docs/media-dictationbutton--docs), [RecordButton: Recording Animations](?path=/story/media-recordbutton--recording-animations), and the separately labeled [Simulated Dictation](?path=/story/superchat-superchat-panel--simulated-dictation) for a deterministic animation demo.',
+          'Real microphone dictation using on-device Whisper, not simulated text. This story starts loading the model when opened; wait for the ready status for the lowest startup latency. Click the mic and speak: provisional words appear while each audio window is decoded, rather than waiting for the entire decode. Whisper is window-based, not instantaneous speech recognition; loading and inference speed depend on your device. Click again to finalize the transcript for review; nothing is sent automatically. Escape discards the take. The first use downloads a large speech model and can take time; live previews require AudioContext. Speech audio stays in the browser. Recognition is English-only. Microphone permission is required, and embedded hosts must grant allow="microphone". Use a regular supported browser if the integrated preview cannot decode microphone audio. For a custom service pass both `transcribe` and `transcribePartial`; a final-only provider stays final-only. See [DictationButton](?path=/docs/media-dictationbutton--docs), [RecordButton: Recording Animations](?path=/story/media-recordbutton--recording-animations), and the separately labeled [Simulated Dictation](?path=/story/superchat-superchat-panel--simulated-dictation) for a deterministic animation demo.',
       },
     },
   },

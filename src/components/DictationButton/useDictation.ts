@@ -16,7 +16,9 @@ export type DictationTranscribe = (
 export type DictationTranscribePartial = (
   samples: Float32Array,
   sampleRate: number,
-  signal: AbortSignal
+  signal: AbortSignal,
+  /** Optional replacing text for this window, emitted before the promise resolves. */
+  onPartialText?: (text: string) => void
 ) => Promise<string>;
 
 export interface UseDictationOptions {
@@ -268,6 +270,18 @@ export function useDictation({
       return;
     }
 
+    if (
+      !callbacksRef.current.transcribe &&
+      !callbacksRef.current.transcribePartial
+    ) {
+      // Overlap model initialization with permission and audio capture, not the first poll.
+      void import('../AI/whisperTranscribe')
+        .then(({ warmWhisper }) => warmWhisper())
+        .catch(() => {
+          // Final transcription reports load failures through the existing error path.
+        });
+    }
+
     let stream: MediaStream;
     if (shared) {
       stream = shared;
@@ -351,6 +365,7 @@ export function useDictation({
         let cursor = 0;
         let lastEnd = 0;
         let committed = '';
+        let previousTail = '';
         liveTimerRef.current = setInterval(async () => {
           if (inFlight || controller.signal.aborted || liveRef.current !== live)
             return;
@@ -359,17 +374,38 @@ export function useDictation({
           lastEnd = end;
           const samples = live.snapshotFrom(cursor);
           inFlight = true;
+          const publish = (value: string, complete = false) => {
+            if (
+              controller.signal.aborted ||
+              session !== sessionRef.current ||
+              liveRef.current !== live
+            )
+              return;
+            const text = value.trim();
+            // A repeated decode starts at the beginning of the same window. Do not
+            // erase the prior preview while its already-visible words stream again.
+            if (!complete && (!text || previousTail.startsWith(text))) return;
+            callbacksRef.current.onPartialText?.(
+              committed && text ? `${committed} ${text}` : committed || text
+            );
+            previousTail = text;
+          };
           try {
             const run =
               liveProvider ??
-              (async (pcm: Float32Array, rate: number) => {
+              (async (
+                pcm: Float32Array,
+                rate: number,
+                _signal: AbortSignal,
+                onPartial?: (text: string) => void
+              ) => {
                 const { transcribeSamples } =
                   await import('../AI/whisperTranscribe');
                 if (controller.signal.aborted) return '';
-                return transcribeSamples(pcm, rate);
+                return transcribeSamples(pcm, rate, onPartial);
               });
             const text = (
-              await run(samples, live.sampleRate, controller.signal)
+              await run(samples, live.sampleRate, controller.signal, publish)
             ).trim();
             if (
               controller.signal.aborted ||
@@ -377,11 +413,10 @@ export function useDictation({
               liveRef.current !== live
             )
               return;
-            callbacksRef.current.onPartialText?.(
-              committed && text ? `${committed} ${text}` : committed || text
-            );
+            publish(text, true);
             if (samples.length >= live.sampleRate * 8 && text) {
               committed = committed ? `${committed} ${text}` : text;
+              previousTail = '';
               cursor = end;
               live.discardBefore(cursor);
             }
@@ -390,7 +425,7 @@ export function useDictation({
           } finally {
             inFlight = false;
           }
-        }, 800);
+        }, 400);
       } catch {
         // AudioContext may be unavailable. Preserve the existing final-only recording path.
       }
