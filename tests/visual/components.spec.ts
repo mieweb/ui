@@ -1404,7 +1404,7 @@ test.describe('Visual Regression Tests - Core Components', () => {
     // SuperChat panel with the embedded ChatComposer.
     await gotoStory(page, 'superchat-superchat-panel--playground');
     await page
-      .locator("[data-slot='chat-composer-input']")
+      .getByRole('textbox', { name: 'Message', exact: true })
       .waitFor({ state: 'visible' });
     await expect(page).toHaveScreenshot('superchat-playground.png');
   });

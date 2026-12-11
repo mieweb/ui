@@ -94,12 +94,12 @@ test.describe('SuperChat - Playground participant mentions', () => {
       page,
     }) => {
       await gotoStory(page, story, { globals: 'composerEditor:rich' });
-      const input = page.locator('[data-slot="chat-composer-input"]').first();
+      const input = page
+        .getByRole('textbox', { name: 'Message', exact: true })
+        .first();
       await expect(input).toBeVisible();
       await input.fill('@');
-      await expect(
-        page.locator('[data-slot="chat-composer-mention-list"]')
-      ).toBeVisible();
+      await expect(page.getByRole('listbox')).toBeVisible();
       await expect(page.getByRole('option').first()).toBeVisible();
     });
   }
