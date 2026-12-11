@@ -650,6 +650,18 @@ describe('MediaPlayer overlay controls', () => {
       expect(
         picture.querySelector('[data-slot="media-controls-hold-speed"]')
       ).toHaveTextContent('Slide down to lock');
+      // Both states must use the same fullscreen safe-area inset: the
+      // Unlock control is tappable only below the native status bar.
+      const badge = picture.querySelector(
+        '[data-slot="media-controls-hold-speed"]'
+      )!;
+      const fullscreenTop = Array.from(badge.classList).find(
+        (name) =>
+          name.includes(':root:fullscreen') &&
+          name.includes('safe-area-inset-top')
+      );
+      expect(fullscreenTop).toBeDefined();
+      expect(badge).toHaveClass('top-3');
       expect(picture.style.userSelect).toBe('none');
       expect(touchMove(8, 24)).toBe(true);
       expect(screen.queryByRole('button', { name: /Unlock speed/ })).toBeNull();
@@ -662,7 +674,9 @@ describe('MediaPlayer overlay controls', () => {
       pointer(picture, 'pointerdown', 0);
       expect(touchMove(0, 65)).toBe(false);
       pointer(picture, 'pointerup', 0, 65);
-      fireEvent.click(screen.getByRole('button', { name: /Unlock speed/ }));
+      const unlock = screen.getByRole('button', { name: /Unlock speed/ });
+      expect(unlock).toHaveClass(fullscreenTop!, 'top-3');
+      fireEvent.click(unlock);
       expect(video.playbackRate).toBe(1.5);
       expect(screen.queryByRole('button', { name: /Unlock speed/ })).toBeNull();
     });

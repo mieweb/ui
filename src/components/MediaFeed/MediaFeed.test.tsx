@@ -721,6 +721,57 @@ describe('MediaFeed', () => {
     ]);
   });
 
+  it('keeps an active Play uninterrupted when a viewer lookup returns an older pause', () => {
+    let saved: 'pause' | undefined;
+    const save = vi.fn();
+    const props = {
+      items: updates,
+      ...accessors,
+      getInitialPlaybackIntent: () => saved,
+      onPlaybackIntentChange: save,
+    };
+    const view = render(<MediaFeed {...props} />);
+    visibility([1, 0, 0]);
+    const video = view.container.querySelector('video')!;
+    act(() => void video.play());
+    const pauseEvent = vi.fn();
+    video.addEventListener('pause', pauseEvent);
+    play.mockClear();
+    save.mockClear();
+    saved = 'pause';
+    view.rerender(<MediaFeed {...props} />);
+    expect(pauseEvent).not.toHaveBeenCalled();
+    expect(play).not.toHaveBeenCalled();
+    expect(video.paused).toBe(false);
+    expect(save).toHaveBeenCalledOnce();
+    expect(save).toHaveBeenCalledWith(updates[0], 'play');
+  });
+
+  it.each([
+    ['play', false, true],
+    ['pause', true, false],
+    [null, true, true],
+    [null, false, false],
+  ] as const)(
+    'applies late intent %s with autoplay %s to an untouched player',
+    (stored, autoPlay, shouldStart) => {
+      let initial: 'play' | 'pause' | null | undefined;
+      const props = {
+        items: updates,
+        ...accessors,
+        autoPlay,
+        getInitialPlaybackIntent: () => initial,
+      };
+      const view = render(<MediaFeed {...props} />);
+      visibility([1, 0, 0]);
+      expect(play).not.toHaveBeenCalled();
+      initial = stored;
+      view.rerender(<MediaFeed {...props} />);
+      expect(view.container.querySelector('video')!.paused).toBe(!shouldStart);
+      expect(play).toHaveBeenCalledTimes(shouldStart ? 1 : 0);
+    }
+  );
+
   it('waits for initial intent, isolates a replaced source, and honors native PiP controls when hidden', () => {
     let initial: 'play' | 'pause' | null | undefined;
     const save = vi.fn();

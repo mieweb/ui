@@ -97,6 +97,11 @@ export interface MediaControlsProps extends React.HTMLAttributes<HTMLDivElement>
 
 const defaultPlaybackRates = [1, 1.5, 2] as const;
 
+// WKWebView's document fullscreen places the status bar and system buttons
+// over the picture. Scale the reserve down in a short landscape viewport.
+const speedBadgePosition =
+  'absolute end-14 top-3 pointer-coarse:[:root:fullscreen_&]:top-[max(min(5rem,15dvh),calc(var(--mieweb-safe-area-top,env(safe-area-inset-top,0px))+0.75rem))]';
+
 /** Controls a small player (under 20rem wide) leaves out: speed and picture in picture. */
 const SMALL_PLAYER_HIDDEN = '@max-xs:hidden';
 
@@ -437,7 +442,8 @@ export const MediaControls = React.forwardRef<
             data-slot="media-controls-hold-speed"
             className={cn(
               overlayBadgeSurfaceClass,
-              'pointer-events-none absolute end-14 top-3 flex max-w-full items-center gap-1.5 px-3 py-1 text-xs font-semibold select-none'
+              speedBadgePosition,
+              'pointer-events-none flex max-w-full items-center gap-1.5 px-3 py-1 text-xs font-semibold select-none'
             )}
           >
             {labels.rate(2)}{' '}
@@ -457,7 +463,10 @@ export const MediaControls = React.forwardRef<
           type="button"
           size="sm"
           variant="secondary"
-          className="pointer-events-auto absolute end-14 top-3 rounded-full select-none"
+          className={cn(
+            speedBadgePosition,
+            'pointer-events-auto rounded-full select-none'
+          )}
           style={{ WebkitTouchCallout: 'none', WebkitUserSelect: 'none' }}
           onClick={hold.unlock}
         >

@@ -136,6 +136,7 @@ export const miewebUISafelist = [
   'w-fit',
   // The speed lock clears feed navigation at the end edge.
   'end-14',
+  'pointer-coarse:[:root:fullscreen_&]:top-[max(min(5rem,15dvh),calc(var(--mieweb-safe-area-top,env(safe-area-inset-top,0px))+0.75rem))]',
   // Previous/Next at the top end on a short screen (a phone held sideways).
   '[@media(max-height:30rem)]:top-2',
   '[@media(max-height:30rem)]:translate-y-0',

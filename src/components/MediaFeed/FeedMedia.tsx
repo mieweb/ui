@@ -103,22 +103,8 @@ function NativeFeedMedia({
     },
     [playbackPosition]
   );
-  // A public viewer can press Play/Pause before the host learns who they
-  // are. When that lookup completes, their newer choice wins over storage.
-  const wasPending = React.useRef(intentPending);
-  React.useEffect(() => {
-    if (
-      wasPending.current &&
-      !intentPending &&
-      playbackPosition.intent !== undefined &&
-      playbackPosition.intent !== playbackPosition.initialIntent
-    ) {
-      intentCallback.current?.(playbackPosition.intent);
-    }
-    wasPending.current = intentPending;
-  }, [intentPending, playbackPosition]);
-  const latestPlaybackRequest = React.useRef(playbackRequestId);
-  latestPlaybackRequest.current = playbackRequestId;
+  const playbackSettings = React.useRef({ intentPending, playbackRequestId });
+  playbackSettings.current = { intentPending, playbackRequestId };
   const handledPlaybackRequest = React.useRef<string | number | undefined>(
     undefined
   );
@@ -269,6 +255,25 @@ function NativeFeedMedia({
     [pauseForOwnership]
   );
 
+  const resumeIfEligible = React.useCallback(() => {
+    const element = mediaElementRef.current;
+    const { playbackRequestId: request, intentPending: pending } =
+      playbackSettings.current;
+    if (
+      !activeRef.current ||
+      !element?.paused ||
+      autoAttempt.current === attemptId.current ||
+      (request !== undefined && request !== handledPlaybackRequest.current)
+    )
+      return;
+    const intent =
+      playbackPosition.intent !== undefined
+        ? playbackPosition.intent
+        : playbackPosition.initialIntent;
+    if (intent === 'play' || (intent == null && !pending && autoPlay))
+      void tryPlay(true);
+  }, [autoPlay, playbackPosition, tryPlay]);
+
   React.useEffect(() => {
     const element = mediaElementRef.current;
     const attempts = attemptId;
@@ -295,19 +300,9 @@ function NativeFeedMedia({
       if (element.readyState >= 1) onMetadata();
       else element.addEventListener('loadedmetadata', onMetadata);
     }
-    const intent =
-      playbackPosition.intent !== undefined
-        ? playbackPosition.intent
-        : playbackPosition.initialIntent;
-    if (
-      active &&
-      (latestPlaybackRequest.current === undefined ||
-        latestPlaybackRequest.current === handledPlaybackRequest.current) &&
-      (intent === 'play' || (intent == null && !intentPending && autoPlay))
-    ) {
-      // Returning to a previously playing item isn't a new Play gesture.
-      void tryPlay(true);
-    } else if (!active) {
+    if (active) {
+      resumeIfEligible();
+    } else {
       attemptId.current++;
       // Leave a full screen this clip's own player entered: an inactive item
       // has no controls to leave it with.
@@ -336,16 +331,26 @@ function NativeFeedMedia({
     };
   }, [
     active,
-    autoPlay,
-    intentPending,
     allowHandoff,
     pauseForOwnership,
-    playbackPosition,
     retryVersion,
     restorePosition,
+    resumeIfEligible,
     savePosition,
-    tryPlay,
   ]);
+
+  // A late viewer lookup can seed a fresh player. If the viewer has already
+  // acted, keep the element running (including a hold or an in-progress scrub)
+  // and save their newer choice to the account that just became available.
+  const wasPending = React.useRef(intentPending);
+  React.useEffect(() => {
+    if (wasPending.current && !intentPending) {
+      if (playbackPosition.intent === undefined) resumeIfEligible();
+      else if (playbackPosition.intent !== playbackPosition.initialIntent)
+        intentCallback.current?.(playbackPosition.intent);
+    }
+    wasPending.current = intentPending;
+  }, [intentPending, playbackPosition, resumeIfEligible]);
 
   // A clip left playing in picture in picture when its item stopped being the
   // one on screen comes back with no controls (only the active item has
