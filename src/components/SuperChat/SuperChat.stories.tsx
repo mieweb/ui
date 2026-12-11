@@ -437,7 +437,7 @@ const longConversation = makeLongConversation(300, 'long');
 
 export const Playground: Story = {
   parameters: {
-    composerEditor: 'plain',
+    composerEditor: 'rich',
   },
   args: {
     currentParticipantId: 'u1',
@@ -448,7 +448,15 @@ export const Playground: Story = {
     <InteractivePanel
       {...args}
       initial={richConversation}
+      composerProps={{
+        ...args.composerProps,
+        triggers: args.composerProps?.triggers ?? playgroundTriggers,
+      }}
       renderPlugins={[
+        createReferencesPlugin({
+          triggers: playgroundTriggers,
+          icon: playgroundPersonIcon,
+        }),
         createCodePlugin(),
         createMathPlugin(),
         createGenUIPlugin(registry),
@@ -463,7 +471,7 @@ export const Playground: Story = {
   ),
 };
 
-/** Rich formatting is separate until the rich composer supports participant mentions. */
+/** Rich formatting with the same people and ticket pickers as Playground. */
 export const RichComposer: Story = {
   ...Playground,
   parameters: {
@@ -472,7 +480,7 @@ export const RichComposer: Story = {
     docs: {
       description: {
         story:
-          'Rich-text composing with Markdown shortcuts and the formatting toolbar. Participant mention autocomplete is currently available only in the plain-input Playground.',
+          'Rich-text composing with Markdown shortcuts, the formatting toolbar, and the same @ people and # ticket autocomplete as Playground. Selected references remain linked chips after sending.',
       },
     },
   },
@@ -763,6 +771,44 @@ const personIcon = (reference: { kind: string; id: string }) => {
   return reference.kind === 'person' && person ? (
     <PersonIcon name={person.name} />
   ) : null;
+};
+
+// Conversation participants and directory people share one linked-reference path.
+// Otherwise built-in participant picks become plain mentions, not ReferenceChips.
+const playgroundTriggers = sampleTriggers.map((trigger) =>
+  trigger.char !== '@'
+    ? trigger
+    : {
+        ...trigger,
+        search: async (query: string) => {
+          const directory = await trigger.search(query);
+          const participants = richConversation.participants
+            .filter(
+              (participant) =>
+                participant.kind !== 'system' &&
+                participant.name.toLowerCase().includes(query.toLowerCase())
+            )
+            .map((participant) => ({
+              id: participant.id,
+              kind: trigger.kind,
+              label: `@${participant.name}`,
+              icon: <PersonIcon name={participant.name} />,
+              href: trigger.toHref(participant.id),
+            }));
+          return [...participants, ...directory];
+        },
+      }
+);
+
+const playgroundPersonIcon = (reference: { kind: string; id: string }) => {
+  const participant = richConversation.participants.find(
+    (person) => person.id === reference.id
+  );
+  return reference.kind === 'person' && participant ? (
+    <PersonIcon name={participant.name} />
+  ) : (
+    personIcon(reference)
+  );
 };
 
 function mentionSummary({ mentions, mentionRecords }: SentMessageMeta) {
