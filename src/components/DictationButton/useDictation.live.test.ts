@@ -1,0 +1,170 @@
+import { act, renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useDictation } from './useDictation';
+
+const audio = vi.hoisted(() => ({
+  count: 16000,
+  close: vi.fn(),
+  open: vi.fn(),
+  transcribeSamples: vi.fn(async () => 'default preview'),
+}));
+vi.mock('../AI/HeyOzwell/audio', () => ({
+  openRollingRecorder: audio.open,
+}));
+vi.mock('../AI/whisperTranscribe', () => ({
+  transcribeSamples: audio.transcribeSamples,
+  transcribeBlob: vi.fn(async () => 'final text'),
+}));
+
+class Recorder {
+  state = 'inactive';
+  mimeType = 'audio/webm';
+  ondataavailable?: (e: { data: Blob }) => void;
+  onstop?: () => void;
+  start() {
+    this.state = 'recording';
+  }
+  stop() {
+    this.state = 'inactive';
+    this.ondataavailable?.({ data: new Blob(['audio']) });
+    this.onstop?.();
+  }
+}
+
+const trackStop = vi.fn();
+const stream = {
+  getTracks: () => [{ stop: trackStop }],
+  getAudioTracks: () => [{ readyState: 'live', addEventListener: vi.fn() }],
+} as unknown as MediaStream;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.clearAllMocks();
+  audio.count = 16000;
+  audio.open.mockImplementation(() => ({
+    sampleRate: 16000,
+    totalSamples: () => audio.count,
+    snapshotFrom: () => new Float32Array(audio.count),
+    discardBefore: vi.fn(),
+    close: audio.close,
+  }));
+  vi.stubGlobal('MediaRecorder', Recorder);
+  Object.defineProperty(navigator, 'mediaDevices', {
+    configurable: true,
+    value: { getUserMedia: vi.fn(async () => stream) },
+  });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('live dictation', () => {
+  it('reports replacing previews while recording, then final text before end', async () => {
+    const order: string[] = [];
+    const partial = vi.fn(async () => ' hello ');
+    const onPartialText = vi.fn();
+    const { result } = renderHook(() =>
+      useDictation({
+        onText: (text) => order.push(text),
+        onPartialText,
+        transcribePartial: partial,
+        onRecordingStart: () => order.push('start'),
+        onRecordingEnd: () => order.push('end'),
+      })
+    );
+    await act(() => result.current.start());
+    await act(() => vi.advanceTimersByTimeAsync(800));
+    expect(result.current.status).toBe('recording');
+    expect(onPartialText).toHaveBeenLastCalledWith('hello');
+    partial.mockResolvedValue('hello world');
+    audio.count = 32000;
+    await act(() => vi.advanceTimersByTimeAsync(800));
+    expect(onPartialText).toHaveBeenLastCalledWith('hello world');
+    await act(async () => result.current.stop());
+    expect(order).toEqual(['start', 'final text', 'end']);
+    expect(audio.close).toHaveBeenCalledTimes(1);
+    expect(trackStop).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['stop', 'cancel', 'unmount'] as const)(
+    'drops an in-flight preview after %s and allows no parallel request',
+    async (action) => {
+      let resolve!: (text: string) => void;
+      const transcribePartial = vi.fn(
+        () =>
+          new Promise<string>((r) => {
+            resolve = r;
+          })
+      );
+      const onPartialText = vi.fn();
+      const onRecordingEnd = vi.fn();
+      const { result, unmount } = renderHook(() =>
+        useDictation({
+          onText: vi.fn(),
+          onPartialText,
+          transcribePartial,
+          onRecordingEnd,
+        })
+      );
+      await act(() => result.current.start());
+      await act(() => vi.advanceTimersByTimeAsync(2400));
+      expect(transcribePartial).toHaveBeenCalledTimes(1);
+      const signal = transcribePartial.mock.calls[0] as unknown as [
+        Float32Array,
+        number,
+        AbortSignal,
+      ];
+      await act(async () => {
+        if (action === 'unmount') unmount();
+        else result.current[action]();
+      });
+      expect(signal[2].aborted).toBe(true);
+      await act(async () => resolve('stale'));
+      expect(onPartialText).not.toHaveBeenCalled();
+      expect(audio.close).toHaveBeenCalledTimes(1);
+      expect(onRecordingEnd).toHaveBeenCalledTimes(
+        action === 'unmount' ? 0 : 1
+      );
+    }
+  );
+
+  it('never loads the default preview for a custom final-only provider', async () => {
+    const { result } = renderHook(() =>
+      useDictation({
+        onText: vi.fn(),
+        onPartialText: vi.fn(),
+        transcribe: async () => 'custom',
+      })
+    );
+    await act(() => result.current.start());
+    await act(() => vi.advanceTimersByTimeAsync(1600));
+    expect(audio.open).not.toHaveBeenCalled();
+    expect(audio.transcribeSamples).not.toHaveBeenCalled();
+  });
+
+  it('uses default live transcription and never stops shared tracks', async () => {
+    const onPartialText = vi.fn();
+    const { result } = renderHook(() =>
+      useDictation({ onText: vi.fn(), onPartialText, getStream: () => stream })
+    );
+    await act(() => result.current.start());
+    await act(() => vi.advanceTimersByTimeAsync(800));
+    expect(onPartialText).toHaveBeenCalledWith('default preview');
+    act(() => result.current.cancel());
+    expect(trackStop).not.toHaveBeenCalled();
+  });
+
+  it('keeps final transcription when live capture or preview fails', async () => {
+    audio.open.mockImplementation(() => {
+      throw new Error('no AudioContext');
+    });
+    const onText = vi.fn();
+    const { result } = renderHook(() =>
+      useDictation({ onText, onPartialText: vi.fn() })
+    );
+    await act(() => result.current.start());
+    await act(async () => result.current.stop());
+    expect(onText).toHaveBeenCalledWith('final text');
+  });
+});

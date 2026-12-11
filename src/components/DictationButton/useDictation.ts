@@ -1,4 +1,8 @@
 import * as React from 'react';
+import {
+  openRollingRecorder,
+  type RollingRecorder,
+} from '../AI/HeyOzwell/audio';
 
 export type DictationStatus = 'idle' | 'recording' | 'transcribing' | 'error';
 
@@ -8,11 +12,26 @@ export type DictationTranscribe = (
   signal: AbortSignal
 ) => Promise<string>;
 
+/** Transcribe a provisional mono PCM window, without committing it to the draft. */
+export type DictationTranscribePartial = (
+  samples: Float32Array,
+  sampleRate: number,
+  signal: AbortSignal
+) => Promise<string>;
+
 export interface UseDictationOptions {
   /** Called with the final, trimmed transcript. Not called for empty results or after cancel. */
   onText: (text: string) => void;
   /** Transcription provider. Defaults to on-device Whisper (audio never leaves the browser). */
   transcribe?: DictationTranscribe;
+  /** Full provisional transcript for this take, replacing the previous preview. */
+  onPartialText?: (text: string) => void;
+  /** Optional live provider. Custom final-only providers do not implicitly load Whisper. */
+  transcribePartial?: DictationTranscribePartial;
+  /** Called after microphone access succeeds and recording starts. */
+  onRecordingStart?: () => void;
+  /** Called after final text, or when a take is discarded, empty, or fails. */
+  onRecordingEnd?: () => void;
   /** Called with the underlying error (permission denied, provider failure, …). */
   onError?: (error: Error) => void;
   /** Auto-stop after this many seconds. `0` disables the limit. Default 300. */
@@ -70,6 +89,10 @@ function liveAudio(stream: MediaStream | null | undefined) {
 export function useDictation({
   onText,
   transcribe,
+  onPartialText,
+  transcribePartial,
+  onRecordingStart,
+  onRecordingEnd,
   onError,
   maxDurationSeconds = 300,
   getStream,
@@ -78,8 +101,26 @@ export function useDictation({
   const [error, setError] = React.useState<Error | null>(null);
   const [elapsedMs, setElapsedMs] = React.useState(0);
 
-  const callbacksRef = React.useRef({ onText, onError, transcribe, getStream });
-  callbacksRef.current = { onText, onError, transcribe, getStream };
+  const callbacksRef = React.useRef({
+    onText,
+    onError,
+    transcribe,
+    getStream,
+    onPartialText,
+    transcribePartial,
+    onRecordingStart,
+    onRecordingEnd,
+  });
+  callbacksRef.current = {
+    onText,
+    onError,
+    transcribe,
+    getStream,
+    onPartialText,
+    transcribePartial,
+    onRecordingStart,
+    onRecordingEnd,
+  };
   const maxMsRef = React.useRef(maxDurationSeconds * 1000);
   maxMsRef.current = maxDurationSeconds * 1000;
 
@@ -91,13 +132,35 @@ export function useDictation({
   const recorderRef = React.useRef<MediaRecorder | null>(null);
   const timerRef = React.useRef<ReturnType<typeof setInterval> | null>(null);
   const abortRef = React.useRef<AbortController | null>(null);
+  const liveRef = React.useRef<RollingRecorder | null>(null);
+  const liveTimerRef = React.useRef<ReturnType<typeof setInterval> | null>(
+    null
+  );
+  const liveAbortRef = React.useRef<AbortController | null>(null);
+  const takeStartedRef = React.useRef(false);
+
+  const endTake = React.useCallback(() => {
+    if (!takeStartedRef.current) return;
+    takeStartedRef.current = false;
+    if (mountedRef.current) callbacksRef.current.onRecordingEnd?.();
+  }, []);
+
+  const releaseLive = React.useCallback(() => {
+    if (liveTimerRef.current) clearInterval(liveTimerRef.current);
+    liveTimerRef.current = null;
+    liveAbortRef.current?.abort();
+    liveAbortRef.current = null;
+    liveRef.current?.close();
+    liveRef.current = null;
+  }, []);
 
   const releaseMic = React.useCallback(() => {
+    releaseLive();
     if (timerRef.current) clearInterval(timerRef.current);
     timerRef.current = null;
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
-  }, []);
+  }, [releaseLive]);
 
   const fail = React.useCallback(
     (err: unknown) => {
@@ -110,8 +173,9 @@ export function useDictation({
         setStatus('error');
       }
       callbacksRef.current.onError?.(e);
+      endTake();
     },
-    [releaseMic]
+    [releaseMic, endTake]
   );
 
   const finish = React.useCallback(
@@ -125,6 +189,7 @@ export function useDictation({
       if (audio.size === 0) {
         busyRef.current = false;
         if (mountedRef.current) setStatus('idle');
+        endTake();
         return;
       }
 
@@ -139,13 +204,14 @@ export function useDictation({
         abortRef.current = null;
         if (mountedRef.current) setStatus('idle');
         if (text) callbacksRef.current.onText(text);
+        endTake();
       } catch (err) {
         if (session !== sessionRef.current || controller.signal.aborted) return;
         abortRef.current = null;
         fail(err);
       }
     },
-    [releaseMic, fail]
+    [releaseMic, fail, endTake]
   );
 
   const cancel = React.useCallback(() => {
@@ -157,14 +223,16 @@ export function useDictation({
     if (recorder && recorder.state !== 'inactive') recorder.stop();
     releaseMic();
     busyRef.current = false;
+    endTake();
     if (mountedRef.current) {
       setStatus('idle');
       setError(null);
       setElapsedMs(0);
     }
-  }, [releaseMic]);
+  }, [releaseMic, endTake]);
 
   const stop = React.useCallback(() => {
+    releaseLive();
     const recorder = recorderRef.current;
     if (recorder) {
       // Already inactive means onstop is queued; cancelling here would drop the take.
@@ -173,7 +241,7 @@ export function useDictation({
       // Still waiting on the permission prompt: nothing recorded yet.
       cancel();
     }
-  }, [cancel]);
+  }, [cancel, releaseLive]);
 
   const start = React.useCallback(async () => {
     if (busyRef.current) return;
@@ -258,6 +326,68 @@ export function useDictation({
       return;
     }
     setStatus('recording');
+    takeStartedRef.current = true;
+    callbacksRef.current.onRecordingStart?.();
+
+    const liveProvider = callbacksRef.current.transcribePartial;
+    if (
+      callbacksRef.current.onPartialText &&
+      (liveProvider || !callbacksRef.current.transcribe)
+    ) {
+      try {
+        // Bounded audio retention even if a provider stalls. Final transcription still uses the full Blob.
+        const live = openRollingRecorder(stream, 12);
+        liveRef.current = live;
+        const controller = new AbortController();
+        liveAbortRef.current = controller;
+        let inFlight = false;
+        let cursor = 0;
+        let lastEnd = 0;
+        let committed = '';
+        liveTimerRef.current = setInterval(async () => {
+          if (inFlight || controller.signal.aborted || liveRef.current !== live)
+            return;
+          const end = live.totalSamples();
+          if (end - lastEnd < live.sampleRate * 0.4) return;
+          lastEnd = end;
+          const samples = live.snapshotFrom(cursor);
+          inFlight = true;
+          try {
+            const run =
+              liveProvider ??
+              (async (pcm: Float32Array, rate: number) => {
+                const { transcribeSamples } =
+                  await import('../AI/whisperTranscribe');
+                if (controller.signal.aborted) return '';
+                return transcribeSamples(pcm, rate);
+              });
+            const text = (
+              await run(samples, live.sampleRate, controller.signal)
+            ).trim();
+            if (
+              controller.signal.aborted ||
+              session !== sessionRef.current ||
+              liveRef.current !== live
+            )
+              return;
+            callbacksRef.current.onPartialText?.(
+              committed && text ? `${committed} ${text}` : committed || text
+            );
+            if (samples.length >= live.sampleRate * 8 && text) {
+              committed = committed ? `${committed} ${text}` : text;
+              cursor = end;
+              live.discardBefore(cursor);
+            }
+          } catch {
+            // A provisional failure must not discard the take; final transcription can still succeed.
+          } finally {
+            inFlight = false;
+          }
+        }, 800);
+      } catch {
+        // AudioContext may be unavailable. Preserve the existing final-only recording path.
+      }
+    }
 
     const startedAt = Date.now();
     timerRef.current = setInterval(() => {

@@ -93,6 +93,10 @@ export const DictationButton = React.forwardRef<
     {
       onText,
       transcribe,
+      transcribePartial,
+      onPartialText,
+      onRecordingStart,
+      onRecordingEnd,
       onError,
       maxDurationSeconds,
       getStream,
@@ -114,6 +118,10 @@ export const DictationButton = React.forwardRef<
     const { status, error, elapsedMs, start, stop, cancel } = useDictation({
       onText,
       transcribe,
+      transcribePartial,
+      onPartialText,
+      onRecordingStart,
+      onRecordingEnd,
       onError,
       maxDurationSeconds,
       getStream,
@@ -144,8 +152,22 @@ export const DictationButton = React.forwardRef<
         e.preventDefault();
         cancel();
       };
+      // Rich editors consume Escape before it reaches the document bubble listener.
+      // Capture only that surface so ordinary inputs still respect their own prevented events.
+      const onEditorEscape = (e: KeyboardEvent) => {
+        if (
+          !(e.target instanceof Element) ||
+          !e.target.closest('[contenteditable="true"]')
+        )
+          return;
+        onEscape(e);
+      };
+      document.addEventListener('keydown', onEditorEscape, true);
       document.addEventListener('keydown', onEscape);
-      return () => document.removeEventListener('keydown', onEscape);
+      return () => {
+        document.removeEventListener('keydown', onEditorEscape, true);
+        document.removeEventListener('keydown', onEscape);
+      };
     }, [status, cancel]);
 
     const errorText =

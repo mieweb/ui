@@ -1160,14 +1160,54 @@ const mockTranscribe = (_audio: Blob, signal: AbortSignal) =>
 export const Dictation: Story = {
   args: {
     currentParticipantId: 'u1',
-    dictation: { transcribe: mockTranscribe },
+    dictation: true,
   },
   render: (args) => <InteractivePanel {...args} initial={conversation} />,
   parameters: {
     docs: {
       description: {
         story:
-          'Voice typing in the composer. Click the mic, speak, then click again: the transcript is appended to the draft for review and is never sent automatically. Escape discards the take. This story uses a mock `transcribe`; in an app pass a server provider (e.g. an OpenAI-compatible `/v1/audio/transcriptions` call). `dictation={true}` instead uses on-device, English-only Whisper with a large first-use model download. The browser asks for microphone permission; inside an iframe the host must also grant `allow="microphone"`. Denied permission and failures show a status message and leave the draft intact. See [DictationButton](?path=/docs/media-dictationbutton--docs).',
+          'Real microphone dictation using on-device Whisper, not simulated text. Click the mic and speak: provisional recognition progressively appears in the composer. Click again to finalize the transcript for review; nothing is sent automatically. Escape discards the take. The first use downloads a large speech model and can take time; recognition speed depends on your device and live previews require AudioContext. Speech audio stays in the browser. Recognition is English-only. Microphone permission is required, and embedded hosts must grant allow="microphone". Use a regular supported browser if the integrated preview cannot decode microphone audio. For a custom service pass both `transcribe` and `transcribePartial`; a final-only provider stays final-only. See [DictationButton](?path=/docs/media-dictationbutton--docs), [RecordButton: Recording Animations](?path=/story/media-recordbutton--recording-animations), and the separately labeled [Simulated Dictation](?path=/story/superchat-superchat-panel--simulated-dictation) for a deterministic animation demo.',
+      },
+    },
+  },
+};
+
+export const SimulatedDictation: Story = {
+  name: 'Simulated Dictation (fixed text)',
+  args: {
+    currentParticipantId: 'u1',
+    dictation: {
+      transcribe: mockTranscribe,
+      transcribePartial: async (samples, sampleRate, signal) => {
+        if (signal.aborted) return '';
+        const words = 'Please summarize my last visit.'.split(' ');
+        return words
+          .slice(
+            0,
+            Math.max(
+              1,
+              Math.min(words.length, Math.floor(samples.length / sampleRate))
+            )
+          )
+          .join(' ');
+      },
+    },
+  },
+  render: (args) => (
+    <div>
+      <p role="note" className="text-muted-foreground mb-3 text-sm">
+        Simulation only: this example displays fixed text, not what you say. Use
+        the Dictation story for real speech recognition.
+      </p>
+      <InteractivePanel {...args} initial={conversation} />
+    </div>
+  ),
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Voice typing with the standard pulse-and-waveform recording control. Click the mic: provisional words progressively appear in the composer, replacing the current take’s preview. Click again to reconcile the final transcript for review; nothing is sent automatically. Escape discards the take and restores the original draft. Typing or sending while a take is pending prevents late results from overwriting your edit. This story uses deterministic mock `transcribe` and `transcribePartial` providers, not actual speech recognition. In an app pass both providers for live server transcription; a final-only `transcribe` remains supported without loading Whisper for previews. `dictation={true}` uses on-device, English-only Whisper for live and final transcription, with a large first-use model download. Live previews require AudioContext and may lag on slower devices; final transcription still works when live capture is unavailable. The browser asks for microphone permission; inside an iframe the host must also grant `allow="microphone"`. See [DictationButton](?path=/docs/media-dictationbutton--docs) and [RecordButton: Recording Animations](?path=/story/media-recordbutton--recording-animations).',
       },
     },
   },

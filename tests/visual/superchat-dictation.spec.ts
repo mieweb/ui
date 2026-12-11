@@ -1,0 +1,127 @@
+import { expect, test } from '@playwright/test';
+import { checkA11y, injectAxe } from 'axe-playwright';
+
+test.beforeEach(async ({ page }) => {
+  // Deterministic microphone/PCM capture without permissions, hardware, or model downloads.
+  await page.addInitScript(() => {
+    const stream = {
+      getTracks: () => [{ stop() {} }],
+      getAudioTracks: () => [{ readyState: 'live', addEventListener() {} }],
+    };
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: async () => stream },
+    });
+    class Recorder {
+      state = 'inactive';
+      mimeType = 'audio/webm';
+      ondataavailable?: (e: { data: Blob }) => void;
+      onstop?: () => void;
+      start() {
+        this.state = 'recording';
+      }
+      stop() {
+        if (this.state === 'inactive') return;
+        this.state = 'inactive';
+        this.ondataavailable?.({ data: new Blob(['mock audio']) });
+        this.onstop?.();
+      }
+    }
+    class Context {
+      sampleRate = 16000;
+      destination = {};
+      timer?: ReturnType<typeof setInterval>;
+      resume() {
+        return Promise.resolve();
+      }
+      createMediaStreamSource() {
+        return { connect() {}, disconnect() {} };
+      }
+      createGain() {
+        return { gain: { value: 0 }, connect() {}, disconnect() {} };
+      }
+      createScriptProcessor() {
+        const node = {
+          onaudioprocess: null as null | ((e: unknown) => void),
+          connect() {},
+          disconnect() {},
+        };
+        this.timer = setInterval(
+          () =>
+            node.onaudioprocess?.({
+              inputBuffer: { getChannelData: () => new Float32Array(4096) },
+            }),
+          256
+        );
+        return node;
+      }
+      close() {
+        clearInterval(this.timer);
+        return Promise.resolve();
+      }
+    }
+    Object.defineProperty(globalThis, 'MediaRecorder', {
+      value: Recorder,
+      configurable: true,
+    });
+    Object.defineProperty(globalThis, 'AudioContext', {
+      value: Context,
+      configurable: true,
+    });
+  });
+});
+
+for (const variant of ['desktop', 'phone', 'dark', 'rtl'] as const) {
+  test(`progressive dictation with pulse and waveform (${variant})`, async ({
+    page,
+  }) => {
+    if (variant === 'phone')
+      await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(
+      `/iframe.html?id=superchat-superchat-panel--simulated-dictation&viewMode=story&globals=${variant === 'dark' ? 'theme:dark' : variant === 'rtl' ? 'direction:rtl' : ''}`
+    );
+    const input = page.getByRole('textbox', { name: 'Message', exact: true });
+    await expect(input).toBeVisible();
+    await page.getByRole('button', { name: 'Start dictation' }).click();
+    const stop = page.getByRole('button', { name: 'Stop dictation' });
+    await expect(stop).toHaveAttribute('aria-pressed', 'true');
+    await expect(
+      page.locator('[data-slot="record-button-waveform"]')
+    ).toBeVisible();
+    await expect(
+      page.locator('[data-slot="record-button-pulse"]').first()
+    ).toBeAttached();
+    await expect(
+      page.locator('[data-slot="dictation-button-status"]')
+    ).toHaveClass(/sr-only/);
+    await expect(input).toHaveText(/Please summarize/);
+    await injectAxe(page);
+    await checkA11y(page, '[data-slot="dictation-button"]');
+    await expect(
+      page.locator('[data-slot="dictation-button"]')
+    ).toHaveScreenshot(`dictation-recording-${variant}.png`, {
+      animations: 'disabled',
+    });
+    await stop.click();
+    await expect(input).toHaveText('Please summarize my last visit.');
+    await expect(
+      page.getByRole('button', { name: 'Start dictation' })
+    ).toBeVisible();
+  });
+}
+
+test('Escape discards provisional words without sending', async ({ page }) => {
+  await page.goto(
+    '/iframe.html?id=superchat-superchat-panel--simulated-dictation&viewMode=story'
+  );
+  const input = page.getByRole('textbox', { name: 'Message', exact: true });
+  await input.fill('Original draft');
+  await page.getByRole('button', { name: 'Start dictation' }).click();
+  // Rich drafts preserve paragraph boundaries, which textContent does not separate with spaces.
+  await expect(input).toHaveText(/Original draft\s*Please/);
+  await input.press('Escape');
+  await expect(input).toHaveText('Original draft');
+  await expect(
+    page.getByRole('button', { name: 'Start dictation' })
+  ).toBeVisible();
+});

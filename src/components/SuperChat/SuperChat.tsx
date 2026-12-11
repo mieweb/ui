@@ -1237,30 +1237,56 @@ export function SuperChat({
   // Controlled composer draft so a failed send can restore the typed text
   // (ChatComposer clears optimistically and delegates restore to the host).
   const [draft, setDraft] = React.useState('');
+  const [dictationPreview, setDictationPreview] = React.useState('');
+  const dictationTakeRef = React.useRef<{
+    conversationId: string;
+    epoch: number;
+  } | null>(null);
+  const draftRef = React.useRef(draft);
+  draftRef.current = draft;
+  const dictationConversationRef = React.useRef(conversation.id);
+  dictationConversationRef.current = conversation.id;
+  const joinDictation = (base: string, text: string) =>
+    !text ? base : !base || /\s$/.test(base) ? base + text : `${base} ${text}`;
   // Bumped on every user edit (including the optimistic clear that precedes
   // a send), so a stale failed send never overwrites newer typed input.
   const draftEpochRef = React.useRef(0);
   const handleDraftChange = React.useCallback((value: string) => {
+    dictationTakeRef.current = null;
+    setDictationPreview('');
     draftEpochRef.current += 1;
     setDraft(value);
   }, []);
   const appendDictation = React.useCallback((text: string) => {
+    dictationTakeRef.current = null;
+    setDictationPreview('');
     draftEpochRef.current += 1;
     setDraft((current) =>
       !current || /\s$/.test(current) ? current + text : `${current} ${text}`
     );
   }, []);
   const dictationProps = typeof dictation === 'object' ? dictation : undefined;
+  const validDictationTake = () => {
+    const take = dictationTakeRef.current;
+    return (
+      take?.conversationId === dictationConversationRef.current &&
+      take.epoch === draftEpochRef.current
+    );
+  };
+  const visibleDraft =
+    dictationTakeRef.current?.conversationId === conversation.id
+      ? joinDictation(draft, dictationPreview)
+      : draft;
 
   // Reports only real changes, not the initial empty draft.
   const onDraftChangeRef = React.useRef(onDraftChange);
   onDraftChangeRef.current = onDraftChange;
   const reportedDraftRef = React.useRef(draft);
   React.useEffect(() => {
-    if (reportedDraftRef.current === draft) return;
-    reportedDraftRef.current = draft;
-    onDraftChangeRef.current?.(draft);
-  }, [draft]);
+    if (reportedDraftRef.current === visibleDraft) return;
+    reportedDraftRef.current = visibleDraft;
+    onDraftChangeRef.current?.(visibleDraft);
+  }, [visibleDraft]);
 
   // Bridge the shared composer's `NewMessage` (File[] attachments) to
   // SuperChat's host callback (mentions + attachments: each one's File, and
@@ -1283,6 +1309,8 @@ export function SuperChat({
   React.useEffect(() => {
     if (stagedForRef.current === conversation.id) return;
     stagedForRef.current = conversation.id;
+    dictationTakeRef.current = null;
+    setDictationPreview('');
     composerRef.current?.clearStaged();
   }, [conversation.id]);
   // The conversations a send is pending in: SuperChatInbox reuses this panel
@@ -1729,11 +1757,38 @@ export function SuperChat({
             // Keyed by conversation so switching drops any in-flight take.
             <DictationButton
               key={conversation.id}
-              showStatus
-              // Pulse rings overflow the composer row; the caption shows it's live.
-              showPulse={false}
+              showWaveform
+              showPulse
               {...dictationProps}
-              onText={appendDictation}
+              disabled={
+                composerProps?.disabled || sendingIn.has(conversation.id)
+              }
+              onRecordingStart={() => {
+                dictationTakeRef.current = {
+                  conversationId: conversation.id,
+                  epoch: draftEpochRef.current,
+                };
+                setDictationPreview('');
+                dictationProps?.onRecordingStart?.();
+              }}
+              onPartialText={(text) => {
+                if (!validDictationTake()) return;
+                setDictationPreview(text);
+                dictationProps?.onPartialText?.(text);
+              }}
+              onText={(text) => {
+                if (!validDictationTake()) return;
+                draftEpochRef.current += 1;
+                setDraft(joinDictation(draftRef.current, text));
+                setDictationPreview('');
+              }}
+              onRecordingEnd={() => {
+                if (conversation.id !== dictationConversationRef.current)
+                  return;
+                dictationTakeRef.current = null;
+                setDictationPreview('');
+                dictationProps?.onRecordingEnd?.();
+              }}
             />
           ) : undefined
         }
@@ -1744,7 +1799,7 @@ export function SuperChat({
         // Matches the thread's p-4 gutter so the composer card lines up with
         // the messages instead of running flush against the panel edges.
         className={cn('px-4 pb-4', composerProps?.className)}
-        value={draft}
+        value={visibleDraft}
         isSending={sendingIn.has(conversation.id)}
         onValueChange={handleDraftChange}
         onSend={handleComposerSend}

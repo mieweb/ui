@@ -419,6 +419,22 @@ and `onComposerError` to the panel; see
 
 ### `SuperChat` (panel)
 
+Dictation uses the standard pulse-and-waveform record control and progressively
+shows provisional words in the composer. The final transcript replaces that
+take's preview without sending it. Escape discards the preview; typing or sending
+invalidates pending results so they cannot overwrite newer input.
+
+`dictation={true}` uses on-device Whisper for both live and final transcription.
+For a custom service, pass `transcribe` for the final audio Blob and
+`transcribePartial(samples, sampleRate, signal)` for provisional mono PCM windows.
+Each partial result replaces the full preview for the current window. The shared
+hook combines completed windows into the take's preview. A custom final-only
+provider remains final-only and never silently loads Whisper. Live capture needs
+AudioContext, and on-device previews depend on model readiness and device speed.
+Final transcription remains available if live capture cannot start. See
+[DictationButton](https://ui.mieweb.org/?path=/docs/media-dictationbutton--docs)
+and [RecordButton recording animations](https://ui.mieweb.org/?path=/story/media-recordbutton--recording-animations).
+
 Renders exactly one conversation.
 
 | Prop                       | Type                                                                       | Default                              | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |

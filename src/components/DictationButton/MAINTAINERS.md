@@ -12,11 +12,33 @@ How to change `DictationButton` and `useDictation` safely. Consumer docs live in
 - **`disabled` cancels in every state**, including the permission prompt (status is still `idle`) and transcribing.
 - **No timeslice.** Unlike `RecordButton` and `AudioRecorder` (which call `start(100)`), `useDictation` calls `recorder.start()` without a timeslice and joins every emitted chunk into the final Blob, so each take is one complete file.
 - **`handleRef` only forwards the hook's `start` / `stop` / `cancel`.** It adds no behaviour of its own, except that `start()` does nothing while `disabled`.
-- **Escape is document-wide while recording.** The `keydown` listener is added only while `status` is `recording`, skips events that are already `defaultPrevented`, and is removed on stop, cancel and unmount.
+- **Escape is document-wide while recording.** Listeners exist only while
+	`status` is `recording`, skip already prevented events, and are removed on
+	stop, cancel and unmount. Contenteditable surfaces use capture because rich
+	editors consume Escape before the document bubble listener receives it;
+	ordinary inputs retain bubble-phase handling so their own prevention wins.
 
 ## Extension point
 
 `transcribe(audio, signal)` replaces the on-device provider. Providers should honour `signal`. When it is omitted, `whisperTranscribe.ts` is loaded lazily, so server-only hosts never download Whisper.
+
+`onPartialText` opts into provisional updates. Each update is the full preview for
+the take, not a delta. `transcribePartial(samples, sampleRate, signal)` handles
+mono PCM captured from the same stream with the shared rolling recorder. The
+default live provider uses `transcribeSamples` only when no custom final provider
+is supplied. A custom final-only provider stays final-only and never silently
+loads Whisper. AudioContext failure leaves final transcription available.
+
+The live loop polls every 800 ms, allows one request at a time, freezes successful
+eight-second tails, and retains at most roughly twelve seconds of PCM. Stop,
+cancel, failure, and unmount abort previews and close the audio graph without
+stopping host-owned tracks. Every result checks its session and live recorder.
+
+`onRecordingStart` snapshots the host draft after recording starts.
+`onRecordingEnd` clears provisional text after final `onText`, cancellation,
+an empty take, or failure. Unmount releases resources without notifying the
+unmounted host. SuperChat keeps previews separate from its committed draft and
+rejects results after a user edit, send, or conversation switch.
 
 ## Hidden coupling: shared Whisper worker
 
