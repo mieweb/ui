@@ -28,7 +28,7 @@ const meta: Meta<typeof HeyOzwellSelector> = {
 | --- | --- |
 | \`off\` | Waveform icon |
 | \`loading\` | Spinner (models and mic starting) |
-| \`listening\` | Waveform in the success colour |
+| \`listening\` | Waveform in the success colour; pulses with \`level\` when set |
 | \`error\` | Warning icon; \`error\` text replaces the Activate description |
 
 ### Use it when
@@ -69,6 +69,7 @@ function Composer() {
         <HeyOzwellSelector
           phase={phase}
           error={wake.error ?? undefined}
+          level={wake.speech}
           onChange={setEnabled}
           onOpenSettings={openVoiceSettings}
         />
@@ -110,6 +111,11 @@ function Composer() {
       description: 'Adds a "Voice settings…" item when set.',
     },
     error: { description: 'Error detail shown while phase is error.' },
+    level: {
+      control: { type: 'range', min: 0, max: 1, step: 0.05 },
+      description:
+        'Live speech level 0..1 (e.g. useWakeWord().speech); pulses the icon while listening.',
+    },
     disabled: { description: 'Disables the trigger and closes the menu.' },
     labels: { description: 'Overrides for all visible and announced text.' },
   },

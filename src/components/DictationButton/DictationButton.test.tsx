@@ -8,6 +8,7 @@ const hook: UseDictationResult = {
   status: 'idle',
   error: null,
   elapsedMs: 0,
+  stream: null,
   start: vi.fn(async () => {}),
   stop: vi.fn(),
   cancel: vi.fn(),

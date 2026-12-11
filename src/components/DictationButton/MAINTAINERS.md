@@ -9,6 +9,8 @@ How to change `DictationButton` and `useDictation` safely. Consumer docs live in
 - **A shared stream is never stopped.** A stream from `getStream` is not stored in `streamRef`, so `releaseMic()` cannot stop the host's tracks. No `ended` listener is added to it either (its tracks outlive a take; `MediaRecorder` stops by itself if they end).
 - **`busyRef` blocks a double start** while the permission prompt is open, before `status` changes.
 - **`onText` never fires after cancel**, and never for empty or blank results.
+- **`onAudio` fires once per non-empty take, before transcription**, so a host can play back a take whose transcription failed. It does not fire after cancel.
+- **`stream` is set only while `recording`.** `releaseMic()` clears it, so a level meter stops on stop, cancel, error and unmount. For a shared stream it is the host's stream, which the hook still never stops.
 - **`disabled` cancels in every state**, including the permission prompt (status is still `idle`) and transcribing.
 - **No timeslice.** Unlike `RecordButton` and `AudioRecorder` (which call `start(100)`), `useDictation` calls `recorder.start()` without a timeslice and joins every emitted chunk into the final Blob, so each take is one complete file.
 - **`handleRef` only forwards the hook's `start` / `stop` / `cancel`.** It adds no behaviour of its own, except that `start()` does nothing while `disabled`.
