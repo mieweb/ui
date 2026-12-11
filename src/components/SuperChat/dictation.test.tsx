@@ -132,7 +132,7 @@ describe('SuperChat dictation draft', () => {
     await waitFor(() => expect(onMessageSent).toHaveBeenCalledTimes(1));
     expect(onMessageSent.mock.calls[0][0]).toBe('Keep preview');
   });
-  it.each(['removed', 'readOnly'] as const)(
+  it.each(['removed', 'readOnly', 'composerReadOnly'] as const)(
     'clears provisional words when dictation is %s',
     (mode) => {
       const { rerender } = render(
@@ -148,12 +148,30 @@ describe('SuperChat dictation draft', () => {
           conversation={conversation}
           dictation={mode !== 'removed'}
           readOnly={mode === 'readOnly'}
+          composerProps={{ readOnly: mode === 'composerReadOnly' }}
         />
       );
       rerender(<SuperChat conversation={conversation} dictation />);
       expect(screen.getByRole('textbox')).toHaveValue('Committed');
     }
   );
+  it('keeps dictation valid after Enter on an empty plain draft', () => {
+    const onMessageSent = vi.fn();
+    render(
+      <SuperChat
+        conversation={conversation}
+        dictation
+        onMessageSent={onMessageSent}
+      />
+    );
+    start();
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
+    partial('still recording');
+    expect(screen.getByRole('textbox')).toHaveValue('still recording');
+    final('Final words');
+    expect(screen.getByRole('textbox')).toHaveValue('Final words');
+    expect(onMessageSent).not.toHaveBeenCalled();
+  });
   it('respects caller disabled changes during a take', () => {
     const { rerender } = render(
       <SuperChat conversation={conversation} dictation={{ disabled: true }} />

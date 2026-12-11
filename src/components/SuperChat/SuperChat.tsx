@@ -1269,7 +1269,8 @@ export function SuperChat({
     );
   }, []);
   const dictationProps = typeof dictation === 'object' ? dictation : undefined;
-  const dictationAvailable = !!dictation && !readOnly;
+  const dictationAvailable =
+    !!dictation && !readOnly && !composerProps?.readOnly;
   React.useEffect(() => {
     if (dictationAvailable) return;
     dictationTakeRef.current = null;

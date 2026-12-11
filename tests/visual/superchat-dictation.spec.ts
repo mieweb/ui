@@ -97,10 +97,18 @@ for (const variant of ['desktop', 'phone', 'dark', 'rtl'] as const) {
     await expect(input).toHaveText(/Please summarize/);
     await injectAxe(page);
     await checkA11y(page, '[data-slot="dictation-button"]');
-    await expect(
-      page.locator('[data-slot="dictation-button"]')
-    ).toHaveScreenshot(`dictation-recording-${variant}.png`, {
+    const control = page.locator('[data-slot="dictation-button"]');
+    await control.scrollIntoViewIfNeeded();
+    const box = (await control.boundingBox())!;
+    // Whole-pixel crops avoid fractional flex positions changing image dimensions.
+    await expect(page).toHaveScreenshot(`dictation-recording-${variant}.png`, {
       animations: 'disabled',
+      clip: {
+        x: Math.round(box.x),
+        y: Math.round(box.y),
+        width: 40,
+        height: 40,
+      },
     });
     await stop.click();
     await expect(input).toHaveText('Please summarize my last visit.');
@@ -125,3 +133,48 @@ test('Escape discards provisional words without sending', async ({ page }) => {
     page.getByRole('button', { name: 'Start dictation' })
   ).toBeVisible();
 });
+
+for (const story of ['dictation', 'simulated-dictation']) {
+  test(`${story} keeps the composer inside the viewport and scrolls the thread`, async ({
+    page,
+  }) => {
+    await page.goto(
+      `/iframe.html?id=superchat-superchat-panel--${story}&viewMode=story`
+    );
+    const composer = page.locator('[data-slot="chat-composer"]');
+    await expect(composer).toBeVisible();
+    if (story === 'dictation')
+      await expect(
+        page.getByRole('status').filter({ hasText: /Speech recognition model/ })
+      ).not.toBeEmpty();
+    await expect
+      .poll(async () => {
+        const box = await composer.boundingBox();
+        return box ? box.y + box.height : Infinity;
+      })
+      .toBeLessThanOrEqual(page.viewportSize()!.height);
+    const scroller = page.locator('[data-slot="superchat-thread"]');
+    await expect(scroller).toBeVisible();
+    const dimensions = await scroller.evaluate((element) => ({
+      height: element.clientHeight,
+      content: element.scrollHeight,
+    }));
+    expect(dimensions.height).toBeGreaterThan(0);
+    expect(dimensions.content).toBeGreaterThan(dimensions.height);
+    // Measure both scroll positions in one task so font/model-status updates
+    // between browser round trips cannot masquerade as scroll-induced movement.
+    const positions = await scroller.evaluate((element) => {
+      const composer = document.querySelector('[data-slot="chat-composer"]')!;
+      element.scrollTop = 0;
+      const before = composer.getBoundingClientRect().y;
+      element.scrollTop = element.scrollHeight;
+      return {
+        before,
+        after: composer.getBoundingClientRect().y,
+        scrollTop: element.scrollTop,
+      };
+    });
+    expect(positions.scrollTop).toBeGreaterThan(0);
+    expect(positions.after).toBe(positions.before);
+  });
+}

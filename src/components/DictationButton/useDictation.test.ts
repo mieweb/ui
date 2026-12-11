@@ -97,7 +97,7 @@ describe('useDictation', () => {
 
     act(() => result.current.stop());
     await waitFor(() => expect(onText).toHaveBeenCalledWith('hello world'));
-    expect(result.current.status).toBe('idle');
+    await waitFor(() => expect(result.current.status).toBe('idle'));
     expect(transcribe).toHaveBeenCalledWith(
       expect.any(Blob),
       expect.any(AbortSignal)

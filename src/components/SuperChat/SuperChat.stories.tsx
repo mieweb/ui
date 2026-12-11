@@ -1237,7 +1237,7 @@ function RealDictationPanel(args: React.ComponentProps<typeof SuperChat>) {
     };
   }, []);
   return (
-    <div>
+    <div className="flex min-h-0 flex-1 flex-col">
       <p role="status" className="text-muted-foreground mb-3 text-sm">
         {modelStatus}
       </p>
@@ -1248,6 +1248,7 @@ function RealDictationPanel(args: React.ComponentProps<typeof SuperChat>) {
       )}
       <InteractivePanel
         {...args}
+        className="min-h-0"
         initial={conversation}
         dictation={{
           onRecordingStart: () => setDictationError(''),
@@ -1297,12 +1298,12 @@ export const SimulatedDictation: Story = {
     },
   },
   render: (args) => (
-    <div>
+    <div className="flex min-h-0 flex-1 flex-col">
       <p role="note" className="text-muted-foreground mb-3 text-sm">
         Simulation only: this example displays fixed text, not what you say. Use
         the Dictation story for real speech recognition.
       </p>
-      <InteractivePanel {...args} initial={conversation} />
+      <InteractivePanel {...args} className="min-h-0" initial={conversation} />
     </div>
   ),
   parameters: {

@@ -1295,6 +1295,8 @@ export const ChatComposer = React.forwardRef<
   readyToSendRef.current = readyToSend;
   const handleSend = (sendOption?: string) => {
     if (!readyToSend || awaitingUploads || readingDraftRef.current) return;
+    // Rich content may not be serialized yet; plain content is already current.
+    if (!rich && !isSendable(valueRef.current, uploads.current())) return;
     flushSync(() => onSendRequested?.());
     sendWhenUploaded({
       send: onSend,
