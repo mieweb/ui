@@ -4,6 +4,49 @@ import { checkA11y, injectAxe } from 'axe-playwright';
 test.beforeEach(async ({ page }) => {
   // Deterministic microphone/PCM capture without permissions, hardware, or model downloads.
   await page.addInitScript(() => {
+    // Layout tests mount the real story, which preloads Whisper. Intercept
+    // its inline worker before it can import the runtime or fetch weights.
+    const NativeWorker = globalThis.Worker;
+    class WhisperWorker extends EventTarget {
+      onmessage: ((event: MessageEvent) => void) | null = null;
+      postMessage(message: { type: string; id?: number; want?: string }) {
+        if (message.type === 'transcribe') {
+          const send = (type: string, text: string) =>
+            this.onmessage?.(
+              new MessageEvent('message', {
+                data: { type, id: message.id, text },
+              })
+            );
+          send('partial', 'Actual worker preview');
+          setTimeout(() => send('result', 'Actual worker preview words'), 150);
+          return;
+        }
+        if (message.type !== 'warm') return;
+        const delay = Number(
+          new URLSearchParams(location.search).get('mockModelLoadDelay') || 0
+        );
+        setTimeout(
+          () =>
+            this.onmessage?.(
+              new MessageEvent('message', {
+                data: {
+                  type: 'loadState',
+                  patch: { active: false, progress: 1, done: true },
+                },
+              })
+            ),
+          delay
+        );
+      }
+      terminate() {}
+    }
+    globalThis.Worker = new Proxy(NativeWorker, {
+      construct(target, args: ConstructorParameters<typeof Worker>) {
+        return String(args[0]).startsWith('blob:')
+          ? new WhisperWorker()
+          : new target(...args);
+      },
+    });
     const stream = {
       getTracks: () => [{ stop() {} }],
       getAudioTracks: () => [{ readyState: 'live', addEventListener() {} }],
@@ -69,6 +112,57 @@ test.beforeEach(async ({ page }) => {
       configurable: true,
     });
   });
+  await page.route(
+    /https:\/\/(cdn\.jsdelivr\.net\/npm\/@huggingface|huggingface\.co|[^/]+\.r2\.dev)\//,
+    (route) => route.abort()
+  );
+});
+
+test('real dictation provider displays worker previews before Stop', async ({
+  page,
+}) => {
+  const modelRequests: string[] = [];
+  page.on('request', (request) => {
+    if (/huggingface|r2\.dev/.test(request.url()))
+      modelRequests.push(request.url());
+  });
+  await page.goto(
+    '/iframe.html?id=superchat-superchat-panel--dictation&viewMode=story'
+  );
+  const input = page.getByRole('textbox', { name: 'Message', exact: true });
+  await expect(input).toBeVisible();
+  await page.getByRole('button', { name: 'Start dictation' }).click();
+  await expect(input).toHaveText(/Actual worker preview/);
+  await expect(
+    page.getByRole('button', { name: 'Stop dictation' })
+  ).toBeVisible();
+  expect(modelRequests).toEqual([]);
+});
+
+test('real dictation keeps the microphone usable while the model loads', async ({
+  page,
+}) => {
+  await page.goto(
+    '/iframe.html?id=superchat-superchat-panel--dictation&viewMode=story&mockModelLoadDelay=3000'
+  );
+  const mic = page.getByRole('button', {
+    name: 'Start dictation',
+    exact: true,
+  });
+  await expect(mic).toBeEnabled();
+  await mic.click();
+  await expect(
+    page.getByRole('button', { name: 'Stop dictation', exact: true })
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole('status')
+      .filter({ hasText: 'Speech recognition model ready.' })
+  ).toBeVisible();
+  await page
+    .getByRole('textbox', { name: 'Message', exact: true })
+    .press('Escape');
+  await expect(mic).toBeEnabled();
 });
 
 for (const variant of ['desktop', 'phone', 'dark', 'rtl'] as const) {

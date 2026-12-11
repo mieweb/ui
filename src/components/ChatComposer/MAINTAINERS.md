@@ -8,10 +8,16 @@ this composer — run their suites too when changing send/attachment behavior.
 
 ## Staged files live in `useAttachmentUploads`
 
-`onSendRequested` runs synchronously before upload waits and rich content reads.
+`onSendRequested` runs after sendability validation, before upload waits and the
+final rich content read. Rich input has a guarded preflight `getContent()` read:
+an empty or over-limit result does not notify the host, and a draft replacement
+during preflight abandons the request without sending or clearing either draft.
 Hosts feeding provisional content should freeze it there so external value changes
 do not invalidate the pending send. `onEdit` runs before rich serialization, allowing
 hosts to suspend provisional updates without reloading an unserialized document.
+SuperChat retains an edit already pending when recording starts as the take's
+base, buffering recognition until serialization arrives. An edit begun during
+recording still invalidates that take.
 
 The composer's staged files are the `useAttachmentUploads` hook's list
 (exported for hosts' own composers). `addFiles` only validates (type, size,

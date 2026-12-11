@@ -34,7 +34,7 @@ export interface UseDictationOptions {
   onRecordingStart?: () => void;
   /** Called after final text, or when a take is discarded, empty, or fails. */
   onRecordingEnd?: () => void;
-  /** Called with the underlying error (permission denied, provider failure, …). */
+  /** Reports errors, including nonfatal preview failures that leave final transcription available. */
   onError?: (error: Error) => void;
   /** Auto-stop after this many seconds. `0` disables the limit. Default 300. */
   maxDurationSeconds?: number;
@@ -225,12 +225,12 @@ export function useDictation({
     if (recorder && recorder.state !== 'inactive') recorder.stop();
     releaseMic();
     busyRef.current = false;
-    endTake();
     if (mountedRef.current) {
       setStatus('idle');
       setError(null);
       setElapsedMs(0);
     }
+    endTake();
   }, [releaseMic, endTake]);
 
   const stop = React.useCallback(() => {
@@ -350,6 +350,16 @@ export function useDictation({
       return;
 
     const liveProvider = callbacksRef.current.transcribePartial;
+    let previewErrorReported = false;
+    const reportPreviewError = (err: unknown) => {
+      if (previewErrorReported || session !== sessionRef.current) return;
+      previewErrorReported = true;
+      callbacksRef.current.onError?.(
+        new Error(
+          `Live dictation preview is unavailable: ${toError(err).message}. Recording continues; final transcription will run when stopped.`
+        )
+      );
+    };
     if (
       callbacksRef.current.onPartialText &&
       (liveProvider || !callbacksRef.current.transcribe)
@@ -420,17 +430,26 @@ export function useDictation({
               cursor = end;
               live.discardBefore(cursor);
             }
-          } catch {
+          } catch (err) {
             // A provisional failure must not discard the take; final transcription can still succeed.
+            if (!controller.signal.aborted) reportPreviewError(err);
           } finally {
             inFlight = false;
           }
         }, 400);
-      } catch {
+      } catch (err) {
         // AudioContext may be unavailable. Preserve the existing final-only recording path.
+        reportPreviewError(err);
       }
     }
 
+    // Error callbacks may synchronously cancel or stop, just like recording-start callbacks.
+    if (
+      session !== sessionRef.current ||
+      recorderRef.current !== recorder ||
+      recorder.state !== 'recording'
+    )
+      return;
     const startedAt = Date.now();
     timerRef.current = setInterval(() => {
       const elapsed = Date.now() - startedAt;

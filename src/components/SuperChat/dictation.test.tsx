@@ -15,7 +15,10 @@ import type {
   RichEditorProps,
 } from '../RichEditor/RichEditor';
 
-const rich = vi.hoisted(() => ({ props: null as RichEditorProps | null }));
+const rich = vi.hoisted(() => ({
+  props: null as RichEditorProps | null,
+  reading: null as Promise<void> | null,
+}));
 vi.mock('../RichEditor/RichEditor', async () => {
   const React = await import('react');
   return {
@@ -23,7 +26,10 @@ vi.mock('../RichEditor/RichEditor', async () => {
       function Editor(props, ref) {
         rich.props = props;
         React.useImperativeHandle(ref, () => ({
-          getContent: async () => props.value ?? '',
+          getContent: async () => {
+            if (rich.reading) await rich.reading;
+            return props.value ?? '';
+          },
           focus: vi.fn(),
         }));
         return <div role="textbox" aria-label={props['aria-label']} />;
@@ -49,6 +55,7 @@ const conversation: SuperChatConversation = {
 };
 beforeEach(() => {
   vi.clearAllMocks();
+  rich.reading = null;
 });
 const start = () => act(() => mic.onRecordingStart?.());
 const partial = (text: string) => act(() => mic.onPartialText?.(text));
@@ -59,6 +66,74 @@ const final = (text: string) =>
   });
 
 describe('SuperChat dictation draft', () => {
+  it('retains the take when a preview replaces the draft during rich send preflight', async () => {
+    const onMessageSent = vi.fn();
+    render(
+      <SuperChat
+        conversation={conversation}
+        dictation
+        onMessageSent={onMessageSent}
+        composerProps={{ editor: 'rich' }}
+      />
+    );
+    const input = await screen.findByRole('textbox');
+    start();
+    let release!: () => void;
+    rich.reading = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    partial('new preview');
+    await act(async () => release());
+    expect(onMessageSent).not.toHaveBeenCalled();
+    expect(rich.props?.value).toBe('new preview');
+    final('Final words');
+    expect(rich.props?.value).toBe('Final words');
+  });
+  it.each(['before', 'after'] as const)(
+    'reconciles an earlier rich edit when final text arrives %s serialization',
+    async (timing) => {
+      render(
+        <SuperChat
+          conversation={conversation}
+          dictation
+          composerProps={{ editor: 'rich' }}
+        />
+      );
+      await screen.findByRole('textbox');
+      act(() => rich.props?.onEdit?.());
+      start();
+      partial('preview');
+      expect(rich.props?.value).toBe('');
+      if (timing === 'before') final('Final words');
+      act(() => rich.props?.onChange?.('Earlier edit'));
+      if (timing === 'after') {
+        expect(rich.props?.value).toBe('Earlier edit preview');
+        final('Final words');
+      }
+      expect(rich.props?.value).toBe('Earlier edit Final words');
+    }
+  );
+
+  it('preserves a rich dictation take after empty Enter is rejected', async () => {
+    const onMessageSent = vi.fn();
+    render(
+      <SuperChat
+        conversation={conversation}
+        dictation
+        onMessageSent={onMessageSent}
+        composerProps={{ editor: 'rich' }}
+      />
+    );
+    const input = await screen.findByRole('textbox');
+    start();
+    await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
+    partial('still recording');
+    expect(rich.props?.value).toBe('still recording');
+    final('Final words');
+    expect(rich.props?.value).toBe('Final words');
+    expect(onMessageSent).not.toHaveBeenCalled();
+  });
   it('keeps a pending rich edit while serialization and dictation results race', async () => {
     const { rerender } = render(
       <SuperChat

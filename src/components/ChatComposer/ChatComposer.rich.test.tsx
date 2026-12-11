@@ -131,6 +131,39 @@ describe('ChatComposer rich input', () => {
     await waitFor(() => expect(editor.focus).toHaveBeenCalledTimes(1));
   });
 
+  it('does not notify the host when an empty rich send is rejected', async () => {
+    const onSendRequested = vi.fn();
+    const { input, onSend } = await renderRich({ onSendRequested });
+    await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
+    expect(onSendRequested).not.toHaveBeenCalled();
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it('does not send a replaced draft when rich preflight is delayed', async () => {
+    const onSendRequested = vi.fn();
+    const { input, onSend, rerender } = await renderRich({
+      value: 'original',
+      onSendRequested,
+    });
+    editor.draft = 'original';
+    let release!: () => void;
+    editor.reading = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    rerender(
+      <ChatComposer
+        editor="rich"
+        value="replacement"
+        onSend={onSend}
+        onSendRequested={onSendRequested}
+      />
+    );
+    await act(async () => release());
+    expect(onSendRequested).not.toHaveBeenCalled();
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
   it.each(['click', 'touchEnd'] as const)(
     'invalidates rich focus restoration on %s dismissal',
     async (activation) => {

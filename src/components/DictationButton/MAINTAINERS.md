@@ -7,6 +7,8 @@ How to change `DictationButton` and `useDictation` safely. Consumer docs live in
 After `onRecordingStart`, recheck the take's session, recorder identity, and recording
 state before opening rolling capture or installing timers. A host may cancel or stop
 the take synchronously, including when using a shared stream that must remain live.
+Cancellation publishes its idle state before `onRecordingEnd`. That callback may
+synchronously start another shared-stream take; no old state resets may follow it.
 
 ## Invariants
 
@@ -51,6 +53,10 @@ The default model starts loading at microphone startup, overlapping permission
 and capture. The real SuperChat story also preloads on opening. Model download,
 initialization, and audio-window inference still add device-dependent latency.
 Custom providers never trigger this preload.
+The real story keeps its microphone usable during model loading and displays
+model progress separately. Cold loading must not disable capture. Capture/inference
+failures report a nonfatal `onError` once per take instead of silently degrading
+to final-only transcription; recording and final transcription remain available.
 
 `onRecordingStart` snapshots the host draft after recording starts.
 `onRecordingEnd` clears provisional text after final `onText`, cancellation,

@@ -62,6 +62,28 @@ afterEach(() => {
 });
 
 describe('live dictation', () => {
+  it('keeps a callback-started shared-stream recording active after cancellation', async () => {
+    let restart!: () => void;
+    const onRecordingEnd = vi.fn(() => restart());
+    const { result, unmount } = renderHook(() =>
+      useDictation({
+        onText: vi.fn(),
+        transcribe: async () => 'final',
+        getStream: () => stream,
+        onRecordingEnd,
+      })
+    );
+    restart = () => {
+      void result.current.start();
+    };
+    await act(() => result.current.start());
+    act(() => result.current.cancel());
+    expect(onRecordingEnd).toHaveBeenCalledTimes(1);
+    expect(result.current.status).toBe('recording');
+    expect(trackStop).not.toHaveBeenCalled();
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
   it('streams words before decode resolves and ignores prefix replay and cancelled updates', async () => {
     let emit!: (text: string) => void;
     let resolve!: (text: string) => void;
@@ -273,11 +295,62 @@ describe('live dictation', () => {
       throw new Error('no AudioContext');
     });
     const onText = vi.fn();
+    const onError = vi.fn();
     const { result } = renderHook(() =>
-      useDictation({ onText, onPartialText: vi.fn() })
+      useDictation({ onText, onPartialText: vi.fn(), onError })
     );
     await act(() => result.current.start());
+    expect(result.current.status).toBe('recording');
+    expect(onError).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: expect.stringContaining(
+          'Live dictation preview is unavailable: no AudioContext'
+        ),
+      })
+    );
     await act(async () => result.current.stop());
     expect(onText).toHaveBeenCalledWith('final text');
+  });
+  it('reports preview inference failure once without stopping capture or final transcription', async () => {
+    const onError = vi.fn();
+    const onText = vi.fn();
+    const transcribePartial = vi.fn(async () => {
+      throw new Error('decode failed');
+    });
+    const { result } = renderHook(() =>
+      useDictation({
+        onText,
+        onError,
+        onPartialText: vi.fn(),
+        transcribePartial,
+      })
+    );
+    await act(() => result.current.start());
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    audio.count = 32000;
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    expect(transcribePartial).toHaveBeenCalledTimes(2);
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(result.current.status).toBe('recording');
+    await act(async () => result.current.stop());
+    expect(onText).toHaveBeenCalledWith('final text');
+  });
+  it('does not install timers if a preview-error callback cancels capture setup', async () => {
+    audio.open.mockImplementation(() => {
+      throw new Error('no AudioContext');
+    });
+    let cancel!: () => void;
+    const { result } = renderHook(() =>
+      useDictation({
+        onText: vi.fn(),
+        onPartialText: vi.fn(),
+        onError: () => cancel(),
+      })
+    );
+    cancel = () => result.current.cancel();
+    await act(() => result.current.start());
+    expect(result.current.status).toBe('idle');
+    expect(vi.getTimerCount()).toBe(0);
+    expect(trackStop).toHaveBeenCalledTimes(1);
   });
 });

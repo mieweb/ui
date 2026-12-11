@@ -1242,6 +1242,8 @@ export function SuperChat({
   const dictationTakeRef = React.useRef<{
     conversationId: string;
     epoch: number;
+    waitingForBase: boolean;
+    finalText?: string;
   } | null>(null);
   const draftRef = React.useRef(draft);
   draftRef.current = draft;
@@ -1255,6 +1257,24 @@ export function SuperChat({
   const pendingComposerEditRef = React.useRef(false);
   const handleDraftChange = React.useCallback((value: string) => {
     pendingComposerEditRef.current = false;
+    const take = dictationTakeRef.current;
+    if (
+      take?.waitingForBase &&
+      take.conversationId === dictationConversationRef.current &&
+      take.epoch === draftEpochRef.current
+    ) {
+      take.waitingForBase = false;
+      if (take.finalText !== undefined) {
+        const text = take.finalText;
+        setDraft(
+          !value || /\s$/.test(value) ? value + text : `${value} ${text}`
+        );
+        dictationTakeRef.current = null;
+        setDictationPreview('');
+        draftEpochRef.current += 1;
+      } else setDraft(value);
+      return;
+    }
     dictationTakeRef.current = null;
     setDictationPreview('');
     draftEpochRef.current += 1;
@@ -1286,6 +1306,7 @@ export function SuperChat({
   };
   const visibleDraft =
     dictationAvailable &&
+    !dictationTakeRef.current?.waitingForBase &&
     dictationTakeRef.current?.conversationId === conversation.id
       ? joinDictation(draft, dictationPreview)
       : draft;
@@ -1780,11 +1801,11 @@ export function SuperChat({
                 sendingIn.has(conversation.id)
               }
               onRecordingStart={() => {
-                pendingComposerEditRef.current = false;
                 setDictationActive(true);
                 dictationTakeRef.current = {
                   conversationId: conversation.id,
                   epoch: draftEpochRef.current,
+                  waitingForBase: pendingComposerEditRef.current,
                 };
                 setDictationPreview('');
                 dictationProps?.onRecordingStart?.();
@@ -1796,6 +1817,10 @@ export function SuperChat({
               }}
               onText={(text) => {
                 if (!validDictationTake()) return;
+                if (dictationTakeRef.current?.waitingForBase) {
+                  dictationTakeRef.current.finalText = text;
+                  return;
+                }
                 draftEpochRef.current += 1;
                 setDraft(joinDictation(draftRef.current, text));
                 setDictationPreview('');
@@ -1805,6 +1830,13 @@ export function SuperChat({
                   return;
                 setDictationActive(false);
                 if (pendingComposerEditRef.current) {
+                  if (
+                    dictationTakeRef.current?.waitingForBase &&
+                    dictationTakeRef.current.finalText === undefined
+                  ) {
+                    dictationTakeRef.current = null;
+                    setDictationPreview('');
+                  }
                   dictationProps?.onRecordingEnd?.();
                   return;
                 }

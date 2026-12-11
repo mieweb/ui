@@ -1253,6 +1253,7 @@ function RealDictationPanel(args: React.ComponentProps<typeof SuperChat>) {
         initial={conversation}
         dictation={{
           onRecordingStart: () => setDictationError(''),
+          onPartialText: () => setDictationError(''),
           onError: (error) =>
             setDictationError(`${error.name}: ${error.message}`),
         }}

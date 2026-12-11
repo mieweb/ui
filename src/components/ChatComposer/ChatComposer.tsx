@@ -225,7 +225,7 @@ export interface ChatComposerProps {
   onValueChange?: (value: string) => void;
   /** Called synchronously on a user edit, before rich content serialization. */
   onEdit?: () => void;
-  /** Called when Send is accepted, before reading content or waiting for uploads. */
+  /** Called after draft validation, before upload waits and the final content read. */
   onSendRequested?: () => void;
   /** Placeholder text for the input. */
   placeholder?: string;
@@ -1295,15 +1295,45 @@ export const ChatComposer = React.forwardRef<
   readyToSendRef.current = readyToSend;
   const handleSend = (sendOption?: string) => {
     if (!readyToSend || awaitingUploads || readingDraftRef.current) return;
-    // Rich content may not be serialized yet; plain content is already current.
-    if (!rich && !isSendable(valueRef.current, uploads.current())) return;
-    flushSync(() => onSendRequested?.());
-    sendWhenUploaded({
+    const target: SendTarget = {
       send: onSend,
       reply: replyTo,
       generation: draftGenerationRef.current,
       sendOption,
-    });
+    };
+    const begin = () => {
+      flushSync(() => onSendRequested?.());
+      sendWhenUploaded({ ...target, generation: draftGenerationRef.current });
+    };
+    if (!rich) {
+      if (isSendable(valueRef.current, uploads.current())) begin();
+      return;
+    }
+    // Validate the actual rich document before notifying the host. A rejected
+    // Enter must not invalidate dictation. Keep generation checks during this
+    // preflight so an intervening replacement cannot send or clear stale text.
+    const editor = richEditorRef.current;
+    if (!editor) return;
+    readingDraftRef.current = true;
+    void editor.getContent().then(
+      (text) => {
+        readingDraftRef.current = false;
+        if (
+          !alive.current ||
+          !readyToSendRef.current ||
+          !richEditorRef.current ||
+          draftGenerationRef.current !== target.generation ||
+          !isSendable(text, uploads.current())
+        )
+          return;
+        begin();
+      },
+      () => {
+        readingDraftRef.current = false;
+        if (alive.current)
+          onError?.(sendFailedLabel, { reason: 'send-failed' });
+      }
+    );
   };
 
   // Send stays pressable while files upload: wait for them, keeping the
