@@ -177,4 +177,43 @@ for (const story of ['dictation', 'simulated-dictation']) {
     expect(positions.scrollTop).toBeGreaterThan(0);
     expect(positions.after).toBe(positions.before);
   });
+
+  test(`${story} keeps composer controls visible when the viewport is resized`, async ({
+    page,
+  }) => {
+    await page.goto(
+      `/iframe.html?id=superchat-superchat-panel--${story}&viewMode=story`
+    );
+    const composer = page.locator('[data-slot="chat-composer"]');
+    await expect(composer).toBeVisible();
+    for (const viewport of [
+      { width: 1280, height: 800 },
+      { width: 800, height: 550 },
+      { width: 390, height: 600 },
+      { width: 844, height: 390 },
+      { width: 1280, height: 800 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await expect
+        .poll(() =>
+          composer.evaluate((element) => {
+            const box = element.getBoundingClientRect();
+            return (
+              box.left >= 0 &&
+              box.right <= innerWidth + 1 &&
+              box.bottom <= innerHeight + 1
+            );
+          })
+        )
+        .toBe(true);
+      for (const name of ['Start dictation', 'Send message']) {
+        const control = page.getByRole('button', { name, exact: true });
+        await expect(control).toBeVisible();
+        const box = (await control.boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 1);
+        expect(box.y + box.height).toBeLessThanOrEqual(viewport.height + 1);
+      }
+    }
+  });
 }

@@ -1237,7 +1237,7 @@ function RealDictationPanel(args: React.ComponentProps<typeof SuperChat>) {
     };
   }, []);
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <p role="status" className="text-muted-foreground mb-3 text-sm">
         {modelStatus}
       </p>
@@ -1298,7 +1298,7 @@ export const SimulatedDictation: Story = {
     },
   },
   render: (args) => (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <p role="note" className="text-muted-foreground mb-3 text-sm">
         Simulation only: this example displays fixed text, not what you say. Use
         the Dictation story for real speech recognition.

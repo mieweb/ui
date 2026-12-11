@@ -1462,7 +1462,7 @@ export function SuperChat({
       aria-modal={covering || undefined}
       aria-labelledby={headingId}
       className={cn(
-        'flex min-w-0 flex-1 flex-col bg-white dark:bg-neutral-900',
+        'flex min-h-0 min-w-0 flex-1 flex-col bg-white dark:bg-neutral-900',
         // Mobile first: on a phone, upright or sideways, the overlay media
         // view takes the whole screen above the message box.
         mediaOpen && PHONE_FULLSCREEN,
