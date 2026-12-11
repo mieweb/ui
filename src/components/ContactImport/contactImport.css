@@ -516,3 +516,19 @@
     border-inline-end: 0;
   }
 }
+
+/* The registration dialog owns row spacing and the keyboard-reachable footer. */
+.contact-import__esheet > .renderer-body {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.contact-import__esheet .field-wrapper {
+  min-inline-size: 0;
+  margin-block: 0;
+  padding-block: 0;
+}
+
+.contact-import__esheet .field-wrapper:empty {
+  display: none;
+}

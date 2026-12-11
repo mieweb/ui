@@ -1,3 +1,5 @@
+import type { SectionFieldDefinition } from '@esheet/core';
+import type { RenderContactQuestion } from './ContactRegistrationFields';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDown, IdCard, Plus, Trash2 } from 'lucide-react';
 import { Button } from '../Button';
@@ -27,8 +29,8 @@ import {
   isOptionalRegistrationIdentifier,
   registrationSlotBindings,
   serverRegistrationOptions,
-  type ContactRegistrationTemplate,
-} from './contactRegistrationTemplate';
+  type ContactRegistrationPolicy,
+} from './contactRegistrationPolicy';
 import type { ContactImportLabels } from './contactImportLabels';
 
 export function identifierInputId(
@@ -41,7 +43,7 @@ export function identifierInputId(
 
 export function validateIdentifiers(
   rows: readonly ContactIdentifier[],
-  template?: ContactRegistrationTemplate
+  template?: ContactRegistrationPolicy
 ) {
   for (const [index, row] of rows.entries()) {
     if (isOptionalRegistrationIdentifier(row, template)) continue;
@@ -71,6 +73,8 @@ export function ContactIdentifierEditor({
   template,
   disclosure,
   sectionProblem,
+  section,
+  renderQuestion,
   copy,
   formId,
   onChange,
@@ -78,9 +82,11 @@ export function ContactIdentifierEditor({
   error,
 }: {
   draft: ContactDraft;
-  template?: ContactRegistrationTemplate;
+  template?: ContactRegistrationPolicy;
   disclosure?: ContactSectionDisclosure;
   sectionProblem?: string;
+  section?: SectionFieldDefinition;
+  renderQuestion?: RenderContactQuestion;
   options: readonly ContactIdentifierOption[];
   copy: ContactImportLabels;
   formId: string;
@@ -125,10 +131,183 @@ export function ContactIdentifierEditor({
     );
     onChange(next);
   }
+  const configured = section?.fields ?? [];
+  const serverFields = configured.filter(
+    (_, i) => template?.identifiers?.rows?.[i]?.assignment === 'server'
+  );
+  const manualFields = configured.filter(
+    (_, i) => template?.identifiers?.rows?.[i]?.assignment === 'manual'
+  );
+  const serverControls = assigned.map((option, index) => {
+    const question = serverFields[index];
+    const label = (
+      <div key={option.system} className="contact-import__assigned-identifier">
+        <bdi>{optionTitle(option)}</bdi>
+        <small>{copy.assignedOnSave}</small>
+      </div>
+    );
+    return {
+      question,
+      control: renderQuestion
+        ? renderQuestion(question, undefined, label)
+        : label,
+    };
+  });
+  const manualControls = rows.map((row, index) => {
+    const match = findContactIdentifierOption(options, row);
+    const optionValue = match
+      ? String(options.indexOf(match))
+      : row.system
+        ? 'existing'
+        : '';
+    const label = match
+      ? optionTitle(match)
+      : row.system && formatContactIdentifierLabel(row);
+    const prefix = contactIdentifierPrefix(row, match);
+    const prefixId = id + '-prefix-' + index;
+    const slotIndex = bindings.findIndex((binding) => binding.index === index);
+    const slot = bindings[slotIndex]?.row;
+    const question = manualFields[slotIndex];
+    const isRequired = slot?.required;
+    const rowName = copy.numbered(copy.identifier, index + 1);
+    const problem = error?.index === index ? error.part : undefined;
+    const errorId = id + '-error-' + index;
+    const control = (
+      <fieldset key={index} className="contact-import__entry">
+        <legend className="sr-only">{rowName}</legend>
+        {question?.question && (
+          <span className="sr-only" id={id + '-question-' + index}>
+            {question.question}
+          </span>
+        )}
+        <div className="contact-import__entry-line contact-import__identifier-line">
+          <div className="contact-import__type-picker">
+            <span
+              className="contact-import__type-description"
+              aria-hidden={locked ? undefined : true}
+              id={id + '-type-' + index}
+            >
+              <bdi>{label || copy.chooseNumberingSystem}</bdi>
+              {locked ? (
+                isRequired && <span aria-hidden="true">*</span>
+              ) : (
+                <ChevronDown size={15} />
+              )}
+            </span>
+            {!locked && (
+              <select
+                className="contact-import__entry-type"
+                id={identifierInputId(formId, index, 'system')}
+                aria-label={copy.numbered(copy.numberingSystem, index + 1)}
+                value={optionValue}
+                aria-invalid={problem === 'system' || undefined}
+                aria-describedby={problem === 'system' ? errorId : undefined}
+                onChange={(event) => {
+                  const selected = event.target.value;
+                  if (selected === 'create') onCreate?.(index);
+                  else if (options[Number(selected)]) {
+                    replace(
+                      index,
+                      withIdentifierOption(options[Number(selected)], row.value)
+                    );
+                    pendingFocus.current = identifierInputId(
+                      formId,
+                      index,
+                      'value'
+                    );
+                  }
+                }}
+              >
+                <option value="" disabled>
+                  {copy.chooseNumberingSystem}
+                </option>
+                {optionValue === 'existing' && (
+                  <option value="existing">{label}</option>
+                )}
+                {options.map((option, i) => (
+                  <option key={i} value={i}>
+                    {optionTitle(option)}
+                  </option>
+                ))}
+                {onCreate && (
+                  <option value="create">{copy.newNumberingSystem}</option>
+                )}
+              </select>
+            )}
+          </div>
+          <div className="contact-import__identifier-value" dir="auto">
+            {prefix && (
+              <span id={prefixId} className="contact-import__identifier-prefix">
+                {prefix}-
+              </span>
+            )}
+            <input
+              className="contact-import__entry-value"
+              type="text"
+              dir="auto"
+              autoComplete="off"
+              id={identifierInputId(formId, index, 'value')}
+              value={row.value}
+              aria-label={copy.numbered(copy.identifierValue, index + 1)}
+              required={isRequired}
+              placeholder={copy.identifierValue}
+              maxLength={MAX_CONTACT_IDENTIFIER_VALUE_LENGTH}
+              aria-invalid={problem === 'value' || undefined}
+              aria-describedby={
+                [
+                  locked && id + '-type-' + index,
+                  question?.question && id + '-question-' + index,
+                  prefix && prefixId,
+                  problem === 'value' && errorId,
+                ]
+                  .filter(Boolean)
+                  .join(' ') || undefined
+              }
+              onChange={(event) =>
+                replace(index, { ...row, value: event.target.value })
+              }
+            />
+          </div>
+          {!slot && (
+            <Button
+              type="button"
+              variant="ghost"
+              className="contact-import__entry-more"
+              aria-label={copy.removeEntry(rowName)}
+              title={copy.removeEntry(rowName)}
+              onClick={() => remove(index)}
+            >
+              <Trash2 size={17} aria-hidden="true" />
+            </Button>
+          )}
+        </div>
+        {problem && (
+          <p id={errorId} className="contact-import__entry-error" role="alert">
+            {problem === 'system'
+              ? copy.numberingSystemRequired
+              : copy.invalidIdentifierValue}
+          </p>
+        )}
+      </fieldset>
+    );
+    return {
+      question,
+      control: renderQuestion
+        ? renderQuestion(question, row.value, control)
+        : control,
+    };
+  });
+  const controls = [...serverControls, ...manualControls];
+  const ordered = [
+    ...configured.flatMap((field) =>
+      controls.filter(({ question }) => question?.id === field.id)
+    ),
+    ...controls.filter(({ question }) => !question),
+  ];
   return (
     <ContactEditorSection
       id={formId + '-section-identifiers'}
-      title={copy.identifiers}
+      title={section?.title || copy.identifiers}
       Icon={IdCard}
       disclosure={disclosure}
       problem={sectionProblem}
@@ -151,157 +330,7 @@ export function ContactIdentifierEditor({
         )
       }
     >
-      {assigned.map((option) => (
-        <div
-          key={option.system}
-          className="contact-import__assigned-identifier"
-        >
-          <bdi>{optionTitle(option)}</bdi>
-          <small>{copy.assignedOnSave}</small>
-        </div>
-      ))}
-      {rows.map((row, index) => {
-        const match = findContactIdentifierOption(options, row);
-        const optionValue = match
-          ? String(options.indexOf(match))
-          : row.system
-            ? 'existing'
-            : '';
-        const label = match
-          ? optionTitle(match)
-          : row.system && formatContactIdentifierLabel(row);
-        const prefix = contactIdentifierPrefix(row, match);
-        const prefixId = id + '-prefix-' + index;
-        const slot = bindings.find((binding) => binding.index === index)?.row;
-        const isRequired = slot?.required;
-        const rowName = copy.numbered(copy.identifier, index + 1);
-        const problem = error?.index === index ? error.part : undefined;
-        const errorId = id + '-error-' + index;
-        return (
-          <fieldset key={index} className="contact-import__entry">
-            <legend className="sr-only">{rowName}</legend>
-            <div className="contact-import__entry-line contact-import__identifier-line">
-              <div className="contact-import__type-picker">
-                <span
-                  className="contact-import__type-description"
-                  aria-hidden={locked ? undefined : true}
-                  id={id + '-type-' + index}
-                >
-                  <bdi>{label || copy.chooseNumberingSystem}</bdi>
-                  {locked ? (
-                    isRequired && <span aria-hidden="true">*</span>
-                  ) : (
-                    <ChevronDown size={15} />
-                  )}
-                </span>
-                {!locked && (
-                  <select
-                    className="contact-import__entry-type"
-                    id={identifierInputId(formId, index, 'system')}
-                    aria-label={copy.numbered(copy.numberingSystem, index + 1)}
-                    value={optionValue}
-                    aria-invalid={problem === 'system' || undefined}
-                    aria-describedby={
-                      problem === 'system' ? errorId : undefined
-                    }
-                    onChange={(event) => {
-                      const selected = event.target.value;
-                      if (selected === 'create') onCreate?.(index);
-                      else if (options[Number(selected)]) {
-                        replace(
-                          index,
-                          withIdentifierOption(
-                            options[Number(selected)],
-                            row.value
-                          )
-                        );
-                        pendingFocus.current = identifierInputId(
-                          formId,
-                          index,
-                          'value'
-                        );
-                      }
-                    }}
-                  >
-                    <option value="" disabled>
-                      {copy.chooseNumberingSystem}
-                    </option>
-                    {optionValue === 'existing' && (
-                      <option value="existing">{label}</option>
-                    )}
-                    {options.map((option, i) => (
-                      <option key={i} value={i}>
-                        {optionTitle(option)}
-                      </option>
-                    ))}
-                    {onCreate && (
-                      <option value="create">{copy.newNumberingSystem}</option>
-                    )}
-                  </select>
-                )}
-              </div>
-              <div className="contact-import__identifier-value" dir="auto">
-                {prefix && (
-                  <span
-                    id={prefixId}
-                    className="contact-import__identifier-prefix"
-                  >
-                    {prefix}-
-                  </span>
-                )}
-                <input
-                  className="contact-import__entry-value"
-                  type="text"
-                  dir="auto"
-                  autoComplete="off"
-                  id={identifierInputId(formId, index, 'value')}
-                  value={row.value}
-                  aria-label={copy.numbered(copy.identifierValue, index + 1)}
-                  required={isRequired}
-                  placeholder={copy.identifierValue}
-                  maxLength={MAX_CONTACT_IDENTIFIER_VALUE_LENGTH}
-                  aria-invalid={problem === 'value' || undefined}
-                  aria-describedby={
-                    [
-                      locked && id + '-type-' + index,
-                      prefix && prefixId,
-                      problem === 'value' && errorId,
-                    ]
-                      .filter(Boolean)
-                      .join(' ') || undefined
-                  }
-                  onChange={(event) =>
-                    replace(index, { ...row, value: event.target.value })
-                  }
-                />
-              </div>
-              {!slot && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="contact-import__entry-more"
-                  aria-label={copy.removeEntry(rowName)}
-                  title={copy.removeEntry(rowName)}
-                  onClick={() => remove(index)}
-                >
-                  <Trash2 size={17} aria-hidden="true" />
-                </Button>
-              )}
-            </div>
-            {problem && (
-              <p
-                id={errorId}
-                className="contact-import__entry-error"
-                role="alert"
-              >
-                {problem === 'system'
-                  ? copy.numberingSystemRequired
-                  : copy.invalidIdentifierValue}
-              </p>
-            )}
-          </fieldset>
-        );
-      })}
+      {ordered.map(({ control }) => control)}
       <span role="status" className="sr-only">
         {announcement}
       </span>

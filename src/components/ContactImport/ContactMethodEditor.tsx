@@ -1,3 +1,5 @@
+import type { SectionFieldDefinition } from '@esheet/core';
+import type { RenderContactQuestion } from './ContactRegistrationFields';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import {
   ChevronDown,
@@ -27,8 +29,8 @@ import {
 } from './ContactEditorSection';
 import {
   registrationSlotBindings,
-  type ContactRegistrationTemplate,
-} from './contactRegistrationTemplate';
+  type ContactRegistrationPolicy,
+} from './contactRegistrationPolicy';
 import { formatContactMethodLabel } from './contactMethodLabels';
 
 const channels = {
@@ -174,6 +176,8 @@ export function ContactMethodEditor({
   template,
   disclosure,
   sectionProblem,
+  section,
+  renderQuestion,
   onChange,
 }: {
   field: Channel;
@@ -182,9 +186,11 @@ export function ContactMethodEditor({
   draft: ContactDraft;
   copy: ContactImportLabels;
   error?: ContactEntryError;
-  template?: ContactRegistrationTemplate;
+  template?: ContactRegistrationPolicy;
   disclosure?: ContactSectionDisclosure;
   sectionProblem?: string;
+  section?: SectionFieldDefinition;
+  renderQuestion?: RenderContactQuestion;
   onChange: (patch: Partial<ContactDraft>) => void;
 }) {
   const id = useId();
@@ -251,7 +257,7 @@ export function ContactMethodEditor({
   return (
     <ContactEditorSection
       id={formId + '-section-' + field}
-      title={copy[group]}
+      title={section?.title || copy[group]}
       Icon={Icon}
       disclosure={disclosure}
       problem={sectionProblem}
@@ -274,7 +280,11 @@ export function ContactMethodEditor({
       }
     >
       {entries.map((entry, index) => {
-        const slot = bindings.find((binding) => binding.index === index)?.row;
+        const slotIndex = bindings.findIndex(
+          (binding) => binding.index === index
+        );
+        const slot = bindings[slotIndex]?.row;
+        const question = section?.fields?.[slotIndex];
         const rowName = copy.numbered(copy[single], index + 1);
         const rawTypes = entry.types?.join(',') ?? '';
         const options = field === 'phones' ? phoneTypes : commonTypes;
@@ -292,7 +302,7 @@ export function ContactMethodEditor({
           (entry.preference === 1
             ? copy.preferred
             : copy.preferenceRank(entry.preference));
-        return (
+        const control = (
           <fieldset
             key={index}
             className="contact-import__entry"
@@ -300,6 +310,11 @@ export function ContactMethodEditor({
             aria-invalid={rowError?.message === 'requiredAddress' || undefined}
           >
             <legend className="sr-only">{rowName}</legend>
+            {question?.question && (
+              <span className="sr-only" id={valueId + '-question'}>
+                {question.question}
+              </span>
+            )}
             {addressRequirement && (
               <span className="sr-only" id={addressRequirement}>
                 {copy.requiredAddress}
@@ -382,6 +397,7 @@ export function ContactMethodEditor({
                   aria-describedby={
                     [
                       slot && valueId + '-type',
+                      question?.question && valueId + '-question',
                       rowError?.part === 'value' && errorId,
                     ]
                       .filter(Boolean)
@@ -437,30 +453,45 @@ export function ContactMethodEditor({
             )}
             {address && !('value' in entry) && (
               <div className="contact-import__address-fields">
-                {addressKeys.map((key) => (
-                  <Input
-                    key={key}
-                    label={copy[key]}
-                    id={key === 'street' ? valueId : undefined}
-                    aria-describedby={
-                      key === 'street' && rowError?.part === 'value'
-                        ? errorId
-                        : undefined
-                    }
-                    autoComplete={
-                      addressFields[key] === 'off'
-                        ? 'off'
-                        : 'section-address' + index + ' ' + addressFields[key]
-                    }
-                    maxLength={
-                      key === 'street' || key === 'extendedAddress' ? 300 : 100
-                    }
-                    value={entry[key] ?? ''}
-                    onChange={(event) =>
-                      changeRow(index, { [key]: event.target.value })
-                    }
-                  />
-                ))}
+                {(question?.fieldType === 'section' && question.fields?.length
+                  ? question.fields.map((child) => ({
+                      key: (
+                        child._sourceData as { contact: { part: AddressField } }
+                      ).contact.part,
+                      child,
+                    }))
+                  : addressKeys.map((key) => ({ key, child: undefined }))
+                ).map(({ key, child }, partIndex) => {
+                  const input = (
+                    <Input
+                      key={key}
+                      label={child?.question || copy[key]}
+                      id={partIndex === 0 ? valueId : undefined}
+                      aria-describedby={
+                        partIndex === 0 && rowError?.part === 'value'
+                          ? errorId
+                          : undefined
+                      }
+                      autoComplete={
+                        addressFields[key] === 'off'
+                          ? 'off'
+                          : 'section-address' + index + ' ' + addressFields[key]
+                      }
+                      maxLength={
+                        key === 'street' || key === 'extendedAddress'
+                          ? 300
+                          : 100
+                      }
+                      value={entry[key] ?? ''}
+                      onChange={(event) =>
+                        changeRow(index, { [key]: event.target.value })
+                      }
+                    />
+                  );
+                  return renderQuestion
+                    ? renderQuestion(child, entry[key], input)
+                    : input;
+                })}
               </div>
             )}
             <div
@@ -509,6 +540,19 @@ export function ContactMethodEditor({
             )}
           </fieldset>
         );
+        return renderQuestion
+          ? renderQuestion(
+              question,
+              'value' in entry
+                ? entry.value
+                : question?.fieldType === 'section' &&
+                    !question.fields?.length &&
+                    addressKeys.some((key) => entry[key]?.trim())
+                  ? JSON.stringify(entry)
+                  : undefined,
+              control
+            )
+          : control;
       })}
       <span role="status" className="sr-only">
         {announcement}

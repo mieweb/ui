@@ -1,4 +1,5 @@
 import * as React from 'react';
+import type { FormDefinition, FormResponse } from '@esheet/core';
 import { createPortal } from 'react-dom';
 import {
   Camera,
@@ -21,7 +22,6 @@ import { useKeyboardInset } from '../../hooks/useKeyboardInset';
 import {
   ContactDraftEditor,
   ContactDestinationField,
-  isRegistrationTemplateValid,
   draftName,
 } from './ContactDraftEditor';
 import {
@@ -48,8 +48,14 @@ import { contactDetailFields } from './contactMethodLabels';
 import {
   projectRegistrationDraft,
   type ContactIdentifierRequest,
-  type ContactRegistrationTemplate,
-} from './contactRegistrationTemplate';
+  type ContactRegistrationPolicy,
+} from './contactRegistrationPolicy';
+import {
+  compileContactRegistrationForm,
+  contactRegistrationFormSections,
+  projectRegistrationFormScalars,
+} from './contactRegistrationForm';
+import { RegistrationRuntimeContext } from './registrationRuntime';
 import { useBrowserContactCapture } from './useBrowserContactCapture';
 
 export interface NewContact {
@@ -103,8 +109,8 @@ export interface ContactImportDialogProps extends ContactIdentifierPickerOptions
   labels?: Partial<ContactImportLabels>;
   title?: string;
   initialName?: string;
-  /** Field defaults, disclosures and identifier assignment for a new registration. */
-  registrationTemplate?: ContactRegistrationTemplate;
+  /** Native eSheet definition used for manual registration and review of a scan. */
+  registrationTemplate?: FormDefinition;
   /** Omit to discover camera and recognition support in the browser. */
   adapter?: ContactCaptureAdapter;
   /** URL of the host’s local OCR assets for browser business-card recognition. */
@@ -114,7 +120,12 @@ export interface ContactImportDialogProps extends ContactIdentifierPickerOptions
   destinations?: readonly ContactDestination[];
   captureHint?: string;
   /** Resolve false on cancellation. Reject with CONTACT_PERMISSION or CONTACT_RESTRICTED on denial. */
-  onSave: (contact: NewContact, signal: AbortSignal) => Outcome;
+  onSave: (
+    contact: NewContact,
+    signal: AbortSignal,
+    /** Native answers keyed by the authored question IDs, available for eSheet registrations. */
+    registrationResponse?: FormResponse
+  ) => Outcome;
   /** Check current permission before showing this contact; false leaves the review open. */
   onViewExisting?: (
     candidate: DuplicateCandidate,
@@ -184,15 +195,60 @@ function problemFor(reason: unknown, capture: boolean): Problem {
 
 /** Mount while adding. A change in the host’s writable scope discards the current draft. */
 export function ContactImportDialog(props: ContactImportDialogProps) {
+  const form = props.registrationTemplate;
+  const loadRuntime = React.useContext(RegistrationRuntimeContext);
+  const [runtime, setRuntime] = React.useState<
+    typeof import('./ContactRegistrationFields') | null
+  >();
+  React.useEffect(() => {
+    if (!form || !loadRuntime || runtime !== undefined) return;
+    let active = true;
+    loadRuntime().then(
+      (module) => {
+        if (active)
+          setRuntime(module.registrationRendererAvailable ? module : null);
+      },
+      () => {
+        if (active) setRuntime(null);
+      }
+    );
+    return () => {
+      active = false;
+    };
+  }, [form, loadRuntime, runtime]);
+  const registration = React.useMemo(() => {
+    if (form === undefined) return undefined;
+    if (!form) return 'invalid' as const;
+    if (!loadRuntime) return 'unavailable' as const;
+    if (runtime === undefined) return 'loading' as const;
+    if (runtime === null) return 'unavailable' as const;
+    try {
+      const parsed = runtime.formDefinitionSchema.safeParse(form);
+      if (parsed.success) {
+        return compileContactRegistrationForm(parsed.data, props.identifierOptions);
+      }
+    } catch {
+      /* A malformed binding or an unavailable issuer blocks registration. */
+    }
+    return 'invalid' as const;
+  }, [form, loadRuntime, runtime, props.identifierOptions]);
   const scope = JSON.stringify([
     props.initialName,
-    props.registrationTemplate,
+    form,
+    typeof registration === 'object' ? registration.identifiers : undefined,
     props.destinations?.map(({ id, kinds }) => [id, kinds]),
   ]);
   // The dialog portals into the owning document after hydration.
   const [mounted, setMounted] = React.useState(false);
   React.useEffect(() => setMounted(true), []);
-  return mounted ? <ContactImportSession key={scope} {...props} /> : null;
+  return mounted ? (
+    <ContactImportSession
+      key={scope}
+      {...props}
+      registration={registration}
+      registrationFields={runtime?.default}
+    />
+  ) : null;
 }
 
 function ContactImportSession({
@@ -201,7 +257,9 @@ function ContactImportSession({
   labels,
   title,
   initialName = '',
-  registrationTemplate,
+  registrationTemplate: registrationForm,
+  registration,
+  registrationFields,
   adapter: hostAdapter,
   ocrAssetRoot,
   candidates = noCandidates,
@@ -212,13 +270,19 @@ function ContactImportSession({
   onViewExisting,
   onSave,
   onClose,
-}: ContactImportDialogProps) {
+}: ContactImportDialogProps & {
+  registration?:
+    | ContactRegistrationPolicy
+    | 'loading'
+    | 'invalid'
+    | 'unavailable';
+  registrationFields?: typeof import('./ContactRegistrationFields').default;
+}) {
   useKeyboardInset();
   const copy = { ...contactImportLabels(locale), ...labels };
-  const templateValid = React.useMemo(
-    () => isRegistrationTemplateValid(registrationTemplate),
-    [registrationTemplate]
-  );
+  const registrationPolicy =
+    typeof registration === 'object' ? registration : undefined;
+  const templateValid = typeof registration !== 'string';
   const [cameraActions, setCameraActions] =
     React.useState<HTMLDivElement | null>(null);
   const browser = useBrowserContactCapture({
@@ -241,8 +305,15 @@ function ContactImportSession({
   const destinationNotes = destinations?.find(
     (entry) => entry.id === destination
   )?.contactNotes;
-  const contactNotes =
-    destinationNotes === false || adapter.contactNotes === false
+  const collectNotes =
+    !registrationForm ||
+    (templateValid &&
+      contactRegistrationFormSections(registrationForm).some(
+        ({ part }) => part === 'notes'
+      ));
+  const contactNotes = !collectNotes
+    ? undefined
+    : destinationNotes === false || adapter.contactNotes === false
       ? false
       : destinationNotes === null || adapter.contactNotes === null
         ? null
@@ -513,7 +584,7 @@ function ContactImportSession({
     );
   }
   function capture(mode: ScanMode) {
-    if (capabilities[mode] !== 'available') return;
+    if (!templateValid || capabilities[mode] !== 'available') return;
     scanMode.current = mode;
     void perform(
       'scanning',
@@ -523,10 +594,17 @@ function ContactImportSession({
         const { displayText } = formatScanDetails(mode, result);
         let draft: ContactDraft = {};
         try {
-          draft = projectRegistrationDraft(
+          const collected = projectRegistrationDraft(
             parseScannedContact(mode, result),
-            registrationTemplate
+            registrationPolicy
           );
+          const kind =
+            collected.company && !draftName(collected)
+              ? 'organization'
+              : 'person';
+          draft = registrationForm
+            ? projectRegistrationFormScalars(collected, registrationForm, kind)
+            : collected;
         } catch {
           /* Unsupported content remains available as inert text for review. */
         }
@@ -592,11 +670,15 @@ function ContactImportSession({
       () => 'numberingSystemFailed'
     );
   }
-  function save(contact: NewContact) {
+  function save(contact: NewContact, response?: FormResponse) {
+    if (!templateValid) return;
     void perform(
       'saving',
       async (signal) => {
-        const ok = await onSave(contact, signal);
+        const ok =
+          response === undefined
+            ? await onSave(contact, signal)
+            : await onSave(contact, signal, response);
         if ((await canFinish(signal)) && ok !== false) close('saved');
       },
       (reason) => problemFor(reason, false),
@@ -757,16 +839,23 @@ function ContactImportSession({
               ) : null}
             </>
           )}
-          {screen.stage === 'edit' && !templateValid && (
+          {registration === 'loading' && (
+            <p role="status">{copy.loadingRegistration}</p>
+          )}
+          {(registration === 'invalid' || registration === 'unavailable') && (
             <p role="alert" className="contact-import__entry-error">
-              {copy.invalidRegistrationTemplate}
+              {registration === 'unavailable'
+                ? copy.registrationUnavailable
+                : copy.invalidRegistrationTemplate}
             </p>
           )}
           {screen.stage === 'edit' && templateValid && (
             <ContactDraftEditor
               formId={formId}
               initial={screen.draft}
-              registrationTemplate={registrationTemplate}
+              registrationForm={registrationForm}
+              registrationFields={registrationFields}
+              registrationPolicy={registrationPolicy}
               notes={contactNotes === true ? screen.notes : undefined}
               onNotesChange={(value) => setScreen({ ...screen, notes: value })}
               copy={copy}
@@ -812,7 +901,7 @@ function ContactImportSession({
                     aria-label={copy[mode]}
                     aria-describedby={id + '-' + mode}
                     leftIcon={<Icon size={19} aria-hidden="true" />}
-                    disabled={!!busy}
+                    disabled={!!busy || !templateValid}
                     onClick={() => {
                       if (mode === 'manual') {
                         setProblem(undefined);

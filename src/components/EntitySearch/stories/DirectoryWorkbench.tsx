@@ -12,7 +12,7 @@ import './workbench.css';
 import { useKeyboardInset } from '../../../hooks/useKeyboardInset';
 import { Button } from '../../Button';
 import { inputVariants } from '../../Input';
-import { EntitySearch } from '../EntitySearch';
+import { EntitySearch } from '../../../esheet-fields/ContactRegistrationProvider';
 import type {
   EntitySearchCapabilities,
   EntitySearchSession,
@@ -21,11 +21,12 @@ import type {
 import { ContactDetail } from './ContactDetail';
 import { SearchGuide } from './SearchGuide';
 import { useDirectoryContactImport } from './useDirectoryContactImport';
+import { createClinicRegistrationClient } from '../demo/contactRegistration';
 import {
-  createClinicRegistrationClient,
-  registrationTemplate,
+  registrationDefinition,
+  registrationForms,
   type RegistrationExample,
-} from '../demo/contactRegistration';
+} from '../demo/registrationForms';
 import type { DemoImportScenario } from '../demo/contactImport';
 import type { NewContact } from '../../ContactImport';
 import { BreakGlassPrompt } from './DirectoryDialogs';
@@ -68,7 +69,7 @@ export function DirectoryWorkbench({
   const copy = copyForLocale(locale);
   const [registrationClient] = React.useState(createClinicRegistrationClient);
   const template = React.useMemo(
-    () => registration && registrationTemplate(registration, locale),
+    () => registration && registrationDefinition(registration, locale),
     [registration, locale]
   );
   const device = host === 'device' || host === 'connected';
@@ -343,6 +344,7 @@ export function DirectoryWorkbench({
       </header>
       <SearchGuide
         context={registration ?? host}
+        templateUrl={registration && registrationForms[registration].url}
         locale={locale}
         mayRevealIdentity={
           session?.sessionPolicy.mayRevealIdentity ?? policy?.mayRevealIdentity

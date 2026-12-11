@@ -7,7 +7,11 @@ import {
   within,
 } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { formDefinitionSchema } from '@esheet/core';
 import { DirectoryWorkbench } from './DirectoryWorkbench';
+import * as examples from '../demo/registrationForms';
+// Load the optional eSheet package before timed DOM interactions.
+import '../../ContactImport/ContactRegistrationFields';
 import type { EntitySearchPage } from '../entitySearchClient';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -200,4 +204,71 @@ it('can save to the device without granting read access or sending a directory r
   expect(within(card).getByText('jordan.ellis@example.com')).toBeVisible();
   expect(within(card).getByText('https://northline.example.com')).toBeVisible();
   expect(requests).not.toHaveBeenCalled();
+});
+
+it('renders and saves changes an author makes to the phone eSheet', async () => {
+  const definition = examples.registrationDefinition('phone', 'en');
+  const page = definition.pages[0];
+  const originalFields = page.fields ?? [];
+  const phones = originalFields.find(({ id }) => id === 'phones');
+  if (phones?.fieldType !== 'section' || !phones.fields)
+    throw new Error('Missing phone section');
+  // Move the phones above the contact name and give the Mobile question a label and default.
+  const edited = formDefinitionSchema.parse({
+    ...definition,
+    pages: [
+      {
+        ...page,
+        fields: [
+          {
+            ...phones,
+            fields: phones.fields.map((field) =>
+              field.id === 'mobile'
+                ? {
+                    ...field,
+                    question: 'Callback mobile',
+                    defaultAnswer: '+1 317 555 0114',
+                  }
+                : field
+            ),
+          },
+          ...originalFields.filter((field) => field.id !== phones.id),
+        ],
+      },
+    ],
+  });
+  const source = vi
+    .spyOn(examples, 'registrationDefinition')
+    .mockReturnValue(edited);
+  try {
+    render(
+      <DirectoryWorkbench
+        host="device"
+        initialPermission="full"
+        registration="phone"
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Add local contact' }));
+    const manual = () => screen.getByRole('button', { name: 'Enter manually' });
+    await waitFor(() => expect(manual()).toBeEnabled());
+    fireEvent.click(manual());
+    const editor = within(
+      screen.getByRole('dialog', { name: 'Add local contact' })
+    );
+    const mobile = await editor.findByRole('textbox', {
+      name: 'Phone number 1',
+    });
+    const name = screen.getByRole('textbox', { name: 'Name' });
+    expect(mobile).toHaveValue('+1 317 555 0114');
+    expect(mobile).toHaveAccessibleDescription(/Callback mobile/);
+    expect(
+      mobile.compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    fireEvent.change(name, { target: { value: 'Morgan Example' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save contact' }));
+    const saved = await screen.findByRole('dialog', { name: 'Morgan Example' });
+    expect(within(saved).getAllByText('+1 317 555 0114')[0]).toBeVisible();
+  } finally {
+    source.mockRestore();
+  }
 });

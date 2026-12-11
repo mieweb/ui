@@ -6,7 +6,13 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { ContactRegistrationTemplate } from './contactRegistrationTemplate';
+import type {
+  FieldDefinition,
+  FormDefinition,
+  SectionFieldDefinition,
+  TextFieldDefinition,
+} from '@esheet/core';
+import { ContactImportDialog as RegistrationDialog } from '../../esheet-fields/ContactRegistrationProvider';
 import {
   ContactImportDialog,
   type ContactImportDialogProps,
@@ -1271,12 +1277,86 @@ it('withdraws the creation capability while its request is pending', async () =>
   ).toHaveValue('004271');
 });
 
+function nativeSection(
+  part: string,
+  fields: FieldDefinition[] = [],
+  sectionCollapse?: 'expanded' | 'collapsed'
+): SectionFieldDefinition {
+  return {
+    id: 'group-' + part,
+    fieldType: 'section',
+    _sourceData: { contact: { part } },
+    fields,
+    ...(sectionCollapse && { sectionCollapse }),
+  };
+}
+function nativeText(
+  id: string,
+  inputType: TextFieldDefinition['inputType'],
+  contact: Record<string, unknown>,
+  options: Partial<TextFieldDefinition> = {}
+): TextFieldDefinition {
+  return {
+    id,
+    fieldType: 'text',
+    inputType,
+    _sourceData: { contact },
+    ...options,
+  };
+}
+function registrationForm(
+  ...sections: SectionFieldDefinition[]
+): FormDefinition {
+  return {
+    id: 'test-registration',
+    pages: [
+      {
+        id: 'registration',
+        fields: [
+          nativeSection('name', [
+            nativeText(
+              'patient-name',
+              'string',
+              { part: 'displayName' },
+              { question: 'Contact name' }
+            ),
+          ]),
+          ...sections,
+        ],
+      },
+    ],
+  };
+}
+async function authoredName() {
+  // Native eSheet and its field renderer are loaded when the user enters the editor.
+  await act(async () => {
+    await vi.dynamicImportSettled();
+  });
+  return screen.findByRole('textbox', { name: 'Contact name' });
+}
+async function startRegistration(mode = 'Enter manually') {
+  await act(async () => {
+    await vi.dynamicImportSettled();
+  });
+  const button = () => screen.getByRole('button', { name: mode });
+  await waitFor(() => expect(button()).toBeEnabled());
+  fireEvent.click(button());
+  if (mode === 'Enter manually') await authoredName();
+  else await screen.findByRole('dialog', { name: 'Review scan' });
+}
+
 it('uses registration defaults after scan review and omits hidden structured email from matching and save', async () => {
   const host = props({
-    registrationTemplate: {
-      phones: { rows: [{ types: ['work'], value: '+1 317 555 0178' }] },
-      emails: { display: 'hidden' },
-    },
+    registrationTemplate: registrationForm(
+      nativeSection('phones', [
+        nativeText(
+          'work-phone',
+          'tel',
+          { types: ['work'] },
+          { defaultAnswer: '+1 317 555 0178' }
+        ),
+      ])
+    ),
     candidates: [
       {
         source: 'local',
@@ -1287,13 +1367,14 @@ it('uses registration defaults after scan review and omits hidden structured ema
       },
     ],
   });
-  render(<ContactImportDialog {...host} />);
-  await scan();
+  render(<RegistrationDialog {...host} />);
+  await startRegistration('Scan a QR code');
   expect(screen.queryByText('Email Match')).not.toBeInTheDocument();
   expect(
     screen.queryByText('alex@example.com', { exact: true })
   ).not.toBeInTheDocument();
   tap('Continue to editor');
+  expect(await authoredName()).toHaveValue('Alex Example');
   expect(
     screen.queryByRole('region', { name: 'Email addresses' })
   ).not.toBeInTheDocument();
@@ -1312,16 +1393,25 @@ it('uses registration defaults after scan review and omits hidden structured ema
 
 it('opens a collapsed required slot on submit and preserves both email types', async () => {
   const host = props({
-    registrationTemplate: {
-      emails: {
-        display: 'collapsed',
-        rows: [{ types: ['work'], required: true }, { types: ['home'] }],
-      },
-    },
+    registrationTemplate: registrationForm(
+      nativeSection(
+        'emails',
+        [
+          nativeText(
+            'work-email',
+            'email',
+            { types: ['work'] },
+            { required: true }
+          ),
+          nativeText('home-email', 'email', { types: ['home'] }),
+        ],
+        'collapsed'
+      )
+    ),
   });
-  render(<ContactImportDialog {...host} />);
-  tap('Enter manually');
-  fill('Name', 'Avery');
+  render(<RegistrationDialog {...host} />);
+  await startRegistration();
+  fill('Contact name', 'Avery');
   const disclosure = screen.getByRole('button', { name: 'Email addresses' });
   expect(disclosure).toHaveAttribute('aria-expanded', 'false');
   expect(screen.queryByRole('textbox', { name: 'Email address 1' })).toBeNull();
@@ -1347,20 +1437,26 @@ it('opens a collapsed required slot on submit and preserves both email types', a
 
 it('requests a server-issued number without a value and can leave a preselected manual identifier blank', async () => {
   const host = props({
-    registrationTemplate: {
-      identifiers: {
-        rows: [
-          { option: mrn, assignment: 'server' },
-          { option: outsideMrn, assignment: 'manual' },
-        ],
-      },
-    },
+    registrationTemplate: registrationForm(
+      nativeSection('identifiers', [
+        nativeText(
+          'mrn',
+          'string',
+          { system: mrn.system, assignment: 'server' },
+          { readOnly: true }
+        ),
+        nativeText('outside-mrn', 'string', {
+          system: outsideMrn.system,
+          assignment: 'manual',
+        }),
+      ])
+    ),
     identifierOptions: [mrn, outsideMrn],
     onCreateIdentifierOption: vi.fn(),
   });
-  render(<ContactImportDialog {...host} />);
-  tap('Enter manually');
-  fill('Name', 'Avery');
+  render(<RegistrationDialog {...host} />);
+  await startRegistration();
+  fill('Contact name', 'Avery');
   expect(
     screen.getByText('Assigned by the server when you save')
   ).toBeVisible();
@@ -1390,21 +1486,35 @@ it('requests a server-issued number without a value and can leave a preselected 
 
 it('accepts a required postal address with only a postal code', async () => {
   const host = props({
-    registrationTemplate: {
-      addresses: {
-        display: 'collapsed',
-        rows: [{ types: ['home'], required: true }],
-      },
-    },
+    registrationTemplate: registrationForm(
+      nativeSection(
+        'addresses',
+        [
+          {
+            id: 'home-address',
+            fieldType: 'section',
+            required: true,
+            _sourceData: { contact: { types: ['home'] } },
+            fields: [
+              nativeText('postal-code', 'string', { part: 'postalCode' }),
+            ],
+          },
+        ],
+        'collapsed'
+      )
+    ),
   });
-  render(<ContactImportDialog {...host} />);
-  tap('Enter manually');
-  fill('Name', 'Avery');
+  render(<RegistrationDialog {...host} />);
+  await startRegistration();
+  fill('Contact name', 'Avery');
   tap('Save contact');
-  const street = screen.getByRole('textbox', { name: 'Street' });
-  expect(street).toHaveFocus();
-  expect(street).not.toBeRequired();
-  expect(street).toHaveAccessibleDescription(
+  expect(
+    screen.queryByRole('textbox', { name: 'Street' })
+  ).not.toBeInTheDocument();
+  const postalCode = screen.getByRole('textbox', { name: 'Postal code' });
+  expect(postalCode).toHaveFocus();
+  expect(postalCode).not.toBeRequired();
+  expect(postalCode).toHaveAccessibleDescription(
     'Enter at least one address detail.'
   );
   fill('Postal code', '46802');
@@ -1415,45 +1525,124 @@ it('accepts a required postal address with only a postal code', async () => {
   ]);
 });
 
-type InvalidTemplateExample = [string, ContactRegistrationTemplate];
-const invalidRegistrationTemplates: InvalidTemplateExample[] = [
+it('keeps an uncollected scanned street out of contact review, the saved address, and the native response', async () => {
+  const host = props({
+    registrationTemplate: registrationForm(
+      nativeSection('addresses', [
+        {
+          id: 'home-address',
+          fieldType: 'section',
+          _sourceData: { contact: { types: ['home'] } },
+          fields: [nativeText('postal', 'string', { part: 'postalCode' })],
+        },
+      ])
+    ),
+    adapter: {
+      capabilities: qrAvailable,
+      scan: async () => ({
+        status: 'captured',
+        kind: 'barcode',
+        value: vcard.replace(
+          'END:VCARD',
+          'ADR;TYPE=home:;;49 Private Lane;Private Town;IN;46802;US\nEND:VCARD'
+        ),
+      }),
+    },
+  });
+  render(<RegistrationDialog {...host} />);
+  await startRegistration('Scan a QR code');
+  const suggested = screen
+    .getAllByRole('definition')
+    .map((entry) => entry.textContent);
+  expect(suggested.join(' ')).not.toContain('49 Private Lane');
+  tap('Continue to editor');
+  expect(await authoredName()).toHaveValue('Alex Example');
+  expect(
+    screen.queryByRole('textbox', { name: 'Street' })
+  ).not.toBeInTheDocument();
+  expect(screen.getByRole('textbox', { name: 'Postal code' })).toHaveValue(
+    '46802'
+  );
+  tap('Save contact');
+  await waitFor(() => expect(host.onClose).toHaveBeenCalledWith('saved'));
+  const [contact, , response] = vi.mocked(host.onSave).mock.calls[0];
+  expect(contact.draft.addresses).toEqual([
+    { types: ['home'], postalCode: '46802' },
+  ]);
+  expect(response).toMatchObject({ postal: { answer: '46802' } });
+  expect(JSON.stringify(response)).not.toContain('49 Private Lane');
+});
+
+const invalidRegistrationForms: [string, FormDefinition][] = [
   [
     'nine required phone slots',
-    { phones: { rows: Array.from({ length: 9 }, () => ({ required: true })) } },
+    registrationForm(
+      nativeSection(
+        'phones',
+        Array.from({ length: 9 }, (_, i) =>
+          nativeText(
+            'mobile-' + i,
+            'tel',
+            { types: ['cell'] },
+            { required: true }
+          )
+        )
+      )
+    ),
   ],
   [
     'nine server assignments',
-    {
-      identifiers: {
-        rows: Array.from({ length: 9 }, (_, i) => ({
-          assignment: 'server',
-          option: { ...mrn, system: mrn.system + '/' + i },
-        })),
-      },
-    },
+    registrationForm(
+      nativeSection(
+        'identifiers',
+        Array.from({ length: 9 }, (_, i) =>
+          nativeText(
+            'mrn-' + i,
+            'string',
+            { system: mrn.system + '/' + i, assignment: 'server' },
+            { readOnly: true }
+          )
+        )
+      )
+    ),
   ],
   ...(['manual', 'server'] as const).map(
-    (assignment): InvalidTemplateExample => [
-      'an invalid ' + assignment + ' numbering system',
-      {
-        identifiers: {
-          rows: [{ assignment, option: { ...mrn, system: 'not a namespace' } }],
-        },
-      },
+    (assignment): [string, FormDefinition] => [
+      'an unavailable ' + assignment + ' numbering system',
+      registrationForm(
+        nativeSection('identifiers', [
+          nativeText(
+            'unknown-id',
+            'string',
+            { assignment, system: 'https://unlisted.example/mrn' },
+            { readOnly: assignment === 'server' }
+          ),
+        ])
+      ),
     ]
   ),
 ];
 
-it.each(invalidRegistrationTemplates)(
-  'blocks incomplete registration for %s',
-  (_label, template) => {
-    const host = props({ registrationTemplate: template });
-    render(<ContactImportDialog {...host} />);
-    tap('Enter manually');
-    expect(screen.getByRole('alert')).toHaveTextContent(
+it.each(invalidRegistrationForms)(
+  'blocks incomplete registration for %s in the chooser',
+  async (_label, template) => {
+    const host = props({
+      registrationTemplate: template,
+      identifierOptions: [mrn],
+    });
+    render(<RegistrationDialog {...host} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
       'Ask your administrator to check the contact template'
     );
-    expect(screen.getByRole('button', { name: 'Save contact' })).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: 'Enter manually' })
+    ).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: 'Scan a QR code' })
+    ).toBeDisabled();
+    expect(
+      screen.queryByRole('button', { name: 'Save contact' })
+    ).not.toBeInTheDocument();
     expect(screen.queryByRole('form')).not.toBeInTheDocument();
     expect(host.onSave).not.toHaveBeenCalled();
     tap('Cancel');
@@ -1461,26 +1650,94 @@ it.each(invalidRegistrationTemplates)(
   }
 );
 
-it('can save when excluded sections have unused, invalid rules', async () => {
+it('collects only native questions even when unused directory entries are invalid', async () => {
   const host = props({
-    registrationTemplate: {
-      phones: {
-        display: 'hidden',
-        rows: Array.from({ length: 9 }, () => ({ required: true })),
-      },
-      identifiers: {
-        display: 'hidden',
-        rows: [{ assignment: 'server', option: { ...mrn, label: '' } }],
-      },
-    },
+    registrationTemplate: registrationForm(),
+    identifierOptions: [{ ...mrn, label: '' }],
   });
-  render(<ContactImportDialog {...host} />);
-  tap('Enter manually');
-  fill('Name', 'Avery');
+  render(<RegistrationDialog {...host} />);
+  await startRegistration();
+  fill('Contact name', 'Avery');
   tap('Save contact');
   await waitFor(() => expect(host.onClose).toHaveBeenCalledWith('saved'));
   expect(host.onSave).toHaveBeenCalledWith(
     { name: 'Avery', kind: 'person', draft: { firstName: 'Avery' } },
-    expect.any(AbortSignal)
+    expect.any(AbortSignal),
+    { 'patient-name': { answer: 'Avery' } }
   );
+});
+
+it('aborts a pending native form save when the catalog withdraws its assigning authority', async () => {
+  const completion = deferred<boolean>();
+  const write = vi.fn<NonNullable<ContactImportDialogProps['onSave']>>(
+    () => completion.promise
+  );
+  const host = props({
+    registrationTemplate: registrationForm(
+      nativeSection('identifiers', [
+        nativeText(
+          'mrn',
+          'string',
+          { system: mrn.system, assignment: 'server' },
+          { readOnly: true }
+        ),
+      ])
+    ),
+    identifierOptions: [mrn],
+    onSave: write,
+  });
+  const { rerender } = render(<RegistrationDialog {...host} />);
+  await startRegistration();
+  fill('Contact name', 'Casey');
+  tap('Save contact');
+  await waitFor(() => expect(write).toHaveBeenCalledOnce());
+  const [saved, signal] = write.mock.calls[0];
+  expect(saved.identifierRequests).toMatchObject([{ system: mrn.system }]);
+  rerender(<RegistrationDialog {...host} identifierOptions={[]} />);
+  await waitFor(() => expect(signal.aborted).toBe(true));
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Ask your administrator to check the contact template'
+  );
+  await act(async () => completion.resolve(true));
+  expect(host.onClose).not.toHaveBeenCalledWith('saved');
+  expect(screen.getByRole('button', { name: 'Enter manually' })).toBeDisabled();
+});
+
+it('keeps scanned Notes out of a native registration until the user consents', async () => {
+  const host = props({
+    registrationTemplate: registrationForm(
+      nativeSection('notes', [
+        {
+          id: 'scan-notes',
+          fieldType: 'longtext',
+          question: 'Notes',
+          _sourceData: { contact: { part: 'notes' } },
+        },
+      ])
+    ),
+  });
+  render(<RegistrationDialog {...host} />);
+  await startRegistration('Scan a QR code');
+  expect(screen.getByRole('checkbox')).not.toBeChecked();
+  tap('Continue to editor');
+  expect(await authoredName()).toHaveValue('Alex Example');
+  expect(
+    screen.queryByRole('textbox', { name: 'Notes' })
+  ).not.toBeInTheDocument();
+  tap('Save contact');
+  await waitFor(() => expect(host.onClose).toHaveBeenCalledWith('saved'));
+  expect(vi.mocked(host.onSave).mock.calls[0][0]).not.toHaveProperty(
+    'scanNotes'
+  );
+});
+
+it('keeps an authored form closed when the host has no eSheet registration provider', async () => {
+  const host = props({ registrationTemplate: registrationForm() });
+  render(<ContactImportDialog {...host} />);
+  expect(await screen.findByRole('alert')).toHaveTextContent(/registration form/i);
+  expect(screen.getByRole('button', { name: 'Enter manually' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Scan a QR code' })).toBeDisabled();
+  tap('Cancel');
+  expect(host.onClose).toHaveBeenCalledWith('cancel');
+  expect(host.onSave).not.toHaveBeenCalled();
 });

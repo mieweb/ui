@@ -13,8 +13,8 @@ import {
   registrationSlotBindings,
   requestedIdentifierSystems,
   requiredRegistrationEntry,
-  type ContactRegistrationTemplate,
-} from './contactRegistrationTemplate';
+  type ContactRegistrationPolicy,
+} from './contactRegistrationPolicy';
 
 const mrn: ContactIdentifierOption = {
   system: 'https://north.example.org/mrn',
@@ -42,7 +42,7 @@ const payroll: ContactIdentifierOption = {
   assigner: { reference: 'Organization/north' },
   label: 'North employee identifier',
 };
-const issued: ContactRegistrationTemplate = {
+const issued: ContactRegistrationPolicy = {
   identifiers: {
     display: 'collapsed',
     rows: [
@@ -70,7 +70,7 @@ it('sets typed defaults, lets scans fill matching slots, and preserves other rea
     },
     addresses: [{ types: ['work'], street: '14 Main Street' }],
   };
-  const template: ContactRegistrationTemplate = {
+  const template: ContactRegistrationPolicy = {
     emails: {
       rows: [
         {
@@ -106,7 +106,7 @@ it('sets typed defaults, lets scans fill matching slots, and preserves other rea
 });
 
 it('filters hidden collection from flat and rich scan data at initialization and submission', () => {
-  const template: ContactRegistrationTemplate = {
+  const template: ContactRegistrationPolicy = {
     phones: { display: 'hidden', rows: [{ required: true, types: ['cell'] }] },
     emails: { display: 'hidden' },
     addresses: { display: 'hidden' },
@@ -134,7 +134,7 @@ it('filters hidden collection from flat and rich scan data at initialization and
 });
 
 it('reserves the right numbers when personal and work mobile slots overlap', () => {
-  const template: ContactRegistrationTemplate = {
+  const template: ContactRegistrationPolicy = {
     phones: {
       rows: [
         { types: ['cell'], required: true },
@@ -166,7 +166,7 @@ it('reserves the right numbers when personal and work mobile slots overlap', () 
 });
 
 it('requires a value in each configured address and respects a custom method label', () => {
-  const template: ContactRegistrationTemplate = {
+  const template: ContactRegistrationPolicy = {
     phones: { rows: [{ label: 'Desk line', required: true }] },
     addresses: {
       display: 'collapsed',
@@ -192,7 +192,7 @@ it('preserves every captured method at the row limit and does not silently satis
     value: i + '@example.org',
     types: ['home'],
   }));
-  const template: ContactRegistrationTemplate = {
+  const template: ContactRegistrationPolicy = {
     emails: { rows: [{ types: ['work'], required: true }] },
   };
   const draft = initializeContactDraft({ methods: { emails } }, template);
@@ -251,7 +251,7 @@ it('keeps declared manual defaults and excludes empty optional slots when normal
   );
   expect(isOptionalRegistrationIdentifier(draft.identifiers![0])).toBe(false);
   expect(normalizeContactDraft(draft).identifiers).toBeUndefined();
-  const required: ContactRegistrationTemplate = {
+  const required: ContactRegistrationPolicy = {
     identifiers: {
       rows: [{ assignment: 'manual', option, required: true, value: '00427' }],
     },
@@ -274,7 +274,7 @@ it('excludes ambiguous imports and keeps manual entry outside a specified list o
   const draft = {
     identifiers: [{ ...payroll, assigner: undefined, value: '012' }],
   };
-  const constrained: ContactRegistrationTemplate = {
+  const constrained: ContactRegistrationPolicy = {
     identifiers: {
       rows: [
         { assignment: 'manual', option: payroll },
@@ -294,7 +294,7 @@ it('excludes ambiguous imports and keeps manual entry outside a specified list o
 
 it('gives server assignment priority when a template repeats an aliased system', () => {
   const alias = { ...mrn, system: 'urn:oid:' + mrn.authority!.oid };
-  const template: ContactRegistrationTemplate = {
+  const template: ContactRegistrationPolicy = {
     identifiers: {
       rows: [
         { assignment: 'server', option: mrn },
@@ -308,7 +308,7 @@ it('gives server assignment priority when a template repeats an aliased system',
 });
 
 it('counts each populated method once when required and optional rows use the same type', () => {
-  const template: ContactRegistrationTemplate = {
+  const template: ContactRegistrationPolicy = {
     emails: {
       rows: [{ types: ['work'] }, { types: ['work'], required: true }],
     },
@@ -327,7 +327,7 @@ it('counts each populated method once when required and optional rows use the sa
 it('honors issuer and type when server and manual rules share a namespace', () => {
   const license = { ...mrn, type: payroll.type };
   const other = { ...mrn, assigner: { reference: 'Organization/south' } };
-  const template: ContactRegistrationTemplate = {
+  const template: ContactRegistrationPolicy = {
     identifiers: {
       rows: [
         { assignment: 'server', option: mrn },
@@ -353,7 +353,7 @@ it('honors issuer and type when server and manual rules share a namespace', () =
 });
 
 it('keeps room for every manual and server slot when imported identifiers fill the editor', () => {
-  const template: ContactRegistrationTemplate = {
+  const template: ContactRegistrationPolicy = {
     identifiers: {
       rows: [
         { assignment: 'manual', option: payroll },
@@ -381,7 +381,7 @@ it('keeps room for every manual and server slot when imported identifiers fill t
 });
 
 it('reassigns a compatible imported number when it is the only match for a later required slot', () => {
-  const template: ContactRegistrationTemplate = {
+  const template: ContactRegistrationPolicy = {
     phones: {
       rows: [
         { types: ['work'], required: true },
@@ -406,7 +406,7 @@ it('reassigns a compatible imported number when it is the only match for a later
 });
 
 it('keeps an optional work mobile entry separate from the required personal mobile slot during editing', () => {
-  const template: ContactRegistrationTemplate = {
+  const template: ContactRegistrationPolicy = {
     phones: {
       rows: [{ types: ['cell'], required: true }, { types: ['work', 'cell'] }],
     },

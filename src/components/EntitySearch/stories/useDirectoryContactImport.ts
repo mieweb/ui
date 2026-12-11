@@ -116,10 +116,10 @@ export function useDirectoryContactImport(props: Props) {
     destinations: [capture.localDestination],
     candidates: available.map(candidate),
     onViewExisting: viewExisting,
-    onSave(contact, signal) {
+    onSave(contact, signal, response) {
       if (!active(signal)) return false;
       capture.checkSave?.();
-      return latest.current.onSave(contact, signal);
+      return latest.current.onSave(contact, signal, response);
     },
   } satisfies Omit<ContactImportDialogProps, 'initialName' | 'onClose'>;
 }

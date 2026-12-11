@@ -153,6 +153,9 @@ const english = {
   destination: 'Save to',
   destinationUnavailable:
     'The selected destination cannot create this type of contact.',
+  registrationUnavailable:
+    'The registration form could not be loaded. Close it and try again.',
+  loadingRegistration: 'Loading registration form…',
   invalidRegistrationTemplate:
     'Registration is unavailable. Ask your administrator to check the contact template.',
   invalidDraft:
@@ -324,6 +327,8 @@ const arabic: typeof english = {
   destination: 'حفظ في',
   destinationUnavailable:
     'لا يمكن إنشاء هذا النوع من جهات الاتصال في الوجهة المحددة.',
+  registrationUnavailable: 'تعذّر تحميل نموذج التسجيل. أغلقه وحاول مرة أخرى.',
+  loadingRegistration: 'جارٍ تحميل نموذج التسجيل…',
   invalidRegistrationTemplate:
     'التسجيل غير متاح. اطلب من المسؤول التحقق من قالب جهة الاتصال.',
   invalidDraft:

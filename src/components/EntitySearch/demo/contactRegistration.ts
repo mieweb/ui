@@ -4,41 +4,10 @@ import {
   normalizeContactDraft,
   normalizeContactIdentifierOption,
   type ContactIdentifier,
-  type ContactRegistrationTemplate,
   type NewContact,
 } from '../../ContactImport';
 import { contactIdentifierFields } from '../../ContactImport/contactDraft';
 import { storyIdentifierOptions } from './identifierCatalog';
-
-export type RegistrationExample = 'clinic' | 'phone';
-
-export function registrationTemplate(
-  example: RegistrationExample,
-  locale: string
-): ContactRegistrationTemplate {
-  if (example === 'phone')
-    return {
-      phones: {
-        rows: [
-          { types: ['cell'], required: true },
-          { types: ['work', 'cell'] },
-        ],
-      },
-      emails: { display: 'collapsed' },
-      urls: { display: 'hidden' },
-    };
-
-  const [mrn, employee] = storyIdentifierOptions(locale);
-  return {
-    emails: { rows: [{ types: ['work'] }, { types: ['home'] }] },
-    identifiers: {
-      rows: [
-        { option: mrn, assignment: 'server' },
-        { option: employee, assignment: 'manual' },
-      ],
-    },
-  };
-}
 
 // This writable fixture is separate from the protected directory, which is read-only.
 const endpoint = '/api/demo/clinic-registrations';

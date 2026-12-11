@@ -30,6 +30,8 @@ export interface ContactRegistrationMethodRow extends ContactMethodMetadata {
 }
 
 export interface ContactRegistrationAddressRow extends ContactAddress {
+  /** Only these address components may be collected for this slot. */
+  parts?: readonly (typeof contactAddressParts)[number][];
   required?: boolean;
 }
 
@@ -47,7 +49,7 @@ export type ContactRegistrationIdentifierRow =
       required?: never;
     };
 
-export interface ContactRegistrationTemplate {
+export interface ContactRegistrationPolicy {
   phones?: ContactRegistrationSection<ContactRegistrationMethodRow>;
   emails?: ContactRegistrationSection<ContactRegistrationMethodRow>;
   urls?: ContactRegistrationSection<ContactRegistrationMethodRow>;
@@ -59,7 +61,7 @@ export interface ContactRegistrationTemplate {
 export type ContactIdentifierRequest = Omit<ContactIdentifier, 'value'>;
 
 const methodFields = ['phones', 'emails', 'urls'] as const;
-const addressParts = [
+export const contactAddressParts = [
   'poBox',
   'extendedAddress',
   'street',
@@ -83,7 +85,7 @@ interface Binding<Row> {
   index: number | undefined;
 }
 
-function identifierRules(template?: ContactRegistrationTemplate) {
+function identifierRules(template?: ContactRegistrationPolicy) {
   const section = template?.identifiers;
   const rules: ContactRegistrationIdentifierRow[] = [];
   if (!section?.rows || section.display === 'hidden') return rules;
@@ -107,14 +109,14 @@ function identifierRules(template?: ContactRegistrationTemplate) {
   return rules;
 }
 
-function manualRows(template?: ContactRegistrationTemplate) {
+function manualRows(template?: ContactRegistrationPolicy) {
   return identifierRules(template).filter(
     (row): row is ManualRow => row.assignment === 'manual'
   );
 }
 
 export function serverRegistrationOptions(
-  template?: ContactRegistrationTemplate
+  template?: ContactRegistrationPolicy
 ) {
   return identifierRules(template)
     .filter((row) => row.assignment === 'server')
@@ -122,7 +124,7 @@ export function serverRegistrationOptions(
 }
 
 export function requestedIdentifierSystems(
-  template?: ContactRegistrationTemplate
+  template?: ContactRegistrationPolicy
 ): ContactIdentifierRequest[] {
   return serverRegistrationOptions(template).map(contactIdentifierFields);
 }
@@ -133,7 +135,7 @@ function manualMatch(row: ManualRow, id: ContactIdentifier) {
 
 export function isOptionalRegistrationIdentifier(
   identifier: ContactIdentifier,
-  template?: ContactRegistrationTemplate
+  template?: ContactRegistrationPolicy
 ) {
   return (
     !identifier.value.trim() &&
@@ -143,10 +145,30 @@ export function isOptionalRegistrationIdentifier(
   );
 }
 
+function projectAddressParts(
+  draft: ContactDraft,
+  template?: ContactRegistrationPolicy
+) {
+  const slots = template?.addresses?.rows;
+  if (!draft.addresses || !slots?.some((slot) => slot.parts?.length)) return;
+  const entries = [...draft.addresses];
+  registrationSlotBindings('addresses', draft, template).forEach(
+    ({ index }, slot) => {
+      const parts = slots[slot].parts;
+      if (index === undefined || !parts?.length) return;
+      const entry = { ...entries[index] };
+      for (const part of contactAddressParts)
+        if (!parts.includes(part)) delete entry[part];
+      entries[index] = entry;
+    }
+  );
+  draft.addresses = entries;
+}
+
 /** Enforce collection scope on captured data, and again immediately before saving. */
 export function projectRegistrationDraft(
   initial: ContactDraft,
-  template?: ContactRegistrationTemplate
+  template?: ContactRegistrationPolicy
 ): ContactDraft {
   if (!template) return initial;
   const draft = { ...initial };
@@ -159,6 +181,7 @@ export function projectRegistrationDraft(
   }
   if (draft.methods && !Object.keys(draft.methods).length) delete draft.methods;
   if (template.addresses?.display === 'hidden') delete draft.addresses;
+  else projectAddressParts(draft, template);
   if (template.identifiers?.display === 'hidden') delete draft.identifiers;
   else if (draft.identifiers && template.identifiers?.rows) {
     // Resolve all issuers together. An unqualified import must not choose
@@ -262,7 +285,7 @@ function bind<Row extends { required?: boolean }, Entry>(
 function hasEntryValue(entry: ContactMethod | ContactAddress) {
   return 'value' in entry
     ? !!entry.value.trim()
-    : addressParts.some((key) => entry[key]?.trim());
+    : contactAddressParts.some((key) => entry[key]?.trim());
 }
 
 function bindMetadata<
@@ -294,7 +317,7 @@ function bindIdentifiers(
 export function registrationSlotBindings(
   field: ContactRegistrationSectionName,
   draft: ContactDraft,
-  template?: ContactRegistrationTemplate
+  template?: ContactRegistrationPolicy
 ): Binding<RegistrationRow>[] {
   if (template?.[field]?.display === 'hidden') return [];
   if (field === 'identifiers')
@@ -358,6 +381,7 @@ function newMethod({
 
 function newAddress({
   required: _required,
+  parts: _parts,
   ...address
 }: ContactRegistrationAddressRow): ContactAddress {
   return { ...address, ...(address.types && { types: [...address.types] }) };
@@ -365,7 +389,7 @@ function newAddress({
 
 export function initializeContactDraft(
   initial: ContactDraft,
-  template?: ContactRegistrationTemplate
+  template?: ContactRegistrationPolicy
 ): ContactDraft {
   const draft = { ...projectRegistrationDraft(initial, template) };
   for (const field of methodFields) {
@@ -409,12 +433,14 @@ export function initializeContactDraft(
       MAX_CONTACT_ENTRIES - serverRegistrationOptions(template).length
     );
   }
+  // Filling an empty slot can bind a different imported address to the authored questions.
+  projectAddressParts(draft, template);
   return draft;
 }
 
 export function requiredRegistrationEntry(
   draft: ContactDraft,
-  template?: ContactRegistrationTemplate
+  template?: ContactRegistrationPolicy
 ) {
   if (!template) return;
   for (const field of [...methodFields, 'addresses', 'identifiers'] as const) {
@@ -424,7 +450,9 @@ export function requiredRegistrationEntry(
       if (index !== undefined) {
         if (
           field === 'addresses' &&
-          addressParts.some((key) => draft.addresses?.[index]?.[key]?.trim())
+          contactAddressParts.some((key) =>
+            draft.addresses?.[index]?.[key]?.trim()
+          )
         )
           continue;
         if (field === 'identifiers' && draft.identifiers?.[index]?.value.trim())
