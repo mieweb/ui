@@ -345,8 +345,7 @@ const RichTextarea = React.forwardRef<HTMLTextAreaElement, TextAreaPlainProps>(
     // reads the current plain text — with focus/blur redirected to the editor.
     React.useImperativeHandle(ref, () => {
       const node = hiddenRef.current as HTMLTextAreaElement;
-      node.focus = focusEditor;
-      node.blur = () => {
+      const blurEditor = () => {
         // A focus request may still be waiting for the editable to mount;
         // blur() must cancel it, or the editor grabs focus (and reopens the
         // mobile keyboard) as soon as it appears.
@@ -358,6 +357,11 @@ const RichTextarea = React.forwardRef<HTMLTextAreaElement, TextAreaPlainProps>(
           );
         if (document.activeElement === editable) editable?.blur();
       };
+      // A host can instrument the prototype with getter-only focus methods.
+      Object.defineProperties(node, {
+        focus: { value: focusEditor, configurable: true, writable: true },
+        blur: { value: blurEditor, configurable: true, writable: true },
+      });
       return node;
     }, [focusEditor]);
 
