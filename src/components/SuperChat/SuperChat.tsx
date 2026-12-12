@@ -1237,30 +1237,91 @@ export function SuperChat({
   // Controlled composer draft so a failed send can restore the typed text
   // (ChatComposer clears optimistically and delegates restore to the host).
   const [draft, setDraft] = React.useState('');
+  const [dictationPreview, setDictationPreview] = React.useState('');
+  const dictationPreviewRef = React.useRef(dictationPreview);
+  dictationPreviewRef.current = dictationPreview;
+  const [dictationActive, setDictationActive] = React.useState(false);
+  const dictationTakeRef = React.useRef<{
+    conversationId: string;
+    epoch: number;
+    waitingForBase: boolean;
+    finalText?: string;
+  } | null>(null);
+  const draftRef = React.useRef(draft);
+  draftRef.current = draft;
+  const dictationConversationRef = React.useRef(conversation.id);
+  dictationConversationRef.current = conversation.id;
+  const joinDictation = (base: string, text: string) =>
+    !text ? base : !base || /\s$/.test(base) ? base + text : `${base} ${text}`;
   // Bumped on every user edit (including the optimistic clear that precedes
   // a send), so a stale failed send never overwrites newer typed input.
   const draftEpochRef = React.useRef(0);
+  const pendingComposerEditRef = React.useRef(false);
   const handleDraftChange = React.useCallback((value: string) => {
+    pendingComposerEditRef.current = false;
+    const take = dictationTakeRef.current;
+    if (
+      take?.waitingForBase &&
+      take.conversationId === dictationConversationRef.current &&
+      take.epoch === draftEpochRef.current
+    ) {
+      take.waitingForBase = false;
+      if (take.finalText !== undefined) {
+        const text = take.finalText;
+        setDraft(
+          !value || /\s$/.test(value) ? value + text : `${value} ${text}`
+        );
+        dictationTakeRef.current = null;
+        setDictationPreview('');
+        draftEpochRef.current += 1;
+      } else setDraft(value);
+      return;
+    }
+    dictationTakeRef.current = null;
+    setDictationPreview('');
     draftEpochRef.current += 1;
     setDraft(value);
   }, []);
   const appendDictation = React.useCallback((text: string) => {
+    dictationTakeRef.current = null;
+    setDictationPreview('');
     draftEpochRef.current += 1;
     setDraft((current) =>
       !current || /\s$/.test(current) ? current + text : `${current} ${text}`
     );
   }, []);
   const dictationProps = typeof dictation === 'object' ? dictation : undefined;
+  const dictationAvailable =
+    !!dictation && !readOnly && !composerProps?.readOnly;
+  React.useEffect(() => {
+    if (dictationAvailable) return;
+    dictationTakeRef.current = null;
+    setDictationPreview('');
+    setDictationActive(false);
+  }, [dictationAvailable]);
+  const validDictationTake = () => {
+    const take = dictationTakeRef.current;
+    return (
+      take?.conversationId === dictationConversationRef.current &&
+      take.epoch === draftEpochRef.current
+    );
+  };
+  const visibleDraft =
+    dictationAvailable &&
+    !dictationTakeRef.current?.waitingForBase &&
+    dictationTakeRef.current?.conversationId === conversation.id
+      ? joinDictation(draft, dictationPreview)
+      : draft;
 
   // Reports only real changes, not the initial empty draft.
   const onDraftChangeRef = React.useRef(onDraftChange);
   onDraftChangeRef.current = onDraftChange;
   const reportedDraftRef = React.useRef(draft);
   React.useEffect(() => {
-    if (reportedDraftRef.current === draft) return;
-    reportedDraftRef.current = draft;
-    onDraftChangeRef.current?.(draft);
-  }, [draft]);
+    if (reportedDraftRef.current === visibleDraft) return;
+    reportedDraftRef.current = visibleDraft;
+    onDraftChangeRef.current?.(visibleDraft);
+  }, [visibleDraft]);
 
   // Bridge the shared composer's `NewMessage` (File[] attachments) to
   // SuperChat's host callback (mentions + attachments: each one's File, and
@@ -1283,6 +1344,10 @@ export function SuperChat({
   React.useEffect(() => {
     if (stagedForRef.current === conversation.id) return;
     stagedForRef.current = conversation.id;
+    pendingComposerEditRef.current = false;
+    dictationTakeRef.current = null;
+    setDictationPreview('');
+    setDictationActive(false);
     composerRef.current?.clearStaged();
   }, [conversation.id]);
   // The conversations a send is pending in: SuperChatInbox reuses this panel
@@ -1420,7 +1485,7 @@ export function SuperChat({
       aria-modal={covering || undefined}
       aria-labelledby={headingId}
       className={cn(
-        'flex min-w-0 flex-1 flex-col bg-white dark:bg-neutral-900',
+        'flex min-h-0 min-w-0 flex-1 flex-col bg-white dark:bg-neutral-900',
         // Mobile first: on a phone, upright or sideways, the overlay media
         // view takes the whole screen above the message box.
         mediaOpen && PHONE_FULLSCREEN,
@@ -1729,24 +1794,97 @@ export function SuperChat({
             // Keyed by conversation so switching drops any in-flight take.
             <DictationButton
               key={conversation.id}
-              showStatus
-              // Pulse rings overflow the composer row; the caption shows it's live.
-              showPulse={false}
+              showWaveform
+              showPulse
               {...dictationProps}
-              onText={appendDictation}
+              disabled={
+                dictationProps?.disabled ||
+                composerProps?.disabled ||
+                sendingIn.has(conversation.id)
+              }
+              onRecordingStart={() => {
+                setDictationActive(true);
+                dictationTakeRef.current = {
+                  conversationId: conversation.id,
+                  epoch: draftEpochRef.current,
+                  waitingForBase: pendingComposerEditRef.current,
+                };
+                setDictationPreview('');
+                dictationProps?.onRecordingStart?.();
+              }}
+              onPartialText={(text) => {
+                if (!validDictationTake()) return;
+                setDictationPreview(text);
+                dictationProps?.onPartialText?.(text);
+              }}
+              onText={(text) => {
+                if (!validDictationTake()) return;
+                if (dictationTakeRef.current?.waitingForBase) {
+                  dictationTakeRef.current.finalText = text;
+                  return;
+                }
+                draftEpochRef.current += 1;
+                setDraft((current) => joinDictation(current, text));
+                setDictationPreview('');
+              }}
+              onRecordingEnd={() => {
+                if (conversation.id !== dictationConversationRef.current)
+                  return;
+                setDictationActive(false);
+                if (pendingComposerEditRef.current) {
+                  if (
+                    dictationTakeRef.current?.waitingForBase &&
+                    dictationTakeRef.current.finalText === undefined
+                  ) {
+                    dictationTakeRef.current = null;
+                    setDictationPreview('');
+                  }
+                  dictationProps?.onRecordingEnd?.();
+                  return;
+                }
+                dictationTakeRef.current = null;
+                setDictationPreview('');
+                dictationProps?.onRecordingEnd?.();
+              }}
             />
           ) : undefined
         }
         {...composerProps}
+        micBehavior={dictationActive ? 'always' : composerProps?.micBehavior}
         mentionOptions={mentionOptions}
         // A host may disable a writable composer, never enable a read-only one.
         disabled={readOnly || composerProps?.disabled}
         // Matches the thread's p-4 gutter so the composer card lines up with
         // the messages instead of running flush against the panel edges.
         className={cn('px-4 pb-4', composerProps?.className)}
-        value={draft}
+        value={visibleDraft}
         isSending={sendingIn.has(conversation.id)}
         onValueChange={handleDraftChange}
+        onEdit={() => {
+          // Invalidate without replacing the document while rich serialization is pending.
+          pendingComposerEditRef.current = true;
+          draftEpochRef.current += 1;
+          composerProps?.onEdit?.();
+        }}
+        onSendRequested={() => {
+          // Keep the visible draft stable throughout attachment waits and rich reads.
+          draftEpochRef.current += 1;
+          if (!pendingComposerEditRef.current) {
+            const preview =
+              dictationAvailable &&
+              !dictationTakeRef.current?.waitingForBase &&
+              dictationTakeRef.current?.conversationId ===
+                dictationConversationRef.current
+                ? dictationPreviewRef.current
+                : '';
+            dictationTakeRef.current = null;
+            // Preflight may retain this callback across a serialization render.
+            // Freeze the current base, never the draft captured before the read.
+            setDraft((current) => joinDictation(current, preview));
+            setDictationPreview('');
+          }
+          composerProps?.onSendRequested?.();
+        }}
         onSend={handleComposerSend}
       />
     </section>

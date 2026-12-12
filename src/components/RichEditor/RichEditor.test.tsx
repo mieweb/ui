@@ -171,6 +171,32 @@ describe('RichEditor', () => {
     await waitFor(() => expect(coreEditorCreate).toHaveBeenCalled());
   });
 
+  it('notifies edits synchronously before delayed serialization, but not selection changes', async () => {
+    const onEdit = vi.fn();
+    const onChange = vi.fn();
+    const onReady = vi.fn();
+    renderWithTheme(
+      <RichEditor onEdit={onEdit} onChange={onChange} onReady={onReady} />
+    );
+    await waitFor(() => expect(onReady).toHaveBeenCalled());
+    await transactionHandler()();
+    expect(onEdit).not.toHaveBeenCalled();
+    let resolve!: (buffer: Uint8Array) => void;
+    editorMock.saveDocument.mockImplementationOnce(
+      () =>
+        new Promise((r) => {
+          resolve = r;
+        })
+    );
+    docMock.current = { id: 'edited' };
+    const pending = transactionHandler()();
+    expect(onEdit).toHaveBeenCalledTimes(1);
+    expect(onChange).not.toHaveBeenCalled();
+    resolve(new globalThis.TextEncoder().encode('Edited'));
+    await pending;
+    expect(onChange).toHaveBeenCalledWith('Edited');
+  });
+
   it('destroys the editor on unmount', async () => {
     const { unmount } = renderWithTheme(<RichEditor value="# hi" />);
     await waitFor(() => expect(coreEditorCreate).toHaveBeenCalled());

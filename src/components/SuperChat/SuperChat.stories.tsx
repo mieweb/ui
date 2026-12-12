@@ -437,7 +437,7 @@ const longConversation = makeLongConversation(300, 'long');
 
 export const Playground: Story = {
   parameters: {
-    composerEditor: 'plain',
+    composerEditor: 'rich',
   },
   args: {
     currentParticipantId: 'u1',
@@ -448,7 +448,15 @@ export const Playground: Story = {
     <InteractivePanel
       {...args}
       initial={richConversation}
+      composerProps={{
+        ...args.composerProps,
+        triggers: args.composerProps?.triggers ?? playgroundTriggers,
+      }}
       renderPlugins={[
+        createReferencesPlugin({
+          triggers: playgroundTriggers,
+          icon: playgroundPersonIcon,
+        }),
         createCodePlugin(),
         createMathPlugin(),
         createGenUIPlugin(registry),
@@ -463,7 +471,7 @@ export const Playground: Story = {
   ),
 };
 
-/** Rich formatting is separate until the rich composer supports participant mentions. */
+/** Rich formatting with the same people and ticket pickers as Playground. */
 export const RichComposer: Story = {
   ...Playground,
   parameters: {
@@ -472,7 +480,7 @@ export const RichComposer: Story = {
     docs: {
       description: {
         story:
-          'Rich-text composing with Markdown shortcuts and the formatting toolbar. Participant mention autocomplete is currently available only in the plain-input Playground.',
+          'Rich-text composing with Markdown shortcuts, the formatting toolbar, and the same @ people and # ticket autocomplete as Playground. Selected references remain linked chips after sending.',
       },
     },
   },
@@ -763,6 +771,44 @@ const personIcon = (reference: { kind: string; id: string }) => {
   return reference.kind === 'person' && person ? (
     <PersonIcon name={person.name} />
   ) : null;
+};
+
+// Conversation participants and directory people share one linked-reference path.
+// Otherwise built-in participant picks become plain mentions, not ReferenceChips.
+const playgroundTriggers = sampleTriggers.map((trigger) =>
+  trigger.char !== '@'
+    ? trigger
+    : {
+        ...trigger,
+        search: async (query: string) => {
+          const directory = await trigger.search(query);
+          const participants = richConversation.participants
+            .filter(
+              (participant) =>
+                participant.kind !== 'system' &&
+                participant.name.toLowerCase().includes(query.toLowerCase())
+            )
+            .map((participant) => ({
+              id: participant.id,
+              kind: trigger.kind,
+              label: `@${participant.name}`,
+              icon: <PersonIcon name={participant.name} />,
+              href: trigger.toHref(participant.id),
+            }));
+          return [...participants, ...directory];
+        },
+      }
+);
+
+const playgroundPersonIcon = (reference: { kind: string; id: string }) => {
+  const participant = richConversation.participants.find(
+    (person) => person.id === reference.id
+  );
+  return reference.kind === 'person' && participant ? (
+    <PersonIcon name={participant.name} />
+  ) : (
+    personIcon(reference)
+  );
 };
 
 function mentionSummary({ mentions, mentionRecords }: SentMessageMeta) {
@@ -1157,17 +1203,116 @@ const mockTranscribe = (_audio: Blob, signal: AbortSignal) =>
     });
   });
 
+function RealDictationPanel(args: React.ComponentProps<typeof SuperChat>) {
+  const [modelStatus, setModelStatus] = React.useState('');
+  const [dictationError, setDictationError] = React.useState('');
+  React.useEffect(() => {
+    let disposed = false;
+    let unsubscribe: (() => void) | undefined;
+    void import('../AI/whisperTranscribe')
+      .then((model) => {
+        if (disposed) return;
+        const update = () => {
+          const load = model.getDictationLoad();
+          setModelStatus(
+            load.active
+              ? `Loading speech recognition model: ${Math.round(load.progress * 100)}%. First use can take several minutes.`
+              : load.done
+                ? 'Speech recognition model ready.'
+                : 'Speech recognition model has not loaded yet.'
+          );
+        };
+        unsubscribe = model.subscribeDictationLoad(update);
+        update();
+        model.warmWhisper();
+      })
+      .catch((error: unknown) => {
+        if (!disposed)
+          setDictationError(
+            error instanceof Error ? error.message : String(error)
+          );
+      });
+    return () => {
+      disposed = true;
+      unsubscribe?.();
+    };
+  }, []);
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <p role="status" className="text-muted-foreground mb-3 text-sm">
+        {modelStatus}
+      </p>
+      {dictationError && (
+        <p role="alert" className="text-destructive mb-3 text-sm">
+          Dictation error: {dictationError}
+        </p>
+      )}
+      <InteractivePanel
+        {...args}
+        className="min-h-0"
+        initial={conversation}
+        dictation={{
+          onRecordingStart: () => setDictationError(''),
+          onPartialText: () => setDictationError(''),
+          onError: (error) =>
+            setDictationError(`${error.name}: ${error.message}`),
+        }}
+      />
+    </div>
+  );
+}
+
 export const Dictation: Story = {
   args: {
     currentParticipantId: 'u1',
-    dictation: { transcribe: mockTranscribe },
+    dictation: true,
   },
-  render: (args) => <InteractivePanel {...args} initial={conversation} />,
+  render: (args) => <RealDictationPanel {...args} />,
   parameters: {
     docs: {
       description: {
         story:
-          'Voice typing in the composer. Click the mic, speak, then click again: the transcript is appended to the draft for review and is never sent automatically. Escape discards the take. This story uses a mock `transcribe`; in an app pass a server provider (e.g. an OpenAI-compatible `/v1/audio/transcriptions` call). `dictation={true}` instead uses on-device, English-only Whisper with a large first-use model download. The browser asks for microphone permission; inside an iframe the host must also grant `allow="microphone"`. Denied permission and failures show a status message and leave the draft intact. See [DictationButton](?path=/docs/media-dictationbutton--docs).',
+          'Real microphone dictation using on-device Whisper, not simulated text. This story starts loading the model when opened; wait for the ready status for the lowest startup latency. Click the mic and speak: provisional words appear while each audio window is decoded, rather than waiting for the entire decode. Whisper is window-based, not instantaneous speech recognition; loading and inference speed depend on your device. Click again to finalize the transcript for review; nothing is sent automatically. Escape discards the take. The first use downloads a large speech model and can take time; live previews require AudioContext. Speech audio stays in the browser. Recognition is English-only. Microphone permission is required, and embedded hosts must grant allow="microphone". Use a regular supported browser if the integrated preview cannot decode microphone audio. For a custom service pass both `transcribe` and `transcribePartial`; a final-only provider stays final-only. See [DictationButton](?path=/docs/media-dictationbutton--docs), [RecordButton: Recording Animations](?path=/story/media-recordbutton--recording-animations), and the separately labeled [Simulated Dictation](?path=/story/superchat-superchat-panel--simulated-dictation) for a deterministic animation demo.',
+      },
+    },
+  },
+};
+
+export const SimulatedDictation: Story = {
+  name: 'Simulated Dictation (fixed text)',
+  args: {
+    currentParticipantId: 'u1',
+    dictation: {
+      transcribe: mockTranscribe,
+      transcribePartial: async (samples, sampleRate, signal) => {
+        if (signal.aborted) return '';
+        const words = 'Please summarize my last visit.'.split(' ');
+        return words
+          .slice(
+            0,
+            Math.max(
+              1,
+              Math.min(words.length, Math.floor(samples.length / sampleRate))
+            )
+          )
+          .join(' ');
+      },
+    },
+  },
+  render: (args) => (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <p role="note" className="text-muted-foreground mb-3 text-sm">
+        Simulation only: this example displays fixed text, not what you say. Use
+        the Dictation story for real speech recognition.
+      </p>
+      <InteractivePanel {...args} className="min-h-0" initial={conversation} />
+    </div>
+  ),
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Voice typing with the standard pulse-and-waveform recording control. Click the mic: provisional words progressively appear in the composer, replacing the current take’s preview. Click again to reconcile the final transcript for review; nothing is sent automatically. Escape discards the take and restores the original draft. Typing or sending while a take is pending prevents late results from overwriting your edit. This story uses deterministic mock `transcribe` and `transcribePartial` providers, not actual speech recognition. In an app pass both providers for live server transcription; a final-only `transcribe` remains supported without loading Whisper for previews. `dictation={true}` uses on-device, English-only Whisper for live and final transcription, with a large first-use model download. Live previews require AudioContext and may lag on slower devices; final transcription still works when live capture is unavailable. The browser asks for microphone permission; inside an iframe the host must also grant `allow="microphone"`. See [DictationButton](?path=/docs/media-dictationbutton--docs) and [RecordButton: Recording Animations](?path=/story/media-recordbutton--recording-animations).',
       },
     },
   },

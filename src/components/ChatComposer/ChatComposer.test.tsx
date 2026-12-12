@@ -22,6 +22,25 @@ function getInput() {
 }
 
 describe('ChatComposer', () => {
+  it.each(['', 'too long'])(
+    'does not notify a send request for rejected plain draft %j',
+    (value) => {
+      const onSendRequested = vi.fn();
+      const onSend = vi.fn();
+      renderWithTheme(
+        <ChatComposer
+          editor="plain"
+          value={value}
+          maxLength={3}
+          onSend={onSend}
+          onSendRequested={onSendRequested}
+        />
+      );
+      fireEvent.keyDown(getInput(), { key: 'Enter' });
+      expect(onSendRequested).not.toHaveBeenCalled();
+      expect(onSend).not.toHaveBeenCalled();
+    }
+  );
   it('sends the references its triggers claim with the message', () => {
     const onSend = vi.fn();
     const person = {

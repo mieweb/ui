@@ -57,13 +57,22 @@ test('Shift+Enter preserves text on both sides of the caret and supports undo', 
 }) => {
   const input = page.getByRole('textbox', { name: 'Message input' });
   await page.keyboard.type('## leftright');
-  await input.evaluate((el) => {
-    const selection = el.ownerDocument.getSelection()!;
-    selection.collapse(el.querySelector('h2')!.firstChild!, 4);
-  });
+  await expect(input.locator('h2')).toHaveText('leftright');
   // Separate the initial typing from the keyboard command's undo group.
   await page.waitForTimeout(600);
-  await input.press('Shift+Enter');
+  // Publish selection after pending serialization settles, then avoid refocusing it.
+  await input.evaluate((el) => {
+    el.ownerDocument
+      .getSelection()!
+      .collapse(el.querySelector('h2')!.firstChild!, 4);
+    el.ownerDocument.dispatchEvent(new Event('selectionchange'));
+  });
+  await expect
+    .poll(() =>
+      input.evaluate((el) => el.ownerDocument.getSelection()?.anchorOffset)
+    )
+    .toBe(4);
+  await page.keyboard.press('Shift+Enter');
   await expect(input.locator('h2')).toHaveText('left');
   await expect(input.locator(':scope > p')).toHaveText('right');
   await input.press('ControlOrMeta+z');

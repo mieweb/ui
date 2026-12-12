@@ -63,6 +63,8 @@ export interface RichEditorProps {
   value?: string;
   /** Called with the editor's markdown content whenever it changes. */
   onChange?: (value: string) => void;
+  /** Called synchronously for document edits, before content serialization. */
+  onEdit?: () => void;
   /** Called when editor setup or a Markdown load fails. getContent also rejects. */
   onError?: (error: unknown) => void;
   /** Called after the initial Markdown load completes. */
@@ -220,6 +222,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(
     {
       value = '',
       onChange,
+      onEdit,
       onError,
       onReady,
       showPreview = false,
@@ -253,6 +256,8 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(
     const editorInstance = useRef<CoreEditor | null>(null);
     const onChangeRef = useRef(onChange);
     onChangeRef.current = onChange;
+    const onEditRef = useRef(onEdit);
+    onEditRef.current = onEdit;
     const onErrorRef = useRef(onError);
     onErrorRef.current = onError;
     const onReadyRef = useRef(onReady);
@@ -484,6 +489,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(
         if (doc === lastSerializedDoc.current) return;
         lastSerializedDoc.current = doc;
         const loadVersion = loadVersionRef.current;
+        onEditRef.current?.();
 
         try {
           const buffer = await editorInstance.current.saveDocument(

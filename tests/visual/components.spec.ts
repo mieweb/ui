@@ -123,9 +123,25 @@ test.describe('Visual Regression Tests - Core Components', () => {
     );
     // Capture the editor itself: the thread scrolls, so a page shot would
     // show unrelated messages instead of the edit state.
-    await expect(
-      page.locator('[data-slot="superchat-message-editor"]')
-    ).toHaveScreenshot('superchat-inbox-edit-multiline.png');
+    const messageEditor = page.locator(
+      '[data-slot="superchat-message-editor"]'
+    );
+    // Pin the isolated editor's width and crop on whole pixels: fractional bubble
+    // positions otherwise add a pixel to the element screenshot on some runners.
+    await messageEditor.evaluate((element) => {
+      element.style.width = '464px';
+      element.style.maxWidth = 'none';
+    });
+    await messageEditor.scrollIntoViewIfNeeded();
+    const box = (await messageEditor.boundingBox())!;
+    await expect(page).toHaveScreenshot('superchat-inbox-edit-multiline.png', {
+      clip: {
+        x: Math.round(box.x),
+        y: Math.round(box.y),
+        width: 464,
+        height: Math.round(box.height),
+      },
+    });
   });
 
   test('Input - Default', async ({ page }) => {
@@ -1404,7 +1420,7 @@ test.describe('Visual Regression Tests - Core Components', () => {
     // SuperChat panel with the embedded ChatComposer.
     await gotoStory(page, 'superchat-superchat-panel--playground');
     await page
-      .locator("[data-slot='chat-composer-input']")
+      .getByRole('textbox', { name: 'Message', exact: true })
       .waitFor({ state: 'visible' });
     await expect(page).toHaveScreenshot('superchat-playground.png');
   });
@@ -1474,9 +1490,9 @@ test.describe('Visual Regression Tests - Core Components', () => {
     await gotoStory(page, 'superchat-superchat-panel--playground', {
       args: 'readOnly:!true',
     });
-    await page
-      .locator("[data-slot='chat-composer-input']")
-      .waitFor({ state: 'visible' });
+    await expect(
+      page.getByRole('textbox', { name: 'Message', exact: true })
+    ).toHaveAttribute('contenteditable', 'false');
     await expect(page).toHaveScreenshot('superchat-read-only.png');
   });
 
