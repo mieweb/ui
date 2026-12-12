@@ -1,6 +1,7 @@
 import { Blob as NodeBlob } from 'node:buffer';
 import { runInNewContext } from 'node:vm';
 import { afterEach, expect, it, vi } from 'vitest';
+import { installWhisperWorkerHarness } from '../../test/whisperWorkerHarness';
 import { resetWhisperWorker, transcribeSamples } from './whisperTranscribe';
 
 afterEach(() => {
@@ -8,6 +9,62 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
+
+it.each([false, true])(
+  'queues final inference behind a delayed preview and recovers from errors (preview rejects: %s)',
+  async (rejectPreview) => {
+    let finishPreview!: () => void;
+    let active = 0;
+    let maxActive = 0;
+    const harness = installWhisperWorkerHarness(async (_samples, opts) => {
+      active += 1;
+      maxActive = Math.max(maxActive, active);
+      try {
+        if (opts.streamer) {
+          await new Promise<void>((resolve) => {
+            finishPreview = resolve;
+          });
+          opts.streamer.callback_function('late preview');
+          if (rejectPreview) throw new Error('preview failed');
+          return { text: 'preview' };
+        }
+        return { text: 'final text' };
+      } finally {
+        active -= 1;
+      }
+    });
+    const partial = vi.fn();
+    const preview = transcribeSamples(new Float32Array(16000), 16000, partial);
+    // Attach the rejection assertion before allowing the delayed inference to fail.
+    const previewDone = rejectPreview
+      ? expect(preview).rejects.toThrow('preview failed')
+      : expect(preview).resolves.toBe('preview');
+    await vi.waitFor(() => expect(harness.pipe).toHaveBeenCalledTimes(1));
+    const final = transcribeSamples(new Float32Array(32000), 16000);
+    await vi.waitFor(() =>
+      expect(
+        harness.requests.filter((m) => m.type === 'transcribe')
+      ).toHaveLength(2)
+    );
+    // Drain queued microtasks while the preview remains blocked.
+    await new Promise<void>((resolve) => queueMicrotask(resolve));
+    expect(harness.pipe).toHaveBeenCalledTimes(1);
+    expect(active).toBe(1);
+    finishPreview();
+    await previewDone;
+    await expect(final).resolves.toBe('final text');
+    expect(partial).toHaveBeenCalledExactlyOnceWith('late preview');
+    expect(harness.pipe).toHaveBeenCalledTimes(2);
+    expect(maxActive).toBe(1);
+    expect(active).toBe(0);
+    expect(harness.pipeline).toHaveBeenCalledTimes(1);
+    // The same worker and cached pipeline remain usable after either outcome.
+    await expect(
+      transcribeSamples(new Float32Array(16000), 16000)
+    ).resolves.toBe('final text');
+    expect(harness.pipe).toHaveBeenCalledTimes(3);
+  }
+);
 
 it.each([1, 31])(
   'streams single-window previews but not overlapping chunks (%s seconds)',

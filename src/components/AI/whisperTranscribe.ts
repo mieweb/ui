@@ -197,6 +197,8 @@ export function subscribeDictationLoad(cb: () => void): () => void {
 //   worker→main: {type:'loadState', patch} · {type:'progress', frac} · {type:'result', id, text, chunks} · {type:'error', id, message}
 // A model load mutates the SHARED env.remoteHost (turbo→whisperHost, english→HF), read per-file as
 // transformers.js fetches — so every load is serialized through one chain to avoid mid-download clobber.
+// Inference shares that chain because overlapping runs can fail on the WASM backend. Await model
+// loading before enqueueing inference: loaders use the same queue and must not be awaited inside it.
 const WORKER_SRC = `
 let cfg = null, modP = null, pipeP = null, gateP = null, isMulti = false;
 let chain = Promise.resolve();
@@ -320,7 +322,7 @@ self.onmessage = async (e) => {
           },
         });
       }
-      const out = await pipe(m.samples, opts);
+      const out = await serialize(() => pipe(m.samples, opts));
       self.postMessage({ type: 'result', id: m.id, text: (out && out.text ? out.text : '').trim(), chunks: (out && out.chunks) || null });
     } catch (err) {
       self.postMessage({ type: 'error', id: m.id, message: err && err.message ? err.message : String(err) });
