@@ -18,6 +18,10 @@ import type {
 const rich = vi.hoisted(() => ({
   props: null as RichEditorProps | null,
   reading: null as Promise<void> | null,
+  strict: false,
+  document: '',
+  serialized: '',
+  read: vi.fn(),
 }));
 vi.mock('../RichEditor/RichEditor', async () => {
   const React = await import('react');
@@ -25,9 +29,24 @@ vi.mock('../RichEditor/RichEditor', async () => {
     RichEditor: React.forwardRef<RichEditorHandle, RichEditorProps>(
       function Editor(props, ref) {
         rich.props = props;
+        React.useEffect(() => {
+          if (
+            rich.strict &&
+            props.strictValue &&
+            props.value !== rich.serialized
+          ) {
+            rich.document = props.value ?? '';
+            rich.serialized = rich.document;
+          }
+        });
         React.useImperativeHandle(ref, () => ({
           getContent: async () => {
+            rich.read();
             if (rich.reading) await rich.reading;
+            if (rich.strict) {
+              rich.serialized = rich.document;
+              return rich.document;
+            }
             return props.value ?? '';
           },
           focus: vi.fn(),
@@ -56,6 +75,9 @@ const conversation: SuperChatConversation = {
 beforeEach(() => {
   vi.clearAllMocks();
   rich.reading = null;
+  rich.strict = false;
+  rich.document = '';
+  rich.serialized = '';
 });
 const start = () => act(() => mic.onRecordingStart?.());
 const partial = (text: string) => act(() => mic.onPartialText?.(text));
@@ -66,6 +88,86 @@ const final = (text: string) =>
   });
 
 describe('SuperChat dictation draft', () => {
+  it('appends final recognition to a base serialized in the same batch', async () => {
+    render(
+      <SuperChat
+        conversation={conversation}
+        dictation
+        composerProps={{ editor: 'rich' }}
+      />
+    );
+    await screen.findByRole('textbox');
+    act(() => rich.props?.onEdit?.());
+    start();
+    act(() => {
+      rich.props?.onChange?.('Earlier edit');
+      mic.onText('Final words');
+      mic.onRecordingEnd?.();
+    });
+    expect(rich.props?.value).toBe('Earlier edit Final words');
+  });
+
+  it.each([false, true])(
+    'preserves pending rich text during upload (publishes before preflight resolves: %s)',
+    async (publish) => {
+      rich.strict = true;
+      let finishUpload!: (value: unknown) => void;
+      let release!: () => void;
+      const uploadAttachment = vi.fn(
+        () =>
+          new Promise<unknown>((resolve) => {
+            finishUpload = resolve;
+          })
+      );
+      const composerRef = React.createRef<SuperChatComposerHandle>();
+      const onMessageSent = vi.fn();
+      const onSendRequested = vi.fn();
+      render(
+        <SuperChat
+          conversation={conversation}
+          dictation
+          composerRef={composerRef}
+          onMessageSent={onMessageSent}
+          composerProps={{ editor: 'rich', uploadAttachment, onSendRequested }}
+        />
+      );
+      await screen.findByRole('textbox');
+      const file = new File(['pdf'], 'report.pdf', { type: 'application/pdf' });
+      act(() => composerRef.current?.addFiles([file]));
+      expect(uploadAttachment).toHaveBeenCalledTimes(1);
+      expect(rich.props?.strictValue).toBe(true);
+      act(() => rich.props?.onEdit?.());
+      rich.document = 'My pending edit';
+      rich.reading = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      // This mock omits onReady, which rich Enter needs to inspect selection.
+      fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+      expect(rich.read).toHaveBeenCalledTimes(1);
+      expect(onSendRequested).not.toHaveBeenCalled();
+      if (publish)
+        act(() => {
+          rich.serialized = rich.document;
+          rich.props?.onChange?.(rich.document);
+        });
+      await act(async () => release());
+      expect(onSendRequested).toHaveBeenCalledTimes(1);
+      expect(rich.props?.value).toBe('My pending edit');
+      expect(rich.document).toBe('My pending edit');
+      expect(rich.read).toHaveBeenCalledTimes(1);
+      expect(onMessageSent).not.toHaveBeenCalled();
+      await act(async () => finishUpload({ id: 'uploaded' }));
+      await waitFor(() => expect(onMessageSent).toHaveBeenCalledTimes(1));
+      expect(rich.read).toHaveBeenCalledTimes(2);
+      expect(onMessageSent.mock.calls[0][0]).toBe('My pending edit');
+      expect(onMessageSent.mock.calls[0][1].attachments).toEqual([
+        expect.objectContaining({ file, result: { id: 'uploaded' } }),
+      ]);
+      expect(rich.props?.value).toBe('');
+      expect(rich.document).toBe('');
+    }
+  );
+
   it('retains the take when a preview replaces the draft during rich send preflight', async () => {
     const onMessageSent = vi.fn();
     render(

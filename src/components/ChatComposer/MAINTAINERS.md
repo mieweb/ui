@@ -12,12 +12,17 @@ this composer — run their suites too when changing send/attachment behavior.
 final rich content read. Rich input has a guarded preflight `getContent()` read:
 an empty or over-limit result does not notify the host, and a draft replacement
 during preflight abandons the request without sending or clearing either draft.
+Publish an accepted rich snapshot before notifying the host or rendering an upload
+wait: `getContent()` updates the editor's snapshot without emitting `onChange`.
+Host freeze callbacks must read current state, not a preflight-era draft closure.
 Hosts feeding provisional content should freeze it there so external value changes
 do not invalidate the pending send. `onEdit` runs before rich serialization, allowing
 hosts to suspend provisional updates without reloading an unserialized document.
 SuperChat retains an edit already pending when recording starts as the take's
 base, buffering recognition until serialization arrives. An edit begun during
 recording still invalidates that take.
+Final recognition appends with a functional state update so a base serialized in
+the same React batch is retained.
 
 The composer's staged files are the `useAttachmentUploads` hook's list
 (exported for hosts' own composers). `addFiles` only validates (type, size,

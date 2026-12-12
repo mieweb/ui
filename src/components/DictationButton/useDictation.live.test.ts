@@ -19,10 +19,15 @@ vi.mock('../AI/whisperTranscribe', () => ({
 }));
 
 class Recorder {
+  static instances: Recorder[] = [];
   state = 'inactive';
   mimeType = 'audio/webm';
   ondataavailable?: (e: { data: Blob }) => void;
   onstop?: () => void;
+  onerror?: (e: { error: Error }) => void;
+  constructor() {
+    Recorder.instances.push(this);
+  }
   start() {
     this.state = 'recording';
   }
@@ -42,6 +47,7 @@ const stream = {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.clearAllMocks();
+  Recorder.instances = [];
   audio.count = 16000;
   audio.open.mockImplementation(() => ({
     sampleRate: 16000,
@@ -62,6 +68,142 @@ afterEach(() => {
 });
 
 describe('live dictation', () => {
+  it.each([false, true])(
+    'ends each take once when onText synchronously restarts (cancel first: %s)',
+    async (cancelFirst) => {
+      let restart!: () => void;
+      const order: string[] = [];
+      const onText = vi.fn((text: string) => {
+        order.push(text);
+        if (text === 'first') restart();
+      });
+      const onRecordingEnd = vi.fn(() => order.push('end'));
+      const transcribe = vi
+        .fn()
+        .mockResolvedValueOnce('first')
+        .mockResolvedValueOnce('second');
+      const { result, unmount } = renderHook(() =>
+        useDictation({
+          onText,
+          transcribe,
+          getStream: () => stream,
+          onPartialText: vi.fn(),
+          transcribePartial: async () => 'preview',
+          onRecordingStart: () => order.push('start'),
+          onRecordingEnd,
+        })
+      );
+      restart = () => {
+        expect(onRecordingEnd).not.toHaveBeenCalled();
+        if (cancelFirst) result.current.cancel();
+        void result.current.start();
+      };
+
+      await act(() => result.current.start());
+      await act(async () => result.current.stop());
+      expect(result.current.status).toBe('recording');
+      expect(onRecordingEnd).toHaveBeenCalledTimes(1);
+      expect(order).toEqual(
+        cancelFirst
+          ? ['start', 'first', 'end', 'start']
+          : ['start', 'first', 'start', 'end']
+      );
+      expect(Recorder.instances[1].state).toBe('recording');
+      expect(vi.getTimerCount()).toBe(2);
+      expect(audio.close).toHaveBeenCalledTimes(1);
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      expect(result.current.elapsedMs).toBe(1000);
+      expect(onRecordingEnd).toHaveBeenCalledTimes(1);
+
+      await act(async () => result.current.stop());
+      expect(onText.mock.calls).toEqual([['first'], ['second']]);
+      expect(order.slice(-2)).toEqual(['second', 'end']);
+      expect(onRecordingEnd).toHaveBeenCalledTimes(2);
+      expect(result.current.status).toBe('idle');
+      expect(audio.close).toHaveBeenCalledTimes(2);
+      expect(vi.getTimerCount()).toBe(0);
+      unmount();
+      expect(onRecordingEnd).toHaveBeenCalledTimes(2);
+      expect(trackStop).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+    }
+  );
+
+  it.each([
+    ['transcribe', false],
+    ['transcribe', true],
+    ['recorder', false],
+    ['recorder', true],
+  ] as const)(
+    'ends each take once when onError synchronously restarts after %s failure (cancel first: %s)',
+    async (source, cancelFirst) => {
+      let restart!: () => void;
+      const failure = new Error('take failed');
+      const order: string[] = [];
+      const onText = vi.fn((text: string) => order.push(text));
+      const onRecordingEnd = vi.fn(() => order.push('end'));
+      const onError = vi.fn(() => {
+        order.push('error');
+        restart();
+      });
+      const transcribe = vi.fn().mockResolvedValue('second');
+      if (source === 'transcribe') transcribe.mockRejectedValueOnce(failure);
+      const { result, unmount } = renderHook(() =>
+        useDictation({
+          onText,
+          onError,
+          transcribe,
+          getStream: () => stream,
+          onPartialText: vi.fn(),
+          transcribePartial: async () => 'preview',
+          onRecordingStart: () => order.push('start'),
+          onRecordingEnd,
+        })
+      );
+      restart = () => {
+        if (cancelFirst) result.current.cancel();
+        void result.current.start();
+      };
+
+      await act(() => result.current.start());
+      await act(async () => {
+        if (source === 'recorder')
+          Recorder.instances[0].onerror?.({ error: failure });
+        else result.current.stop();
+      });
+      expect(onError).toHaveBeenCalledExactlyOnceWith(failure);
+      expect(result.current.status).toBe('recording');
+      expect(result.current.error).toBeNull();
+      expect(onRecordingEnd).toHaveBeenCalledTimes(1);
+      expect(Recorder.instances[1].state).toBe('recording');
+      expect(vi.getTimerCount()).toBe(2);
+      expect(audio.close).toHaveBeenCalledTimes(1);
+      // The failed recorder may still deliver its queued data/stop events.
+      if (source === 'recorder') act(() => Recorder.instances[0].stop());
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      expect(result.current.elapsedMs).toBe(1000);
+      expect(onRecordingEnd).toHaveBeenCalledTimes(1);
+      expect(onText).not.toHaveBeenCalled();
+
+      await act(async () => result.current.stop());
+      expect(order).toEqual(
+        cancelFirst && source === 'transcribe'
+          ? ['start', 'error', 'end', 'start', 'second', 'end']
+          : ['start', 'error', 'start', 'end', 'second', 'end']
+      );
+      expect(onText).toHaveBeenCalledExactlyOnceWith('second');
+      expect(onRecordingEnd).toHaveBeenCalledTimes(2);
+      expect(onError).toHaveBeenCalledTimes(1);
+      expect(result.current.status).toBe('idle');
+      expect(audio.close).toHaveBeenCalledTimes(2);
+      expect(vi.getTimerCount()).toBe(0);
+      unmount();
+      expect(onRecordingEnd).toHaveBeenCalledTimes(2);
+      expect(trackStop).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+    }
+  );
+
   it('keeps a callback-started shared-stream recording active after cancellation', async () => {
     let restart!: () => void;
     const onRecordingEnd = vi.fn(() => restart());

@@ -9,6 +9,9 @@ state before opening rolling capture or installing timers. A host may cancel or 
 the take synchronously, including when using a shared stream that must remain live.
 Cancellation publishes its idle state before `onRecordingEnd`. That callback may
 synchronously start another shared-stream take; no old state resets may follow it.
+Completion is owned by the originating session, including after `onText` or
+`onError` synchronously starts a new take. Each started take ends at most once;
+an old completion must never consume the newer take's lifecycle notification.
 
 ## Invariants
 

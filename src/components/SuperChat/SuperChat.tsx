@@ -1238,6 +1238,8 @@ export function SuperChat({
   // (ChatComposer clears optimistically and delegates restore to the host).
   const [draft, setDraft] = React.useState('');
   const [dictationPreview, setDictationPreview] = React.useState('');
+  const dictationPreviewRef = React.useRef(dictationPreview);
+  dictationPreviewRef.current = dictationPreview;
   const [dictationActive, setDictationActive] = React.useState(false);
   const dictationTakeRef = React.useRef<{
     conversationId: string;
@@ -1822,7 +1824,7 @@ export function SuperChat({
                   return;
                 }
                 draftEpochRef.current += 1;
-                setDraft(joinDictation(draftRef.current, text));
+                setDraft((current) => joinDictation(current, text));
                 setDictationPreview('');
               }}
               onRecordingEnd={() => {
@@ -1868,8 +1870,17 @@ export function SuperChat({
           // Keep the visible draft stable throughout attachment waits and rich reads.
           draftEpochRef.current += 1;
           if (!pendingComposerEditRef.current) {
+            const preview =
+              dictationAvailable &&
+              !dictationTakeRef.current?.waitingForBase &&
+              dictationTakeRef.current?.conversationId ===
+                dictationConversationRef.current
+                ? dictationPreviewRef.current
+                : '';
             dictationTakeRef.current = null;
-            setDraft(visibleDraft);
+            // Preflight may retain this callback across a serialization render.
+            // Freeze the current base, never the draft captured before the read.
+            setDraft((current) => joinDictation(current, preview));
             setDictationPreview('');
           }
           composerProps?.onSendRequested?.();

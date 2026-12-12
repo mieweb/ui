@@ -1326,6 +1326,10 @@ export const ChatComposer = React.forwardRef<
           !isSendable(text, uploads.current())
         )
           return;
+        // getContent updates the editor's internal snapshot without publishing
+        // onChange. Reconcile before an upload-wait render can reload old prose,
+        // and before the host freezes its controlled draft for this send.
+        if (text !== valueRef.current) flushSync(() => setValue(text));
         begin();
       },
       () => {

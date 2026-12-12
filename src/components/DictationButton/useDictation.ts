@@ -139,11 +139,11 @@ export function useDictation({
     null
   );
   const liveAbortRef = React.useRef<AbortController | null>(null);
-  const takeStartedRef = React.useRef(false);
+  const startedTakesRef = React.useRef(new Set<number>());
 
-  const endTake = React.useCallback(() => {
-    if (!takeStartedRef.current) return;
-    takeStartedRef.current = false;
+  const endTake = React.useCallback((session: number) => {
+    // Callbacks can start another take before this one's completion resumes.
+    if (!startedTakesRef.current.delete(session)) return;
     if (mountedRef.current) callbacksRef.current.onRecordingEnd?.();
   }, []);
 
@@ -165,7 +165,7 @@ export function useDictation({
   }, [releaseLive]);
 
   const fail = React.useCallback(
-    (err: unknown) => {
+    (session: number, err: unknown) => {
       releaseMic();
       recorderRef.current = null;
       busyRef.current = false;
@@ -175,7 +175,7 @@ export function useDictation({
         setStatus('error');
       }
       callbacksRef.current.onError?.(e);
-      endTake();
+      endTake(session);
     },
     [releaseMic, endTake]
   );
@@ -191,7 +191,7 @@ export function useDictation({
       if (audio.size === 0) {
         busyRef.current = false;
         if (mountedRef.current) setStatus('idle');
-        endTake();
+        endTake(session);
         return;
       }
 
@@ -206,17 +206,18 @@ export function useDictation({
         abortRef.current = null;
         if (mountedRef.current) setStatus('idle');
         if (text) callbacksRef.current.onText(text);
-        endTake();
+        endTake(session);
       } catch (err) {
         if (session !== sessionRef.current || controller.signal.aborted) return;
         abortRef.current = null;
-        fail(err);
+        fail(session, err);
       }
     },
     [releaseMic, fail, endTake]
   );
 
   const cancel = React.useCallback(() => {
+    const session = sessionRef.current;
     sessionRef.current += 1;
     abortRef.current?.abort();
     abortRef.current = null;
@@ -230,7 +231,7 @@ export function useDictation({
       setError(null);
       setElapsedMs(0);
     }
-    endTake();
+    endTake(session);
   }, [releaseMic, endTake]);
 
   const stop = React.useCallback(() => {
@@ -257,7 +258,7 @@ export function useDictation({
     try {
       shared = liveAudio(callbacksRef.current.getStream?.());
     } catch (err) {
-      fail(err);
+      fail(session, err);
       return;
     }
     if (
@@ -266,7 +267,7 @@ export function useDictation({
         (typeof navigator === 'undefined' ||
           !navigator.mediaDevices?.getUserMedia))
     ) {
-      fail(new Error('Microphone is not available in this context'));
+      fail(session, new Error('Microphone is not available in this context'));
       return;
     }
 
@@ -289,7 +290,7 @@ export function useDictation({
       try {
         stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       } catch (err) {
-        if (session === sessionRef.current) fail(err);
+        if (session === sessionRef.current) fail(session, err);
         return;
       }
       if (session !== sessionRef.current) {
@@ -304,7 +305,7 @@ export function useDictation({
     try {
       recorder = new MediaRecorder(stream);
     } catch (err) {
-      fail(err);
+      fail(session, err);
       return;
     }
 
@@ -319,7 +320,7 @@ export function useDictation({
       if (session !== sessionRef.current) return;
       sessionRef.current += 1;
       recorderRef.current = null;
-      fail((e as Event & { error?: unknown }).error ?? e);
+      fail(session, (e as Event & { error?: unknown }).error ?? e);
     };
     // Shared tracks live longer than one take; MediaRecorder stops by itself if they end.
     if (!shared) {
@@ -336,11 +337,11 @@ export function useDictation({
       recorder.start();
     } catch (err) {
       recorderRef.current = null;
-      fail(err);
+      fail(session, err);
       return;
     }
     setStatus('recording');
-    takeStartedRef.current = true;
+    startedTakesRef.current.add(session);
     callbacksRef.current.onRecordingStart?.();
     if (
       session !== sessionRef.current ||
