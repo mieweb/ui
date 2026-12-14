@@ -21,3 +21,21 @@ it('collects an invitation note as plain text and submits only its trimmed value
   fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
   expect(onConfirm).toHaveBeenCalledExactlyOnceWith('Welcome!\nPlease review.');
 });
+
+it('announces the current action while preventing duplicate confirmation', () => {
+  const onConfirm = vi.fn();
+  renderWithTheme(
+    <ConfirmDialog
+      open
+      isSubmitting
+      title="Desconectar"
+      submittingLabel="Desconectando…"
+      onOpenChange={vi.fn()}
+      onConfirm={onConfirm}
+    />
+  );
+  const pending = screen.getByRole('button', { name: 'Desconectando…' });
+  expect(pending).toBeDisabled();
+  fireEvent.click(pending);
+  expect(onConfirm).not.toHaveBeenCalled();
+});

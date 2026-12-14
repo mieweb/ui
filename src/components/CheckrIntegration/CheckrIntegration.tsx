@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { cn } from '../../utils';
-import { Button } from '../Button';
+import { Button, buttonVariants } from '../Button';
 import { Input } from '../Input';
 import { Select, type SelectOption } from '../Select';
 import {
@@ -54,17 +54,23 @@ export interface CheckrIntegrationProps {
   };
   /** Pending/completed reports */
   reports?: BackgroundCheckReport[];
+  /** Hide the report area when the application only offers invitations. */
+  showReports?: boolean;
   /** Available packages */
   packages?: Array<{ id: string; name: string; description?: string }>;
   /** Callback to connect Checkr */
   onConnect?: () => void;
   /** Callback to disconnect Checkr */
   onDisconnect?: () => void;
-  /** Callback to invite a candidate */
+  /** Resolve after acceptance. Reject to keep the form open for correction. */
   onInviteCandidate?: (
     candidate: Omit<BackgroundCheckCandidate, 'id'>,
     packageId: string
-  ) => void;
+  ) => void | Promise<void>;
+  /** Uses the hosted invitation form. Takes precedence and collects only an email address. */
+  onInviteByEmail?: (email: string, packageId: string) => void | Promise<void>;
+  /** Offer the partner dashboard without embedding credentials or report identifiers. */
+  dashboard?: 'production' | 'staging';
   /** Callback to view a report */
   onViewReport?: (report: BackgroundCheckReport) => void;
   /** Callback to view selected reports */
@@ -81,6 +87,7 @@ export interface CheckrIntegrationProps {
   className?: string;
   /** Labels */
   labels?: {
+    dashboard?: string;
     connect?: string;
     disconnect?: string;
     inviteCandidate?: string;
@@ -104,6 +111,12 @@ export interface CheckrIntegrationProps {
     exportSelected?: string;
     viewDetails?: string;
     noReportsSelected?: string;
+    connectionHint?: string;
+    noPackages?: string;
+    sending?: string;
+    inviteFailed?: string;
+    selectReport?: (name: string) => string;
+    selectionCount?: (count: number) => string;
   };
 }
 
@@ -112,9 +125,12 @@ export function CheckrIntegration({
   account,
   reports = [],
   packages = [],
+  showReports = true,
   onConnect,
   onDisconnect,
   onInviteCandidate,
+  onInviteByEmail,
+  dashboard,
   onViewReport,
   onViewSelected,
   onExportSelected,
@@ -139,6 +155,7 @@ export function CheckrIntegration({
     clear = 'Clear',
     consider = 'Consider',
     adverseAction = 'Adverse Action',
+    dashboard: dashboardLabel = 'Open Checkr dashboard',
     name = 'Full Name',
     email = 'Email',
     phone = 'Phone',
@@ -148,15 +165,23 @@ export function CheckrIntegration({
     exportSelected = 'Export Selected',
     viewDetails = 'View Details',
     noReportsSelected = 'No reports selected',
+    connectionHint = 'Connect your Checkr account to run background checks on candidates.',
+    noPackages = 'No screening packages are available. Refresh to check again.',
+    sending = 'Sending invitation…',
+    inviteFailed = 'The invitation could not be sent. Check the details and try again.',
+    selectReport = (candidate: string) => `Select ${candidate}`,
+    selectionCount = (count: number) =>
+      `${count} report${count === 1 ? '' : 's'} selected`,
   } = labels;
 
   const [showInviteModal, setShowInviteModal] = React.useState(false);
   const [candidateName, setCandidateName] = React.useState('');
   const [candidateEmail, setCandidateEmail] = React.useState('');
   const [candidatePhone, setCandidatePhone] = React.useState('');
-  const [selectedPackage, setSelectedPackage] = React.useState(
-    packages[0]?.id || ''
-  );
+  const [selectedPackage, setSelectedPackage] = React.useState('');
+  const [submitting, setSubmitting] = React.useState(false);
+  const [failedInvite, setFailedInvite] = React.useState(false);
+  const inFlight = React.useRef(false);
   const [selectedReports, setSelectedReports] = React.useState<Set<string>>(
     new Set()
   );
@@ -233,23 +258,64 @@ export function CheckrIntegration({
     label: pkg.name,
   }));
 
-  const handleInviteSubmit = (e: React.FormEvent) => {
+  const clearInvite = React.useCallback(() => {
+    setShowInviteModal(false);
+    setCandidateName('');
+    setCandidateEmail('');
+    setCandidatePhone('');
+    setSelectedPackage('');
+    setFailedInvite(false);
+  }, []);
+
+  React.useEffect(() => {
+    if (!connected) clearInvite();
+  }, [connected, clearInvite]);
+
+  function openInvitation() {
+    setSelectedPackage(packages[0]?.id ?? '');
+    setShowInviteModal(true);
+  }
+
+  const validPackage = packages.some(
+    (pkg) => pkg.id && pkg.id === selectedPackage
+  );
+  const canInvite = Boolean(onInviteByEmail || onInviteCandidate);
+  const canSubmit = Boolean(
+    canInvite &&
+    (onInviteByEmail || candidateName.trim()) &&
+    candidateEmail.trim() &&
+    validPackage &&
+    !loading &&
+    !submitting
+  );
+  async function handleInviteSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (candidateName && candidateEmail && selectedPackage) {
-      onInviteCandidate?.(
-        {
-          name: candidateName,
-          email: candidateEmail,
-          phone: candidatePhone || undefined,
-        },
-        selectedPackage
-      );
-      setShowInviteModal(false);
-      setCandidateName('');
-      setCandidateEmail('');
-      setCandidatePhone('');
+    if (!canSubmit || inFlight.current) return;
+    inFlight.current = true;
+    setSubmitting(true);
+    setFailedInvite(false);
+    try {
+      if (onInviteByEmail) {
+        await onInviteByEmail(candidateEmail.trim(), selectedPackage);
+      } else if (onInviteCandidate) {
+        await onInviteCandidate(
+          {
+            name: candidateName.trim(),
+            email: candidateEmail.trim(),
+            phone: candidatePhone.trim() || undefined,
+          },
+          selectedPackage
+        );
+      }
+      clearInvite();
+    } catch {
+      // Partner responses can contain private candidate details.
+      setFailedInvite(true);
+    } finally {
+      inFlight.current = false;
+      setSubmitting(false);
     }
-  };
+  }
 
   const handleToggleReport = (reportId: string) => {
     setSelectedReports((prev) => {
@@ -291,7 +357,7 @@ export function CheckrIntegration({
       {/* Header */}
       <div
         data-slot="checkr-header"
-        className="mb-6 flex items-center justify-between"
+        className="mb-6 flex flex-wrap items-center justify-between gap-3"
       >
         <div className="flex items-center gap-3">
           <div
@@ -327,11 +393,19 @@ export function CheckrIntegration({
         </div>
 
         {connected ? (
-          <Button variant="outline" onClick={onDisconnect}>
+          <Button
+            variant="outline"
+            disabled={!onDisconnect || loading || submitting}
+            onClick={onDisconnect}
+          >
             {disconnect}
           </Button>
-        ) : (
-          <Button variant="primary" onClick={onConnect}>
+        ) : error ? (
+          <Button
+            variant="primary"
+            disabled={!onConnect || loading}
+            onClick={onConnect}
+          >
             <svg
               aria-hidden="true"
               className="me-2 h-4 w-4"
@@ -348,13 +422,14 @@ export function CheckrIntegration({
             </svg>
             {connect}
           </Button>
-        )}
+        ) : null}
       </div>
 
       {/* Error State */}
       {error && (
         <div
           data-slot="checkr-error"
+          role="alert"
           className="bg-destructive/10 border-destructive/20 text-destructive-700 dark:text-destructive-300 mb-4 rounded-lg border p-4"
         >
           <svg
@@ -379,7 +454,7 @@ export function CheckrIntegration({
       {connected && (
         <>
           {/* Status Summary */}
-          {reports.length > 0 && (
+          {showReports && reports.length > 0 && (
             <div
               data-slot="checkr-status-summary"
               className="text-muted-foreground mb-4 flex flex-wrap items-center gap-4 text-sm"
@@ -404,7 +479,13 @@ export function CheckrIntegration({
 
           {/* Actions */}
           <div data-slot="checkr-actions" className="mb-6 flex flex-wrap gap-3">
-            <Button variant="primary" onClick={() => setShowInviteModal(true)}>
+            <Button
+              variant="primary"
+              disabled={
+                !canInvite || loading || !packages.some((pkg) => pkg.id)
+              }
+              onClick={openInvitation}
+            >
               <svg
                 aria-hidden="true"
                 className="me-2 h-4 w-4"
@@ -421,7 +502,11 @@ export function CheckrIntegration({
               </svg>
               {inviteCandidate}
             </Button>
-            <Button variant="outline" onClick={onRefresh}>
+            <Button
+              variant="outline"
+              disabled={!onRefresh || loading}
+              onClick={onRefresh}
+            >
               <svg
                 aria-hidden="true"
                 className="me-2 h-4 w-4"
@@ -438,165 +523,191 @@ export function CheckrIntegration({
               </svg>
               {refresh}
             </Button>
-          </div>
-
-          {/* Reports Card */}
-          <div
-            data-slot="checkr-reports-card"
-            className="bg-card border-border overflow-hidden rounded-lg border"
-          >
-            <div
-              data-slot="checkr-reports-header"
-              className="border-border border-b px-4 py-3"
-            >
-              <h4 className="text-card-foreground font-medium">
-                {viewReports}
-              </h4>
-            </div>
-
-            {loading ? (
-              <div className="flex items-center justify-center p-8">
-                <div className="border-primary h-8 w-8 animate-spin rounded-full border-4 border-t-transparent" />
-              </div>
-            ) : reports.length > 0 ? (
-              <>
-                <div className="divide-border divide-y">
-                  {reports.map((report) => (
-                    <div
-                      key={report.id}
-                      data-slot="checkr-report-row"
-                      className="hover:bg-muted/50 flex items-center justify-between px-4 py-4 transition-colors"
-                    >
-                      <div className="flex items-center gap-4">
-                        {/* Selection Checkbox */}
-                        <button
-                          type="button"
-                          onClick={() => handleToggleReport(report.id)}
-                          className={cn(
-                            'flex h-5 w-5 shrink-0 items-center justify-center rounded border-2 transition-colors',
-                            selectedReports.has(report.id)
-                              ? 'border-primary bg-primary'
-                              : 'border-muted-foreground/40 hover:border-muted-foreground'
-                          )}
-                          aria-label={`Select ${report.candidate.name}`}
-                          aria-checked={selectedReports.has(report.id)}
-                          role="checkbox"
-                        >
-                          {selectedReports.has(report.id) && (
-                            <svg
-                              aria-hidden="true"
-                              className="text-primary-foreground h-3 w-3"
-                              fill="none"
-                              viewBox="0 0 24 24"
-                              stroke="currentColor"
-                              strokeWidth={3}
-                            >
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                d="M5 13l4 4L19 7"
-                              />
-                            </svg>
-                          )}
-                        </button>
-
-                        {/* Candidate Info */}
-                        <div>
-                          <p className="text-card-foreground font-medium">
-                            {report.candidate.name}
-                          </p>
-                          <p className="text-muted-foreground text-sm">
-                            {report.candidate.email}
-                          </p>
-                          {report.packageName && (
-                            <p className="text-muted-foreground text-xs">
-                              {report.packageName}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Status & Date */}
-                      <div className="text-end">
-                        <span
-                          className={cn(
-                            'inline-block rounded-full border px-3 py-0.5 text-xs font-medium',
-                            statusStyles[report.status]
-                          )}
-                        >
-                          {statusLabels[report.status] || report.status}
-                        </span>
-                        {report.result && (
-                          <p
-                            className={cn(
-                              'mt-1 text-sm font-medium',
-                              resultStyles[report.result]
-                            )}
-                          >
-                            {resultLabels[report.result] || report.result}
-                          </p>
-                        )}
-                        <p className="text-muted-foreground mt-1 text-xs">
-                          {formatDate(report.completedAt || report.createdAt)}
-                        </p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Footer */}
-                <div
-                  data-slot="checkr-reports-footer"
-                  className="border-border bg-muted/30 flex items-center justify-between border-t px-4 py-3"
-                >
-                  <span className="text-muted-foreground text-sm">
-                    {selectedReports.size > 0
-                      ? `${selectedReports.size} report${selectedReports.size > 1 ? 's' : ''} selected`
-                      : noReportsSelected}
-                  </span>
-                  <div className="flex gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={handleExportSelected}
-                      disabled={selectedReports.size === 0}
-                    >
-                      {exportSelected}
-                    </Button>
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      onClick={handleViewSelected}
-                      disabled={selectedReports.size === 0}
-                    >
-                      {viewDetails}
-                    </Button>
-                  </div>
-                </div>
-              </>
-            ) : (
-              <div
-                data-slot="checkr-empty-state"
-                className="text-muted-foreground py-8 text-center"
+            {dashboard && (
+              <a
+                className={buttonVariants({ variant: 'outline' })}
+                href={
+                  dashboard === 'production'
+                    ? 'https://dashboard.checkr.com/'
+                    : 'https://dashboard.checkrhq-staging.net/'
+                }
+                target="_blank"
+                rel="noopener noreferrer"
               >
-                <svg
-                  aria-hidden="true"
-                  className="text-muted-foreground/30 mx-auto mb-2 h-12 w-12"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  strokeWidth={1}
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"
-                  />
-                </svg>
-                <p>{noReports}</p>
-              </div>
+                {dashboardLabel}
+              </a>
             )}
           </div>
+
+          {canInvite && !loading && !packages.some((pkg) => pkg.id) && (
+            <p role="status" className="text-muted-foreground mb-4 text-sm">
+              {noPackages}
+            </p>
+          )}
+          {/* Reports Card */}
+          {showReports && (
+            <div
+              data-slot="checkr-reports-card"
+              className="bg-card border-border overflow-hidden rounded-lg border"
+            >
+              <div
+                data-slot="checkr-reports-header"
+                className="border-border border-b px-4 py-3"
+              >
+                <h4 className="text-card-foreground font-medium">
+                  {viewReports}
+                </h4>
+              </div>
+
+              {loading ? (
+                <div className="flex items-center justify-center p-8">
+                  <div className="border-primary h-8 w-8 animate-spin rounded-full border-4 border-t-transparent" />
+                </div>
+              ) : reports.length > 0 ? (
+                <>
+                  <div className="divide-border divide-y">
+                    {reports.map((report) => (
+                      <div
+                        key={report.id}
+                        data-slot="checkr-report-row"
+                        className="hover:bg-muted/50 flex items-center justify-between px-4 py-4 transition-colors"
+                      >
+                        <div className="flex items-center gap-4">
+                          {/* Selection Checkbox */}
+                          <button
+                            type="button"
+                            onClick={() => handleToggleReport(report.id)}
+                            className={cn(
+                              'flex h-5 w-5 shrink-0 items-center justify-center rounded border-2 transition-colors',
+                              selectedReports.has(report.id)
+                                ? 'border-primary bg-primary'
+                                : 'border-muted-foreground/40 hover:border-muted-foreground'
+                            )}
+                            aria-label={selectReport(report.candidate.name)}
+                            aria-checked={selectedReports.has(report.id)}
+                            role="checkbox"
+                          >
+                            {selectedReports.has(report.id) && (
+                              <svg
+                                aria-hidden="true"
+                                className="text-primary-foreground h-3 w-3"
+                                fill="none"
+                                viewBox="0 0 24 24"
+                                stroke="currentColor"
+                                strokeWidth={3}
+                              >
+                                <path
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                  d="M5 13l4 4L19 7"
+                                />
+                              </svg>
+                            )}
+                          </button>
+
+                          {/* Candidate Info */}
+                          <div>
+                            <p className="text-card-foreground font-medium">
+                              {report.candidate.name}
+                            </p>
+                            <p className="text-muted-foreground text-sm">
+                              {report.candidate.email}
+                            </p>
+                            {report.packageName && (
+                              <p className="text-muted-foreground text-xs">
+                                {report.packageName}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Status & Date */}
+                        <div className="text-end">
+                          <span
+                            className={cn(
+                              'inline-block rounded-full border px-3 py-0.5 text-xs font-medium',
+                              statusStyles[report.status]
+                            )}
+                          >
+                            {statusLabels[report.status] || report.status}
+                          </span>
+                          {report.result && (
+                            <p
+                              className={cn(
+                                'mt-1 text-sm font-medium',
+                                resultStyles[report.result]
+                              )}
+                            >
+                              {resultLabels[report.result] || report.result}
+                            </p>
+                          )}
+                          <p className="text-muted-foreground mt-1 text-xs">
+                            {formatDate(report.completedAt || report.createdAt)}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Footer */}
+                  <div
+                    data-slot="checkr-reports-footer"
+                    className="border-border bg-muted/30 flex items-center justify-between border-t px-4 py-3"
+                  >
+                    <span className="text-muted-foreground text-sm">
+                      {selectedReports.size > 0
+                        ? selectionCount(selectedReports.size)
+                        : noReportsSelected}
+                    </span>
+                    <div className="flex gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={handleExportSelected}
+                        disabled={
+                          selectedReports.size === 0 || !onExportSelected
+                        }
+                      >
+                        {exportSelected}
+                      </Button>
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={handleViewSelected}
+                        disabled={
+                          selectedReports.size === 0 ||
+                          (!onViewSelected && !onViewReport)
+                        }
+                      >
+                        {viewDetails}
+                      </Button>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <div
+                  data-slot="checkr-empty-state"
+                  className="text-muted-foreground py-8 text-center"
+                >
+                  <svg
+                    aria-hidden="true"
+                    className="text-muted-foreground/30 mx-auto mb-2 h-12 w-12"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth={1}
+                  >
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"
+                    />
+                  </svg>
+                  <p>{noReports}</p>
+                </div>
+              )}
+            </div>
+          )}
         </>
       )}
 
@@ -620,10 +731,12 @@ export function CheckrIntegration({
               d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"
             />
           </svg>
-          <p className="text-muted-foreground mb-4">
-            Connect your Checkr account to run background checks on candidates
-          </p>
-          <Button variant="primary" onClick={onConnect}>
+          <p className="text-muted-foreground mb-4">{connectionHint}</p>
+          <Button
+            variant="primary"
+            disabled={!onConnect || loading}
+            onClick={onConnect}
+          >
             <svg
               aria-hidden="true"
               className="me-2 h-4 w-4"
@@ -644,51 +757,78 @@ export function CheckrIntegration({
       )}
 
       {/* Invite Modal */}
-      <Modal open={showInviteModal} onOpenChange={setShowInviteModal} size="md">
+      <Modal
+        open={connected && showInviteModal}
+        onOpenChange={(open) => {
+          if (!open && !inFlight.current) clearInvite();
+        }}
+        size="md"
+      >
         <ModalHeader>
           <ModalTitle>{inviteCandidate}</ModalTitle>
-          <ModalClose />
+          <ModalClose disabled={submitting} aria-label={cancel} />
         </ModalHeader>
-        <form onSubmit={handleInviteSubmit}>
+        <form
+          onSubmit={handleInviteSubmit}
+          aria-busy={submitting}
+          autoComplete="off"
+        >
           <ModalBody>
             <div className="space-y-4">
-              <Input
-                label={name}
-                value={candidateName}
-                onChange={(e) => setCandidateName(e.target.value)}
-                required
-              />
+              {!onInviteByEmail && (
+                <Input
+                  label={name}
+                  disabled={submitting}
+                  value={candidateName}
+                  onChange={(e) => setCandidateName(e.target.value)}
+                  required
+                />
+              )}
               <Input
                 label={email}
                 type="email"
+                disabled={submitting}
                 value={candidateEmail}
                 onChange={(e) => setCandidateEmail(e.target.value)}
                 required
               />
-              <Input
-                label={phone}
-                type="tel"
-                value={candidatePhone}
-                onChange={(e) => setCandidatePhone(e.target.value)}
-              />
+              {!onInviteByEmail && (
+                <Input
+                  label={phone}
+                  type="tel"
+                  disabled={submitting}
+                  value={candidatePhone}
+                  onChange={(e) => setCandidatePhone(e.target.value)}
+                />
+              )}
               <Select
                 label={packageLabel}
                 options={packageOptions}
+                disabled={submitting}
                 value={selectedPackage}
                 onValueChange={setSelectedPackage}
               />
+              {failedInvite && (
+                <p
+                  role="alert"
+                  className="text-destructive-700 dark:text-destructive-300 text-sm"
+                >
+                  {inviteFailed}
+                </p>
+              )}
             </div>
           </ModalBody>
           <ModalFooter>
             <Button
               type="button"
               variant="outline"
-              onClick={() => setShowInviteModal(false)}
+              disabled={submitting}
+              onClick={clearInvite}
             >
               {cancel}
             </Button>
-            <Button type="submit" variant="primary">
-              {submit}
+            <Button type="submit" variant="primary" disabled={!canSubmit}>
+              {submitting ? sending : submit}
             </Button>
           </ModalFooter>
         </form>

@@ -87,6 +87,31 @@ const meta: Meta<typeof CheckrIntegration> = {
   title: 'BlueHive/Users & integrations/CheckrIntegration',
   component: CheckrIntegration,
   tags: ['autodocs', 'scope:product-specific', 'maturity:stable'],
+  parameters: {
+    docs: {
+      description: {
+        component: `### What it's for
+
+Employer administrators connect a Checkr account and invite a candidate to a screening package.
+
+### Use it when
+
+Supply current packages and return a promise from the invitation handler. Use onInviteByEmail for a hosted application that collects the remaining details. It takes precedence over onInviteCandidate, which also collects name and phone. Resolve it when the partner accepts the invitation. Reject it to keep the draft in the dialog. Supply a translated inviteFailed message that omits sensitive details.
+
+### Don't use it when
+
+For ordinary contacts use [AddContactModal](?path=/docs/users-integrations-addcontactmodal--docs). For confirmation before removing a connection, pair onDisconnect with [ConfirmDialog](?path=/docs/components-confirmdialog--docs).
+
+### Example
+
+Open Invitations only for an email invitation without a report feed. The dashboard link opens Checkr separately without an account identifier. The first package is selected when opening the form. Try Invitation error with synthetic details to see the retry state.
+
+### Limitations
+
+The host owns authorization, OAuth, partner calls and translations. Set showReports to false when the account has no report feed. Never pass credentials or raw partner failure text to this component. Use synthetic values in Storybook.`,
+      },
+    },
+  },
   argTypes: {
     connected: {
       control: 'boolean',
@@ -127,7 +152,6 @@ const meta: Meta<typeof CheckrIntegration> = {
       description: 'Callback when Disconnect button is clicked',
     },
     onInviteCandidate: {
-      action: 'inviteCandidate',
       description: 'Callback when a candidate is invited',
     },
     onViewReport: {
@@ -189,7 +213,6 @@ function CheckrIntegrationWrapper() {
       onConnect={() => setConnected(true)}
       onDisconnect={() => setConnected(false)}
       onInviteCandidate={(candidate, packageId) => {
-        console.log('Invite:', candidate, packageId);
         setReports([
           ...reports,
           {
@@ -202,11 +225,11 @@ function CheckrIntegrationWrapper() {
         ]);
       }}
       onViewReport={(report) => {
-        console.log('View report:', report);
-        if (report.reportUrl) window.open(report.reportUrl, '_blank');
+        if (report.reportUrl)
+          window.open(report.reportUrl, '_blank', 'noopener,noreferrer');
       }}
-      onViewSelected={(reports) => console.log('View selected:', reports)}
-      onExportSelected={(reports) => console.log('Export selected:', reports)}
+      onViewSelected={() => console.log('View selection')}
+      onExportSelected={() => console.log('Export selection')}
       onRefresh={() => console.log('Refresh')}
     />
   );
@@ -346,4 +369,29 @@ export const Mobile: Story = {
   parameters: {
     viewport: { defaultViewport: 'mobile1' },
   },
+};
+
+export const InvitationsOnly: Story = {
+  args: {
+    connected: true,
+    account: { name: 'Example Logistics' },
+    showReports: false,
+    dashboard: 'staging',
+    onInviteByEmail: async () => {},
+    onDisconnect: () => {},
+    onRefresh: () => {},
+  },
+};
+
+export const InvitationError: Story = {
+  args: {
+    ...InvitationsOnly.args,
+    onInviteByEmail: async () => {
+      throw new Error('Simulated rejection');
+    },
+  },
+};
+
+export const NoPackages: Story = {
+  args: { ...InvitationsOnly.args, packages: [] },
 };

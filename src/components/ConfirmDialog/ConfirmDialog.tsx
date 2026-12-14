@@ -44,6 +44,8 @@ export interface ConfirmDialogProps {
   description?: React.ReactNode;
   /** Confirm button label. Defaults to "Confirm". */
   confirmLabel?: string;
+  /** Action-specific progress text shown while the request is pending. */
+  submittingLabel?: string;
   /** Cancel button label. Defaults to "Cancel". */
   cancelLabel?: string;
   /**
@@ -113,6 +115,7 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel = 'Confirm',
+  submittingLabel = 'Sending…',
   cancelLabel = 'Cancel',
   variant = 'default',
   messageField,
@@ -239,7 +242,7 @@ export function ConfirmDialog({
           onClick={handleConfirm}
           disabled={isSubmitting}
         >
-          {isSubmitting ? 'Sending…' : confirmLabel}
+          {isSubmitting ? submittingLabel : confirmLabel}
         </Button>
       </ModalFooter>
     </Modal>

@@ -71,6 +71,7 @@ export const Default: Story = {
     description:
       'They will lose access to this organization immediately. You can re-invite them later.',
     confirmLabel: 'Remove',
+    submittingLabel: 'Removing…',
     variant: 'danger',
   },
 };
@@ -97,6 +98,7 @@ export const RequiredMessage: Story = {
     description:
       'Please provide a reason — it will be shared with the submitter.',
     confirmLabel: 'Reject',
+    submittingLabel: 'Rejecting…',
     variant: 'danger',
     messageField: {
       label: 'Rejection reason',
@@ -114,5 +116,6 @@ export const InfoOnly: Story = {
     description:
       'Your changes will be visible to all employees in this organization.',
     confirmLabel: 'Publish',
+    submittingLabel: 'Publishing…',
   },
 };
