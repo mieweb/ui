@@ -73,6 +73,8 @@ export interface EmployeeFormProps {
   isNew?: boolean;
   /** Whether user is already linked to an account */
   isUserLinked?: boolean;
+  /** Allow an invitation for a new, unlinked employee. Defaults to true. */
+  allowInvite?: boolean;
   /** Mode: create employee or start order */
   mode?: 'create' | 'order';
   /** Callback when form is submitted */
@@ -188,6 +190,7 @@ export function EmployeeForm({
   departments = [],
   isNew = true,
   isUserLinked = false,
+  allowInvite = true,
   mode = 'create',
   onSubmit,
   onCancel,
@@ -255,7 +258,13 @@ export function EmployeeForm({
   const [additionalInfo, setAdditionalInfo] = React.useState(
     initialData.additionalInfo ?? ''
   );
-  const [sendInvite, setSendInvite] = React.useState(false);
+  const showInvite = allowInvite && isNew && !isUserLinked;
+  // The switch owns its visual state. A hidden or remounted switch must
+  // discard any previous choice, even during asynchronous ZIP validation.
+  const inviteChoice = React.useRef<boolean | undefined>(undefined);
+  React.useLayoutEffect(() => {
+    inviteChoice.current = showInvite ? false : undefined;
+  }, [showInvite]);
 
   // Validation errors
   const [errors, setErrors] = React.useState<Record<string, string>>({});
@@ -336,7 +345,7 @@ export function EmployeeForm({
           : undefined,
       isActive,
       additionalInfo: additionalInfo || undefined,
-      sendInvite: isNew && !isUserLinked ? sendInvite : undefined,
+      sendInvite: inviteChoice.current,
     });
   };
 
@@ -640,14 +649,15 @@ export function EmployeeForm({
       >
         {/* Invite Option */}
         <div>
-          {isNew && !isUserLinked && (
+          {showInvite && (
             <div
               className="flex items-center gap-3"
               data-slot="employee-form-invite"
             >
               <Switch
-                checked={sendInvite}
-                onCheckedChange={setSendInvite}
+                onCheckedChange={(checked) => {
+                  inviteChoice.current = checked;
+                }}
                 id="invite-employee"
               />
               <label

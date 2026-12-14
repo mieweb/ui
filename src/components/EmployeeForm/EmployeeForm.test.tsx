@@ -86,3 +86,64 @@ describe('EmployeeForm address requirements', () => {
     expect(screen.queryByText('City is required')).not.toBeInTheDocument();
   });
 });
+
+describe('EmployeeForm invitations', () => {
+  const invite = () =>
+    screen.queryByRole('switch', { name: 'Invite Employee' });
+
+  it('keeps the invite option available by default', async () => {
+    const onSubmit = vi.fn();
+    renderWithTheme(
+      <EmployeeForm
+        initialData={base}
+        requireAddress={false}
+        onSubmit={onSubmit}
+      />
+    );
+    fireEvent.click(invite()!);
+    submit();
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit.mock.calls[0][0].sendInvite).toBe(true);
+  });
+
+  it.each([{ allowInvite: false }, { isNew: false }, { isUserLinked: true }])(
+    'clears a previous choice when the invitation becomes unavailable (%j)',
+    async (restriction) => {
+      const props = {
+        initialData: base,
+        requireAddress: false,
+        onSubmit: vi.fn(),
+      };
+      const { rerender } = renderWithTheme(<EmployeeForm {...props} />);
+      fireEvent.click(invite()!);
+      rerender(<EmployeeForm {...props} {...restriction} />);
+      expect(invite()).not.toBeInTheDocument();
+      submit();
+      await waitFor(() => expect(props.onSubmit).toHaveBeenCalledTimes(1));
+      expect(props.onSubmit.mock.calls[0][0].sendInvite).toBeUndefined();
+      rerender(<EmployeeForm {...props} />);
+      expect(invite()).not.toBeChecked();
+    }
+  );
+
+  it('rechecks availability if policy changes during postal code validation', async () => {
+    let finish!: (error: string | null) => void;
+    const pending = new Promise<string | null>((resolve) => {
+      finish = resolve;
+    });
+    const props = {
+      initialData: { ...base, address: { postalCode: '46802' } },
+      validatePostalCode: vi.fn(() => pending),
+      requireAddress: false,
+      onSubmit: vi.fn(),
+    };
+    const { rerender } = renderWithTheme(<EmployeeForm {...props} />);
+    fireEvent.click(invite()!);
+    submit();
+    await waitFor(() => expect(props.validatePostalCode).toHaveBeenCalled());
+    rerender(<EmployeeForm {...props} allowInvite={false} />);
+    finish(null);
+    await waitFor(() => expect(props.onSubmit).toHaveBeenCalledTimes(1));
+    expect(props.onSubmit.mock.calls[0][0].sendInvite).toBeUndefined();
+  });
+});

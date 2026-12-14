@@ -120,6 +120,16 @@ export const UserLinked: Story = {
 };
 
 /**
+ * Create a new employee when the current user cannot send invitations.
+ */
+export const InvitationsDisabled: Story = {
+  args: {
+    departments: sampleDepartments,
+    allowInvite: false,
+  },
+};
+
+/**
  * Form with an inactive employee.
  */
 export const InactiveEmployee: Story = {
@@ -145,9 +155,9 @@ export const WithCustomFields: Story = {
     isNew: true,
     mode: 'create',
     customFields: (
-      <div className="rounded-lg border border-border bg-muted p-4">
+      <div className="border-border bg-muted rounded-lg border p-4">
         <h4 className="mb-2 font-medium">Custom Fields Section</h4>
-        <p className="text-sm text-muted-foreground">
+        <p className="text-muted-foreground text-sm">
           Additional custom fields can be injected here.
         </p>
       </div>
@@ -229,11 +239,11 @@ export const FullFeatured: Story = {
     mode: 'create',
     customFields: (
       <div className="grid grid-cols-2 gap-4">
-        <div className="rounded border border-dashed border-border p-3">
-          <span className="text-xs text-muted-foreground">Badge ID</span>
+        <div className="border-border rounded border border-dashed p-3">
+          <span className="text-muted-foreground text-xs">Badge ID</span>
         </div>
-        <div className="rounded border border-dashed border-border p-3">
-          <span className="text-xs text-muted-foreground">Start Date</span>
+        <div className="border-border rounded border border-dashed p-3">
+          <span className="text-muted-foreground text-xs">Start Date</span>
         </div>
       </div>
     ),
@@ -259,16 +269,26 @@ export const WithPostalCodeValidation: Story = {
     onSubmit: (data) => console.log('Submitted', data),
     validatePostalCode: async (postalCode, country) => {
       await new Promise((resolve) => setTimeout(resolve, 400));
-      if (country && !['us', 'usa', 'united states'].includes(country.toLowerCase())) {
+      if (
+        country &&
+        !['us', 'usa', 'united states'].includes(country.toLowerCase())
+      ) {
         return null;
       }
       if (!/^\d{5}(?:[-\s]\d{4})?$/.test(postalCode)) {
         return 'Enter a 5-digit ZIP code (or ZIP+4).';
       }
-      return postalCode.startsWith('12345') ? 'We do not recognise that ZIP code.' : null;
+      return postalCode.startsWith('12345')
+        ? 'We do not recognise that ZIP code.'
+        : null;
     },
     initialData: {
-      address: { street1: '1 Main St', city: 'Elkhart', state: 'IN', postalCode: '12345' },
+      address: {
+        street1: '1 Main St',
+        city: 'Elkhart',
+        state: 'IN',
+        postalCode: '12345',
+      },
     },
   },
 };
