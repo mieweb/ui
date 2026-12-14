@@ -1,6 +1,5 @@
-import { cva, type VariantProps } from 'class-variance-authority';
 import * as React from 'react';
-
+import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '../../utils/cn';
 
 // ============================================================================
@@ -35,7 +34,8 @@ const avatarVariants = cva(
 );
 
 export interface AvatarProps
-  extends React.HTMLAttributes<HTMLDivElement>,
+  extends
+    React.HTMLAttributes<HTMLDivElement>,
     VariantProps<typeof avatarVariants> {
   /** Image URL for the avatar */
   src?: string | null;
@@ -121,77 +121,4 @@ const Avatar = React.forwardRef<HTMLDivElement, AvatarProps>(
 
 Avatar.displayName = 'Avatar';
 
-// ============================================================================
-// Avatar Group Component
-// ============================================================================
-
-export interface AvatarGroupProps extends React.HTMLAttributes<HTMLDivElement> {
-  /** Maximum number of avatars to show before +N indicator */
-  max?: number;
-  /** Size of avatars in the group */
-  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
-  /** Children should be Avatar components */
-  children: React.ReactNode;
-}
-
-/**
- * A component for displaying a group of overlapping avatars.
- *
- * @example
- * ```tsx
- * <AvatarGroup max={3}>
- *   <Avatar name="John Doe" />
- *   <Avatar name="Jane Smith" />
- *   <Avatar name="Bob Wilson" />
- *   <Avatar name="Alice Brown" />
- * </AvatarGroup>
- * ```
- */
-const AvatarGroup = React.forwardRef<HTMLDivElement, AvatarGroupProps>(
-  ({ className, max, size = 'md', children, ...props }, ref) => {
-    const childrenArray = React.Children.toArray(children);
-    const visibleChildren = max ? childrenArray.slice(0, max) : childrenArray;
-    const remainingCount = max ? Math.max(0, childrenArray.length - max) : 0;
-
-    return (
-      <div
-        ref={ref}
-        data-slot="avatar-group"
-        className={cn('flex -space-x-2 rtl:space-x-reverse', className)}
-        {...props}
-      >
-        {visibleChildren.map((child, index) => {
-          if (React.isValidElement(child)) {
-            return React.cloneElement(
-              child as React.ReactElement<AvatarProps>,
-              {
-                key: index,
-                size,
-                className: cn(
-                  'ring-2 ring-white dark:ring-neutral-900',
-                  (child as React.ReactElement<AvatarProps>).props.className
-                ),
-              }
-            );
-          }
-          return child;
-        })}
-        {remainingCount > 0 && (
-          <div
-            className={cn(
-              avatarVariants({ size }),
-              'bg-neutral-200 text-neutral-600 dark:bg-neutral-700 dark:text-neutral-300',
-              'ring-2 ring-white dark:ring-neutral-900'
-            )}
-          >
-            +{remainingCount}
-          </div>
-        )}
-      </div>
-    );
-  }
-);
-
-AvatarGroup.displayName = 'AvatarGroup';
-
-export { Avatar, AvatarGroup, avatarVariants, getInitials };
+export { Avatar, avatarVariants, getInitials };

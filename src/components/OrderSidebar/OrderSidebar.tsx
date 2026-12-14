@@ -88,18 +88,8 @@ export function OrderSidebar({
   children,
   className = '',
 }: OrderSidebarProps) {
-  // Save the trigger before useFocusTrap moves focus into the dialog.
-  React.useEffect(() => {
-    if (!open) return;
-    const trigger = document.activeElement;
-    return () => {
-      if (trigger instanceof HTMLElement && trigger.isConnected) {
-        trigger.focus({ preventScroll: true });
-      }
-    };
-  }, [open]);
-  const focusTrap = useFocusTrap<HTMLDivElement>(open);
-  useEscapeKey(() => onClose?.(), open && !!onClose);
+  const focusTrap = useFocusTrap<HTMLDivElement>(open, { restoreFocus: true });
+  useEscapeKey(() => onClose?.(), open && !!onClose, focusTrap);
 
   const formatDate = (date: Date | string | undefined, withTime = false) => {
     const missing = labels?.notSet ?? 'Not set';

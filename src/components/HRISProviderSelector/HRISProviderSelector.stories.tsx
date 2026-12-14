@@ -1,8 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react';
-
 import {
-  type HRISProvider,
   HRISProviderSelector,
+  type HRISProvider,
 } from './HRISProviderSelector';
 
 // HRIS provider logos - stored in .storybook/public/hris-logos/

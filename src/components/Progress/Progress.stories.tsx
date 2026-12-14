@@ -1,7 +1,6 @@
-import type { Meta, StoryObj } from '@storybook/react-vite';
 import * as React from 'react';
-
-import { CircularProgress, Progress } from './Progress';
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { Progress, CircularProgress } from './Progress';
 
 const meta: Meta<typeof Progress> = {
   id: 'loading-progress',
@@ -13,7 +12,7 @@ const meta: Meta<typeof Progress> = {
       description: {
         component: `### What it's for
 
-Determinate progress. \`Progress\` is a linear bar (\`value\`/\`max\`, \`label\`, \`showValue\`, \`formatValue\`, four \`size\`s, \`striped\`/\`animated\` fills) and \`CircularProgress\` is the ring form for tight spaces. Both expose \`role="progressbar"\` with \`aria-valuenow/min/max\`, and share the \`default\` / \`success\` / \`warning\` / \`danger\` variants.
+Determinate progress. \`Progress\` is a linear bar (\`value\`/\`max\`, \`label\`, \`showValue\`, \`formatValue\`, four \`size\`s, \`striped\`/\`animated\` fills) and \`CircularProgress\` is the ring form for tight spaces. Both expose \`role="progressbar"\` with \`aria-valuenow/min/max\`, and share the \`default\` / \`success\` / \`warning\` / \`danger\` variants. For composition, \`srLabel\` names the bar when no visible \`label\` is rendered, \`valueText\` sets a human-readable \`aria-valuetext\`, and \`fillClassName\` lets the host tone the fill (\`CompletenessMeter\` colours it by completion band).
 
 ### Use it when
 
@@ -58,6 +57,11 @@ Determinate progress. \`Progress\` is a linear bar (\`value\`/\`max\`, \`label\`
           type: 'alternative to',
           target: 'navigation-readingprogressbar',
           why: 'Progress is a determinate, labelled progressbar for a value the host owns; ReadingProgressBar binds to window scroll and is decorative.',
+        },
+        {
+          type: 'composes with',
+          target: 'record-details-completenessmeter',
+          why: 'CompletenessMeter renders its bar with Progress, toning the fill by completion band through fillClassName.',
         },
       ],
     },
@@ -422,10 +426,10 @@ export const FileUploadExample: Story = {
     <div className="w-80 space-y-2">
       <div className="flex items-center justify-between">
         <span className="text-sm">document.pdf</span>
-        <span className="text-xs text-muted-foreground">2.5 MB</span>
+        <span className="text-muted-foreground text-xs">2.5 MB</span>
       </div>
       <Progress value={65} size="sm" variant="default" />
-      <p className="text-xs text-muted-foreground">Uploading... 65%</p>
+      <p className="text-muted-foreground text-xs">Uploading... 65%</p>
     </div>
   ),
 };

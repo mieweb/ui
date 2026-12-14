@@ -9,7 +9,24 @@ const meta: Meta<typeof LiveOrderTracker> = {
   component: LiveOrderTracker,
   tags: ['autodocs', 'scope:general-purpose', 'maturity:beta'],
   parameters: {
-    catalog: {"entry": "@mieweb/ui", "relationships": [{"type": "uses", "target": "layout-card", "why": "Order summaries are composed from Cards."}]}, docs: { description: { component: "### What it's for\n\nAn order-status board and compact list built from Card and Badge, with six default status columns.\n\n### Use it when\n\nA workspace needs a recent-order overview with click-through to details.\n\n### Don't use it when\n\nUse a paginated table for the complete history or an editable workflow board for drag-and-drop transitions.\n\n### Example\n\nThe page fetches a bounded recent-order list, maps statuses, passes loading, and navigates from onOrderClick.\n\n### Limitations\n\nIt does not fetch or change status. Counts reflect only supplied orders; fetch full totals separately. Desktop columns reflow on small screens, and custom columns must include the statuses you want visible." } }, layout: 'padded' },
+    catalog: {
+      entry: '@mieweb/ui',
+      relationships: [
+        {
+          type: 'uses',
+          target: 'layout-card',
+          why: 'Order summaries are composed from Cards.',
+        },
+      ],
+    },
+    docs: {
+      description: {
+        component:
+          "### What it's for\n\nAn order-status board and compact list built from Card and Badge, with six default status columns.\n\n### Use it when\n\nA workspace needs a recent-order overview with click-through to details.\n\n### Don't use it when\n\nUse a paginated table for the complete history or an editable workflow board for drag-and-drop transitions.\n\n### Example\n\nThe page fetches a bounded recent-order list, maps statuses, passes loading, and navigates from onOrderClick.\n\n### Limitations\n\nIt does not fetch or change status. Counts reflect only supplied orders; fetch full totals separately. Desktop columns reflow on small screens, and custom columns must include the statuses you want visible.",
+      },
+    },
+    layout: 'padded',
+  },
 };
 
 export default meta;
@@ -21,9 +38,13 @@ const minutesAgo = (m: number) => new Date(now - m * 60_000).toISOString();
 
 const sample: LiveOrderItem[] = [
   {
-    id: 'o6', orderNumber: 'BH-10239', status: 'order_refused',
-    employeeName: 'Casey Green', serviceSummary: 'DOT Physical',
-    providerName: 'Midwest Occ Health', updatedAt: minutesAgo(30),
+    id: 'o6',
+    orderNumber: 'BH-10239',
+    status: 'order_refused',
+    employeeName: 'Casey Green',
+    serviceSummary: 'DOT Physical',
+    providerName: 'Midwest Occ Health',
+    updatedAt: minutesAgo(30),
   },
   {
     id: 'o1',
@@ -89,9 +110,35 @@ export const Empty: Story = {
   args: {
     orders: [],
     emptyState: (
-      <div className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
+      <div className="border-border text-muted-foreground rounded-xl border border-dashed p-8 text-center text-sm">
         No orders yet — start your first order above.
       </div>
     ),
+  },
+};
+
+/** Use translated column totals and card names alongside localized elapsed times. */
+export const Spanish: Story = {
+  args: {
+    ...Default.args,
+    locale: 'es',
+    labels: {
+      status: {
+        order_sent: 'Enviadas',
+        order_accepted: 'Aceptadas',
+        order_in_progress: 'En curso',
+        order_results_ready: 'Resultados disponibles',
+        order_completed: 'Completadas',
+        order_refused: 'Rechazadas',
+      },
+      order: (item, status) =>
+        [`Orden ${item.orderNumber ?? item.id}`, item.employeeName, status]
+          .filter(Boolean)
+          .join(', '),
+      column: (status, count) =>
+        `${status}, ${count} ${count === 1 ? 'orden' : 'órdenes'}`,
+      empty: 'Sin órdenes',
+      recentlyUpdated: 'Actualizada recientemente',
+    },
   },
 };

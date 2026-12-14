@@ -1,9 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react';
-
 import {
-  type ChartDataPoint,
-  type MetricData,
   ReportDashboard,
+  type MetricData,
+  type ChartDataPoint,
   type TopItem,
 } from './ReportDashboard';
 

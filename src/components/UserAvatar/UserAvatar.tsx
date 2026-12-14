@@ -79,7 +79,7 @@ const UserAvatar = React.forwardRef<HTMLDivElement, UserAvatarProps>(
           <span
             aria-hidden="true"
             className={cn(
-              'absolute bottom-0 end-0 rounded-full ring-2 ring-background',
+              'ring-background absolute end-0 bottom-0 rounded-full ring-2',
               dotSizeClasses[effectiveSize],
               dotColor
             )}

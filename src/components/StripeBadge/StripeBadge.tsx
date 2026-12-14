@@ -1,5 +1,4 @@
 import * as React from 'react';
-
 import { cn } from '../../utils/cn';
 
 // ============================================================================
@@ -179,7 +178,7 @@ export function StripeSecureBadge({
   return (
     <div
       className={cn(
-        'inline-flex items-center text-muted-foreground',
+        'text-muted-foreground inline-flex items-center',
         sizeClasses[size].container,
         className
       )}

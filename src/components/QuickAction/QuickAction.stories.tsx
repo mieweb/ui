@@ -1,39 +1,38 @@
-import type { Meta, StoryObj } from '@storybook/react-vite';
 import * as React from 'react';
-
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { QuickAction, QuickActionGroup } from './QuickAction';
 import {
-  ActivityIcon,
-  BellIcon,
-  BookmarkIcon,
-  BriefcaseIcon,
-  BuildingIcon,
   CalendarIcon,
-  CameraIcon,
-  ChartIcon,
   ClipboardIcon,
-  CreditCardIcon,
-  DownloadIcon,
+  UserIcon,
   FileTextIcon,
-  FolderIcon,
-  GlobeIcon,
-  HeartIcon,
+  SearchIcon,
+  BellIcon,
+  SettingsIcon,
   HelpCircleIcon,
   HomeIcon,
-  ImageIcon,
-  LinkIcon,
-  type LucideIcon,
   MailIcon,
-  MapPinIcon,
   PhoneIcon,
-  SearchIcon,
-  SettingsIcon,
-  ShareIcon,
+  MapPinIcon,
+  CreditCardIcon,
+  HeartIcon,
   StarIcon,
+  BookmarkIcon,
+  FolderIcon,
+  DownloadIcon,
   UploadIcon,
-  UserIcon,
+  ShareIcon,
+  LinkIcon,
+  ImageIcon,
+  CameraIcon,
+  ChartIcon,
+  ActivityIcon,
   ZapIcon,
+  GlobeIcon,
+  BuildingIcon,
+  BriefcaseIcon,
+  type LucideIcon,
 } from '../Icons';
-import { QuickAction, QuickActionGroup } from './QuickAction';
 
 // Map of available icons for the dropdown
 const iconMap: Record<string, LucideIcon> = {

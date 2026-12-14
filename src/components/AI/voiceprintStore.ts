@@ -15,6 +15,16 @@ const DB_NAME = 'ozwell-voice';
 const STORE = 'voiceprints';
 const DB_VERSION = 1;
 
+export function voiceprintStorageKey(key: string, namespace?: string): string {
+  if (namespace === undefined) return key;
+  // Trim before encoding so accidental whitespace ("user-a " vs "user-a") can't silently split a
+  // user's voiceprints across distinct stores.
+  const ns = namespace.trim();
+  if (ns.length === 0)
+    throw new Error('Voiceprint namespace must not be empty');
+  return `${key}:${encodeURIComponent(ns)}`;
+}
+
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
@@ -160,6 +170,17 @@ export async function setVoiceprints(
   }
 }
 
+/** Like `getVoiceprints` (without legacy migration), but rejects when the read fails, so a failed read
+ *  is never mistaken for an empty store. */
+export function readVoiceprints<T>(key: string): Promise<T | undefined> {
+  return idbGet<T>(key);
+}
+
+/** Like `setVoiceprints`, but rejects when the write fails, so a caller never reports a lost save. */
+export function putVoiceprints(key: string, value: unknown): Promise<void> {
+  return idbSet(key, value);
+}
+
 /** Remove a voiceprint record (and any stale localStorage copy). */
 export async function clearVoiceprints(key: string): Promise<void> {
   try {
@@ -194,19 +215,22 @@ function parseLegacyWhat(raw: string): Record<string, Float32Array[]> {
   return out;
 }
 
-export function loadWhatPrints(): Promise<Record<string, Float32Array[]>> {
+export function loadWhatPrints(
+  namespace?: string
+): Promise<Record<string, Float32Array[]>> {
   return getVoiceprints<Record<string, Float32Array[]>>(
-    WHAT_KEY,
-    parseLegacyWhat
+    voiceprintStorageKey(WHAT_KEY, namespace),
+    namespace === undefined ? parseLegacyWhat : undefined
   ).then((v) => v ?? {});
 }
 
 export function saveWhatPrints(
-  map: Record<string, Float32Array[]>
+  map: Record<string, Float32Array[]>,
+  namespace?: string
 ): Promise<void> {
-  return setVoiceprints(WHAT_KEY, map);
+  return setVoiceprints(voiceprintStorageKey(WHAT_KEY, namespace), map);
 }
 
-export function clearWhatPrints(): Promise<void> {
-  return clearVoiceprints(WHAT_KEY);
+export function clearWhatPrints(namespace?: string): Promise<void> {
+  return clearVoiceprints(voiceprintStorageKey(WHAT_KEY, namespace));
 }

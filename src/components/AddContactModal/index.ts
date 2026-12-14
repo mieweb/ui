@@ -1,7 +1,7 @@
+export { AddContactModal } from './AddContactModal';
 export type {
   AddContactModalProps,
-  ContactAddress,
   ContactFormData,
+  ContactAddress,
   CustomField,
 } from './AddContactModal';
-export { AddContactModal } from './AddContactModal';

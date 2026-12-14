@@ -6,6 +6,68 @@
    ============================================ */
 
 /* Badge — tighter padding, square corners, smaller text */
+/* MediaFeed keeps its media surface readable while tightening its chrome.
+   The overlay layout is edge to edge by design, so its stage isn't padded. */
+body.condensed [data-component='media-feed'][data-slot='root'] {
+  font-size: 0.75rem;
+}
+
+body.condensed
+  [data-component='media-feed']:not([data-layout='overlay'])
+  [data-slot='viewport'] {
+  gap: 0.5rem;
+}
+
+body.condensed
+  [data-component='media-feed']:not([data-layout='overlay'])
+  [data-slot='item'] {
+  border-radius: 0.5rem;
+}
+
+body.condensed
+  [data-component='media-feed']:not([data-layout='overlay'])
+  [data-slot='media'] {
+  padding: 0.5rem;
+}
+
+body.condensed [data-component='media-feed'][data-slot='fullscreen'] {
+  padding-inline: 0.5rem;
+}
+
+body.condensed
+  [data-component='media-feed']:not([data-layout='overlay'])
+  [data-slot='details'] {
+  padding: 0.5rem;
+  gap: 0.25rem;
+}
+
+body.condensed [data-component='media-feed'] [data-slot='author'],
+body.condensed [data-component='media-feed'] [data-slot='actions'],
+body.condensed [data-component='media-feed'] [data-slot='controls'] {
+  gap: 0.25rem;
+}
+
+body.condensed [data-component='media-feed'] [data-slot='title'],
+body.condensed [data-component='media-feed'] [data-slot='caption'] {
+  font-size: 0.75rem;
+}
+
+body.condensed [data-component='media-feed'] [data-slot='status'] {
+  padding: 0.75rem;
+}
+
+/* An attachment is its own tile under the bubble, spaced by the attachments
+   column, so only the card's own gap tightens. */
+body.condensed [data-slot='superchat-message-media'] {
+  gap: 0.25rem;
+}
+
+/* The stacked layout's Back row; the overlay's Back sits over the clip. */
+body.condensed [data-slot='superchat-media-back'] {
+  padding-inline: 0.75rem;
+  padding-block-start: 0.25rem;
+}
+
 body.condensed [data-slot='badge'],
 body.condensed .mw-badge {
   border-radius: 2px;
@@ -1509,6 +1571,13 @@ body.condensed [data-slot='textarea'] {
   border-radius: 0.375rem !important;
 }
 
+/* Auto-growing textareas (the default) start at the condensed Input height:
+   one text line (1.5rem) + 0.0625rem padding + 1px border per side ≈ 1.75rem.
+   The legacy fixed-height mode above keeps its taller minimum. */
+body.condensed [data-slot='textarea'][data-auto-resize] {
+  min-height: 1.75rem !important;
+}
+
 /* Label: smaller text */
 body.condensed [data-slot='textarea-label'] {
   font-size: 0.6875rem !important;
@@ -1529,6 +1598,82 @@ body.condensed [data-slot='textarea-helper'] {
 
 body.condensed [data-slot='textarea-count'] {
   font-size: 0.625rem !important;
+}
+
+/* ── TextAreaRich (chromeless RichTextEditor) ── */
+
+/* Wrapper: condensed radius to match the condensed Textarea */
+body.condensed [data-slot='rich-text-editor'][data-chromeless] {
+  border-radius: 0.375rem !important;
+}
+
+/* Editable region and its placeholder: condensed Input padding and text. */
+body.condensed
+  [data-slot='rich-text-editor'][data-chromeless]
+  [contenteditable],
+body.condensed
+  [data-slot='rich-text-editor'][data-chromeless]
+  div[aria-hidden='true'] {
+  padding-top: 0.0625rem !important;
+  padding-bottom: 0.0625rem !important;
+  font-size: 0.75rem !important;
+}
+
+/* Start at the condensed Input height — but only while the macro panel is
+   closed: open, the panel stretches over this region and the editable must
+   keep its own md:min-h-[250px] working space (data-macros-open is set by
+   RichTextEditor). The border sits on the wrapper here, so the inner
+   minimum subtracts it (Textarea's 1.75rem baseline − 1px per side). */
+body.condensed
+  [data-slot='rich-text-editor'][data-chromeless]
+  [contenteditable]:not([data-macros-open]),
+body.condensed
+  [data-slot='rich-text-editor'][data-chromeless]
+  div[aria-hidden='true'] {
+  min-height: calc(1.75rem - 2px) !important;
+}
+
+/* Block gutter trigger: the global condensed Button height (1.75rem) would
+   overflow the one-line field above; keep it a compact square instead. */
+body.condensed
+  [data-slot='rich-text-editor-block-gutter']
+  [data-slot='button'] {
+  height: 1.25rem !important;
+  width: 1.25rem !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+
+/* ── TextAreaRich (Kerebron surface) ── */
+/* Same density contract as the rich-text-editor rules above, retargeted at
+   the Kerebron editable (.kb-editor) and its placeholder overlay. */
+
+/* Editable region and its placeholder: condensed Input padding and text. */
+body.condensed [data-slot='textarea-rich'] .kb-editor,
+body.condensed [data-slot='textarea-rich-body'] > div[aria-hidden='true'] {
+  padding-top: 0.0625rem !important;
+  padding-bottom: 0.0625rem !important;
+  font-size: 0.75rem !important;
+}
+
+/* Start at the condensed Input height — but only while the macro panel is
+   closed: open, the editable must keep its md:min-h working space
+   (data-macros-open is set by TextAreaRichKerebron on the field root). The
+   border sits on the wrapper, so the inner minimum subtracts it. */
+body.condensed [data-slot='textarea-rich']:not([data-macros-open]) .kb-editor,
+body.condensed
+  [data-slot='textarea-rich']:not([data-macros-open])
+  [data-slot='textarea-rich-body']
+  > div[aria-hidden='true'] {
+  min-height: calc(1.75rem - 2px) !important;
+}
+
+/* Block gutter trigger: compact square (see rich-text-editor rule above). */
+body.condensed [data-slot='textarea-rich-block-gutter'] [data-slot='button'] {
+  height: 1.25rem !important;
+  width: 1.25rem !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
 }
 
 /* ── Select ── */
@@ -1605,10 +1750,16 @@ body.condensed [data-slot='button'] {
 }
 
 /* Icon-only button: square condensed size */
-body.condensed [data-slot='button'][data-size='icon'] {
+body.condensed [data-slot='button'][data-size='icon'],
+body.condensed [data-slot='button'][data-size='icon-sm'] {
   width: 1.75rem !important;
   padding-left: 0 !important;
   padding-right: 0 !important;
+}
+
+/* Circular buttons (e.g. media play) stay circular */
+body.condensed [data-slot='button'].rounded-full {
+  border-radius: 9999px !important;
 }
 
 /* ── Checkbox ── */
@@ -4771,6 +4922,16 @@ body.condensed [data-slot='record-button-transcription'] {
   font-size: 0.625rem !important;
 }
 
+/* DictationButton — wraps record-button-trigger, so only its own row and captions need rules */
+body.condensed [data-slot='dictation-button'] {
+  gap: 0.25rem !important;
+}
+
+body.condensed [data-slot='dictation-button-duration'],
+body.condensed [data-slot='dictation-button-status'] {
+  font-size: 0.625rem !important;
+}
+
 /* ============================================================
    BookingDialog — condensed overrides
    Covers: DialogOverlay, BookingDialog, FloatingInput,
@@ -4939,6 +5100,22 @@ body.condensed
   [data-slot='consent-switch-thumb'] {
   translate: 0.125rem !important;
   transform: none !important;
+}
+
+/* RTL: mirror the physical translate so the thumb travels toward
+   inline-end (left) instead of exiting the compact track. :dir(rtl)
+   matches the toggle's effective direction, so document-level and
+   component-scoped (<div dir="rtl">) direction both work. */
+body.condensed
+  [data-slot='consent-switch-toggle'][aria-checked='true']:dir(rtl)
+  [data-slot='consent-switch-thumb'] {
+  translate: -0.875rem !important;
+}
+
+body.condensed
+  [data-slot='consent-switch-toggle'][aria-checked='false']:dir(rtl)
+  [data-slot='consent-switch-thumb'] {
+  translate: -0.125rem !important;
 }
 
 body.condensed [data-slot='consent-switch-label'] {
@@ -5930,35 +6107,8 @@ body.condensed [data-slot='skeleton-bubble'] {
   width: 10rem !important;
 }
 
-/* --- Message Composer --- */
-
-/* Reply preview – compact */
-body.condensed [data-slot='composer-reply-preview'] {
-  padding: 0.25rem 0.75rem !important;
-  gap: 0.375rem !important;
-}
-
-body.condensed [data-slot='composer-reply-preview'] span {
-  font-size: 0.5625rem !important;
-}
-
-body.condensed [data-slot='composer-reply-preview'] p {
-  font-size: 0.6875rem !important;
-}
-
-/* Attachment previews – smaller thumbnails */
-body.condensed [data-slot='composer-attachments'] {
-  padding: 0.375rem !important;
-  gap: 0.25rem !important;
-}
-
-/* Input area – flex centered with breathing room */
-body.condensed [data-slot='composer-input-area'] {
-  display: flex !important;
-  align-items: center !important;
-  padding: 0.5rem 0.375rem !important;
-  gap: 0.25rem !important;
-}
+/* --- AttachmentPicker (standalone attach button; MessageComposer's other
+   `composer-*` slot rules were removed with its retirement in 0.10.0) --- */
 
 /* Attachment picker button – smaller */
 body.condensed [data-slot='attachment-picker-button'] {
@@ -5970,54 +6120,154 @@ body.condensed [data-slot='attachment-picker-button'] svg {
   height: 1rem !important;
 }
 
-/* Textarea wrapper – eliminate baseline gap */
-body.condensed [data-slot='composer-input-wrapper'] {
-  display: flex !important;
-  align-items: center !important;
+/* @mention suggestion listbox (shared Messaging mention module — default slot
+   'composer-mention-list'; ChatComposer overrides to
+   'chat-composer-mention-list') – narrower menu, tighter options */
+body.condensed [data-slot='composer-mention-list'],
+body.condensed [data-slot='chat-composer-mention-list'] {
+  width: 14rem !important;
+  padding-top: 0.125rem !important;
+  padding-bottom: 0.125rem !important;
+  border-radius: 0.375rem !important;
 }
 
-/* Character counter – vertically centered */
-body.condensed [data-slot='composer-char-count'] {
-  top: 50% !important;
-  bottom: auto !important;
-  transform: translateY(-50%) !important;
-  right: 0.5rem !important;
+body.condensed [data-slot='composer-mention-list'] [role='option'],
+body.condensed [data-slot='chat-composer-mention-list'] [role='option'] {
+  padding: 0.25rem 0.5rem !important;
+  gap: 0.375rem !important;
+  font-size: 0.6875rem !important;
 }
 
-body.condensed [data-slot='composer-char-count'] span {
+body.condensed [data-slot='composer-mention-list'] [role='option'] .text-xs,
+body.condensed
+  [data-slot='chat-composer-mention-list']
+  [role='option']
+  .text-xs {
   font-size: 0.5625rem !important;
 }
 
-/* Textarea – smaller, vertically centered text */
-body.condensed [data-slot='composer-input'] {
+/* --- ChatComposer --- */
+
+/* Card and reply preview keep the base 8px radius, which already matches the
+ * editors' capture ribbon and the shorter condensed row. */
+
+/* Reply preview – tighter padding, smaller text */
+body.condensed [data-slot='chat-composer-reply-preview'] {
+  padding: 0.25rem 0.5rem !important;
+}
+body.condensed [data-slot='chat-composer-reply-preview'] p {
   font-size: 0.75rem !important;
   line-height: 1.125rem !important;
-  padding: 0.25rem 0.75rem 0.125rem !important;
-  min-height: 0 !important;
-  height: auto !important;
-  border-radius: 1rem !important;
 }
 
-/* Trailing slot (e.g. record/mic button) – the standard view hard-codes a
-   44px height to match the comfortable textarea. In condensed the input row is
-   shorter, so let top/bottom define the height (clearing the fixed h-[44px]
-   via height:auto) to keep the icon centered and prevent the mic from drooping
-   below and clipping past the input edge. */
-body.condensed [data-slot='composer-input-trailing'] {
-  top: 0 !important;
-  bottom: 0 !important;
-  height: auto !important;
+/* Attachment previews – smaller thumbnails (mirrors composer-attachments) */
+body.condensed [data-slot='chat-composer-attachments'] {
+  padding: 0.375rem 0.375rem 0 !important;
+  gap: 0.25rem !important;
 }
 
-/* Send button – smaller */
-body.condensed [data-slot='composer-send-button'] {
-  padding: 0.25rem !important;
-  align-self: center !important;
+/* Textarea – smaller text, tighter padding */
+body.condensed [data-slot='chat-composer-input'] {
+  font-size: 0.75rem !important;
+  line-height: 1.125rem !important;
+  padding: 0.375rem 0.5rem 0.25rem !important;
 }
 
-body.condensed [data-slot='composer-send-button'] svg {
+/* Icon buttons (+ / mic / send / stop / cancel-reply) – 1.5rem square, smaller glyphs */
+body.condensed [data-slot='chat-composer-add-button'],
+body.condensed [data-slot='chat-composer-mic-button'],
+body.condensed [data-slot='chat-composer-send-button'],
+body.condensed [data-slot='chat-composer-stop-button'],
+body.condensed [data-slot='chat-composer-cancel-reply'] {
+  height: 1.5rem !important;
+  width: 1.5rem !important;
+  border-radius: 0.375rem !important;
+}
+
+body.condensed [data-slot='chat-composer-add-button'] svg,
+body.condensed [data-slot='chat-composer-mic-button'] svg,
+body.condensed [data-slot='chat-composer-send-button'] svg,
+body.condensed [data-slot='chat-composer-cancel-reply'] svg {
   width: 0.875rem !important;
   height: 0.875rem !important;
+}
+
+body.condensed [data-slot='chat-composer-stop-button'] svg {
+  width: 0.75rem !important;
+  height: 0.75rem !important;
+}
+
+/* Host slots – match the shorter control row. The leading slot may wrap
+   onto more rows, so it gets a compact minimum rather than a fixed height,
+   and a host's icon-only buttons shrink like the composer's own. */
+body.condensed [data-slot='chat-composer-leading-slot'] {
+  height: auto !important;
+  min-height: 1.5rem !important;
+}
+body.condensed
+  [data-slot='chat-composer-leading-slot']
+  > button:has(> svg:only-child) {
+  height: 1.5rem !important;
+  width: 1.5rem !important;
+}
+body.condensed [data-slot='chat-composer-mic-slot'] {
+  height: 1.5rem !important;
+}
+
+/* Character counter – smaller */
+body.condensed [data-slot='chat-composer-char-count'] {
+  font-size: 0.5625rem !important;
+}
+
+/* Selector row (agent / model) – tighter row and trigger */
+body.condensed [data-slot='chat-composer-selectors'] {
+  padding: 0.125rem 0.375rem 0 !important;
+  gap: 0.25rem !important;
+}
+
+body.condensed [data-slot='chat-composer-agent-trigger'],
+body.condensed [data-slot='composer-selector-trigger'] {
+  padding: 0.125rem 0.375rem !important;
+  font-size: 0.625rem !important;
+}
+
+body.condensed [data-slot='chat-composer-agent-trigger'] svg,
+body.condensed [data-slot='composer-selector-trigger'] svg {
+  width: 0.75rem !important;
+  height: 0.75rem !important;
+}
+
+body.condensed [data-slot='chat-composer-selectors-end'] {
+  gap: 0.25rem !important;
+}
+
+/* Embedded model selector (ghost trigger) – match the agent trigger
+   scale; its chevron is already 0.75rem, same as the icon size above. */
+body.condensed
+  [data-slot='chat-composer-selectors']
+  [data-slot='composer-model-selector-trigger'] {
+  padding: 0.125rem 0.375rem !important;
+  font-size: 0.625rem !important;
+}
+
+/* Read-only banner – compact */
+body.condensed [data-slot='chat-composer'][role='status'] {
+  padding: 0.375rem 0.625rem !important;
+  gap: 0.375rem !important;
+  border-radius: 0.5rem !important;
+}
+
+body.condensed [data-slot='chat-composer'][role='status'] > svg {
+  width: 0.875rem !important;
+  height: 0.875rem !important;
+}
+
+body.condensed [data-slot='chat-composer-readonly'] {
+  font-size: 0.6875rem !important;
+  /* Explicit: Tailwind 3's text-sm on the root sets a fixed 1.25rem
+     line-height that the span would inherit regardless of its smaller
+     font (Tailwind 4 uses a unitless ratio, so only TW3 needs this). */
+  line-height: 1rem !important;
 }
 
 /* ============================================================================
@@ -6288,10 +6538,12 @@ body.condensed [data-slot='ai-chat-messages'] {
   padding: 0.5rem 0.75rem !important;
 }
 
-/* Messages list – tighter gap (space-y-4 → margin override) */
+/* Messages list – tighter gap (space-y-4 → margin override). Target the
+   space-y-4 lists themselves: the sticky-scroll content wrapper adds a depth
+   level, and the anchored turn nests a second list. */
 body.condensed
   [data-slot='ai-chat-messages']
-  > div
+  .space-y-4
   > :not([hidden])
   ~ :not([hidden]) {
   margin-top: 0.5rem !important;
@@ -6300,6 +6552,12 @@ body.condensed
 /* Input section – tighter padding */
 body.condensed [data-slot='ai-chat-input'] {
   padding: 0 !important;
+}
+
+/* ChatComposer wrapper inside the input section – tighter padding around the
+   pill card (normal mode uses p-3, matching the old MessageComposer area) */
+body.condensed [data-slot='ai-chat-composer'] {
+  padding: 0.375rem !important;
 }
 
 /* ---------------------------------------------------------------------------
@@ -11855,4 +12113,164 @@ body.condensed [data-slot='dockable-panel-close'] {
   height: 1.5rem !important;
   padding: 0 0.5rem !important;
   font-size: 0.6875rem !important;
+}
+
+/* ── Views: ViewSwitcher ── */
+
+body.condensed [data-slot='view-switcher'] {
+  padding: 0.0625rem !important;
+}
+
+body.condensed [data-slot='view-switcher-option'] {
+  min-height: 0 !important;
+  padding: 0.1875rem 0.375rem !important;
+  font-size: 0.6875rem !important;
+}
+
+body.condensed [data-slot='view-switcher-option'] svg {
+  width: 0.75rem !important;
+  height: 0.75rem !important;
+}
+
+/* ── Views: ListView ── */
+
+body.condensed [data-slot='list-view-group-header'] {
+  padding: 0.25rem 0.5rem !important;
+  font-size: 0.625rem !important;
+}
+
+body.condensed [data-slot='list-view-item'] {
+  padding: 0.25rem 0.5rem !important;
+  gap: 0.5rem !important;
+  font-size: 0.8125rem !important;
+}
+
+body.condensed [data-slot='list-view-state'] {
+  padding: 1rem 0.75rem !important;
+  font-size: 0.75rem !important;
+}
+
+body.condensed [data-slot='view-switcher-label'] {
+  font-size: 0.6875rem !important;
+}
+
+body.condensed [data-slot='list-view'] {
+  border-radius: 0.375rem !important;
+}
+
+body.condensed [data-slot='list-view-group'] {
+  font-size: 0.8125rem !important;
+}
+
+/* ── Views: BoardView ── */
+
+body.condensed [data-slot='board-view'] {
+  gap: 0.5rem !important;
+}
+
+body.condensed [data-slot='board-view-column'] {
+  border-radius: 0.375rem !important;
+}
+
+body.condensed [data-slot='board-view-column-header'] {
+  padding: 0.25rem 0.5rem !important;
+  font-size: 0.625rem !important;
+}
+
+body.condensed [data-slot='board-view-card'] {
+  padding: 0.375rem 0.5rem !important;
+  font-size: 0.8125rem !important;
+}
+
+body.condensed [data-slot='board-view-state'] {
+  padding: 1rem 0.75rem !important;
+  font-size: 0.75rem !important;
+}
+
+/* Visually hidden either way; listed so the slot is accounted for. */
+body.condensed [data-slot='board-view-announcer'] {
+  font-size: inherit !important;
+}
+
+/* ── Views: CalendarView ── */
+
+body.condensed [data-slot='calendar-view'] {
+  border-radius: 0.375rem !important;
+}
+
+body.condensed [data-slot='calendar-view-toolbar'] {
+  padding: 0.25rem 0.5rem !important;
+}
+
+body.condensed [data-slot='calendar-view-weekday'] {
+  padding: 0.125rem 0.25rem !important;
+  font-size: 0.625rem !important;
+}
+
+body.condensed [data-slot='calendar-view-day'] {
+  min-height: 4rem !important;
+  padding: 0.125rem !important;
+}
+
+body.condensed [data-slot='calendar-view-entry'] {
+  padding: 0 0.25rem !important;
+  font-size: 0.625rem !important;
+}
+
+body.condensed [data-slot='calendar-view-state'] {
+  padding: 1rem 0.75rem !important;
+  font-size: 0.75rem !important;
+}
+
+/* ── Views: GanttView ── */
+
+body.condensed [data-slot='gantt-view'] {
+  border-radius: 0.375rem !important;
+}
+
+body.condensed [data-slot='gantt-view-header'] > div {
+  padding: 0.125rem 0.25rem !important;
+  font-size: 0.625rem !important;
+}
+
+body.condensed [data-slot='gantt-view-group-label'] {
+  padding: 0.25rem 0.5rem !important;
+  font-size: 0.625rem !important;
+}
+
+body.condensed [data-slot='gantt-view-row'] {
+  padding-block: 0.125rem !important;
+}
+
+body.condensed [data-slot='gantt-view-bar'] {
+  height: 1.125rem !important;
+  font-size: 0.625rem !important;
+}
+
+body.condensed [data-slot='gantt-view-undated'] {
+  padding: 0.25rem 0.5rem !important;
+  font-size: 0.625rem !important;
+}
+
+body.condensed [data-slot='gantt-view-state'] {
+  padding: 1rem 0.75rem !important;
+  font-size: 0.75rem !important;
+}
+
+/* ── Views: ViewSet ── */
+
+body.condensed [data-slot='view-set'] {
+  gap: 0.5rem !important;
+}
+
+body.condensed [data-slot='view-set-toolbar'] {
+  gap: 0.375rem !important;
+}
+
+body.condensed [data-slot='view-set-body'] {
+  gap: 0.5rem !important;
+}
+
+body.condensed [data-slot='view-set-detail'] {
+  font-size: 0.8125rem !important;
 }

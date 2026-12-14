@@ -1,6 +1,6 @@
 export {
   AdditionalFields,
-  type AdditionalFieldsProps,
   generateId,
+  type AdditionalFieldsProps,
   type KeyValueEntry,
 } from './AdditionalFields';

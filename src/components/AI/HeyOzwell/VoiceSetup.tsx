@@ -24,6 +24,12 @@ const ozBtn =
   'bg-ozwell hover:bg-ozwell active:bg-ozwell text-ozwell-foreground hover:brightness-95 active:brightness-90';
 
 export interface VoiceSetupProps {
+  /** Isolates persisted enrollment (WHO + WHAT prints) from other users of the same browser profile —
+   *  e.g. pass the signed-in user's id. Enroll with the SAME value the verifying surface
+   *  (`useHeyOzwell` / `HandsFreeChat`) and `VoiceManager` use, or they can't see this enrollment.
+   *  A scoped store starts empty — no legacy unscoped records are inherited. Omit for the original
+   *  shared store. */
+  voiceprintNamespace?: string;
   /**
    * 'enroll' (default) = fresh first-time setup. 'add' = jump straight into appending a new voice/condition
    * to the existing voiceprints — what the settings menu's "Add a voice" uses, so the user doesn't have to
@@ -44,6 +50,7 @@ export interface VoiceSetupProps {
 
 /** On-device voice enrollment — tap the octopus, it pulses as you talk. Brand-aligned. */
 export function VoiceSetup({
+  voiceprintNamespace,
   mode = 'enroll',
   voiceId,
   label,
@@ -51,7 +58,12 @@ export function VoiceSetup({
   onDone,
   onCancel,
 }: VoiceSetupProps) {
-  const oz = useVoiceSetup({ startAdding: mode === 'add', voiceId, label });
+  const oz = useVoiceSetup({
+    startAdding: mode === 'add',
+    voiceId,
+    label,
+    voiceprintNamespace,
+  });
   const { phase, phrase, step, total, adding, level, ready, error } = oz;
 
   const octoScale = 1 + Math.min(0.32, level * 2.2);
@@ -130,6 +142,7 @@ export function VoiceSetup({
               key={i}
               style={{
                 position: 'absolute',
+                // rtl-ignore -- symmetric centering: left:50% + translate(-50%) is direction-independent
                 left: '50%',
                 top: '50%',
                 width: 150,
@@ -143,6 +156,7 @@ export function VoiceSetup({
         <div
           style={{
             position: 'absolute',
+            // rtl-ignore -- symmetric centering: left:50% + translate(-50%) is direction-independent
             left: '50%',
             top: '50%',
             width: 180,
@@ -206,7 +220,7 @@ export function VoiceSetup({
             <div
               className="absolute flex items-center justify-center rounded-full text-white"
               style={{
-                right: -2,
+                insetInlineEnd: -2,
                 bottom: -2,
                 width: 36,
                 height: 36,

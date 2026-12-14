@@ -1,13 +1,12 @@
-import type { Meta, StoryObj } from '@storybook/react-vite';
 import * as React from 'react';
-
+import type { Meta, StoryObj } from '@storybook/react-vite';
 import {
-  type GeolocationStatus,
-  HeroSearchBar,
-  type PostalCodeInfo,
   ProviderSearchBar,
-  type SearchResults,
+  HeroSearchBar,
   SearchResultsMessage,
+  type SearchResults,
+  type GeolocationStatus,
+  type PostalCodeInfo,
 } from './ProviderSearchBar';
 
 const mockPostalCode: PostalCodeInfo = {

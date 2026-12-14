@@ -1,29 +1,61 @@
 'use client';
 
 import * as React from 'react';
-import { useEffect, useState } from 'react';
-
-import { cn } from '../../utils/cn';
-import { Button } from '../Button/Button';
-import { Input } from '../Input/Input';
+import { useState, useEffect } from 'react';
 import {
   Modal,
-  ModalBody,
-  ModalFooter,
   ModalHeader,
   ModalTitle,
+  ModalBody,
+  ModalFooter,
 } from '../Modal/Modal';
+import { Button } from '../Button/Button';
+import { Input } from '../Input/Input';
 import { Select } from '../Select/Select';
+import { cn } from '../../utils/cn';
 
 // ============================================================================
 // Constants
 // ============================================================================
 
-const SEX_OPTIONS = [
-  { value: 'F', label: 'Female' },
-  { value: 'M', label: 'Male' },
-  { value: 'N/D', label: 'Not Disclosed' },
-];
+const defaultLabels = {
+  add: 'Add Contact',
+  edit: 'Edit Contact',
+  firstName: 'First Name',
+  lastName: 'Last Name',
+  firstNameRequired: 'First name is required',
+  lastNameRequired: 'Last name is required',
+  emailRequired: 'Email is required',
+  emailInvalid: 'Please enter a valid email address',
+  sex: 'Sex',
+  female: 'Female',
+  male: 'Male',
+  undisclosed: 'Not Disclosed',
+  select: 'Select...',
+  positionTitle: 'Position Title',
+  degree: 'Degree',
+  positionExample: 'e.g., Office Manager',
+  degreeExample: 'e.g., MD, RN, PA',
+  email: 'Email',
+  phone: 'Phone',
+  address: 'Address',
+  street1: 'Street Address',
+  street2: 'Apt, Suite, etc. (optional)',
+  city: 'City',
+  state: 'State',
+  postalCode: 'ZIP',
+  country: 'Country',
+  customFields: 'Custom Fields',
+  addField: 'Add Field',
+  fieldName: 'Field name',
+  fieldValue: 'Value',
+  removeField: 'Remove custom field',
+  noFields:
+    'No custom fields added. Select “Add Field” to add custom information.',
+  save: 'Save Contact',
+  saving: 'Saving...',
+  cancel: 'Cancel',
+};
 
 // ============================================================================
 // Types
@@ -70,6 +102,8 @@ export interface AddContactModalProps {
   isSaving?: boolean;
   /** Modal title */
   title?: string;
+  /** Localize the fields, validation messages and actions independently. */
+  labels?: Partial<typeof defaultLabels>;
   /** Additional CSS classes */
   className?: string;
   /** Whether to show address fields */
@@ -117,12 +151,14 @@ export function AddContactModal({
   onSave,
   contact,
   isSaving = false,
-  title = 'Add Contact',
+  title,
+  labels,
   className,
   showAddress = true,
   showCustomFields = true,
   showPhone = true,
 }: AddContactModalProps) {
+  const text = { ...defaultLabels, ...labels };
   const [formData, setFormData] = useState<ContactFormData>(defaultContact);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -179,267 +215,186 @@ export function AddContactModal({
     }));
   };
 
-  const validate = (): boolean => {
+  const validate = (form: HTMLFormElement): boolean => {
     const newErrors: Record<string, string> = {};
 
     if (!formData.firstName.trim()) {
-      newErrors.firstName = 'First name is required';
+      newErrors.firstName = text.firstNameRequired;
     }
     if (!formData.lastName.trim()) {
-      newErrors.lastName = 'Last name is required';
+      newErrors.lastName = text.lastNameRequired;
     }
     if (!formData.email.trim()) {
-      newErrors.email = 'Email is required';
+      newErrors.email = text.emailRequired;
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@.]+$/.test(formData.email)) {
-      newErrors.email = 'Please enter a valid email address';
+      newErrors.email = text.emailInvalid;
     }
 
     setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
+    const first = Object.keys(newErrors)[0];
+    if (!first) return true;
+    const input = form.elements.namedItem(first);
+    if (input instanceof HTMLElement) input.focus();
+    return false;
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (validate()) {
+    if (!isSaving && validate(e.currentTarget)) {
       onSave(formData);
     }
   };
 
-  const isEditing = !!contact?.id;
-
   return (
-    <Modal open={open} onOpenChange={onOpenChange}>
+    <Modal
+      open={open}
+      onOpenChange={onOpenChange}
+      closeOnEscape={!isSaving}
+      closeOnOverlayClick={!isSaving}
+    >
       <ModalHeader>
-        <ModalTitle>{isEditing ? 'Edit Contact' : title}</ModalTitle>
+        <ModalTitle>{title ?? (contact ? text.edit : text.add)}</ModalTitle>
       </ModalHeader>
 
-      <form onSubmit={handleSubmit}>
+      <form
+        noValidate
+        onSubmit={handleSubmit}
+        aria-busy={isSaving}
+        className="flex min-h-0 flex-col"
+      >
         <ModalBody className={cn('space-y-4', className)}>
-          {/* Name Row */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div>
-              <label
-                htmlFor="contact-firstName"
-                className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300"
-              >
-                First Name <span className="text-red-500">*</span>
-              </label>
-              <Input
-                id="contact-firstName"
-                value={formData.firstName}
-                onChange={(e) => handleChange('firstName', e.target.value)}
-                placeholder="First name"
-                className={errors.firstName ? 'border-red-500' : ''}
-              />
-              {errors.firstName && (
-                <p className="mt-1 text-sm text-red-500">{errors.firstName}</p>
-              )}
-            </div>
-
-            <div>
-              <label
-                htmlFor="contact-lastName"
-                className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300"
-              >
-                Last Name <span className="text-red-500">*</span>
-              </label>
-              <Input
-                id="contact-lastName"
-                value={formData.lastName}
-                onChange={(e) => handleChange('lastName', e.target.value)}
-                placeholder="Last name"
-                className={errors.lastName ? 'border-red-500' : ''}
-              />
-              {errors.lastName && (
-                <p className="mt-1 text-sm text-red-500">{errors.lastName}</p>
-              )}
-            </div>
-
-            <div>
-              <label
-                htmlFor="contact-sex"
-                className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300"
-              >
-                Sex
-              </label>
-              <Select
-                id="contact-sex"
-                options={SEX_OPTIONS}
-                value={formData.sex || ''}
-                onValueChange={(value: string) => {
-                  handleChange('sex', value);
-                }}
-                placeholder="Select..."
-              />
-            </div>
+            <Input
+              label={text.firstName}
+              name="firstName"
+              value={formData.firstName ?? ''}
+              disabled={isSaving}
+              onChange={(event) =>
+                handleChange('firstName', event.target.value)
+              }
+              required
+              error={errors.firstName}
+            />
+            <Input
+              label={text.lastName}
+              name="lastName"
+              value={formData.lastName ?? ''}
+              disabled={isSaving}
+              onChange={(event) => handleChange('lastName', event.target.value)}
+              required
+              error={errors.lastName}
+            />
+            <Select
+              label={text.sex}
+              disabled={isSaving}
+              options={[
+                { value: 'F', label: text.female },
+                { value: 'M', label: text.male },
+                { value: 'N/D', label: text.undisclosed },
+              ]}
+              value={formData.sex || ''}
+              onValueChange={(value: string) => handleChange('sex', value)}
+              placeholder={text.select}
+            />
           </div>
-
-          {/* Position and Degree Row */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor="contact-positionTitle"
-                className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300"
-              >
-                Position Title
-              </label>
-              <Input
-                id="contact-positionTitle"
-                value={formData.positionTitle || ''}
-                onChange={(e) => handleChange('positionTitle', e.target.value)}
-                placeholder="e.g., Office Manager"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="contact-degree"
-                className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300"
-              >
-                Degree
-              </label>
-              <Input
-                id="contact-degree"
-                value={formData.degree || ''}
-                onChange={(e) => handleChange('degree', e.target.value)}
-                placeholder="e.g., MD, RN, PA"
-              />
-            </div>
-          </div>
-
-          {/* Email Row */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor="contact-email"
-                className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300"
-              >
-                Email <span className="text-red-500">*</span>
-              </label>
-              <Input
-                id="contact-email"
-                type="email"
-                value={formData.email}
-                onChange={(e) => handleChange('email', e.target.value)}
-                placeholder="email@example.com"
-                className={errors.email ? 'border-red-500' : ''}
-              />
-              {errors.email && (
-                <p className="mt-1 text-sm text-red-500">{errors.email}</p>
-              )}
-            </div>
-
+            <Input
+              label={text.positionTitle}
+              name="positionTitle"
+              value={formData.positionTitle ?? ''}
+              disabled={isSaving}
+              onChange={(event) =>
+                handleChange('positionTitle', event.target.value)
+              }
+              placeholder={text.positionExample}
+            />
+            <Input
+              label={text.degree}
+              name="degree"
+              value={formData.degree ?? ''}
+              disabled={isSaving}
+              onChange={(event) => handleChange('degree', event.target.value)}
+              placeholder={text.degreeExample}
+            />
+            <Input
+              label={text.email}
+              name="email"
+              value={formData.email ?? ''}
+              disabled={isSaving}
+              onChange={(event) => handleChange('email', event.target.value)}
+              required
+              error={errors.email}
+              type="email"
+              placeholder="email@example.com"
+            />
             {showPhone && (
-              <div>
-                <label
-                  htmlFor="contact-phone"
-                  className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                >
-                  Phone
-                </label>
-                <Input
-                  id="contact-phone"
-                  type="tel"
-                  value={formData.phone || ''}
-                  onChange={(e) => handleChange('phone', e.target.value)}
-                  placeholder="(555) 555-5555"
-                />
-              </div>
+              <Input
+                label={text.phone}
+                name="phone"
+                value={formData.phone ?? ''}
+                disabled={isSaving}
+                onChange={(event) => handleChange('phone', event.target.value)}
+                type="tel"
+              />
             )}
           </div>
-
-          {/* Address Section */}
           {showAddress && (
-            <div className="space-y-4">
-              <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300">
-                Address
-              </h3>
-
-              <div>
+            <fieldset className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <legend className="text-foreground mb-2 text-sm font-medium">
+                {text.address}
+              </legend>
+              {(
+                [
+                  'street1',
+                  'street2',
+                  'city',
+                  'state',
+                  'postalCode',
+                  'country',
+                ] as const
+              ).map((key) => (
                 <Input
-                  id="contact-street1"
-                  value={formData.address?.street1 || ''}
-                  onChange={(e) =>
-                    handleAddressChange('street1', e.target.value)
+                  key={key}
+                  label={text[key]}
+                  name={key}
+                  disabled={isSaving}
+                  value={formData.address?.[key] ?? ''}
+                  onChange={(event) =>
+                    handleAddressChange(key, event.target.value)
                   }
-                  placeholder="Street Address"
                 />
-              </div>
-
-              <div>
-                <Input
-                  id="contact-street2"
-                  value={formData.address?.street2 || ''}
-                  onChange={(e) =>
-                    handleAddressChange('street2', e.target.value)
-                  }
-                  placeholder="Apt, Suite, etc. (optional)"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                <div className="col-span-2 sm:col-span-1">
-                  <Input
-                    id="contact-city"
-                    value={formData.address?.city || ''}
-                    onChange={(e) =>
-                      handleAddressChange('city', e.target.value)
-                    }
-                    placeholder="City"
-                  />
-                </div>
-
-                <div>
-                  <Input
-                    id="contact-state"
-                    value={formData.address?.state || ''}
-                    onChange={(e) =>
-                      handleAddressChange('state', e.target.value)
-                    }
-                    placeholder="State"
-                  />
-                </div>
-
-                <div>
-                  <Input
-                    id="contact-postalCode"
-                    value={formData.address?.postalCode || ''}
-                    onChange={(e) =>
-                      handleAddressChange('postalCode', e.target.value)
-                    }
-                    placeholder="ZIP"
-                  />
-                </div>
-              </div>
-            </div>
+              ))}
+            </fieldset>
           )}
 
           {/* Custom Fields Section */}
           {showCustomFields && (
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300">
-                  Custom Fields
+                <h3 className="text-foreground text-sm font-medium">
+                  {text.customFields}
                 </h3>
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
+                  disabled={isSaving}
                   onClick={handleAddCustomField}
                 >
                   <PlusIcon className="me-1 h-4 w-4" />
-                  Add Field
+                  {text.addField}
                 </Button>
               </div>
 
               {(formData.customFields || []).map((field, index) => (
-                <div key={index} className="flex items-center gap-2">
+                <div key={index} className="flex items-end gap-2">
                   <Input
                     value={field.name}
                     onChange={(e) =>
                       handleCustomFieldChange(index, 'name', e.target.value)
                     }
-                    placeholder="Field name"
+                    disabled={isSaving}
+                    label={text.fieldName}
                     className="flex-1"
                   />
                   <Input
@@ -447,7 +402,8 @@ export function AddContactModal({
                     onChange={(e) =>
                       handleCustomFieldChange(index, 'value', e.target.value)
                     }
-                    placeholder="Value"
+                    disabled={isSaving}
+                    label={text.fieldValue}
                     className="flex-1"
                   />
                   <Button
@@ -455,8 +411,9 @@ export function AddContactModal({
                     variant="ghost"
                     size="sm"
                     onClick={() => handleRemoveCustomField(index)}
-                    aria-label={`Remove ${field.name || 'custom field'}`}
-                    className="text-red-500 hover:text-red-600"
+                    disabled={isSaving}
+                    aria-label={`${text.removeField} ${field.name || index + 1}`}
+                    className="text-destructive"
                   >
                     <TrashIcon className="h-4 w-4" />
                   </Button>
@@ -465,10 +422,7 @@ export function AddContactModal({
 
               {(!formData.customFields ||
                 formData.customFields.length === 0) && (
-                <p className="text-muted-foreground text-sm">
-                  No custom fields added. Click &quot;Add Field&quot; to add
-                  custom information.
-                </p>
+                <p className="text-muted-foreground text-sm">{text.noFields}</p>
               )}
             </div>
           )}
@@ -481,16 +435,16 @@ export function AddContactModal({
             onClick={() => onOpenChange(false)}
             disabled={isSaving}
           >
-            Cancel
+            {text.cancel}
           </Button>
           <Button type="submit" disabled={isSaving}>
             {isSaving ? (
               <>
                 <SpinnerIcon className="me-2 h-4 w-4 animate-spin" />
-                Saving...
+                {text.saving}
               </>
             ) : (
-              'Save Contact'
+              text.save
             )}
           </Button>
         </ModalFooter>

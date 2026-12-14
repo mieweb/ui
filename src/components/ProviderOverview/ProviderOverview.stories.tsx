@@ -1,5 +1,4 @@
 import type { Meta, StoryObj } from '@storybook/react';
-
 import { ProviderOverview } from './ProviderOverview';
 
 const meta: Meta<typeof ProviderOverview> = {

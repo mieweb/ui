@@ -2,7 +2,7 @@ import * as React from 'react';
 import { cn } from '../../utils/cn';
 import { Input } from '../Input';
 import { PhoneInput } from '../PhoneInput';
-import { Textarea } from '../Textarea';
+import { TextAreaPlain } from '../TextAreaPlain';
 import { Switch } from '../Switch';
 import { Select } from '../Select';
 
@@ -632,7 +632,7 @@ export function EmployeeForm({
       </div>
 
       {/* Additional Information */}
-      <Textarea
+      <TextAreaPlain
         label={additionalInformation}
         value={additionalInfo}
         onChange={(e) => setAdditionalInfo(e.target.value)}

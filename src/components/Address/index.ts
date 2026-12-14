@@ -1,24 +1,25 @@
 export {
   Address,
   AddressCard,
-  type AddressCardProps,
-  AddressCompact,
-  type AddressCompactProps,
-  // Types
-  type AddressData,
   AddressInline,
-  type AddressInlineProps,
-  type AddressProps,
-  formatAddressLines,
+  AddressCompact,
   // Utility functions
   formatAddressSingleLine,
-  formatCityState,
+  formatAddressLines,
   formatCityStateZip,
-  getGoogleMapsSearchUrl,
+  formatCityState,
   getGoogleMapsUrl,
+  getGoogleMapsSearchUrl,
+  // Types
+  type AddressData,
+  type AddressProps,
+  type AddressCardProps,
+  type AddressInlineProps,
+  type AddressCompactProps,
 } from './Address';
+
 export {
   AddressForm,
-  type AddressFormData,
   type AddressFormProps,
+  type AddressFormData,
 } from './AddressForm';

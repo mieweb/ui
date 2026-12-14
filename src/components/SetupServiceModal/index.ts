@@ -1,6 +1,6 @@
-export type {
-  ServiceCategory,
-  ServiceFormData,
-  SetupServiceModalProps,
-} from './SetupServiceModal';
 export { SetupServiceModal } from './SetupServiceModal';
+export type {
+  SetupServiceModalProps,
+  ServiceFormData,
+  ServiceCategory,
+} from './SetupServiceModal';

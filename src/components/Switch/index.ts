@@ -1,6 +1,6 @@
 export {
   Switch,
-  type SwitchProps,
-  switchThumbVariants,
   switchTrackVariants,
+  switchThumbVariants,
+  type SwitchProps,
 } from './Switch';

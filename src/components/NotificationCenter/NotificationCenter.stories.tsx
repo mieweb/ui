@@ -1,6 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react';
-
-import { type Notification, NotificationCenter } from './NotificationCenter';
+import { NotificationCenter, type Notification } from './NotificationCenter';
 
 const meta: Meta<typeof NotificationCenter> = {
   id: 'feedback-notificationcenter',

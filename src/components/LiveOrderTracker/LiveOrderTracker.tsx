@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { DateTime } from 'luxon';
 
 import { cn } from '../../utils/cn';
 import { Badge } from '../Badge/Badge';
@@ -42,6 +43,16 @@ export interface LiveOrderTrackerProps {
   orders: LiveOrderItem[];
   /** Click handler per order. */
   onOrderClick?: (order: LiveOrderItem) => void;
+  /** Locale for elapsed times and dates. Defaults to compact English elapsed times. */
+  locale?: string;
+  /** Translation hooks for visible text and accessible names. */
+  labels?: {
+    status?: Partial<Record<LiveOrderStatus, string>>;
+    order?: (order: LiveOrderItem, status: string) => string;
+    column?: (status: string, count: number) => string;
+    recentlyUpdated?: string;
+    empty?: string;
+  };
   /** Loading state — renders skeleton columns. */
   loading?: boolean;
   /** Override the status columns shown (defaults to the standard 6). */
@@ -122,11 +133,17 @@ const STATUS_META: Record<
 // Helpers
 // =============================================================================
 
-function relativeTime(input?: string | Date): string {
+function relativeTime(input?: string | Date, locale?: string): string {
   if (!input) return '';
   const d = input instanceof Date ? input : new Date(input);
   const diffMs = Date.now() - d.getTime();
   if (Number.isNaN(diffMs)) return '';
+  if (locale) {
+    const time = DateTime.fromJSDate(d).setLocale(locale);
+    return diffMs < 30 * 86400000
+      ? (time.toRelative({ style: 'short' }) ?? '')
+      : time.toLocaleString(DateTime.DATE_SHORT);
+  }
   const sec = Math.max(0, Math.floor(diffMs / 1000));
   if (sec < 60) return 'just now';
   const min = Math.floor(sec / 60);
@@ -151,14 +168,19 @@ function initialsOf(name?: string): string {
 // Subcomponents
 // =============================================================================
 
+type TrackerLanguage = Pick<LiveOrderTrackerProps, 'locale' | 'labels'>;
+
 function OrderCardItem({
   order,
   onClick,
-}: {
+  locale,
+  labels,
+}: TrackerLanguage & {
   order: LiveOrderItem;
   onClick?: (order: LiveOrderItem) => void;
 }) {
   const meta = STATUS_META[order.status];
+  const statusLabel = labels?.status?.[order.status] ?? meta.label;
   const interactive = Boolean(onClick);
 
   const handleClick = () => {
@@ -179,14 +201,15 @@ function OrderCardItem({
       onClick={interactive ? handleClick : undefined}
       onKeyDown={interactive ? handleKey : undefined}
       aria-label={
-        order.employeeName
-          ? `Order ${order.orderNumber ?? order.id.slice(-6)} for ${order.employeeName}, ${meta.label}`
-          : `Order ${order.orderNumber ?? order.id.slice(-6)}, ${meta.label}`
+        labels?.order?.(order, statusLabel) ??
+        (order.employeeName
+          ? `Order ${order.orderNumber ?? order.id.slice(-6)} for ${order.employeeName}, ${statusLabel}`
+          : `Order ${order.orderNumber ?? order.id.slice(-6)}, ${statusLabel}`)
       }
       className={cn(
         'w-full max-w-full border p-3 transition-all',
         interactive &&
-          'cursor-pointer hover:border-primary-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500'
+          'hover:border-primary-300 focus-visible:ring-primary-500 cursor-pointer hover:shadow-md focus-visible:ring-2 focus-visible:outline-none'
       )}
       padding="none"
     >
@@ -195,14 +218,14 @@ function OrderCardItem({
         <span
           aria-hidden="true"
           className={cn(
-            'flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-semibold text-foreground'
+            'bg-muted text-foreground flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full text-[11px] font-semibold'
           )}
         >
           {initialsOf(order.employeeName)}
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
-            <p className="truncate text-sm font-semibold text-foreground">
+            <p className="text-foreground truncate text-sm font-semibold">
               {order.employeeName ??
                 order.orderNumber ??
                 `#${order.id.slice(-6)}`}
@@ -210,8 +233,8 @@ function OrderCardItem({
             {order.isFresh && (
               <span
                 className="relative mt-1 flex h-2 w-2 flex-shrink-0"
-                title="Recently updated"
-                aria-label="Recently updated"
+                title={labels?.recentlyUpdated ?? 'Recently updated'}
+                aria-label={labels?.recentlyUpdated ?? 'Recently updated'}
               >
                 <span
                   className={cn(
@@ -230,7 +253,7 @@ function OrderCardItem({
           </div>
           {/* Order number (secondary when we have a name) */}
           {order.employeeName && (order.orderNumber || order.id) && (
-            <p className="truncate font-mono text-[11px] text-muted-foreground">
+            <p className="text-muted-foreground truncate font-mono text-[11px]">
               {order.orderNumber ?? `#${order.id.slice(-6)}`}
             </p>
           )}
@@ -239,7 +262,7 @@ function OrderCardItem({
               {order.serviceSummary}
             </p>
           )}
-          <div className="mt-1.5 flex min-w-0 items-center gap-2 text-[11px] text-muted-foreground">
+          <div className="text-muted-foreground mt-1.5 flex min-w-0 items-center gap-2 text-[11px]">
             {order.providerName && (
               <span className="min-w-0 flex-1 truncate">
                 {order.providerName}
@@ -247,7 +270,7 @@ function OrderCardItem({
             )}
             {order.updatedAt && (
               <span className="ms-auto flex-shrink-0 whitespace-nowrap">
-                {relativeTime(order.updatedAt)}
+                {relativeTime(order.updatedAt, locale)}
               </span>
             )}
           </div>
@@ -261,12 +284,15 @@ function Column({
   status,
   orders,
   onOrderClick,
-}: {
+  locale,
+  labels,
+}: TrackerLanguage & {
   status: LiveOrderStatus;
   orders: LiveOrderItem[];
   onOrderClick?: (order: LiveOrderItem) => void;
 }) {
   const meta = STATUS_META[status];
+  const statusLabel = labels?.status?.[status] ?? meta.label;
   const isEmpty = orders.length === 0;
   return (
     <div
@@ -277,13 +303,17 @@ function Column({
         // inside a card doesn't blow out the grid track and push cards past
         // the column boundary. `overflow-hidden` keeps any stray child inside
         // the rounded container.
-        'flex min-w-0 flex-col overflow-hidden rounded-xl border border-border p-3 lg:flex-1',
+        'border-border flex min-w-0 flex-col overflow-hidden rounded-xl border p-3 lg:flex-1',
         meta.tint,
         // Empty columns keep a slim footprint on small screens so the user
         // isn't scrolling through 5 "No orders" blocks on a phone.
         isEmpty && 'lg:p-3'
       )}
-      aria-label={`${meta.label}: ${orders.length} ${orders.length === 1 ? 'order' : 'orders'}`}
+      role="group"
+      aria-label={
+        labels?.column?.(statusLabel, orders.length) ??
+        `${statusLabel}: ${orders.length} ${orders.length === 1 ? 'order' : 'orders'}`
+      }
     >
       <div
         className={cn(
@@ -297,13 +327,13 @@ function Column({
             className={cn('h-2 w-2 flex-shrink-0 rounded-full', meta.dot)}
             aria-hidden="true"
           />
-          <h3 className="truncate text-sm font-semibold text-foreground">
-            {meta.label}
+          <h3 className="text-foreground truncate text-sm font-semibold">
+            {statusLabel}
           </h3>
           {/* Inline count on mobile next to the label so the badge on the
               right can be hidden for empty columns. */}
           {isEmpty && (
-            <span className="text-xs text-muted-foreground lg:hidden">
+            <span className="text-muted-foreground text-xs lg:hidden">
               — no orders
             </span>
           )}
@@ -319,13 +349,19 @@ function Column({
       {!isEmpty && (
         <div className="flex min-w-0 flex-col gap-2">
           {orders.map((o) => (
-            <OrderCardItem key={o.id} order={o} onClick={onOrderClick} />
+            <OrderCardItem
+              key={o.id}
+              order={o}
+              onClick={onOrderClick}
+              labels={labels}
+              locale={locale}
+            />
           ))}
         </div>
       )}
       {isEmpty && (
-        <p className="hidden py-4 text-center text-xs text-muted-foreground lg:block">
-          No orders
+        <p className="text-muted-foreground hidden py-4 text-center text-xs lg:block">
+          {labels?.empty ?? 'No orders'}
         </p>
       )}
     </div>
@@ -346,6 +382,8 @@ export function LiveOrderTracker({
   loading = false,
   columns = DEFAULT_COLUMNS,
   emptyState,
+  labels,
+  locale,
   className,
 }: LiveOrderTrackerProps): React.JSX.Element {
   const grouped = React.useMemo(() => {
@@ -365,7 +403,8 @@ export function LiveOrderTracker({
     return map;
   }, [orders, columns]);
 
-  const desktopColumns = columns.length === 6 ? 'xl:grid-cols-6' : 'xl:grid-cols-5';
+  const desktopColumns =
+    columns.length === 6 ? 'xl:grid-cols-6' : 'xl:grid-cols-5';
 
   if (loading) {
     return (
@@ -379,7 +418,7 @@ export function LiveOrderTracker({
         {columns.map((c) => (
           <div
             key={c}
-            className="bg-muted/40 h-40 animate-pulse rounded-xl border border-border"
+            className="bg-muted/40 border-border h-40 animate-pulse rounded-xl border"
           />
         ))}
       </div>
@@ -407,6 +446,8 @@ export function LiveOrderTracker({
           status={status}
           orders={grouped[status] ?? []}
           onOrderClick={onOrderClick}
+          locale={locale}
+          labels={labels}
         />
       ))}
     </div>

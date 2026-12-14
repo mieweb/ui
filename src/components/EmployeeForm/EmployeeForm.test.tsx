@@ -16,6 +16,13 @@ function submit() {
 }
 
 describe('EmployeeForm address requirements', () => {
+  it('keeps employee notes in a plain multiline text field', () => {
+    renderWithTheme(<EmployeeForm initialData={base} onSubmit={vi.fn()} />);
+    expect(
+      screen.getByRole('textbox', { name: /Additional Information/i }).tagName
+    ).toBe('TEXTAREA');
+  });
+
   it('blocks save and shows inline errors when the address is empty', async () => {
     const onSubmit = vi.fn();
     renderWithTheme(<EmployeeForm initialData={base} onSubmit={onSubmit} />);

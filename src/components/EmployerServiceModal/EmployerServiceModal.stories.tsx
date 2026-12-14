@@ -1,5 +1,4 @@
 import type { Meta, StoryObj } from '@storybook/react';
-
 import { EmployerServiceModal } from './EmployerServiceModal';
 
 const meta: Meta<typeof EmployerServiceModal> = {

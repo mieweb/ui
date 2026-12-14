@@ -125,8 +125,7 @@ type AnchorProps = Omit<
 >;
 
 export interface PhoneNumberProps
-  extends VariantProps<typeof phoneNumberVariants>,
-    AnchorProps {
+  extends VariantProps<typeof phoneNumberVariants>, AnchorProps {
   /**
    * The phone number to display. Accepts either a string or a structured
    * entry (`{ number, type, extension }`). Invalid / non-numeric input is
@@ -215,7 +214,7 @@ export function PhoneNumber({
   if (!entry) {
     return (
       <span
-        className={cn('text-xs italic text-muted-foreground', className)}
+        className={cn('text-muted-foreground text-xs italic', className)}
         aria-label="No phone number"
       >
         {fallback}

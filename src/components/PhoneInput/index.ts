@@ -1,8 +1,8 @@
 export {
-  type PhoneEntry,
   PhoneInput,
   PhoneInputGroup,
-  type PhoneInputGroupProps,
   type PhoneInputProps,
+  type PhoneInputGroupProps,
+  type PhoneEntry,
   type PhoneType,
 } from './PhoneInput';

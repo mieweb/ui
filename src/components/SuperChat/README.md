@@ -26,6 +26,7 @@ together, so anything the inbox does you can rebuild from the two parts.
 - [Visual layout & anatomy](#visual-layout--anatomy)
 - [Vocabulary](#vocabulary)
 - [Props](#props)
+- [Conversation media](#conversation-media)
 - [Rich Markdown plugins](#rich-markdown-plugins)
 - [Accessibility](#accessibility)
 - [Related chat surfaces](#related-chat-surfaces) — how SuperChat compares to the AI, Messaging, and standalone chat modules
@@ -98,7 +99,7 @@ const initial: SuperChatConversation[] = [
       {
         id: 'm1',
         participantId: 'u1',
-        text: '@Triage summarize the chief complaint?',
+        text: '@Triage Agent summarize the chief complaint?',
         time: '2026-06-07T09:00:00Z',
       },
       {
@@ -148,6 +149,18 @@ export function PatientChat() {
 ```
 
 Give the wrapper an explicit height — the inbox fills its container (`h-full`).
+
+Selecting a participant inserts their full name. SuperChat uses that name to
+identify the recipient in `onMessageSent`. For an app that addresses agents
+by short handles, pass `composerProps.mentionOptions` with an explicit
+`value`, such as `{ id: 'a1', label: 'Triage Agent', value: 'Triage' }` for
+`@Triage`.
+
+For linked mentions, pass the directory's `@` trigger and the ticket
+search's `#` trigger in `composerProps.triggers`. Choosing a person links
+their profile and addresses them in the same action. The send callback's
+`mentionRecords` holds all the mentioned records, including tickets.
+`mentions` holds the people and agent IDs your app can notify.
 
 ### A single conversation panel (`SuperChat`)
 
@@ -230,12 +243,12 @@ they map one-to-one to the regions you see on screen.
 │ │ │ │  • Conversation A  ││| │ │ role=log "Messages" · aria-live=polite   │ │ │
 │ │ │ │  • Conversation B  ││| │ │ ┌ superchat-message (article) ─────────┐ │ │ │
 │ │ │ └────────────────────┘│| │ │ │ avatar │ superchat-message-meta      │ │ │ │
-│ │ └───────────────────────┘│ │ │ │        │ ┌ superchat-bubble ───────┐ │ │ │ │
-│ │                          │ │ │ │        │ │ rendered Markdown       │ │ │ │ │
+│ │ └───────────────────────┘│ │ │ │ gutter │ ┌ superchat-bubble ───────┐ │ │ │ │
+│ │                          │ │ │ │  ⋯ ✎   │ │ rendered Markdown       │ │ │ │ │
 │ │                          │ │ │ │        │ └─────────────────────────┘ │ │ │ │
 │ │                          │ │ │ └────────┴─────────────────────────────┘ │ │ │
-│ │                          │ │ ┌─ message-composer ───────────────────────┐ │ │
-│ │                          │ │ │ [ combobox "Message" ……………… ] [ ▷ Send ] │ │ │
+│ │                          │ │ ┌─ chat-composer ──────────────────────────┐ │ │
+│ │                          │ │ │ [+] [ textarea "Message" …… ] [ ▷ Send ] │ │ │
 │ │                          │ │ │    listbox "Mention"                     │ │ │
 │ │                          │ │ └──────────────────────────────────────────┘ │ │
 │ └──────────────────────────┘ └──────────────────────────────────────────────┘ │
@@ -264,50 +277,75 @@ styling (`[data-slot="…"]`), querying in tests, or discussing the UI.
 
 ### Layout regions
 
-| Term                         | `data-slot`                   | Element / role                | Accessible name               | In component             | Purpose                                                                            |
-| ---------------------------- | ----------------------------- | ----------------------------- | ----------------------------- | ------------------------ | ---------------------------------------------------------------------------------- |
-| **Inbox** (root)             | `superchat-inbox`             | `div` · `group`               | `Chat: {title}`               | `SuperChatInbox`         | The whole surface; owns layout and theming.                                        |
-| **Conversations** (list)     | `superchat-conversations`     | `aside` (complementary)       | `Conversations`               | `SuperChatConversations` | Conversation switcher; hidden in the inbox when `showSidebar={false}`.             |
-| **Conversation list**        | `superchat-conversation-list` | `div` · `list`                | —                             | `SuperChatConversations` | Ordered by last activity; items expose `aria-current` when active.                 |
-| **Conversation item**        | —                             | `div` · `listitem` → `button` | conversation title            | `SuperChatConversations` | Selects a conversation; shows title, last message preview, and unread badge.       |
-| **Panel**                    | `superchat`                   | `section` · `group`           | labelled by the header `<h2>` | `SuperChat`              | Holds the active conversation.                                                     |
-| **Header**                   | `superchat-header`            | `header`                      | —                             | `SuperChat`              | Title, participant face-pile, and close affordance.                                |
-| **Participants** (face-pile) | `superchat-participants`      | `div` · `group`               | `Participants`                | `SuperChat`              | Avatars of (up to 6) participants.                                                 |
-| **Thread** (log)             | `superchat-thread`            | `div` · `log`                 | `Messages`                    | `SuperChat`              | Scrollable, append-only message history; `aria-live="polite"`, keyboard-focusable. |
-| **Composer**                 | `message-composer`            | `form`                        | —                             | `SuperChat`              | The input region: mention-aware textarea + send button.                            |
+| Term                         | `data-slot`                   | Element / role                | Accessible name               | In component             | Purpose                                                                                                                                                     |
+| ---------------------------- | ----------------------------- | ----------------------------- | ----------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Inbox** (root)             | `superchat-inbox`             | `div` · `group`               | `Chat: {title}`               | `SuperChatInbox`         | The whole surface; owns layout and theming.                                                                                                                 |
+| **Conversations** (list)     | `superchat-conversations`     | `aside` (complementary)       | `Conversations`               | `SuperChatConversations` | Conversation switcher; hidden in the inbox when `showSidebar={false}`.                                                                                      |
+| **Conversation list**        | `superchat-conversation-list` | `div` · `list`                | —                             | `SuperChatConversations` | Ordered by last activity; items expose `aria-current` when active.                                                                                          |
+| **Conversation item**        | —                             | `div` · `listitem` → `button` | conversation title            | `SuperChatConversations` | Selects a conversation; shows title, last message preview, and unread badge.                                                                                |
+| **Unread badge**             | `superchat-unread-badge`      | `span`                        | `{n} unread messages`         | `SuperChatConversations` | Unread count inside a conversation item; rendered only while `unread` is non-zero.                                                                          |
+| **Panel**                    | `superchat`                   | `section` · `group`           | labelled by the header `<h2>` | `SuperChat`              | Holds the active conversation.                                                                                                                              |
+| **Header**                   | `superchat-header`            | `header`                      | —                             | `SuperChat`              | Title, participant face-pile, and close affordance.                                                                                                         |
+| **Participants** (face-pile) | `superchat-participants`      | `div` · `group`               | `Participants`                | `SuperChat`              | Avatars of (up to 6) participants.                                                                                                                          |
+| **Thread** (log)             | `superchat-thread`            | `div` · `log`                 | `Messages`                    | `SuperChat`              | Scrollable, append-only message history; `aria-live="polite"`, keyboard-focusable.                                                                          |
+| **Thread viewport**          | `superchat-thread-viewport`   | `div`                         | —                             | `SuperChat`              | Positioning wrapper around the thread; anchors the floating jump-to-bottom button.                                                                          |
+| **Active turn**              | `superchat-turn`              | `div`                         | —                             | `SuperChat`              | Wraps the freshly sent message and everything after it; reserves a viewport of space so the send anchors to the top (plain thread only).                    |
+| **Jump to bottom**           | `superchat-jump-to-bottom`    | `button`                      | `Scroll to bottom`            | `SuperChat`              | Floating ↓ shown while scrolled up; returns to the newest message (label gains a “New messages” hint — see [Scrolling & streaming](#scrolling--streaming)). |
+| **Composer**                 | `chat-composer`               | `div`                         | —                             | `SuperChat`              | The shared `ChatComposer`: `+` menu, mention-aware textarea, send button (sub-parts expose `chat-composer-*` slots).                                        |
+| **Media view**               | `superchat-media-view`        | `div`                         | —                             | `SuperChat`              | Takes the thread's place in the panel while the conversation's media is open, the composer below it. See [Conversation media](#conversation-media).         |
+| **Media Back**               | `superchat-media-back`        | `div`                         | —                             | `SuperChat`              | Holds the labelled **Back to conversation** button above the feed (stacked layout).                                                                         |
+| **Media stage**              | `superchat-media-stage`       | `div`                         | —                             | `SuperChat`              | Holds the `MediaFeed`; in the overlay layout, Back sits over the clip's top corner here.                                                                    |
 
 ### Message parts
 
-| Term               | `data-slot`                | Element / role                         | Purpose                                                            |
-| ------------------ | -------------------------- | -------------------------------------- | ------------------------------------------------------------------ |
-| **Message**        | `superchat-message`        | `div` · `article` (`"{name}, {time}"`) | One thread item from a participant.                                |
-| **Message meta**   | `superchat-message-meta`   | `div`                                  | Author name, role label, and timestamp.                            |
-| **Bubble**         | `superchat-bubble`         | `div`                                  | The styled container holding rendered Markdown / rich blocks.      |
-| **System message** | `superchat-system-message` | `div` · `status`                       | Centered system notice (joins, etc.).                              |
-| **Reference chip** | `superchat-reference`      | `div` → `a`/`button`                   | A `ref` thread item (doc / rx / appt), linked via `linkBuilder`.   |
-| **Avatar**         | —                          | `img` or initials                      | Per-participant cue; color/avatar disambiguates concurrent agents. |
+| Term                     | `data-slot`                            | Element / role                         | Purpose                                                                                                                                    |
+| ------------------------ | -------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Message**              | `superchat-message`                    | `div` · `article` (`"{name}, {time}"`) | One thread item from a participant.                                                                                                        |
+| **Message gutter**       | `superchat-message-gutter`             | `div`                                  | Avatar column beside the bubble.                                                                                                           |
+| **Message actions slot** | `superchat-message-actions-slot`       | `div`                                  | Beside the text bubble, on its outer side by the avatar: the overflow (⋯) and the actions bar.                                             |
+| **Message meta**         | `superchat-message-meta`               | `div`                                  | Author name, role label, and timestamp.                                                                                                    |
+| **Bubble**               | `superchat-bubble`                     | `div`                                  | The styled container holding rendered Markdown / rich blocks.                                                                              |
+| **Tool-call group**      | `ai-tool-call-group`                   | `div`                                  | A run of consecutive tool calls (with `toolCallGroup`), with approve/deny controls.                                                        |
+| **Thinking**             | `ai-message-thinking`                  | `div` → `button` (disclosure)          | Collapsible reasoning from a `thinking` block, outside the answer body.                                                                    |
+| **Message actions**      | `superchat-message-actions`            | `div`                                  | Hover-revealed icon stack in the actions slot, in the avatar's column level with the bubble; buttons expose `superchat-action-{id}` slots. |
+| **Overflow (⋯)**         | `superchat-overflow-button`            | `button` (`Message actions`)           | Sticky control that follows long messages, then hands off to the actions bar once it scrolls in.                                           |
+| **Editor attachments**   | `superchat-message-editor-attachments` | `ul` (`Attachments`)                   | While editing, the message's attachments, each with a remove button.                                                                       |
+| **Attachments**          | `superchat-message-attachments`        | `div`                                  | The tiles under the bubble, on the author's side.                                                                                          |
+| **Attachment tile**      | `superchat-message-attachment`         | `div`                                  | One tile: a picture, a clip, a gallery or the files list, with the bubble's corners.                                                       |
+| **Media card**           | `superchat-message-media`              | `div`                                  | The built-in card for one picture, clip or recording (`renderMessageMedia` replaces it).                                                   |
+| **Gallery**              | `superchat-message-gallery`            | `div`                                  | Two or more pictures sharing one tile; the last cell of four or more says how many more ("+N").                                            |
+| **Files**                | `superchat-message-files`              | `ul`                                   | `message.files` as a list, a row per document.                                                                                             |
+| **Sending**              | `superchat-message-sending`            | `p` · `status`                         | "Sending… N%" under a `pending` message's attachments.                                                                                     |
+| **Message label**        | `superchat-message-label`              | `div`                                  | `message.label`, small under the message.                                                                                                  |
+| **Message footer**       | `superchat-message-footer`             | `div`                                  | Host controls from `renderMessageFooter`, last under the message.                                                                          |
+| **System message**       | `superchat-system-message`             | `div` · `status`                       | Centered system notice (joins, etc.).                                                                                                      |
+| **Reference chip**       | `superchat-reference`                  | `div` → `a`/`button`                   | A `ref` thread item (doc / rx / appt), linked via `linkBuilder`.                                                                           |
+| **Avatar**               | —                                      | `img` or initials                      | Per-participant cue; color/avatar disambiguates concurrent agents.                                                                         |
 
 ### Composer parts
 
-| Term               | Element / role          | Accessible name         | Purpose                                                             |
-| ------------------ | ----------------------- | ----------------------- | ------------------------------------------------------------------- |
-| **Message input**  | `textarea`              | `Message`               | Draft input; mention suggestions appear in the adjacent listbox.      |
-| **Mention menu**   | `ul` · `listbox`        | `Mention`               | `@`-mention autocomplete (keyboard: ↑/↓, Enter/Tab, Esc).           |
-| **Mention option** | `button` · `option`     | participant name        | A single suggestion; `aria-selected` tracks the highlight.          |
-| **Send button**    | `button`                | `Send message`          | Submits the draft (also Enter, without Shift).                      |
+| Term               | Element / role      | Accessible name  | Purpose                                                              |
+| ------------------ | ------------------- | ---------------- | -------------------------------------------------------------------- |
+| **Add menu**       | `button` → menu     | `Add to message` | The `+` menu; its **Attach files** `menuitem` opens the file picker. |
+| **Message input**  | `textarea`          | `Message`        | Draft input; mention suggestions appear in the adjacent listbox.     |
+| **Mention menu**   | `ul` · `listbox`    | `Mention`        | `@`-mention autocomplete (keyboard: ↑/↓, Enter/Tab, Esc).            |
+| **Mention option** | `button` · `option` | participant name | A single suggestion; `aria-selected` tracks the highlight.           |
+| **Send button**    | `button`            | `Send message`   | Submits the draft (also Enter, without Shift).                       |
 
 ### Data model
 
-| Term              | Type                                | Meaning                                                                                                                      |
-| ----------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| **Participant**   | [`Participant`](types.ts)           | An actor: `kind` is `human` \| `agent` \| `system`; carries `name`, optional `color`, `avatar`, `role`, `status`.            |
-| **Conversation**  | [`SuperChatConversation`](types.ts) | `participants` + an ordered `thread`, plus `title`, `unread`, `lastActivity`.                                                |
-| **Thread**        | `SuperChatMessage[]`                | Append-only list, **ordered by `time`**; concurrent agent replies interleave.                                                |
-| **Message**       | [`SuperChatMessage`](types.ts)      | A thread item: `participantId`, `text` and/or rich `content` blocks, `time`, `status`, optional `editedAt`/`ref`/`mentions`. |
-| **Reference**     | [`SuperChatRef`](types.ts)          | A linked entity (`doc`/`rx`/`appt`) rendered as a chip.                                                                      |
-| **Link builder**  | [`SuperChatLinkBuilder`](types.ts)  | `(ref) => href` for deep-linking reference chips.                                                                            |
-| **Render plugin** | [`SuperChatRenderPlugin`](types.ts) | Contributes remark/rehype plugins, node components, GenUI widgets, and a sanitize-schema fragment.                           |
-| **GenUI widget**  | [`GenUIWidgetEntry`](types.ts)      | A host-registered interactive widget rendered from a fenced ` ```genui ` block.                                              |
+| Term                 | Type                                   | Meaning                                                                                                                                                         |
+| -------------------- | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Participant**      | [`Participant`](types.ts)              | An actor: `kind` is `human` \| `agent` \| `system`; carries `name`, optional `color`, `avatar`, `role`, `status`.                                               |
+| **Conversation**     | [`SuperChatConversation`](types.ts)    | `participants` + an ordered `thread`, plus `title`, `unread`, `lastActivity`.                                                                                   |
+| **Thread**           | `SuperChatMessage[]`                   | Append-only list, **ordered by `time`**; concurrent agent replies interleave.                                                                                   |
+| **Message**          | [`SuperChatMessage`](types.ts)         | A thread item: `participantId`, `text` and/or rich `content` blocks, `time`, `status`, optional `editedAt`/`ref`/`mentions`/`media`/`files`/`label`/`progress`. |
+| **Media attachment** | [`SuperChatMediaAttachment`](types.ts) | A picture, clip or recording on a message (`MediaFeedMedia` plus an `id`, `title`, `caption`); shown as a tile and in the media view.                           |
+| **File attachment**  | [`SuperChatFileAttachment`](types.ts)  | A document on a message: `id`, `name`, `url`, optional `size`; listed under the message, opened in a new tab.                                                   |
+| **Reference**        | [`SuperChatRef`](types.ts)             | A linked entity (`doc`/`rx`/`appt`) rendered as a chip.                                                                                                         |
+| **Link builder**     | [`SuperChatLinkBuilder`](types.ts)     | `(ref) => href` for deep-linking reference chips.                                                                                                               |
+| **Render plugin**    | [`SuperChatRenderPlugin`](types.ts)    | Contributes remark/rehype plugins, node components, GenUI widgets, and a sanitize-schema fragment.                                                              |
+| **GenUI widget**     | [`GenUIWidgetEntry`](types.ts)         | A host-registered interactive widget rendered from a fenced ` ```genui ` block.                                                                                 |
 
 ---
 
@@ -316,73 +354,217 @@ styling (`[data-slot="…"]`), querying in tests, or discussing the UI.
 ### `SuperChatInbox`
 
 The combined surface. Owns active-conversation selection (controlled or
-uncontrolled).
+uncontrolled), and passes every panel prop except `conversation`, `onBack` and
+`className` on to the active `SuperChat`; `className` goes on the inbox root. The composer shorthands (`placeholder`,
+`allowAttachments`, the agent/model selectors, `isStreaming`/`onStop`,
+`dictation`) behave as on `SuperChat`: a key also set in `composerProps` wins
+there.
 
-| Prop                          | Type                                          | Default            | Description                                                                                         |
-| ----------------------------- | --------------------------------------------- | ------------------ | --------------------------------------------------------------------------------------------------- |
-| `conversations`               | `SuperChatConversation[]`                     | —                  | **Required.** All conversations (host-owned).                                                       |
-| `activeConversationId`        | `string`                                      | —                  | Controlled active conversation id.                                                                  |
-| `defaultActiveConversationId` | `string`                                      | first conversation | Uncontrolled initial active id.                                                                     |
-| `currentParticipantId`        | `string`                                      | —                  | The local user's id (drives alignment + compose identity).                                          |
-| `renderPlugins`               | `SuperChatRenderPlugin[]`                     | —                  | Opt-in rich Markdown plugins.                                                                       |
-| `renderTextContent`           | `AIRenderTextContent`                         | Markdown core      | Replace the entire text renderer (advanced).                                                        |
-| `trustedContent`              | `boolean`                                     | `false`            | Skip sanitization — **only** for host-authored content.                                             |
-| `readOnly`                    | `boolean`                                     | `false`            | Disable the composer.                                                                               |
-| `order`                       | `'asc' \| 'desc'`                             | `'asc'`            | Thread ordering: `asc` (oldest→newest, messenger style) or `desc` (newest→oldest, feed style).      |
-| `virtualized`                 | `boolean`                                     | `false`            | Windowed thread rendering — only mount rows near the viewport. Enable for long histories.           |
-| `showSidebar`                 | `boolean`                                     | `true`             | Show the conversation list.                                                                         |
-| `linkBuilder`                 | `SuperChatLinkBuilder`                        | —                  | Build hrefs for `ref` thread items.                                                                 |
-| `className`                   | `string`                                      | —                  | Extra classes on the root.                                                                          |
-| `onMessageSent`               | `(text, { conversation, mentions }) => void`  | —                  | Fired on send; `mentions` are the addressed participant ids.                                        |
-| `onMessageEdited`             | `(messageId, text, { conversation }) => void` | —                  | Enables the inline "Edit" affordance on the local user's own messages; fired when an edit is saved. |
-| `onConversationOpened`        | `(conversation) => void`                      | —                  | Fired when a conversation is selected.                                                              |
-| `onConversationClosed`        | `(conversation) => void`                      | —                  | Shows a close button when provided.                                                                 |
-| `onNewConversation`           | `() => void`                                  | —                  | Shows a "+" button in the list when provided.                                                       |
-| `onReferenceClick`            | `(ref) => void`                               | —                  | Fired when a reference chip is activated.                                                           |
+| Prop                          | Type                                                                      | Default             | Description                                                                                                                                                                                                                                                         |
+| ----------------------------- | ------------------------------------------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `conversations`               | `SuperChatConversation[]`                                                 | —                   | **Required.** All conversations (host-owned).                                                                                                                                                                                                                       |
+| `activeConversationId`        | `string`                                                                  | —                   | Controlled active conversation id. An id that isn't in `conversations` (not loaded yet) shows the empty panel and highlights no row; it never falls back to another conversation.                                                                                   |
+| `defaultActiveConversationId` | `string`                                                                  | first conversation  | Uncontrolled initial active id.                                                                                                                                                                                                                                     |
+| `currentParticipantId`        | `string`                                                                  | —                   | The local user's id (drives alignment + compose identity).                                                                                                                                                                                                          |
+| `renderPlugins`               | `SuperChatRenderPlugin[]`                                                 | —                   | Opt-in rich Markdown plugins.                                                                                                                                                                                                                                       |
+| `renderTextContent`           | `AIRenderTextContent`                                                     | Markdown core       | Replace the entire text renderer (advanced).                                                                                                                                                                                                                        |
+| `trustedContent`              | `boolean`                                                                 | `false`             | Skip sanitization — **only** for host-authored content.                                                                                                                                                                                                             |
+| `readOnly`                    | `boolean`                                                                 | `false`             | Disable the composer.                                                                                                                                                                                                                                               |
+| `composerProps`               | `SuperChatComposerProps`                                                  | —                   | Props for the message box (`ChatComposer`) over SuperChat's defaults: `placeholder`, `leadingSlot`, `headerSlot`, `layout`, `maxFileSize`, `canSendWhenEmpty`, `mentionOptions`, `onMentionSearch`, `onMentionSelect`, `resolveAttachments`, `onAttachmentsChange`. |
+| `composerRef`                 | `Ref<SuperChatComposerHandle>`                                            | —                   | The active panel's message box: `addFiles`, `appendText`, `setDraft`, `focus`. Switching conversations takes off the staged files and picked mentions; the typed text stays.                                                                                        |
+| `onDraftChange`               | `(text) => void`                                                          | —                   | Fired when the draft text changes.                                                                                                                                                                                                                                  |
+| `toolCallGroup`               | `MCPToolCallGroupOptions`                                                 | —                   | Group consecutive tool calls with approve/deny controls in the active panel. See [Tool calls & thinking](#tool-calls--thinking).                                                                                                                                    |
+| `renderMessageFooter`         | `SuperChatRenderMessageFooter`                                            | —                   | Host controls under each message in the active panel. See [Message footer](#message-footer).                                                                                                                                                                        |
+| `showHeader`                  | `boolean`                                                                 | `true`              | Show the active panel's title/participants header. Hidden, small screens keep a bar with Back to the list.                                                                                                                                                          |
+| `headerActions`               | `ReactNode`                                                               | —                   | Conversation actions at the end of the active panel's header, before Close (also beside Back on small screens).                                                                                                                                                     |
+| `placeholder`                 | `string`                                                                  | —                   | Composer placeholder (ignored when `readOnly`).                                                                                                                                                                                                                     |
+| `allowAttachments`            | `boolean`                                                                 | `true`              | Enable composer attachments.                                                                                                                                                                                                                                        |
+| `agents`                      | `ChatComposerAgentOption[]`                                               | —                   | Agents for the composer agent selector; it renders when non-empty.                                                                                                                                                                                                  |
+| `selectedAgent`               | `string \| null`                                                          | —                   | Controlled selected agent id.                                                                                                                                                                                                                                       |
+| `onAgentChange`               | `(agentId) => void`                                                       | —                   | Fired when the user picks an agent.                                                                                                                                                                                                                                 |
+| `agentSelectorLabel`          | `string`                                                                  | `'Select agent'`    | Accessible label / empty-state text for the agent selector.                                                                                                                                                                                                         |
+| `modelSelectorProps`          | `ComposerModelSelectorProps`                                              | —                   | Renders the composer model selector.                                                                                                                                                                                                                                |
+| `composerSelectorsEndSlot`    | `ReactNode`                                                               | —                   | Extra controls at the end of the composer's agent/model row.                                                                                                                                                                                                        |
+| `isStreaming`                 | `boolean`                                                                 | `false`             | While true the send button becomes a stop button (requires `onStop`).                                                                                                                                                                                               |
+| `onStop`                      | `() => void`                                                              | —                   | Called when the user stops a streaming reply.                                                                                                                                                                                                                       |
+| `stopLabel`                   | `string`                                                                  | `'Stop generating'` | Accessible label for the stop button.                                                                                                                                                                                                                               |
+| `dictation`                   | `boolean \| Omit<DictationButtonProps, 'onText'>`                         | —                   | Show a dictation button in the composer; the panel appends the transcript to the draft, so there is no `onText`. See [`SuperChat`](#superchat-panel).                                                                                                               |
+| `attachmentDataUrls`          | `boolean`                                                                 | `true`              | `false`: attachments come as `file` only, without reading them into base64 `dataUrl`.                                                                                                                                                                               |
+| `maxFileSize`                 | `number \| (file) => number \| undefined`                                 | 25 MB               | Largest file the composer takes; a function sets it per file.                                                                                                                                                                                                       |
+| `order`                       | `'asc' \| 'desc'`                                                         | `'asc'`             | Thread ordering: `asc` (oldest→newest, messenger style) or `desc` (newest→oldest, feed style).                                                                                                                                                                      |
+| `virtualized`                 | `boolean`                                                                 | `false`             | Windowed thread rendering — only mount rows near the viewport. Enable for long histories.                                                                                                                                                                           |
+| `showSidebar`                 | `boolean`                                                                 | `true`              | Show the conversation list.                                                                                                                                                                                                                                         |
+| `listFooter`                  | `ReactNode`                                                               | —                   | Content after the last conversation in the list (e.g. a "load older" control).                                                                                                                                                                                      |
+| `defaultMobileView`           | `'list' \| 'chat'`                                                        | `'list'`            | Pane shown first below the `sm` breakpoint; `'chat'` opens the active conversation.                                                                                                                                                                                 |
+| `resizableSidebar`            | `boolean`                                                                 | `false`             | Show a divider (from `sm` up) the user can drag, or move with the arrow keys, Home and End, to resize the list. Double-click restores `defaultSidebarWidth`.                                                                                                        |
+| `sidebarWidth`                | `number`                                                                  | —                   | Controlled list width in px (from `sm` up).                                                                                                                                                                                                                         |
+| `defaultSidebarWidth`         | `number`                                                                  | `256`               | Uncontrolled starting width, and the width a double-click restores.                                                                                                                                                                                                 |
+| `minSidebarWidth`             | `number`                                                                  | `200`               | Narrowest the divider can make the list.                                                                                                                                                                                                                            |
+| `maxSidebarWidth`             | `number`                                                                  | `480`               | Widest the divider can make the list; a narrow inbox lowers it so the panel keeps 240px.                                                                                                                                                                            |
+| `onSidebarWidthChange`        | `(width) => void`                                                         | —                   | Fired with the clamped width when a drag ends, or at once for a key press or double-click; persist it here.                                                                                                                                                         |
+| `sidebarResizeLabel`          | `string`                                                                  | —                   | Accessible name of the divider; defaults to "Resize conversation list".                                                                                                                                                                                             |
+| `linkBuilder`                 | `SuperChatLinkBuilder`                                                    | —                   | Build hrefs for `ref` thread items.                                                                                                                                                                                                                                 |
+| `className`                   | `string`                                                                  | —                   | Extra classes on the root.                                                                                                                                                                                                                                          |
+| `onMessageSent`               | `(text, { conversation, mentions, mentionRecords }) => void`              | —                   | Fired on send. `mentionRecords` lists all mentioned records. `mentions` lists the addressed person and agent IDs.                                                                                                                                                   |
+| `onMessageEdited`             | `(messageId, text, { conversation, removedMedia, removedFiles }) => void` | —                   | Enables the inline "Edit" affordance on the local user's own messages; fired when an edit is saved.                                                                                                                                                                 |
+| `onConversationOpened`        | `(conversation) => void`                                                  | —                   | Fired when a conversation is selected.                                                                                                                                                                                                                              |
+| `onConversationClosed`        | `(conversation) => void`                                                  | —                   | Shows a close button when provided.                                                                                                                                                                                                                                 |
+| `onNewConversation`           | `() => void`                                                              | —                   | Shows a "+" button in the list when provided.                                                                                                                                                                                                                       |
+| `onReferenceClick`            | `(ref) => void`                                                           | —                   | Fired when a reference chip is activated.                                                                                                                                                                                                                           |
+
+It also passes `view`, `defaultView`, `onViewChange`, `mediaFeedProps`,
+`mediaLabels`, `renderMessageMedia`, `mediaMaxSize`, `acceptedFileTypes`
+and `onComposerError` to the panel; see
+[`SuperChat`](#superchat-panel).
 
 ### `SuperChat` (panel)
 
+Dictation uses the standard pulse-and-waveform record control and progressively
+shows provisional words in the composer. The final transcript replaces that
+take's preview without sending it. Escape discards the preview; typing or sending
+invalidates pending results so they cannot overwrite newer input.
+
+`dictation={true}` uses on-device Whisper for both live and final transcription.
+For a custom service, pass `transcribe` for the final audio Blob and
+`transcribePartial(samples, sampleRate, signal)` for provisional mono PCM windows.
+Each partial result replaces the full preview for the current window. The shared
+hook combines completed windows into the take's preview. A custom final-only
+provider remains final-only and never silently loads Whisper. Live capture needs
+AudioContext, and on-device previews depend on model readiness and device speed.
+Final transcription remains available if live capture cannot start. See
+[DictationButton](https://ui.mieweb.org/?path=/docs/media-dictationbutton--docs)
+and [RecordButton recording animations](https://ui.mieweb.org/?path=/story/media-recordbutton--recording-animations).
+
 Renders exactly one conversation.
 
-| Prop                   | Type                                          | Default       | Description                                                                                         |
-| ---------------------- | --------------------------------------------- | ------------- | --------------------------------------------------------------------------------------------------- |
-| `conversation`         | `SuperChatConversation`                       | —             | **Required.** The conversation to display.                                                          |
-| `currentParticipantId` | `string`                                      | —             | The local user's id (drives alignment + compose identity).                                          |
-| `renderPlugins`        | `SuperChatRenderPlugin[]`                     | —             | Opt-in rich Markdown plugins.                                                                       |
-| `renderTextContent`    | `AIRenderTextContent`                         | Markdown core | Replace the entire text renderer (advanced).                                                        |
-| `trustedContent`       | `boolean`                                     | `false`       | Skip sanitization — **only** for host-authored content.                                             |
-| `readOnly`             | `boolean`                                     | `false`       | Disable the composer.                                                                               |
-| `order`                | `'asc' \| 'desc'`                             | `'asc'`       | Thread ordering: `asc` (oldest→newest, messenger style) or `desc` (newest→oldest, feed style).      |
-| `virtualized`          | `boolean`                                     | `false`       | Windowed thread rendering — only mount rows near the viewport. Enable for long histories.           |
-| `linkBuilder`          | `SuperChatLinkBuilder`                        | —             | Build hrefs for `ref` thread items.                                                                 |
-| `className`            | `string`                                      | —             | Extra classes on the root.                                                                          |
-| `onMessageSent`        | `(text, { conversation, mentions }) => void`  | —             | Fired on send; `mentions` are the addressed participant ids.                                        |
-| `onMessageEdited`      | `(messageId, text, { conversation }) => void` | —             | Enables the inline "Edit" affordance on the local user's own messages; fired when an edit is saved. |
-| `onConversationClosed` | `(conversation) => void`                      | —             | Shows a close button when provided.                                                                 |
-| `onReferenceClick`     | `(ref) => void`                               | —             | Fired when a reference chip is activated.                                                           |
+| Prop                       | Type                                                                       | Default                              | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| -------------------------- | -------------------------------------------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `conversation`             | `SuperChatConversation`                                                    | —                                    | **Required.** The conversation to display.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `currentParticipantId`     | `string`                                                                   | —                                    | The local user's id (drives alignment + compose identity).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `renderPlugins`            | `SuperChatRenderPlugin[]`                                                  | —                                    | Opt-in rich Markdown plugins.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `renderTextContent`        | `AIRenderTextContent`                                                      | Markdown core                        | Replace the entire text renderer (advanced).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `trustedContent`           | `boolean`                                                                  | `false`                              | Skip sanitization — **only** for host-authored content.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `readOnly`                 | `boolean`                                                                  | `false`                              | Disable the composer.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `composerProps`            | `SuperChatComposerProps`                                                   | —                                    | Props for the message box (`ChatComposer`) over SuperChat's defaults: `placeholder`, `leadingSlot`, `headerSlot` (above the card), `layout`, `maxFileSize`, `canSendWhenEmpty`, `mentionOptions`. With `onMentionSearch` (candidates from the host, e.g. a server search), `onMessageSent`'s `mentions` holds the ids picked from its results that are still in the text; `onMentionSelect` can confirm a pick first (return `false` to cancel); `resolveAttachments(incoming, staged)` returns what stays staged; `onAttachmentsChange` reports the staged files. |
+| `composerRef`              | `Ref<SuperChatComposerHandle>`                                             | —                                    | Imperative access to the message box for host controls outside it (a page-level drop zone, dictation, a screenshot tool): `addFiles(files)`, `appendText(text)`, `setDraft(text)`, `focus()`.                                                                                                                                                                                                                                                                                                                                                                      |
+| `onDraftChange`            | `(text) => void`                                                           | —                                    | Fired when the draft text changes, e.g. to hold off a page reload while something is unsent. Staged files are reported through `composerProps.onAttachmentsChange`.                                                                                                                                                                                                                                                                                                                                                                                                |
+| `toolCallGroup`            | `MCPToolCallGroupOptions`                                                  | —                                    | Opt in to grouped tool calls, as in `AIChat`: consecutive `tool_use` blocks render as one `MCPToolCallGroup` with your `onApprove`/`onDeny` and `labels`. See [Tool calls & thinking](#tool-calls--thinking).                                                                                                                                                                                                                                                                                                                                                      |
+| `renderMessageFooter`      | `(message, { conversation, participant, isSelf, streaming }) => ReactNode` | —                                    | Host controls under each message (humans and agents), like `AIChat`'s `renderMessageFooter`. Built-in Copy/Edit are unchanged. See [Message footer](#message-footer).                                                                                                                                                                                                                                                                                                                                                                                              |
+| `attachmentDataUrls`       | `boolean`                                                                  | `true`                               | `false`: attachments come as `file` only, without reading them into base64 `dataUrl`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `maxFileSize`              | `number \| (file) => number \| undefined`                                  | 25 MB                                | Largest file the composer takes; a function sets it per file.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `order`                    | `'asc' \| 'desc'`                                                          | `'asc'`                              | Thread ordering: `asc` (oldest→newest, messenger style) or `desc` (newest→oldest, feed style).                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `virtualized`              | `boolean`                                                                  | `false`                              | Windowed thread rendering — only mount rows near the viewport. Enable for long histories.                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `linkBuilder`              | `SuperChatLinkBuilder`                                                     | —                                    | Build hrefs for `ref` thread items.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `className`                | `string`                                                                   | —                                    | Extra classes on the root.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `showHeader`               | `boolean`                                                                  | `true`                               | Show the title/participants header. When `false`, the title stays as a visually hidden heading so the panel keeps its accessible name, and with `onBack` small screens keep a bar with just Back.                                                                                                                                                                                                                                                                                                                                                                  |
+| `headerActions`            | `ReactNode`                                                                | —                                    | Host conversation actions (rename, share, copy link, delete, a files toggle…) at the end of the header, beside the title and before Close; on small screens they share the header with Back. Tab order: Back → actions → Close. Hidden with `showHeader={false}`.                                                                                                                                                                                                                                                                                                  |
+| `placeholder`              | `string`                                                                   | —                                    | Composer placeholder (ignored when `readOnly`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `allowAttachments`         | `boolean`                                                                  | `true`                               | Enable composer attachments without making the panel read-only.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `agents`                   | `ChatComposerAgentOption[]`                                                | —                                    | Agents for the composer agent selector; the selector renders when non-empty.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `selectedAgent`            | `string \| null`                                                           | —                                    | Controlled selected agent id. The host owns agent state.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `onAgentChange`            | `(agentId) => void`                                                        | —                                    | Fired when the user picks an agent.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `modelSelectorProps`       | `ComposerModelSelectorProps`                                               | —                                    | Renders the composer model selector (controlled `models`/`value`/`onChange`). Omit to hide it, e.g. when only one model is allowed.                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `isStreaming`              | `boolean`                                                                  | `false`                              | While true the send button becomes a stop button (requires `onStop`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `agentSelectorLabel`       | `string`                                                                   | `'Select agent'`                     | Localized accessible label / empty-state text for the agent selector.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `stopLabel`                | `string`                                                                   | `'Stop generating'`                  | Localized accessible label for the icon-only stop button.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `onStop`                   | `() => void`                                                               | —                                    | Called when the user stops a streaming reply.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `composerSelectorsEndSlot` | `ReactNode`                                                                | —                                    | Extra controls at the end of the composer's agent/model row (e.g. a display setting).                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `dictation`                | `boolean \| Omit<DictationButtonProps, 'onText'>`                          | —                                    | Show a dictation (voice typing) button in the composer; the transcript is appended to the draft, never sent. `true` uses on-device Whisper; pass `{ transcribe }` for a server provider.                                                                                                                                                                                                                                                                                                                                                                           |
+| `onMessageSent`            | `(text, { conversation, mentions, mentionRecords }) => void`               | —                                    | Fired on send. `mentionRecords` lists all mentioned records. `mentions` lists the addressed person and agent IDs.                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `onMessageEdited`          | `(messageId, text, { conversation, removedMedia, removedFiles }) => void`  | —                                    | Enables the inline "Edit" affordance on the local user's own messages; fired when an edit is saved.                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `onConversationClosed`     | `(conversation) => void`                                                   | —                                    | Shows a close button when provided.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `onReferenceClick`         | `(ref) => void`                                                            | —                                    | Fired when a reference chip is activated.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `view`                     | `'thread' \| 'media'`                                                      | —                                    | Controlled view: the message thread, or the conversation's media.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `defaultView`              | `'thread' \| 'media'`                                                      | `'thread'`                           | Uncontrolled initial view.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `onViewChange`             | `(view, { conversation }) => void`                                         | —                                    | Fired when the user opens the media view or goes back.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `mediaFeedProps`           | `SuperChatMediaFeedProps`                                                  | —                                    | The media view's `MediaFeed` behaviour, labels and slots (e.g. `layout: 'overlay'`); the conversation supplies its items.                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `mediaLabels`              | `Partial<SuperChatMediaLabels>`                                            | English                              | Back, open/play (`openMediaNamed`, `playMediaNamed`), "+N" (`moreMedia`), `gallery`, "Sending…" (`sending`, `sendingProgress`), unavailable media, the editor's attachments (`editAttachments`, `removeAttachment`, `attachmentName`) and the list preview's attachment wording.                                                                                                                                                                                                                                                                                   |
+| `renderMessageMedia`       | `SuperChatRenderMessageMedia`                                              | —                                    | Draws an attachment in the thread in place of the built-in card. Keep it stable (`useCallback`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `mediaMaxSize`             | `number \| string`                                                         | `'18rem'`                            | The box an attachment card fits in, both ways.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `acceptedFileTypes`        | `AttachmentKind[]`                                                         | `['image', 'video', 'audio', 'pdf']` | File types the composer takes; see [Attaching files](#attaching-files).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `onComposerError`          | `(message, context?) => void`                                              | —                                    | Fired when the composer refuses a file or a send fails; `context.reason` says why.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+
+#### Composer agent & model selectors
+
+`SuperChat` can surface the shared `ChatComposer` agent and model selectors for AI-backed panels. Both are **controlled**: the host owns which agents exist, the selected agent, the models allowed for that agent, and the selected model, and is responsible for routing each send accordingly. SuperChat only renders the controls.
+
+- Pass `agents` + `selectedAgent` + `onAgentChange` to show the agent selector.
+- Pass `modelSelectorProps` to show the model selector; omit it when the choice is fixed (one allowed model).
+- Pair `isStreaming` with `onStop` to let users cancel a reply.
+- Use `showHeader={false}` when an outer shell already shows the title (e.g. an embedded widget).
+
+Not a fit for human-only conversations — use `@`-mentions to address participants there. See the **Composer Selectors** story for a stateful example.
 
 ### `SuperChatConversations` (list)
 
 The conversation switcher. Supports controlled or uncontrolled selection.
 
-| Prop                          | Type                      | Default            | Description                                   |
-| ----------------------------- | ------------------------- | ------------------ | --------------------------------------------- |
-| `conversations`               | `SuperChatConversation[]` | —                  | **Required.** All conversations (host-owned). |
-| `activeConversationId`        | `string`                  | —                  | Controlled active conversation id.            |
-| `defaultActiveConversationId` | `string`                  | first conversation | Uncontrolled initial active id.               |
-| `className`                   | `string`                  | —                  | Extra classes on the root.                    |
-| `onConversationOpened`        | `(conversation) => void`  | —                  | Fired when a conversation is selected.        |
-| `onNewConversation`           | `() => void`              | —                  | Shows a "+" button when provided.             |
+| Prop                          | Type                      | Default            | Description                                                     |
+| ----------------------------- | ------------------------- | ------------------ | --------------------------------------------------------------- |
+| `conversations`               | `SuperChatConversation[]` | —                  | **Required.** All conversations (host-owned).                   |
+| `activeConversationId`        | `string`                  | —                  | Controlled active conversation id.                              |
+| `defaultActiveConversationId` | `string`                  | first conversation | Uncontrolled initial active id.                                 |
+| `className`                   | `string`                  | —                  | Extra classes on the root.                                      |
+| `onConversationOpened`        | `(conversation) => void`  | —                  | Fired when a conversation is selected.                          |
+| `onNewConversation`           | `() => void`              | —                  | Shows a "+" button when provided.                               |
+| `listFooter`                  | `ReactNode`               | —                  | Content after the last conversation, inside the scrolling list. |
+
+---
+
+## Conversation media
+
+A message's pictures, clips and recordings are `media` records
+(`SuperChatMediaAttachment`) and its documents are `files`
+(`SuperChatFileAttachment`). You upload what the composer hands you and write
+these records; SuperChat never turns Markdown links into attachments.
+
+**In the thread.** The text sits in the bubble and the attachments follow as
+tiles on the author's side, as in a messaging app; a message that is only
+attachments has no bubble. Two or more pictures share one gallery tile (four or
+more fill a 2×2 grid whose last cell shows how many more, "+N"), a lone picture
+keeps its own shape, and audio plays in its tile. `files` are one list under
+the media, each row opening its document in a new tab. Every card fits
+`mediaMaxSize`; `renderMessageMedia` draws your own card for an attachment.
+
+**Sending.** Await the upload in `onMessageSent`: the send button stays busy,
+and if the promise rejects the text and files go back into the composer. To
+show the message while it uploads, give it `status: 'pending'` and `progress`
+(0–1): its tiles dim and "Sending… 45%" shows under them.
+
+**The media view.** Opening an attachment replaces the thread with the
+conversation's media, every picture and clip in time order, starting at the
+one chosen. The header stays above it and the message box below, so people can
+reply while they watch; **Back to conversation** (or Escape) returns them to
+where they were reading. Links in a caption are tappable, as in the thread.
+Documents never appear there. Use `view` / `onViewChange` to drive it from your
+own navigation.
+
+`mediaFeedProps={{ layout: 'overlay' }}` makes the view dark and immersive,
+with Back over the clip's corner. On a phone the panel then covers the whole
+screen above the message box. Mount `useKeyboardInset()` (from `@mieweb/ui`)
+once in your app shell so the panel fits above the iOS keyboard.
 
 ---
 
 ## Editing messages
 
 `SuperChat`/`SuperChatInbox` are controlled — the host owns `thread` state — so
-editing is opt-in: provide `onMessageEdited` and the component renders an inline
-**Edit** pencil on the local user's own plain-text messages (matched by
-`currentParticipantId`). Saving calls back with the message id and new text;
+editing is opt-in: provide `onMessageEdited` and the local user's own plain-text
+messages (matched by `currentParticipantId`) offer **Edit message** from the
+⋯ menu beside the message (editable messages also offer Copy, so the two
+collapse into that menu — see [Copying messages](#copying-messages)). Saving
+calls back with the message id and new text;
 apply it to your state and stamp `editedAt` to surface the "(edited)" indicator.
+The editor also lists the message's attachments, each with a **Remove** button.
+A removed one leaves the tiles while editing and Cancel brings it back; on save
+the callback's `removedMedia` / `removedFiles` are the ids the author took off,
+for you to drop from `media` / `files` (a removal alone can be saved). The
+text can be cleared while attachments stay (the callback gets `''`); an edit
+that would leave nothing can't be saved.
+
+A message's `label` (Markdown, such as its team or plan) shows small under it.
+It isn't part of the text, so editing, copying and the conversation list's
+preview leave it out.
 
 ```tsx
 <SuperChat
@@ -403,44 +585,143 @@ apply it to your state and stamp `editedAt` to surface the "(edited)" indicator.
 
 Notes:
 
-- Only self-authored, non-streaming **text** messages are inline-editable;
+- Only self-authored, non-streaming **text** messages are editable;
   messages with rich `content` blocks, references, and system notices are not.
 - Editing is disabled when `readOnly` is set or `onMessageEdited` is omitted.
-- In the editor, **Enter** saves and **Escape** cancels (Shift+Enter adds a
-  newline).
+- In the editor, **Enter** adds a newline, **Ctrl/Cmd+Enter** or the **Save**
+  button saves, and **Escape** cancels.
 
 ---
 
 ## Copying messages
 
-Every content message exposes a **Copy** affordance that floats in the margin —
-to the **left** of incoming messages and to the **right** of the local user's own
-(matched by `currentParticipantId`) — and appears on hover/focus. It opens a small
-menu with three choices:
+Every content message exposes a **Copy** affordance beside its bubble, on the
+outer side (by the avatar), that appears on hover/focus. When Copy
+is the message's only action it shows as a clipboard icon that opens a small menu
+of formats (⌘/Ctrl-click skips the menu and copies in the default format); when
+the message also offers Edit, both collapse into its ⋯ menu, where the
+**Copy as** submenu holds the same choices. On long messages the ⋯ sticks to the
+bottom of the view so the actions stay reachable while you scroll.
 
 | Option                 | Writes                                                                                                                      |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| **Copy**               | _Both_ rich text (`text/html`) and Markdown (`text/plain`) in one clipboard write — the paste target decides which it takes |
+| **Copy as rich text**  | _Both_ rich text (`text/html`) and Markdown (`text/plain`) in one clipboard write — the paste target decides which it takes |
 | **Copy as Markdown**   | The raw Markdown source as plain text                                                                                       |
 | **Copy as plain text** | The rendered text with all formatting stripped                                                                              |
 
-The primary **Copy** is the "smart" default: paste into a rich editor (Word, Google
-Docs, email) and you get formatting; paste into a code editor or terminal and you
-get Markdown. No host wiring is required — the copy control is always available.
+The primary **Copy as rich text** is the "smart" default: paste into a rich editor
+(Word, Google Docs, email) and you get formatting; paste into a code editor or
+terminal and you get Markdown. No host wiring is required — the copy control is
+always available.
 
 > Copying uses the async Clipboard API (`navigator.clipboard.write`), which requires
 > a secure context (HTTPS or `localhost`). On older browsers it falls back to a
 > plain-text `writeText`.
 
+Reasoning (`thinking` blocks) is not part of the answer, so every copy format
+leaves it out.
+
+---
+
+## Tool calls & thinking
+
+A message's `content` blocks reuse the AI module's displays, so an agent turn
+looks the same in `SuperChat` as in `AIChat`.
+
+**Tool calls.** By default each `tool_use` block renders as its own
+`MCPToolCallDisplay` pill. Pass `toolCallGroup` (on `SuperChat` or
+`SuperChatInbox`, the same `MCPToolCallGroupOptions` `AIChat` takes) and each run
+of consecutive `tool_use` blocks renders as one `MCPToolCallGroup`: a "Running N
+tools" / "Used N tools" header over a compact row per call. Calls with status
+`'awaiting-approval'` show an **Allow once** button joined to a menu with
+**Allow this tool for this chat** and, when you pass `onApproveAll`, **Allow all
+tools for this chat**, plus **Deny**, all wired to your callbacks. The host
+records and enforces each grant. The group collapses itself once every call has
+settled, while calls that still need the user, or failed, stay listed.
+
+```tsx
+<SuperChatInbox
+  conversations={conversations}
+  currentParticipantId="u1"
+  toolCallGroup={{
+    // `always` is false for "Allow once" and true for "Allow this tool for this
+    // chat". Return a promise to show a busy row.
+    onApprove: (call, { always }) => approveTool(call.id, always),
+    onApproveAll: (call) => approveAllTools(call.id), // optional
+    onDeny: (call) => denyTool(call.id),
+    labels: { deny: 'Block' }, // optional overrides
+  }}
+/>
+```
+
+The host owns the calls: update each `toolCall.status` (e.g. to `'running'`,
+then `'success'` or `'denied'`) in the conversation to move the group along. The
+callbacks are read when a button is pressed, so an inline object doesn't
+re-render every message; keep `labels` stable (`useMemo` or a module constant).
+
+**Thinking.** `thinking` blocks render as the AI module's collapsible reasoning
+pill, visually distinct from the answer. It stays open with a "Thinking" label
+while it is the newest thing in a streaming message, and folds to "Thought for
+Ns" as soon as anything renders after it — the answer text, a tool call — or the
+message stops streaming. Finished messages show it collapsed; the user can
+always expand it. An explicit `collapsed` on the block sets its starting state.
+
+---
+
+## Message footer
+
+`renderMessageFooter` renders your own controls under each message, for
+people and agents alike — feedback, version arrows, a model badge, edit with
+branching, "Continue". It is SuperChat's counterpart of `AIChat`'s
+`renderMessageFooter` (`AIRenderMessageFooter`), with the multi-participant
+context as a second argument:
+
+```ts
+type SuperChatRenderMessageFooter = (
+  message: SuperChatMessage,
+  context: {
+    conversation: SuperChatConversation;
+    participant?: Participant; // the author, if in `participants`
+    isSelf: boolean; // written by `currentParticipantId`
+    streaming: boolean; // `message.status === 'streaming'`
+  }
+) => React.ReactNode;
+```
+
+```tsx
+<SuperChatInbox
+  conversations={conversations}
+  currentParticipantId="u1"
+  renderMessageFooter={(message, { participant, streaming }) =>
+    participant?.kind === 'agent' && !streaming ? (
+      <FeedbackButtons messageId={message.id} />
+    ) : null
+  }
+/>
+```
+
+- Return `null` or `false` for no footer. System notices and reference chips get
+  none.
+- The footer is the last thing under the message (after its attachments and
+  label), on the author's side, outside the copied content. The built-in
+  Copy/Edit actions stay beside the bubble either way.
+- Works in plain and `virtualized` threads.
+- An inline renderer is fine: footers re-render with every SuperChat render (so
+  they always reflect your state), but the memoized message bodies — and their
+  Markdown — do not. Keep the footer itself cheap.
+
 ---
 
 ## Attaching files
 
-Paste a file into the composer (⌘V / Ctrl+V from a screenshot or copied file) and
-it appears as a removable chip above the input. You can also click the **paperclip**
-button next to the send action to pick files from disk (multiple selection
-supported). Images show a thumbnail; other files show a type icon with the file
-name. A draft can be sent with attachments only (no text required).
+Paste a file into the composer (⌘V / Ctrl+V from a screenshot or copied file),
+or drag it onto the composer card, and it appears as a removable chip above the
+input. You can also open the **+** menu ("Add to message") and choose **Attach
+files** to pick files from disk (multiple selection supported). Images show a
+thumbnail; other files show a type icon with the file name. A draft can be sent
+with attachments only (no text required). The composer refuses a file over
+`maxFileSize` (25 MB by default), a type it doesn't accept, or more than 10
+files, and reports each through `onComposerError` so you can say why.
 
 ### Supported types
 
@@ -455,23 +736,28 @@ the allowed categories with `acceptedFileTypes` (on `SuperChat` or `SuperChatInb
 <SuperChat acceptedFileTypes={['image', 'pdf']} ... />
 ```
 
-| `AttachmentKind` | `<input accept>`  | Matches           |
-| ---------------- | ----------------- | ----------------- |
-| `image`          | `image/*`         | `image/*`         |
-| `video`          | `video/*`         | `video/*`         |
-| `audio`          | `audio/*`         | `audio/*`         |
-| `pdf`            | `application/pdf` | `application/pdf` |
+| `AttachmentKind` | Accepts                                                        |
+| ---------------- | -------------------------------------------------------------- |
+| `image`          | JPEG, PNG, GIF, WebP and AVIF: the formats every browser shows |
+| `video`          | `video/*`                                                      |
+| `audio`          | `audio/*`                                                      |
+| `pdf`            | `application/pdf`                                              |
+| `document`       | Word, Excel, plain text and CSV (not on by default)            |
 
-The chosen types drive both the paperclip picker's `accept` filter and which
-pasted files are accepted; anything else is ignored.
+The chosen types drive the file picker's `accept` filter and which pasted or
+dragged-and-dropped files are accepted; anything else is refused. A HEIC photo
+is refused, and an iPhone's picker converts one to JPEG first.
 
 Because SuperChat is **controlled**, the component never mutates the thread itself —
 attached files are surfaced to the host through `onMessageSent` so it can embed,
-upload, or persist them however it likes:
+upload, or persist them however it likes. To show them as tiles and in the
+media view, upload them and write `media` / `files` records (see
+[Conversation media](#conversation-media)); the example below embeds them in
+the text instead:
 
 ```tsx
 onMessageSent={(text, { conversation, mentions, attachments }) => {
-  // attachments: { id, name, type, dataUrl }[]
+  // attachments: { id, name, type, dataUrl, file }[]
   const images = attachments
     .filter((a) => a.type.startsWith('image/'))
     .map((a) => `![${a.name}](${a.dataUrl})`)
@@ -490,6 +776,24 @@ Each `ComposerAttachment` carries a base64 `dataUrl`. To render inline `data:` (
 `rehype-sanitize` allow-list to permit those protocols on `<img src>` (safe, since
 scripts inside an SVG loaded via `src` do not execute). For production you'll
 typically upload the file and swap in the hosted URL instead of the `data:` URL.
+
+To upload, send each attachment's `file` — the `File` as picked — rather than
+decoding `dataUrl`. A host that only uploads can set `attachmentDataUrls={false}`
+to skip the base64 read altogether (`dataUrl` is then empty): base64 makes a file a
+third larger again in memory, and past a few hundred MB it is more than a browser
+string can hold, so large videos need it off. Raise the cap with `maxFileSize`, which also takes a function, e.g.
+`(file) => (file.type.startsWith('video/') ? 500 : 25) * 1024 * 1024`.
+
+To upload each file **as soon as it's attached**, pass
+`composerProps.uploadAttachment(file, { signal, onProgress })`. The composer
+starts it on attach and shows its progress on the tile, aborts `signal` when
+the tile is removed, offers Retry when it fails, and calls
+`composerProps.discardAttachment(result, file)` for a finished upload taken off
+before sending. Send stays enabled: pressed while files upload, it waits for
+them, then `onMessageSent` gets each attachment's `result`; nothing to upload
+at send. If the send fails, the files go back as uploaded. The same lifecycle
+is exported as `useAttachmentUploads` for composers of your own, and its
+screen-reader announcements as `UploadAnnouncer`. Pair it with a per-file `maxFileSize`.
 
 ### Rendering video / audio / PDF inline
 
@@ -621,9 +925,61 @@ SuperChat ships with assistive-tech support built in:
   wired to a `listbox` via `aria-controls` / `aria-activedescendant`. Keyboard:
   `↑`/`↓` move, `Enter`/`Tab` accept, `Esc` dismisses; `Enter` (no `Shift`) sends.
 - **Active conversation** — marked with `aria-current` in the list.
+- **Jump to bottom** — the floating ↓ button is labelled `Scroll to bottom`
+  (or `New messages — scroll to bottom` when unseen messages arrived below) and
+  shows a visible focus ring; because the log is `aria-live`, arriving messages
+  are announced even while the user reads earlier history.
 
 When supplying `trustedContent` or custom plugins, you remain responsible for the
 safety of any HTML those plugins allow through the sanitizer.
+
+---
+
+## Scrolling & streaming
+
+The thread pins to the newest message **only while the user is at the bottom**
+(within ~100px). The moment they scroll up to read, their position is
+preserved exactly — streamed tokens and newly arriving messages never yank the
+view down. **Streaming replies never push the view either**: when a message
+with `status: 'streaming'` appends, its first line is revealed (if the reader
+was at the bottom) and the scroll then holds while tokens grow the reply below
+the fold. A reply that finishes above the fold resumes normal pinning; one
+that ran past it leaves the reader in place with the jump-to-bottom button
+upgraded to its “New messages” hint.
+
+While scrolled up, a floating **jump-to-bottom** button
+(`data-slot="superchat-jump-to-bottom"`) appears over the thread. If messages
+arrive in the meantime it gains a **“New messages”** hint. Activating it
+scrolls to the newest message and resumes pinning. Switching conversations
+always re-anchors to the newest message. `order="desc"` (feed-style) threads
+keep their top anchor and skip the affordance.
+
+**Sending a message opens an anchored turn** (the ChatGPT/Claude UX): the
+freshly sent bubble scrolls to the **top** of the viewport and the reply
+streams into reserved space below it (`data-slot="superchat-turn"`, sized to
+one viewport). While the reader digests the response the view stays put — even
+as the reply grows past the fold; a jump-to-bottom press or scrolling to the
+bottom by hand resumes normal pinning. In `virtualized` mode the virtualizer
+owns row layout, so own sends fall back to pinning to the bottom there.
+
+Pinning survives container resizes too (an on-screen keyboard appearing, the
+composer growing): a `ResizeObserver` on the thread and its content re-pins
+while the user is at the bottom. The behavior is reusable outside SuperChat
+via the exported hook:
+
+```tsx
+import { useStickToBottom } from '@mieweb/ui';
+
+const {
+  containerRef,
+  contentRef,
+  isAtBottom,
+  scrollToBottom,
+  anchorToTurnStart, // scroll a fresh turn to the viewport top, pause following
+  followIfPinned, // scroll to bottom only while actually following
+  stopFollowing, // hold position (incoming stream fills below the fold)
+} = useStickToBottom();
+```
 
 ---
 
@@ -633,12 +989,17 @@ By default the thread renders **every** message in `thread`. Each row is wrapped
 in `React.memo`, so appending a message only renders the new row — existing rows
 are not re-rendered and their Markdown is not re-parsed, as long as you keep
 message objects referentially stable (don't recreate them on every render).
+`mediaLabels` can be written inline: a new object with the same values isn't a
+change. A function inside it is compared by identity, so define those once.
 
 For long histories (hundreds to thousands of messages), set **`virtualized`** to
 window the thread: only the rows near the viewport are mounted (with dynamic
 height measurement), so first render, memory, and Markdown parse cost are bounded
 by what's on screen rather than by the total history length. Scroll anchoring
-(bottom for `order="asc"`, top for `order="desc"`) is handled automatically.
+works the same in both modes — see [Scrolling & streaming](#scrolling--streaming).
+A freshly opened virtualized thread is held at its end for a moment while its
+rows are measured (pictures and clips come out taller than estimated); any
+input from the reader, or a jump up such as to a linked post, lets go sooner.
 
 ```tsx
 <SuperChat conversation={conversation} virtualized order="asc" />
@@ -659,12 +1020,12 @@ These keep first render and memory bounded regardless of total history size.
 
 `@mieweb/ui` has several chat-adjacent modules. Pick by use case:
 
-| Module             | Import                                                              | Best for                                                                                                         | Participants                       | Markdown                               |
-| ------------------ | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------- | -------------------------------------- |
-| **SuperChat**      | `@mieweb/ui/components/SuperChat`                                   | Multi-agent + multi-human conversations with rich, pluggable rendering                                           | Many humans **and** many agents    | Pluggable pipeline (code/math/genui/…) |
-| **AI**             | [`@mieweb/ui` AI module](../AI/MAINTAINERS.md)                      | 1 user ↔ 1 assistant chat with MCP tool-call visualization (`AIChat`, `AIChatModal`, `FloatingAIChat`)           | `user` / `assistant`               | Via the `renderTextContent` seam       |
-| **Messaging**      | [`@mieweb/ui` Messaging module](../Messaging/index.ts)              | Human-to-human messaging UI primitives (`MessageList`, `MessageBubble`, `MessageComposer`, `ConversationHeader`) | Humans                             | Plain text / attachments               |
-| **chat-component** | [`mieweb/chat-component`](https://github.com/mieweb/chat-component) | Standalone, self-contained UMD chat widget for non-React / Blaze hosts                                           | `external` / `internal` / `system` | Limited                                |
+| Module             | Import                                                              | Best for                                                                                                       | Participants                       | Markdown                               |
+| ------------------ | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------- | -------------------------------------- |
+| **SuperChat**      | `@mieweb/ui/components/SuperChat`                                   | Multi-agent + multi-human conversations with rich, pluggable rendering                                         | Many humans **and** many agents    | Pluggable pipeline (code/math/genui/…) |
+| **AI**             | [`@mieweb/ui` AI module](../AI/MAINTAINERS.md)                      | 1 user ↔ 1 assistant chat with MCP tool-call visualization (`AIChat`, `AIChatModal`, `FloatingAIChat`)         | `user` / `assistant`               | Via the `renderTextContent` seam       |
+| **Messaging**      | [`@mieweb/ui` Messaging module](../Messaging/index.ts)              | Human-to-human messaging UI primitives (`MessageList`, `MessageBubble`, `MessageThread`, `ConversationHeader`) | Humans                             | Plain text / attachments               |
+| **chat-component** | [`mieweb/chat-component`](https://github.com/mieweb/chat-component) | Standalone, self-contained UMD chat widget for non-React / Blaze hosts                                         | `external` / `internal` / `system` | Limited                                |
 
 **How they relate:**
 

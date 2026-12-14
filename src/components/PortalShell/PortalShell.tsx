@@ -154,11 +154,10 @@ export function PortalShell({
   contentMaxWidth = '7xl',
 }: PortalShellProps): React.JSX.Element {
   const containsActive = (item: PortalNavItem): boolean =>
-    !item.hidden && (isItemActive(item) || !!item.children?.some(containsActive));
+    !item.hidden &&
+    (isItemActive(item) || !!item.children?.some(containsActive));
   const activeGroup = navGroups.find(
-    (group) =>
-      group.label &&
-      group.items.some(containsActive)
+    (group) => group.label && group.items.some(containsActive)
   )?.label;
 
   const handleActivate = (item: PortalNavItem) => {
@@ -170,7 +169,12 @@ export function PortalShell({
     if (item.hidden) return null;
     if (item.children?.length) {
       return (
-        <SidebarNavGroup key={item.key} defaultExpanded={containsActive(item)} label={item.label} icon={item.icon}>
+        <SidebarNavGroup
+          key={item.key}
+          defaultExpanded={containsActive(item)}
+          label={item.label}
+          icon={item.icon}
+        >
           {item.children.map(renderItem)}
         </SidebarNavGroup>
       );
@@ -182,7 +186,8 @@ export function PortalShell({
       href: item.href,
       isActive: active,
       badge: item.badge,
-      onClick: item.onClick || onNavigate ? () => handleActivate(item) : undefined,
+      onClick:
+        item.onClick || onNavigate ? () => handleActivate(item) : undefined,
     };
     return <SidebarNavItem key={item.key} {...props} />;
   };
@@ -192,7 +197,7 @@ export function PortalShell({
       storageKey={storageKey}
       defaultExpandedGroup={activeGroup ?? null}
     >
-      <div className="flex h-dvh overflow-hidden bg-background text-foreground">
+      <div className="bg-background text-foreground flex h-dvh overflow-hidden">
         {/* Keyboard skip link — first focusable element so keyboard/AT users
          *  can jump past the sidebar straight to the page content. */}
         <a
@@ -200,7 +205,7 @@ export function PortalShell({
           onClick={() =>
             document.getElementById('portal-main-content')?.focus()
           }
-          className="focus:ring-primary/60 sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-3 focus:z-[100] focus:inline-flex focus:items-center focus:rounded-md focus:bg-primary-600 focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white focus:shadow-lg focus:outline-none focus:ring-2"
+          className="focus:ring-primary/60 focus:bg-primary-600 sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-3 focus:z-[100] focus:inline-flex focus:items-center focus:rounded-md focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white focus:shadow-lg focus:ring-2 focus:outline-none"
         >
           Skip to content
         </a>
@@ -257,7 +262,7 @@ export function PortalShell({
           </AppHeader>
 
           {subHeader && (
-            <div className="bg-background/60 supports-[backdrop-filter]:bg-background/60 border-b border-border backdrop-blur">
+            <div className="bg-background/60 supports-[backdrop-filter]:bg-background/60 border-border border-b backdrop-blur">
               <div
                 className={cn(
                   'mx-auto flex w-full items-center gap-3 px-4 py-2 sm:px-6',

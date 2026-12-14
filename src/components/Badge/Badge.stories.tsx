@@ -1,24 +1,23 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import type { LucideIcon } from 'lucide-react';
 import React from 'react';
-
+import { Badge } from './Badge';
 import {
-  AlertCircleIcon,
-  BellIcon,
   CheckIcon,
-  ClockIcon,
-  HeartIcon,
+  AlertCircleIcon,
   InfoIcon,
+  StarIcon,
+  HeartIcon,
+  BellIcon,
+  TagIcon,
+  ZapIcon,
+  ShieldIcon,
+  ClockIcon,
+  UserIcon,
   MailIcon,
   PlusIcon,
-  ShieldIcon,
   SparklesIcon,
-  StarIcon,
-  TagIcon,
-  UserIcon,
-  ZapIcon,
 } from '../Icons';
-import { Badge } from './Badge';
+import type { LucideIcon } from 'lucide-react';
 
 // Map of available icons for the dropdown
 const iconMap: Record<string, LucideIcon | undefined> = {
@@ -54,19 +53,20 @@ const meta: Meta<typeof Badge> = {
       description: {
         component: `### What it's for
 
-A **static label chip**: an inline \`<span>\` with a rounded-full background, no behaviour and no semantics of its own. You choose the meaning through \`variant\` (\`default\` | \`secondary\` | \`success\` | \`warning\` | \`danger\` | \`outline\`) and the density through \`size\` (\`sm\` | \`md\` | \`lg\`); \`icon\` renders before the text. Any \`HTMLAttributes<HTMLSpanElement>\` pass through. \`badgeVariants\` (cva) is exported so other components can borrow the look.
+A **label chip**: an inline \`<span>\` with a rounded-full background. You choose the meaning through \`variant\` (\`default\` | \`secondary\` | \`success\` | \`warning\` | \`danger\` | \`outline\`) and the density through \`size\` (\`sm\` | \`md\` | \`lg\`); \`icon\` renders before the text. Passing \`onRemove\` turns it into a **removable chip** with an X button (name it with a translated \`removeLabel\`; \`removeDisabled\` disables it). Any \`HTMLAttributes<HTMLSpanElement>\` pass through. \`badgeVariants\` (cva) is exported so other components can borrow the look.
 
 ### Use it when
 
 - You are tagging a record with a **state or category the host already knows** — "Active", "Draft", "Pending", "Beta", a tag name — inside a table cell, a card header or next to a title.
-- The meaning is fixed by the host: you decide the \`variant\`; nothing about the badge changes over time or on interaction.
+- The meaning is fixed by the host: you decide the \`variant\`; nothing about the badge changes over time.
+- The user can **dismiss the chip** — an active filter, a selected tag: pass \`onRemove\` + \`removeLabel\`. \`TagEditor\` and the provider search's active-filter row render their chips this way.
 
 ### Don't use it when
 
 - The chip shows a **count and opens something** — \`CountBadge\` is a real \`<button>\` ("Tasks 3") with an optional popover table and default View / Edit / Delete flows.
 - The colour should follow **how old a date is** — \`FreshnessBadge\` derives \`fresh\` / \`aging\` / \`stale\` from a date and thresholds; you do not pick the variant.
 - You are labelling a BlueHive service type or a payment provider — those domains have their own badges (\`ServiceBadge\`, \`StripeBadge\`).
-- The user should be able to remove or toggle it — this component has no \`onRemove\` and no pressed state; use \`Toggle\` or a \`Button\`.
+- The chip should **toggle a pressed state** rather than disappear — use \`Toggle\` or a \`Button\`.
 
 ### Example
 
@@ -87,10 +87,10 @@ The badge owns nothing: the host maps its domain state to a \`variant\` and supp
 ### Limitations
 
 - Accessibility: a plain \`<span>\` with no role — colour is the only signal, so the text itself must carry the meaning ("Overdue", not "!"). The \`icon\` slot is not \`aria-hidden\`; pass decorative icons with \`aria-hidden\` yourself. Nothing is announced when the badge changes.
-- Not interactive: no \`onClick\` styling, focus ring or keyboard handling. Wrapping it in a \`<button>\` is the host's job.
-- RTL: the icon gap uses logical \`me-1\`; the layout is otherwise symmetric.
+- The badge itself is not interactive: no \`onClick\` styling, focus ring or keyboard handling. Only the remove button (when \`onRemove\` is set) is focusable; \`removeLabel\` defaults to English "Remove", so always pass a translated string.
+- RTL: the icon gap uses logical \`me-1\` and the removable paddings logical \`ps\`/\`pe\`; the layout is otherwise symmetric.
 - Theming: \`default\` and \`outline\` use \`primary-*\` / \`border-current\`; \`secondary\`, \`success\`, \`warning\` and \`danger\` are hard-coded \`neutral|green|yellow|red-100/900\` with \`dark:\` variants, so a brand theme cannot recolour them.
-- No built-in strings. Depends on \`class-variance-authority\`.`,
+- The only built-in string is the remove button's English "Remove" fallback — override it with a translated \`removeLabel\`. Depends on \`class-variance-authority\`.`,
       },
     },
     catalog: {
@@ -98,8 +98,13 @@ The badge owns nothing: the host maps its domain state to a \`variant\` and supp
       relationships: [
         {
           type: 'alternative to',
+          target: 'reports-metricstatusbadge',
+          why: 'MetricStatusBadge has fixed data-provenance meanings (live, modeled, maturing) for report figures.',
+        },
+        {
+          type: 'alternative to',
           target: 'data-display-countbadge',
-          why: 'Badge is a static label span; CountBadge is a button with a count chip that can open a popover table of items.',
+          why: 'Badge is a label span (optionally removable); CountBadge is a button with a count chip that can open a popover table of items.',
         },
         {
           type: 'alternative to',
@@ -112,9 +117,19 @@ The badge owns nothing: the host maps its domain state to a \`variant\` and supp
           why: 'Identity plus state: an Avatar with a status Badge beside it is the header pattern in PatientHeader and EmployeeProfile.',
         },
         {
+          type: 'composes with',
+          target: 'text-inputs-tageditor',
+          why: 'TagEditor renders each tag as a removable Badge; reach for it when the chips need an input, suggestions and async saves.',
+        },
+        {
           type: 'alternative to',
           target: 'layout-productversion',
           why: 'ProductVersionBadge is a fixed monospace version + environment chip; Badge is the generic status label with variants you choose.',
+        },
+        {
+          type: 'alternative to',
+          target: 'editors-referencechip',
+          why: 'ReferenceChip has the Badge look but names a record (a person, a ticket) and links to it; Badge is a status or tag with no record behind it.',
         },
       ],
     },
@@ -206,4 +221,38 @@ export const StatusExamples: Story = {
       <Badge variant="secondary">Draft</Badge>
     </div>
   ),
+};
+
+export const Removable: Story = {
+  render: () => (
+    <div className="flex flex-wrap items-center gap-2">
+      <Badge onRemove={() => {}} removeLabel="Remove tag: cardiology">
+        cardiology
+      </Badge>
+      <Badge
+        variant="secondary"
+        onRemove={() => {}}
+        removeLabel="Remove filter: Within 10 miles"
+      >
+        Within 10 miles
+      </Badge>
+      <Badge
+        size="sm"
+        variant="success"
+        onRemove={() => {}}
+        removeLabel="Remove tag: verified"
+        removeDisabled
+      >
+        verified (disabled)
+      </Badge>
+    </div>
+  ),
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Passing `onRemove` renders an X button after the text. Always name it with a translated `removeLabel`; `removeDisabled` keeps the chip but disables removal (e.g. while saving).',
+      },
+    },
+  },
 };

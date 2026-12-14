@@ -1,16 +1,18 @@
-import type { Meta, StoryObj } from '@storybook/react-vite';
 import * as React from 'react';
-
-import { Button } from '../Button';
-import { Input } from '../Input';
+import type { Meta, StoryObj } from '@storybook/react-vite';
 import {
   Modal,
-  ModalBody,
-  ModalClose,
-  ModalFooter,
   ModalHeader,
   ModalTitle,
+  ModalClose,
+  ModalBody,
+  ModalFooter,
 } from './Modal';
+import { Button } from '../Button';
+import { Input } from '../Input';
+// Story-only import. Stories are not tsup entries, so this never reaches dist
+// and `motion` stays an optional peer dependency for consumers.
+import { MotionProvider } from '../../motion/MotionProvider';
 
 const meta: Meta<typeof Modal> = {
   id: 'overlays-modal',
@@ -63,7 +65,26 @@ The host owns \`open\`; keep form state in the form so closing discards it predi
 - \`role="dialog"\` + \`aria-modal\`, labelled by \`ModalTitle\` (or pass \`aria-label\`). Focus is trapped and moved to the first focusable element on open; **focus is not returned to the trigger on close** — handle that in \`onOpenChange\` when it matters.
 - Body scroll is locked while open (reference-counted, so nested modals are safe). Background content is not made \`inert\`.
 - Fixed \`z-50\` layer, not portalled: render it outside any ancestor with \`transform\`/\`overflow\` or it will clip.
-- Full-screen on mobile means the footer sits at the bottom of the viewport; test with the keyboard open.`,
+- Full-screen on mobile means the footer sits at the bottom of the viewport; test with the keyboard open.
+
+### Safe-area insets
+
+Below \`sm\` the full-screen dialog pads its top and bottom so the header clears the status bar / notch and the footer clears the home indicator. Above \`sm\` the padding is removed.
+
+| Variable | Default |
+| --- | --- |
+| \`--mieweb-safe-area-top\` | \`env(safe-area-inset-top)\` |
+| \`--mieweb-safe-area-bottom\` | \`env(safe-area-inset-bottom)\` |
+
+- On the web and in iOS WKWebView shells the defaults just work, provided the page sets \`viewport-fit=cover\` in its viewport meta tag (without it the \`env()\` insets are \`0\`).
+- Set these variables when the app already tracks insets in its own tokens, or when a native shell reports them itself, so the app and the dialog agree: \`:root { --mieweb-safe-area-top: var(--safe-top); }\`.
+- Tests can set them to fixed values to simulate a notch; Chromium cannot emulate \`env(safe-area-inset-*)\`.
+
+### Motion
+
+Transitions are CSS by default. An app that opts into [\`@mieweb/ui/motion\`](?path=/docs/foundations-motion--docs) gets spring transitions and a real **exit** animation — which the CSS path cannot do, because the dialog unmounts on close and leaves nothing to transition. See the **Motion** story below; nothing changes at the call site either way.
+
+The one consequence the demo can't show: motion writes a \`transform\` on the dialog surface, so a \`position: fixed\` descendant is contained by it rather than the viewport.`,
       },
     },
     catalog: {
@@ -94,14 +115,28 @@ The host owns \`open\`; keep form state in the form so closing discards it predi
           target: 'data-display-timeline',
           why: "Modal is the general dialog with slots, focus trap and scroll lock; Timeline's OrderConfirmation is a fixed one-button success overlay without focus management.",
         },
+        {
+          type: 'composes with',
+          target: 'foundations-motion',
+          why: 'MotionProvider upgrades Modal to spring transitions and gives it a real exit animation, which the CSS path cannot do because the dialog unmounts on close.',
+        },
       ],
     },
   },
   decorators: [
-    (Story) => (
+    (Story, context) => (
       <div
-        className="flex min-h-[600px] items-center justify-center p-8"
-        style={{ transform: 'translateZ(0)' }}
+        className={
+          context.viewMode === 'docs'
+            ? 'flex min-h-[600px] items-center justify-center p-8'
+            : 'flex min-h-[200px] items-center justify-center p-4 sm:min-h-[600px] sm:p-8'
+        }
+        // Only inline docs examples need to contain the fixed dialog.
+        style={
+          context.viewMode === 'docs'
+            ? { transform: 'translateZ(0)' }
+            : undefined
+        }
       >
         <Story />
       </div>
@@ -249,7 +284,7 @@ function ScrollableModalDemo() {
           <ModalClose />
         </ModalHeader>
         <ModalBody className="max-h-[60vh] overflow-y-auto">
-          <div className="space-y-4 text-sm text-muted-foreground">
+          <div className="text-muted-foreground space-y-4 text-sm">
             {Array.from({ length: 20 }, (_, i) => (
               <p key={i}>
                 Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do
@@ -305,4 +340,68 @@ function NoCloseOnOverlayDemo() {
 
 export const NoCloseOnOverlay: Story = {
   render: () => <NoCloseOnOverlayDemo />,
+};
+
+// ============================================================================
+// Motion
+// ============================================================================
+
+/**
+ * A/B harness for the motion opt-in.
+ *
+ * A side-by-side comparison is not possible here: `Modal` is `position: fixed`,
+ * so two instances would sit on top of each other. One subject with a visible
+ * switch is the arrangement that actually reads. Flipping the switch remounts
+ * the dialog surface (`Animated` swaps element types), so compare by closing
+ * with the switch set each way rather than flipping it mid-open.
+ */
+function MotionDemo() {
+  const [motionEnabled, setMotionEnabled] = React.useState(true);
+  const [open, setOpen] = React.useState(false);
+
+  return (
+    <MotionProvider disabled={!motionEnabled}>
+      <div className="flex items-center gap-3">
+        <Button onClick={() => setOpen(true)}>Open Modal</Button>
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => setMotionEnabled((enabled) => !enabled)}
+          aria-pressed={motionEnabled}
+        >
+          Motion: {motionEnabled ? 'on' : 'off'}
+        </Button>
+      </div>
+      <Modal open={open} onOpenChange={setOpen} size="md">
+        <ModalHeader>
+          <ModalTitle>Discard Draft</ModalTitle>
+          <ModalClose />
+        </ModalHeader>
+        <ModalBody>
+          <p className="text-muted-foreground">
+            Close this with the switch set each way. Watch the close, not the
+            open — the exit is the part the CSS path cannot do.
+          </p>
+        </ModalBody>
+        <ModalFooter>
+          <Button variant="secondary" onClick={() => setOpen(false)}>
+            Cancel
+          </Button>
+          <Button onClick={() => setOpen(false)}>Discard</Button>
+        </ModalFooter>
+      </Modal>
+    </MotionProvider>
+  );
+}
+
+export const Motion: Story = {
+  render: () => <MotionDemo />,
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Modal under `@mieweb/ui/motion`. With motion on the dialog springs in and animates out; with it off it fades in and then disappears on the frame it closes, because the component unmounts and CSS has nothing left to transition. The provider is normally mounted once at the app root — it is local here so the comparison can be toggled. Call sites are unchanged either way.',
+      },
+    },
+  },
 };

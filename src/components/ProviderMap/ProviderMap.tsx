@@ -142,13 +142,15 @@ export function ProviderMap({
           const popup = document.createElement('div');
           const heading = document.createElement('strong');
           heading.textContent = providerName;
-          popup.append(heading, document.createElement('br'), document.createTextNode(address));
+          popup.append(
+            heading,
+            document.createElement('br'),
+            document.createTextNode(address)
+          );
           // Add marker
           new mapboxgl.Marker({ color: '#0ea5e9' })
             .setLngLat([coordinates.longitude, coordinates.latitude])
-            .setPopup(
-              new mapboxgl.Popup({ offset: 25 }).setDOMContent(popup)
-            )
+            .setPopup(new mapboxgl.Popup({ offset: 25 }).setDOMContent(popup))
             .addTo(map);
 
           // Add navigation controls
@@ -245,21 +247,25 @@ export function ProviderMap({
 
   if (error) {
     return (
-      <div key="map-error"
+      <div
+        key="map-error"
         className={cn(
           'relative flex items-center justify-center overflow-hidden rounded-lg bg-gray-100 dark:bg-gray-800',
           height || 'aspect-video',
           className
         )}
       >
-        <div role="alert" className="text-center text-gray-500 dark:text-gray-400">
+        <div
+          role="alert"
+          className="text-center text-gray-500 dark:text-gray-400"
+        >
           <p>Map unavailable</p>
           {directionsUrl && (
             <a
               href={directionsUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-2 inline-block text-primary-600 hover:text-primary-700 dark:text-primary-400"
+              className="text-primary-600 hover:text-primary-700 dark:text-primary-400 mt-2 inline-block"
             >
               Get Directions →
             </a>
@@ -270,7 +276,8 @@ export function ProviderMap({
   }
 
   return (
-    <div key="interactive-map"
+    <div
+      key="interactive-map"
       className={cn(
         'relative overflow-hidden rounded-lg',
         height || 'aspect-video',
@@ -299,7 +306,7 @@ export function ProviderMap({
           href={directionsUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="absolute start-2 top-2 z-10 rounded bg-primary-600 px-3 py-1.5 text-xs font-medium text-white shadow hover:bg-primary-700"
+          className="bg-primary-600 hover:bg-primary-700 absolute start-2 top-2 z-10 rounded px-3 py-1.5 text-xs font-medium text-white shadow"
         >
           GET DIRECTIONS
         </a>
@@ -307,8 +314,12 @@ export function ProviderMap({
 
       {/* Loading State */}
       {!mapLoaded && (
-        <div role="status" aria-label="Loading map" className="absolute inset-0 flex items-center justify-center bg-gray-100 dark:bg-gray-800">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary-600 border-t-transparent" />
+        <div
+          role="status"
+          aria-label="Loading map"
+          className="absolute inset-0 flex items-center justify-center bg-gray-100 dark:bg-gray-800"
+        >
+          <div className="border-primary-600 h-8 w-8 animate-spin rounded-full border-2 border-t-transparent" />
         </div>
       )}
     </div>
@@ -349,7 +360,7 @@ function StaticMapFallback({
           href={directionsUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="absolute start-2 top-2 z-10 rounded bg-primary-600 px-3 py-1.5 text-xs font-medium text-white shadow hover:bg-primary-700"
+          className="bg-primary-600 hover:bg-primary-700 absolute start-2 top-2 z-10 rounded px-3 py-1.5 text-xs font-medium text-white shadow"
         >
           GET DIRECTIONS
         </a>

@@ -1,7 +1,7 @@
 export {
   Checkbox,
   CheckboxGroup,
-  type CheckboxGroupProps,
-  type CheckboxProps,
   checkboxVariants,
+  type CheckboxProps,
+  type CheckboxGroupProps,
 } from './Checkbox';

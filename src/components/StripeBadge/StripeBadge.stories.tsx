@@ -1,9 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react';
-
-import { Button } from '../Button';
+import { StripeBadge, StripeSecureBadge } from './StripeBadge';
 import { Card } from '../Card';
 import { Input } from '../Input';
-import { StripeBadge, StripeSecureBadge } from './StripeBadge';
+import { Button } from '../Button';
 
 const meta: Meta<typeof StripeBadge> = {
   id: 'billing-stripebadge',
@@ -185,9 +184,9 @@ export const InPaymentForm: Story = {
 // In checkout footer
 export const InCheckoutFooter: Story = {
   render: () => (
-    <div className="flex items-center justify-between border-t border-border pt-4">
+    <div className="border-border flex items-center justify-between border-t pt-4">
       <StripeSecureBadge size="sm" />
-      <div className="flex items-center gap-4 text-xs text-muted-foreground">
+      <div className="text-muted-foreground flex items-center gap-4 text-xs">
         <span>256-bit SSL encryption</span>
         <span>•</span>
         <button type="button" className="hover:underline">
@@ -207,7 +206,7 @@ export const InSubscriptionCard: Story = {
           <h3 className="font-semibold">Pro Plan</h3>
           <p className="text-2xl font-bold">
             $29
-            <span className="text-sm font-normal text-muted-foreground">
+            <span className="text-muted-foreground text-sm font-normal">
               /month
             </span>
           </p>
@@ -230,7 +229,7 @@ export const InSubscriptionCard: Story = {
 
         <Button className="w-full">Subscribe</Button>
 
-        <div className="flex items-center justify-center gap-2 text-xs text-muted-foreground">
+        <div className="text-muted-foreground flex items-center justify-center gap-2 text-xs">
           <span>Cancel anytime</span>
           <span>•</span>
           <StripeBadge variant="minimal" size="sm" showPoweredBy={false} />

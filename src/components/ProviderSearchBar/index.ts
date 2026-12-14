@@ -1,13 +1,13 @@
-export type {
-  GeolocationStatus,
-  HeroSearchBarProps,
-  PostalCodeInfo,
-  ProviderSearchBarProps,
-  SearchResults,
-  SearchResultsMessageProps,
-} from './ProviderSearchBar';
 export {
-  HeroSearchBar,
   ProviderSearchBar,
+  HeroSearchBar,
   SearchResultsMessage,
+} from './ProviderSearchBar';
+export type {
+  ProviderSearchBarProps,
+  HeroSearchBarProps,
+  SearchResultsMessageProps,
+  PostalCodeInfo,
+  SearchResults,
+  GeolocationStatus,
 } from './ProviderSearchBar';

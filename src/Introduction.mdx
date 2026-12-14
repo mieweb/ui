@@ -1,11 +1,12 @@
-import { Markdown, Meta } from '@storybook/addon-docs/blocks';
+import { Meta } from '@storybook/addon-docs/blocks';
+import { DocsMarkdown } from '../.storybook/blocks/DocsTable';
 import readme from '../README.md?raw';
 
 <Meta title="Introduction" />
 
-<Markdown>
+<DocsMarkdown>
   {readme.replace(
     'https://ui.mieweb.org/dashboard-preview.png',
     './dashboard-preview.png'
   )}
-</Markdown>
+</DocsMarkdown>

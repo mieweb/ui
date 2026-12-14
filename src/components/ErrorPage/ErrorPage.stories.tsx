@@ -1,10 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react';
-
 import {
   ErrorPage,
-  MaintenancePage,
-  OfflinePage,
   ServerErrorPage,
+  OfflinePage,
+  MaintenancePage,
 } from './ErrorPage';
 
 const meta: Meta<typeof ErrorPage> = {

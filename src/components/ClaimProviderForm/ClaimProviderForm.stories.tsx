@@ -1,5 +1,4 @@
 import type { Meta, StoryObj } from '@storybook/react';
-
 import { ClaimProviderForm } from './ClaimProviderForm';
 
 const meta: Meta<typeof ClaimProviderForm> = {

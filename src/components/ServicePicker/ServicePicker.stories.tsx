@@ -19,7 +19,7 @@ const meta: Meta<typeof ServicePicker> = {
   },
   decorators: [
     (Story) => (
-      <div className="h-[500px] w-[400px] overflow-hidden rounded-lg border border-border">
+      <div className="border-border h-[500px] w-[400px] overflow-hidden rounded-lg border">
         <Story />
       </div>
     ),
@@ -38,7 +38,11 @@ const sampleGroups: ServiceGroup[] = [
       { id: 'dt-5', name: '5-Panel Drug Test', code: 'DT5', price: 45.0 },
       { id: 'dt-10', name: '10-Panel Drug Test', code: 'DT10', price: 65.0 },
       { id: 'dt-12', name: '12-Panel Drug Test', code: 'DT12', price: 85.0 },
-      { id: 'dt-q', name: 'Substance Use Questionnaire', badge: 'Questionnaire' },
+      {
+        id: 'dt-q',
+        name: 'Substance Use Questionnaire',
+        badge: 'Questionnaire',
+      },
     ],
     subGroups: [
       {
@@ -127,8 +131,8 @@ function ServicePickerExample(
         onSelectionChange={setSelectedIds}
         fullWidth
       />
-      <div className="bg-muted/50 border-t border-border p-3">
-        <p className="text-xs text-muted-foreground">
+      <div className="bg-muted/50 border-border border-t p-3">
+        <p className="text-muted-foreground text-xs">
           Selected: {selectedIds.length > 0 ? selectedIds.join(', ') : 'None'}
         </p>
       </div>

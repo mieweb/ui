@@ -6,6 +6,9 @@
  * SMS, MMS, and enterprise messaging.
  */
 
+import type { MentionOption } from './useMentionAutocomplete';
+import type { Reference } from '../ReferenceChip/references';
+
 // ============================================================================
 // Message Status Types
 // ============================================================================
@@ -239,16 +242,32 @@ export interface Conversation {
 // Event/Callback Types
 // ============================================================================
 
-/**
- * New message to be sent (before ID is assigned).
- */
+/** A mention in a sent message. A linked record also carries its kind and URL. */
+export type MessageMention = MentionOption &
+  Partial<Pick<Reference, 'kind' | 'href'>>;
+
+/** New message to be sent (before ID is assigned). */
 export interface NewMessage {
   /** Text content */
   content: string;
   /** Attachments to include */
   attachments?: File[];
+  /**
+   * Set when the composer uploaded each file on attach (ChatComposer
+   * `uploadAttachment`): every file with what its upload resolved to.
+   */
+  uploads?: { file: File; result: unknown }[];
   /** Reply-to message ID */
   replyToId?: string;
+  /**
+   * People, agents, tickets, and other records mentioned in the sent text.
+   * Linked records carry the stable ID from their URL. Absent when empty.
+   */
+  mentions?: MessageMention[];
+  /**
+   * The linked subset of `mentions`, provided when the composer has triggers.
+   */
+  references?: Reference[];
   /** Custom metadata */
   metadata?: Record<string, unknown>;
 }

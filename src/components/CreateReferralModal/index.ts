@@ -1,7 +1,7 @@
+export { CreateReferralModal } from './CreateReferralModal';
 export type {
   CreateReferralModalProps,
   Employee,
-  ReferralData,
   ServiceOption,
+  ReferralData,
 } from './CreateReferralModal';
-export { CreateReferralModal } from './CreateReferralModal';

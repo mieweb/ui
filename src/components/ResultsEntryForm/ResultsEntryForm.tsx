@@ -8,7 +8,7 @@ import {
   ModalFooter,
 } from '../Modal/Modal';
 import { Input } from '../Input';
-import { Textarea } from '../Textarea';
+import { TextAreaPlain } from '../TextAreaPlain';
 import { RadioGroup, Radio } from '../Radio';
 import { Checkbox } from '../Checkbox';
 import { Button } from '../Button';
@@ -351,7 +351,7 @@ export const ResultsEntryForm = React.forwardRef<
 
       {/* Recommendations */}
       <div>
-        <Textarea
+        <TextAreaPlain
           label={providerRecommendations}
           value={recommendations}
           onChange={(e) => setRecommendations(e.target.value)}

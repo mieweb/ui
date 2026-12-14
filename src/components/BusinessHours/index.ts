@@ -1,12 +1,12 @@
 export {
   BusinessHours,
-  type BusinessHoursProps,
-  type BusinessHoursSchedule,
   CompactHours,
-  type CompactHoursProps,
-  type DayHours,
   HoursSummary,
-  type HoursSummaryProps,
   OpenStatusBadge,
+  type BusinessHoursProps,
+  type CompactHoursProps,
+  type HoursSummaryProps,
+  type BusinessHoursSchedule,
+  type DayHours,
   type TimeRange,
 } from './BusinessHours';

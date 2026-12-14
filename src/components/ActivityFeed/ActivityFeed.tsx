@@ -1,281 +1,700 @@
 'use client';
 
 import * as React from 'react';
-
+import { DateTime } from 'luxon';
+import { Pin, Rows4, type LucideIcon } from 'lucide-react';
 import { cn } from '../../utils/cn';
+import { Avatar } from '../Avatar';
+import { Button } from '../Button';
+import { useLiveAnnouncement } from '../../hooks/useLiveAnnouncement';
+import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
+import { accentClasses, toDateTime, type Accent } from '../../views/types';
+import { formatDayLabel, groupByDay, withLocale } from './dayGroups';
+import { RecordState } from './RecordState';
+import { usePendingOverrides } from './usePendingOverrides';
 
 // =============================================================================
 // Types
 // =============================================================================
 
-export type ActivityKind =
-  | 'order_created'
-  | 'order_accepted'
-  | 'order_completed'
-  | 'order_refused'
-  | 'results_ready'
-  | 'employee_added'
-  | 'invoice_paid'
-  | 'message'
-  | 'system';
+export type ActivityFeedDensity = 'comfortable' | 'compact';
 
-export interface ActivityItem {
+export interface ActivityFeedCategory {
   id: string;
-  kind: ActivityKind;
-  /** Primary title (e.g. "Order accepted by Midwest Occ Health"). */
-  title: string;
-  /** Optional secondary description (e.g. employee name, service). */
-  description?: string;
-  /** Actor (e.g. user or system that generated the event). */
-  actor?: string;
-  /** When the event happened. */
-  timestamp?: string | Date;
-  /** Optional click handler to drill into the related entity. */
-  onClick?: () => void;
+  label: string;
+  icon?: LucideIcon;
+  /** Token name, resolved to `--mieweb-*` colours. */
+  color?: Accent;
 }
 
-export interface ActivityFeedProps {
-  items: ActivityItem[];
-  /** Loading state. */
-  loading?: boolean;
-  /** Empty state node. */
-  emptyState?: React.ReactNode;
-  /** Max items to show before scrolling. */
-  maxItems?: number;
-  /** Additional CSS classes. */
-  className?: string;
+export interface ActivityFeedActor {
+  name: string;
+  avatarUrl?: string;
 }
 
-// =============================================================================
-// Icon + color per kind
-// =============================================================================
-
-function relativeTime(input?: string | Date): string {
-  if (!input) return '';
-  const d = input instanceof Date ? input : new Date(input);
-  const diff = Date.now() - d.getTime();
-  if (Number.isNaN(diff)) return '';
-  const s = Math.max(0, Math.floor(diff / 1000));
-  if (s < 60) return 'just now';
-  const m = Math.floor(s / 60);
-  if (m < 60) return `${m}m ago`;
-  const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h ago`;
-  const d2 = Math.floor(h / 24);
-  if (d2 < 30) return `${d2}d ago`;
-  return d.toLocaleDateString();
+export interface ActivityFeedLabels {
+  loading: string;
+  empty: string;
+  /** Shown when items exist but the active filters hide all of them. */
+  noMatches: string;
+  error: string;
+  retry: string;
+  today: string;
+  yesterday: string;
+  undated: string;
+  pinned: string;
+  /** Accessible name of the category filter group. */
+  filters: string;
+  /** The chip that clears every filter. */
+  allCategories: string;
+  compact: string;
+  pin: string;
+  loadMore: string;
+  /** Announced politely after a filter change. */
+  resultCount: (count: number) => string;
 }
 
-const KIND_STYLE: Record<
-  ActivityKind,
-  { color: string; bg: string; icon: React.ReactNode }
-> = {
-  order_created: {
-    color: 'text-sky-700 dark:text-sky-300',
-    bg: 'bg-sky-100 dark:bg-sky-900/30',
-    icon: (
-      <svg viewBox="0 0 20 20" fill="currentColor" className="h-3.5 w-3.5">
-        <path d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" />
-      </svg>
-    ),
-  },
-  order_accepted: {
-    color: 'text-violet-700 dark:text-violet-300',
-    bg: 'bg-violet-100 dark:bg-violet-900/30',
-    icon: (
-      <svg viewBox="0 0 20 20" fill="currentColor" className="h-3.5 w-3.5">
-        <path
-          fillRule="evenodd"
-          d="M16.7 5.3a1 1 0 010 1.4l-7 7a1 1 0 01-1.4 0l-4-4a1 1 0 111.4-1.4L9 11.6l6.3-6.3a1 1 0 011.4 0z"
-          clipRule="evenodd"
-        />
-      </svg>
-    ),
-  },
-  order_completed: {
-    color: 'text-neutral-700 dark:text-neutral-300',
-    bg: 'bg-neutral-100 dark:bg-neutral-800',
-    icon: (
-      <svg viewBox="0 0 20 20" fill="currentColor" className="h-3.5 w-3.5">
-        <path
-          fillRule="evenodd"
-          d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.7-9.3a1 1 0 00-1.4-1.4L9 10.6 7.7 9.3a1 1 0 10-1.4 1.4l2 2a1 1 0 001.4 0l4-4z"
-          clipRule="evenodd"
-        />
-      </svg>
-    ),
-  },
-  order_refused: {
-    color: 'text-red-700 dark:text-red-300',
-    bg: 'bg-red-100 dark:bg-red-900/30',
-    icon: (
-      <svg viewBox="0 0 20 20" fill="currentColor" className="h-3.5 w-3.5">
-        <path d="M4.7 4.7a1 1 0 011.4 0L10 8.6l3.9-3.9a1 1 0 111.4 1.4L11.4 10l3.9 3.9a1 1 0 01-1.4 1.4L10 11.4l-3.9 3.9a1 1 0 01-1.4-1.4L8.6 10 4.7 6.1a1 1 0 010-1.4z" />
-      </svg>
-    ),
-  },
-  results_ready: {
-    color: 'text-green-700 dark:text-green-300',
-    bg: 'bg-green-100 dark:bg-green-900/30',
-    icon: (
-      <svg viewBox="0 0 20 20" fill="currentColor" className="h-3.5 w-3.5">
-        <path d="M9 2a1 1 0 012 0v2h4a1 1 0 110 2h-1v9a2 2 0 01-2 2H8a2 2 0 01-2-2V6H5a1 1 0 110-2h4V2z" />
-      </svg>
-    ),
-  },
-  employee_added: {
-    color: 'text-primary-700 dark:text-primary-300',
-    bg: 'bg-primary-100 dark:bg-primary-900/30',
-    icon: (
-      <svg viewBox="0 0 20 20" fill="currentColor" className="h-3.5 w-3.5">
-        <path d="M10 9a4 4 0 100-8 4 4 0 000 8zm-7 9a7 7 0 1114 0H3z" />
-      </svg>
-    ),
-  },
-  invoice_paid: {
-    color: 'text-amber-700 dark:text-amber-300',
-    bg: 'bg-amber-100 dark:bg-amber-900/30',
-    icon: (
-      <svg viewBox="0 0 20 20" fill="currentColor" className="h-3.5 w-3.5">
-        <path d="M4 4a2 2 0 012-2h8a2 2 0 012 2v12a1 1 0 01-1.5.87L13 15.5l-1.5 1.4a1 1 0 01-1.4 0L8.5 15.5 7 16.87A1 1 0 015.5 16H4V4z" />
-      </svg>
-    ),
-  },
-  message: {
-    color: 'text-sky-700 dark:text-sky-300',
-    bg: 'bg-sky-100 dark:bg-sky-900/30',
-    icon: (
-      <svg viewBox="0 0 20 20" fill="currentColor" className="h-3.5 w-3.5">
-        <path
-          fillRule="evenodd"
-          d="M18 5.25A3.25 3.25 0 0014.75 2h-9.5A3.25 3.25 0 002 5.25v7.5A3.25 3.25 0 005.25 16H6v2.25a.75.75 0 001.22.58L11.7 16h3.05A3.25 3.25 0 0018 12.75v-7.5z"
-          clipRule="evenodd"
-        />
-      </svg>
-    ),
-  },
-  system: {
-    color: 'text-neutral-700 dark:text-neutral-300',
-    bg: 'bg-neutral-100 dark:bg-neutral-800',
-    icon: (
-      <svg viewBox="0 0 20 20" fill="currentColor" className="h-3.5 w-3.5">
-        <path
-          fillRule="evenodd"
-          d="M10 2a1 1 0 01.9.55l1.6 3.24 3.58.52a1 1 0 01.55 1.7l-2.59 2.52.61 3.56a1 1 0 01-1.45 1.06L10 13.77l-3.2 1.68a1 1 0 01-1.45-1.06l.61-3.56L3.37 8.3a1 1 0 01.55-1.7l3.58-.52L9.1 2.55A1 1 0 0110 2z"
-          clipRule="evenodd"
-        />
-      </svg>
-    ),
-  },
+export const defaultActivityFeedLabels: ActivityFeedLabels = {
+  loading: 'Loading activity',
+  empty: 'No activity yet',
+  noMatches: 'No activity matches these filters',
+  error: 'Could not load activity',
+  retry: 'Try again',
+  today: 'Today',
+  yesterday: 'Yesterday',
+  undated: 'Undated',
+  pinned: 'Pinned',
+  filters: 'Filter by category',
+  allCategories: 'All',
+  compact: 'Compact view',
+  pin: 'Pin',
+  loadMore: 'Load more',
+  resultCount: (count) =>
+    count === 1 ? '1 activity shown' : `${count} activities shown`,
 };
+
+export type ActivityFeedSlot =
+  | 'toolbar'
+  | 'filter'
+  | 'section'
+  | 'dayHeader'
+  | 'item'
+  | 'highlightedItem'
+  | 'state'
+  | 'loadMore';
+
+export interface ActivityFeedItemContext {
+  density: ActivityFeedDensity;
+  pinned: boolean;
+  category?: ActivityFeedCategory;
+}
+
+export interface ActivityFeedProps<T> extends Omit<
+  React.HTMLAttributes<HTMLDivElement>,
+  'children'
+> {
+  items: T[];
+  getId: (item: T) => string;
+  /** ISO string or `Date`. Date-only strings are wall dates in `timeZone`. */
+  getDate: (item: T) => Date | string | null | undefined;
+  /** Matched against `categories[].id`. */
+  getCategory?: (item: T) => string | undefined;
+  getTitle?: (item: T) => string | undefined;
+  getDescription?: (item: T) => string | undefined;
+  getActor?: (item: T) => ActivityFeedActor | undefined;
+  /** Filter chips, icons and colours, in display order. */
+  categories?: readonly ActivityFeedCategory[];
+  loading?: boolean;
+  error?: Error | null;
+  onRetry?: () => void;
+  /** BCP 47 locale for day headers and times. Defaults to the runtime's. */
+  locale?: string;
+  /** IANA zone that decides which day an item falls on. Defaults to local. */
+  timeZone?: string;
+  /** Pins "today" so stories and tests stay deterministic. */
+  now?: Date;
+  pinnedIds?: readonly string[];
+  /** Receives the requested state; the row moves optimistically and restores on rejection. */
+  onTogglePin?: (id: string, pinned: boolean) => void | Promise<void>;
+  onOpen?: (id: string, item: T) => void;
+  getHref?: (id: string, item: T) => string;
+  /** Scrolls this row into view and highlights it — for deep links. */
+  highlightedId?: string | null;
+  hasMore?: boolean;
+  /** The button shows pending until the returned promise settles. */
+  onLoadMore?: () => void | Promise<void>;
+  defaultCategories?: readonly string[];
+  defaultDensity?: ActivityFeedDensity;
+  /** Persists the selected categories and density in `localStorage` under this key. */
+  storageKey?: string;
+  /** Replaces the built-in row body. Pinning and opening still wrap it. */
+  renderItem?: (item: T, context: ActivityFeedItemContext) => React.ReactNode;
+  /** Extra content on the row's meta line (badges, durations, sentiment). */
+  renderItemMeta?: (item: T) => React.ReactNode;
+  /** Rendered under each day header, e.g. a roll-up of that day's calls. */
+  renderDaySummary?: (dayKey: string, items: T[]) => React.ReactNode;
+  emptyState?: React.ReactNode;
+  labels?: Partial<ActivityFeedLabels>;
+  classNames?: Partial<Record<ActivityFeedSlot, string>>;
+  headingLevel?: 'h2' | 'h3' | 'h4';
+}
+
+interface StoredPrefs {
+  categories?: string[];
+  density?: ActivityFeedDensity;
+}
+
+function readPrefs(key: string): StoredPrefs {
+  try {
+    const raw: unknown = JSON.parse(window.localStorage.getItem(key) ?? '{}');
+    if (!raw || typeof raw !== 'object') return {};
+    const { categories, density } = raw as Record<string, unknown>;
+    return {
+      categories:
+        Array.isArray(categories) &&
+        categories.every((c) => typeof c === 'string')
+          ? categories
+          : undefined,
+      density:
+        density === 'compact' || density === 'comfortable'
+          ? density
+          : undefined,
+    };
+  } catch {
+    return {};
+  }
+}
+
+function writePrefs(key: string, prefs: StoredPrefs) {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(prefs));
+  } catch {
+    // Storage full or blocked: the preference just doesn't persist.
+  }
+}
+
+const chipClasses =
+  'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
 // =============================================================================
 // Component
 // =============================================================================
 
-/**
- * ActivityFeed — compact vertical event list. Intended for dashboards to
- * surface recent order/result/invoice/message activity.
- */
-export function ActivityFeed({
-  items,
-  loading = false,
-  emptyState,
-  maxItems,
-  className,
-}: ActivityFeedProps): React.JSX.Element {
-  const visible = maxItems ? items.slice(0, maxItems) : items;
+function ActivityFeedInner<T>(
+  {
+    items,
+    getId,
+    getDate,
+    getCategory,
+    getTitle,
+    getDescription,
+    getActor,
+    categories = [],
+    loading = false,
+    error = null,
+    onRetry,
+    locale,
+    timeZone = 'local',
+    now,
+    pinnedIds,
+    onTogglePin,
+    onOpen,
+    getHref,
+    highlightedId = null,
+    hasMore = false,
+    onLoadMore,
+    defaultCategories,
+    defaultDensity = 'comfortable',
+    storageKey,
+    renderItem,
+    renderItemMeta,
+    renderDaySummary,
+    emptyState,
+    labels,
+    classNames,
+    headingLevel: Heading = 'h3',
+    className,
+    ...rest
+  }: ActivityFeedProps<T>,
+  ref: React.ForwardedRef<HTMLDivElement>
+) {
+  const text = { ...defaultActivityFeedLabels, ...labels };
+  const baseId = React.useId();
+  const reducedMotion = usePrefersReducedMotion();
+  const [announcement, announce] = useLiveAnnouncement();
+  const [pinOverrides, runPin] = usePendingOverrides<boolean>();
+  const [loadingMore, setLoadingMore] = React.useState(false);
+  const [selected, setSelected] = React.useState<readonly string[]>(
+    defaultCategories ?? []
+  );
+  const [density, setDensity] =
+    React.useState<ActivityFeedDensity>(defaultDensity);
+  const rowRefs = React.useRef(new Map<string, HTMLElement>());
 
-  if (loading) {
-    return (
-      <div className={cn('space-y-3', className)}>
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="flex items-start gap-3">
-            <div className="h-8 w-8 animate-pulse rounded-full bg-muted" />
-            <div className="flex-1 space-y-2">
-              <div className="h-3 w-3/4 animate-pulse rounded bg-muted" />
-              <div className="h-3 w-1/2 animate-pulse rounded bg-muted" />
-            </div>
-          </div>
-        ))}
-      </div>
+  // Read after mount so server and first client render agree.
+  React.useEffect(() => {
+    if (!storageKey) return;
+    const stored = readPrefs(storageKey);
+    if (stored.categories) setSelected(stored.categories);
+    if (stored.density) setDensity(stored.density);
+  }, [storageKey]);
+
+  React.useEffect(() => {
+    if (!highlightedId) return;
+    rowRefs.current.get(highlightedId)?.scrollIntoView?.({
+      block: 'center',
+      behavior: reducedMotion ? 'auto' : 'smooth',
+    });
+  }, [highlightedId, loading, reducedMotion]);
+
+  const categoryById = React.useMemo(
+    () => new Map(categories.map((c) => [c.id, c])),
+    [categories]
+  );
+  // Persisted IDs may reference renamed/removed categories; applying them
+  // verbatim would filter out everything with no chip shown as active.
+  const effectiveFilter = React.useMemo(
+    () => selected.filter((id) => categoryById.has(id)),
+    [selected, categoryById]
+  );
+  const pinnedSet = React.useMemo(() => new Set(pinnedIds), [pinnedIds]);
+  const isPinned = (id: string) => pinOverrides.get(id) ?? pinnedSet.has(id);
+  const matches = (item: T, filter: readonly string[]) =>
+    filter.length === 0 || filter.includes(getCategory?.(item) ?? '');
+
+  const updateFilters = (next: readonly string[]) => {
+    setSelected(next);
+    if (storageKey) writePrefs(storageKey, { categories: [...next], density });
+    announce(text.resultCount(items.filter((i) => matches(i, next)).length));
+  };
+
+  const toggleDensity = () => {
+    const next = density === 'compact' ? 'comfortable' : 'compact';
+    setDensity(next);
+    if (storageKey)
+      writePrefs(storageKey, { categories: [...selected], density: next });
+  };
+
+  const loadMore = async () => {
+    if (!onLoadMore) return;
+    setLoadingMore(true);
+    try {
+      await onLoadMore();
+    } catch {
+      // The caller reports the failure; the button becomes usable again.
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  const zone = timeZone;
+  const reference = now ?? new Date();
+  const compact = density === 'compact';
+  const visible = items.filter((item) => matches(item, effectiveFilter));
+  const pinnedItems = groupByDay(
+    visible.filter((item) => isPinned(getId(item))),
+    getDate,
+    zone
+  ).flatMap((g) => g.items);
+  const days = groupByDay(
+    visible.filter((item) => !isPinned(getId(item))),
+    getDate,
+    zone
+  );
+
+  let row = 0;
+  const renderRow = (item: T) => {
+    const id = getId(item);
+    const pinned = isPinned(id);
+    const pending = pinOverrides.has(id);
+    const highlighted = id === highlightedId;
+    const category = categoryById.get(getCategory?.(item) ?? '');
+    const titleId = `${baseId}-title-${row++}`;
+    const accent = accentClasses[category?.color ?? 'neutral'];
+    const Icon = category?.icon;
+    const dt = toDateTime(getDate(item), zone);
+    const localDt = dt && withLocale(dt, locale);
+    const actor = getActor?.(item);
+    const description = compact ? undefined : getDescription?.(item);
+
+    const body = renderItem?.(item, { density, pinned, category }) ?? (
+      <>
+        <span
+          aria-hidden
+          className={cn(
+            'flex shrink-0 items-center justify-center rounded-full',
+            compact ? 'size-5' : 'mt-0.5 size-7',
+            accent.tint
+          )}
+        >
+          {Icon ? (
+            <Icon className="text-foreground size-3.5" />
+          ) : (
+            <span className={cn('size-2 rounded-full', accent.marker)} />
+          )}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span
+            id={titleId}
+            className="text-foreground block truncate text-sm font-medium"
+          >
+            {getTitle?.(item) ?? category?.label ?? id}
+          </span>
+          {description && (
+            <span className="text-muted-foreground line-clamp-2 block text-sm">
+              {description}
+            </span>
+          )}
+          <span className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+            {actor && (
+              <span className="inline-flex items-center gap-1.5">
+                {!compact && (
+                  <Avatar
+                    size="xs"
+                    name={actor.name}
+                    src={actor.avatarUrl}
+                    alt=""
+                    aria-hidden
+                  />
+                )}
+                {actor.name}
+              </span>
+            )}
+            {category && <span>{category.label}</span>}
+            {localDt && (
+              <time
+                dateTime={localDt.toISO() ?? undefined}
+                title={localDt.toLocaleString(DateTime.DATETIME_MED)}
+              >
+                {localDt.toLocaleString(DateTime.TIME_SIMPLE)}
+              </time>
+            )}
+            {renderItemMeta?.(item)}
+          </span>
+        </span>
+      </>
     );
-  }
 
-  if (!items.length) {
+    const mainClasses =
+      'flex min-w-0 flex-1 items-start gap-3 rounded-md text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+    const href = getHref?.(id, item);
+    let main: React.ReactNode;
+    if (href) {
+      main = (
+        <a
+          href={href}
+          className={mainClasses}
+          onClick={(event) => {
+            if (
+              !onOpen ||
+              event.metaKey ||
+              event.ctrlKey ||
+              event.shiftKey ||
+              event.button !== 0
+            )
+              return;
+            event.preventDefault();
+            onOpen(id, item);
+          }}
+          onKeyDown={(event) => {
+            // Anchors ignore Space natively; rows open on Enter and Space alike.
+            if (event.key !== ' ') return;
+            event.preventDefault();
+            event.currentTarget.click();
+          }}
+        >
+          {body}
+        </a>
+      );
+    } else if (onOpen) {
+      main = (
+        <button
+          type="button"
+          className={mainClasses}
+          onClick={() => onOpen(id, item)}
+        >
+          {body}
+        </button>
+      );
+    } else {
+      main = <div className={mainClasses}>{body}</div>;
+    }
+
     return (
-      <div className={className}>
-        {emptyState ?? (
-          <p className="py-6 text-center text-sm text-muted-foreground">
-            No recent activity
-          </p>
+      <li
+        key={id}
+        ref={(el) => {
+          if (el) rowRefs.current.set(id, el);
+          else rowRefs.current.delete(id);
+        }}
+        data-slot="activity-feed-item"
+        data-highlighted={highlighted || undefined}
+        aria-busy={pending || undefined}
+        className={cn(
+          'flex items-start gap-2 px-3',
+          compact ? 'py-1.5' : 'py-3',
+          highlighted && 'ring-primary-500 bg-primary-500/10 ring-2 ring-inset',
+          classNames?.item,
+          highlighted && classNames?.highlightedItem
         )}
-      </div>
+      >
+        {main}
+        {onTogglePin && renderItem && (
+          <span id={titleId} hidden>
+            {getTitle?.(item) ?? category?.label ?? id}
+          </span>
+        )}
+        {onTogglePin && (
+          <button
+            type="button"
+            aria-pressed={pinned}
+            aria-label={text.pin}
+            aria-describedby={titleId}
+            disabled={pending}
+            title={text.pin}
+            onClick={() =>
+              void runPin(id, !pinned, () => onTogglePin(id, !pinned))
+            }
+            className={cn(
+              'text-muted-foreground hover:bg-muted hover:text-foreground shrink-0 rounded-md p-1.5',
+              'focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none',
+              'disabled:opacity-50',
+              pinned && 'text-foreground'
+            )}
+          >
+            <Pin
+              className={cn('size-4', pinned && 'fill-current')}
+              aria-hidden
+            />
+          </button>
+        )}
+      </li>
+    );
+  };
+
+  const section = (
+    key: string,
+    label: React.ReactNode,
+    sectionItems: T[],
+    summary?: React.ReactNode
+  ) => {
+    const headingId = `${baseId}-day-${key || 'none'}`;
+    return (
+      <section
+        key={key}
+        aria-labelledby={headingId}
+        data-slot="activity-feed-section"
+        className={classNames?.section}
+      >
+        <Heading
+          id={headingId}
+          data-slot="activity-feed-day-header"
+          className={cn(
+            'border-border bg-card text-muted-foreground sticky top-0 z-10 flex items-center gap-1.5 border-b px-3 py-2 text-xs font-semibold tracking-wide uppercase',
+            classNames?.dayHeader
+          )}
+        >
+          {label}
+        </Heading>
+        {summary}
+        <ul className="divide-border divide-y">
+          {sectionItems.map(renderRow)}
+        </ul>
+      </section>
+    );
+  };
+
+  let body: React.ReactNode;
+  if (error) {
+    body = (
+      <RecordState
+        kind="error"
+        slot="activity-feed-state"
+        message={text.error}
+        retryLabel={text.retry}
+        onRetry={onRetry}
+        className={classNames?.state}
+      />
+    );
+  } else if (loading) {
+    body = (
+      <RecordState
+        kind="loading"
+        slot="activity-feed-state"
+        message={text.loading}
+        className={classNames?.state}
+      />
+    );
+  } else if (items.length === 0) {
+    body = emptyState ?? (
+      <RecordState
+        kind="empty"
+        slot="activity-feed-state"
+        message={text.empty}
+        className={classNames?.state}
+      />
+    );
+  } else if (visible.length === 0) {
+    body = (
+      <RecordState
+        kind="empty"
+        slot="activity-feed-state"
+        message={text.noMatches}
+        className={classNames?.state}
+      >
+        <Button variant="ghost" size="sm" onClick={() => updateFilters([])}>
+          {text.allCategories}
+        </Button>
+      </RecordState>
+    );
+  } else {
+    body = (
+      <>
+        {pinnedItems.length > 0 &&
+          section(
+            'pinned',
+            <>
+              <Pin className="size-3.5" aria-hidden />
+              {text.pinned}
+            </>,
+            pinnedItems
+          )}
+        {days.map((day) =>
+          section(
+            day.key,
+            formatDayLabel(day.key, {
+              now: reference,
+              zone,
+              locale,
+              today: text.today,
+              yesterday: text.yesterday,
+              undated: text.undated,
+            }),
+            day.items,
+            renderDaySummary?.(day.key, day.items)
+          )
+        )}
+        {hasMore && onLoadMore && (
+          <div
+            data-slot="activity-feed-load-more"
+            className={cn('border-border border-t p-3', classNames?.loadMore)}
+          >
+            <Button
+              variant="ghost"
+              size="sm"
+              fullWidth
+              isLoading={loadingMore}
+              onClick={() => void loadMore()}
+            >
+              {text.loadMore}
+            </Button>
+          </div>
+        )}
+      </>
     );
   }
 
   return (
-    <ol className={cn('relative space-y-3', className)}>
-      {visible.map((item, idx) => {
-        const style = KIND_STYLE[item.kind] ?? KIND_STYLE.system;
-        const isLast = idx === visible.length - 1;
-        const interactive = Boolean(item.onClick);
-        return (
-          <li key={item.id} className="relative flex gap-3">
-            {/* Timeline rail */}
-            {!isLast && (
-              <span
-                aria-hidden="true"
-                className="absolute start-[15px] top-8 h-[calc(100%-1rem)] w-px bg-border"
-              />
-            )}
-            <span
-              className={cn(
-                'relative z-10 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full',
-                style.bg,
-                style.color
-              )}
-              aria-hidden="true"
-            >
-              {style.icon}
-            </span>
+    <div
+      ref={ref}
+      data-slot="activity-feed"
+      className={cn(
+        'border-border bg-card overflow-hidden rounded-lg border',
+        className
+      )}
+      {...rest}
+    >
+      {(categories.length > 0 || items.length > 0) && (
+        <div
+          data-slot="activity-feed-toolbar"
+          className={cn(
+            'border-border flex items-center gap-2 border-b px-3 py-2',
+            classNames?.toolbar
+          )}
+        >
+          {categories.length > 0 && (
             <div
-              className={cn(
-                'min-w-0 flex-1 rounded-lg px-2 py-1',
-                interactive &&
-                  'hover:bg-muted/60 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500'
-              )}
-              role={interactive ? 'button' : undefined}
-              tabIndex={interactive ? 0 : undefined}
-              onClick={item.onClick}
-              onKeyDown={(e) => {
-                if (!interactive) return;
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  item.onClick?.();
-                }
-              }}
+              role="group"
+              aria-label={text.filters}
+              className="flex min-w-0 flex-1 flex-wrap gap-1.5"
             >
-              <p className="truncate text-sm font-medium text-foreground">
-                {item.title}
-              </p>
-              {item.description && (
-                <p className="truncate text-xs text-muted-foreground">
-                  {item.description}
-                </p>
-              )}
-              <div className="mt-0.5 flex items-center gap-2 text-[11px] text-muted-foreground">
-                {item.actor && <span className="truncate">{item.actor}</span>}
-                {item.timestamp && (
-                  <span className="ms-auto whitespace-nowrap">
-                    {relativeTime(item.timestamp)}
-                  </span>
+              <button
+                type="button"
+                aria-pressed={effectiveFilter.length === 0}
+                onClick={() => updateFilters([])}
+                data-slot="activity-feed-filter"
+                className={cn(
+                  chipClasses,
+                  effectiveFilter.length === 0
+                    ? 'border-primary-500/40 bg-primary-500/10 text-foreground'
+                    : 'border-border text-muted-foreground hover:bg-muted',
+                  classNames?.filter
                 )}
-              </div>
+              >
+                {text.allCategories}
+              </button>
+              {categories.map((category) => {
+                const active = effectiveFilter.includes(category.id);
+                const accent = accentClasses[category.color ?? 'primary'];
+                const Icon = category.icon;
+                return (
+                  <button
+                    key={category.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() =>
+                      updateFilters(
+                        active
+                          ? effectiveFilter.filter((c) => c !== category.id)
+                          : [...effectiveFilter, category.id]
+                      )
+                    }
+                    data-slot="activity-feed-filter"
+                    className={cn(
+                      chipClasses,
+                      active
+                        ? cn(accent.tint, accent.border, 'text-foreground')
+                        : 'border-border text-muted-foreground hover:bg-muted',
+                      classNames?.filter
+                    )}
+                  >
+                    {Icon && <Icon className="size-3.5" aria-hidden />}
+                    {category.label}
+                  </button>
+                );
+              })}
             </div>
-          </li>
-        );
-      })}
-    </ol>
+          )}
+          <button
+            type="button"
+            aria-pressed={compact}
+            aria-label={text.compact}
+            title={text.compact}
+            onClick={toggleDensity}
+            className={cn(
+              'text-muted-foreground hover:bg-muted ms-auto shrink-0 rounded-md p-1.5',
+              'focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none',
+              compact && 'bg-muted text-foreground'
+            )}
+          >
+            <Rows4 className="size-4" aria-hidden />
+          </button>
+        </div>
+      )}
+      <div aria-live="polite" className="sr-only">
+        {announcement}
+      </div>
+      {body}
+    </div>
   );
 }
+
+/**
+ * A day-grouped feed of a record's activity. Declared
+ * `parameters.catalog.collection` — its load states are part of the API.
+ */
+export const ActivityFeed = React.forwardRef(ActivityFeedInner) as <T>(
+  props: ActivityFeedProps<T> & { ref?: React.ForwardedRef<HTMLDivElement> }
+) => React.ReactElement;
+
+(ActivityFeed as React.FC).displayName = 'ActivityFeed';

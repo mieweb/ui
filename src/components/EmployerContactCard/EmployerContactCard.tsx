@@ -1,10 +1,9 @@
 'use client';
 
 import * as React from 'react';
-
-import { Avatar } from '../Avatar/Avatar';
+import { Card, CardHeader, CardTitle, CardContent } from '../Card/Card';
 import { Button } from '../Button/Button';
-import { Card, CardContent, CardHeader, CardTitle } from '../Card/Card';
+import { Avatar } from '../Avatar/Avatar';
 
 export interface Contact {
   id: string;

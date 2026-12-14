@@ -1,6 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react';
-
-import { type CalendarAppointment, ScheduleCalendar } from './ScheduleCalendar';
+import { ScheduleCalendar, type CalendarAppointment } from './ScheduleCalendar';
 
 const meta: Meta<typeof ScheduleCalendar> = {
   id: 'date-time-schedulecalendar',
@@ -58,6 +57,11 @@ const { data: appointments = [], isLoading } = useAppointments(date, 'week');
     catalog: {
       entry: '@mieweb/ui',
       relationships: [
+        {
+          type: 'alternative to',
+          target: 'views-calendarview',
+          why: 'This books timed appointments into an hour axis; CalendarView places dated records, including ones spanning days, on a month grid.',
+        },
         {
           type: 'composes with',
           target: 'date-time-schedulepicker',

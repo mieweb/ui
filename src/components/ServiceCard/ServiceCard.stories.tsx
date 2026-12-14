@@ -1,6 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react';
-
-import { AddServiceCard, ServiceCard } from './ServiceCard';
+import { ServiceCard, AddServiceCard } from './ServiceCard';
 
 const meta: Meta<typeof ServiceCard> = {
   id: 'services-servicecard',

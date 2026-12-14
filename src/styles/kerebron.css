@@ -92,15 +92,25 @@
   color: var(--kb-color-icon);
 }
 
+/* The "…" overflow popup is deliberately NOT in the dropdown group below:
+ * it holds the same buttons that didn't fit in the bar, so it keeps the
+ * toolbar's own surface (stock Kerebron already paints both with
+ * --kb-color-surface-elevated) instead of the floating-menu card color.
+ * Stock also flips it to the dropdown color under an OS-level
+ * `prefers-color-scheme: dark` — but our themes are class-driven, so on a
+ * dark OS with a light app theme that turned the popup card-white.
+ * Re-assert the toolbar surface unconditionally (same specificity, later
+ * in the cascade, and media queries add none). */
+.kb-custom-menu__overflow-menu {
+  background: var(--kb-color-surface-elevated);
+}
+
 [data-theme='light'] .kb-dropdown__menu,
 [data-theme='light'] .kb-submenu__content,
-[data-theme='light'] .kb-custom-menu__overflow-menu,
 [data-theme='dark'] .kb-dropdown__menu,
 [data-theme='dark'] .kb-submenu__content,
-[data-theme='dark'] .kb-custom-menu__overflow-menu,
 .dark .kb-dropdown__menu,
-.dark .kb-submenu__content,
-.dark .kb-custom-menu__overflow-menu {
+.dark .kb-submenu__content {
   background: var(--kb-menu-dropdown-bg) !important;
   border-color: var(--kb-menu-dropdown-border) !important;
   color: var(--kb-menu-dropdown-text) !important;
@@ -108,15 +118,135 @@
 
 [data-theme='light'] .kb-custom-menu .kb-dropdown__item .kb-menu__button:hover,
 [data-theme='light'] .kb-custom-menu .kb-submenu__label:hover,
-[data-theme='light'] .kb-custom-menu__overflow-item:hover,
 [data-theme='dark'] .kb-custom-menu .kb-dropdown__item .kb-menu__button:hover,
 [data-theme='dark'] .kb-custom-menu .kb-submenu__label:hover,
-[data-theme='dark'] .kb-custom-menu__overflow-item:hover,
 .dark .kb-custom-menu .kb-dropdown__item .kb-menu__button:hover,
-.dark .kb-custom-menu .kb-submenu__label:hover,
-.dark .kb-custom-menu__overflow-item:hover {
+.dark .kb-custom-menu .kb-submenu__label:hover {
   background: var(--kb-menu-dropdown-hover) !important;
   color: var(--kb-menu-dropdown-text) !important;
+}
+
+/*
+ * Kerebron's base.css sets `-webkit-user-modify: read-write` on .kb-editor.
+ * In Chromium that non-standard property makes the element editable even when
+ * ProseMirror renders it with contenteditable="false" — keystrokes bypass the
+ * editor state entirely and splice raw text into the DOM (caught by the
+ * read-only EncounterVisit visual test on mieweb/ui#802). Hand control back
+ * to the contenteditable attribute whenever the view is not editable.
+ */
+.kb-editor[contenteditable='false'] {
+  -webkit-user-modify: read-only;
+}
+
+/*
+ * Kerebron leaves headings, lists, links and code to browser defaults, which
+ * Tailwind's preflight strips (headings `inherit`, lists `list-style: none`,
+ * links `color: inherit`) — so "# " and "- " produced real h1/ul nodes that
+ * rendered as plain text while editing. `revert` hands these back to the
+ * browser. (Adapted from mieweb/timehuddle#620.)
+ *
+ * Deliberately NOT in `@layer base`: @mieweb/q ships an *unlayered* preflight
+ * copy, and unlayered author rules beat any layered rule. Unlayered here with
+ * `:where()` keeps specificity at 0,1,0 — above preflight's bare element
+ * selectors (0,0,1) but below Kerebron's own `.kb-editor pre` / `.kb-editor
+ * ul` rules (0,1,1), so its pre-wrap and list padding stay in charge.
+ */
+.kb-editor :where(h1, h2, h3, h4, h5, h6, ol, ul, a, code, pre) {
+  all: revert;
+}
+
+/* Preserve the heading hierarchy while keeping each title close to its content. */
+.kb-editor :is(h1, h2, h3, h4, h5, h6) {
+  margin-block: 1rem 0.25rem;
+  line-height: 1.3;
+}
+
+.kb-editor :is(ul, ol) {
+  margin-block: 0.25rem 0.5rem;
+}
+
+.kb-editor :is(h1, h2, h3, h4, h5, h6):first-child,
+.kb-editor :is(ul, ol):first-child {
+  margin-block-start: 0;
+}
+
+/* Nested lists stay with their parent item rather than opening a new section. */
+.kb-editor :is(ul, ol) :is(ul, ol) {
+  margin-block: 0.125rem;
+}
+
+.kb-editor :is(ul, ol) > li > p {
+  margin-block: 0;
+}
+
+/* The browser's default link blue is unreadable on the dark editor surface,
+   and the brand blue fails 4.5:1 on white, so each theme gets its own shade.
+   Dark uses primary-400: primary-500 (#64748b) is only ~3.9:1 on the default
+   brand's #0f172a background, while primary-400 (#94a3b8) is ~7:1. */
+.kb-editor :where(a) {
+  color: var(--mieweb-primary-800, #0f749c);
+}
+[data-theme='dark'] .kb-editor :where(a),
+.dark .kb-editor :where(a) {
+  color: var(--mieweb-primary-400, #94a3b8);
+}
+
+/*
+ * ProseMirror needs \`white-space: pre-wrap\` on the editable element, or the
+ * browser collapses a trailing space and the next keystroke replaces it —
+ * typing after an inline chip ("[chip] with") lost the space. Kerebron sets it
+ * on \`.kb-editor\`, which the custom-menu editor (RichEditor) doesn't carry.
+ */
+.kb-component .ProseMirror {
+  white-space: pre-wrap;
+}
+
+/*
+ * Reference chips (RichEditor \`triggers\`). Kerebron's editor rules are
+ * unlayered — \`.kb-editor *\` zeroes padding, \`.kb-editor :where(a)\` colours
+ * links — so in hosts whose editable carries \`.kb-editor\` they outrank the
+ * chip's layered Badge utilities. Restate the chip look here, unlayered and
+ * more specific, with the same tokens as \`Badge\` \`secondary\` \`sm\`.
+ */
+.kb-component .ProseMirror [data-slot='reference-chip'] {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 0.125rem 0.5rem;
+  border-radius: 9999px;
+  background-color: var(--mieweb-neutral-100, #f5f5f5);
+  color: var(--mieweb-neutral-900, #171717);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 500;
+  text-decoration: none;
+  vertical-align: baseline;
+}
+/* The label, cut short inside the chip rather than spilling out of it. */
+.kb-component .ProseMirror [data-slot='reference-chip-label'] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-theme='dark'] .kb-component .ProseMirror [data-slot='reference-chip'],
+.dark .kb-component .ProseMirror [data-slot='reference-chip'] {
+  background-color: var(--mieweb-neutral-800, #262626);
+  color: var(--mieweb-neutral-100, #f5f5f5);
+}
+/* ProseMirror puts a hidden separator image after an inline node that ends a
+ * line (a chip). Preflight's `img { display: block }` turned it into a line
+ * break, so every chip-ending line got an empty line under it; prosemirror.css
+ * keeps it inline, and Kerebron doesn't ship that rule. */
+.kb-component .ProseMirror img.ProseMirror-separator {
+  display: inline !important;
+  border: none !important;
+  margin: 0 !important;
+}
+.kb-component
+  .ProseMirror
+  [data-slot='reference-chip'].ProseMirror-selectednode {
+  outline: 2px solid var(--mieweb-primary-500, #27aae1);
+  outline-offset: 1px;
 }
 
 /*
@@ -129,6 +259,126 @@
   color: #ffffff;
 }
 
+/*
+ * codecrock's light syntax palette fails WCAG AA on white: keyword #d73 is
+ * 3.1:1, number #099 3.5:1, string #690 3.4:1, comment #998 2.9:1, etc.
+ * (axe color-contrast, caught by the Storybook a11y CI job). Darken each
+ * failing token to a hue-preserving shade ≥4.5:1; tokens already passing
+ * (property, function, type, variable, tag) are left to upstream.
+ */
+.kb-editor .ts-keyword,
+.kb-editor .ts-keyword_operator,
+.kb-editor .ts-function_builtin {
+  color: #b03a00; /* was #d73 (3.1:1) → 6.1:1 */
+}
+.kb-editor .ts-number {
+  color: #007272; /* was #099 (3.5:1) → 5.8:1 */
+}
+.kb-editor .ts-string {
+  color: #557700; /* was #690 (3.4:1) → 5.2:1 */
+}
+.kb-editor .ts-string_special {
+  color: #c22f2f; /* was #d44 (4.2:1) → 5.6:1 */
+}
+.kb-editor .ts-comment {
+  color: #716d5e; /* was #998 (2.9:1) → 5.2:1 */
+}
+.kb-editor .ts-operator {
+  color: #637226; /* upstream #9a6 (2.5:1, misspelt .ts-perator) → 5.3:1 */
+}
+.kb-editor .ts-punctuation,
+.kb-editor .ts-punctuation_bracket {
+  color: #707070; /* was #999 (2.9:1) → 5.0:1 */
+}
+.kb-editor .ts-attribute {
+  color: #8a5c00; /* was #e90 (2.3:1) → 5.8:1 */
+}
+.kb-editor .ts-constant,
+.kb-editor .ts-constant_builtin {
+  color: #006a8e; /* was #0086b3 (4.2:1) → 6.1:1 */
+}
+/*
+ * Dark: codecrock only switches its palette via prefers-color-scheme, which
+ * a class-based dark toggle never matches — so dark surfaces were showing
+ * the light tokens. Re-assert codecrock's own dark (VS Code) palette for
+ * the tokens overridden above under the app's dark selectors.
+ */
+[data-theme='dark'] .kb-editor .ts-keyword,
+[data-theme='dark'] .kb-editor .ts-keyword_operator,
+.dark .kb-editor .ts-keyword,
+.dark .kb-editor .ts-keyword_operator {
+  color: #c586c0;
+}
+[data-theme='dark'] .kb-editor .ts-function_builtin,
+.dark .kb-editor .ts-function_builtin {
+  color: #dcdcaa;
+}
+[data-theme='dark'] .kb-editor .ts-number,
+.dark .kb-editor .ts-number {
+  color: #b5cea8;
+}
+[data-theme='dark'] .kb-editor .ts-string,
+[data-theme='dark'] .kb-editor .ts-string_special,
+.dark .kb-editor .ts-string,
+.dark .kb-editor .ts-string_special {
+  color: #ce9178;
+}
+[data-theme='dark'] .kb-editor .ts-comment,
+.dark .kb-editor .ts-comment {
+  color: #6a9955;
+}
+[data-theme='dark'] .kb-editor .ts-operator,
+[data-theme='dark'] .kb-editor .ts-punctuation,
+[data-theme='dark'] .kb-editor .ts-punctuation_bracket,
+.dark .kb-editor .ts-operator,
+.dark .kb-editor .ts-punctuation,
+.dark .kb-editor .ts-punctuation_bracket {
+  color: #d4d4d4;
+}
+[data-theme='dark'] .kb-editor .ts-attribute,
+.dark .kb-editor .ts-attribute {
+  color: #9cdcfe;
+}
+[data-theme='dark'] .kb-editor .ts-constant,
+[data-theme='dark'] .kb-editor .ts-constant_builtin,
+.dark .kb-editor .ts-constant,
+.dark .kb-editor .ts-constant_builtin {
+  color: #4fc1ff;
+}
+/*
+ * The tokens left to upstream in light have the same gap in dark: without
+ * these they keep codecrock's light colours on a dark surface, so a variable
+ * name (#333) all but disappears. Same VS Code palette as above.
+ */
+[data-theme='dark'] .kb-editor .ts-variable,
+[data-theme='dark'] .kb-editor .ts-variable_builtin,
+.dark .kb-editor .ts-variable,
+.dark .kb-editor .ts-variable_builtin {
+  color: #d4d4d4;
+}
+[data-theme='dark'] .kb-editor .ts-property,
+.dark .kb-editor .ts-property {
+  color: #9cdcfe;
+}
+[data-theme='dark'] .kb-editor .ts-function,
+[data-theme='dark'] .kb-editor .ts-function_call,
+.dark .kb-editor .ts-function,
+.dark .kb-editor .ts-function_call {
+  color: #dcdcaa;
+}
+[data-theme='dark'] .kb-editor .ts-type,
+.dark .kb-editor .ts-type {
+  color: #4ec9b0;
+}
+[data-theme='dark'] .kb-editor .ts-namespace,
+.dark .kb-editor .ts-namespace {
+  color: #c8c8c8;
+}
+[data-theme='dark'] .kb-editor .ts-tag,
+.dark .kb-editor .ts-tag {
+  color: #569cd6;
+}
+
 /* Overflow-menu icons declare min sizes that burst their compact buttons. */
 .kb-custom-menu__overflow-menu .kb-icon {
   display: inline-flex !important;
@@ -137,4 +387,275 @@
   min-width: 0 !important;
   min-height: 0 !important;
   line-height: 1;
+}
+
+/* The toolbar collapses extras into its “…” overflow, but that width math
+ * can lag injected buttons and window resizes. It lays out nowrap with
+ * overflow visible, so without a wrap fallback the tail buttons spill out
+ * of the bar and paint (it is z-index 1000) over the editable and the
+ * docked macro panel below. Wrapping lets the bar grow a row instead;
+ * content reflows under it. */
+.kb-custom-menu {
+  flex-wrap: wrap;
+}
+
+/*
+ * RTL (#319) — Kerebron's content.css/prosemirror.css use physical-direction
+ * properties, so these parts don't mirror under dir="rtl". Restate them as
+ * logical properties; resolved values are pixel-identical in LTR. The
+ * physical resets must precede the logical declarations (same specificity,
+ * last declaration wins).
+ */
+.kb-editor ul,
+.kb-editor ol {
+  padding-left: 0;
+  padding-inline-start: 30px;
+}
+
+.kb-editor blockquote {
+  padding-left: 0;
+  border-left: 0;
+  padding-inline-start: 1em;
+  border-inline-start: 3px solid var(--kb-color-border);
+}
+
+.kb-editor li[data-type='task_item'] {
+  margin-left: 0;
+  margin-inline-start: -1.5em;
+}
+
+/* Selected-list-item outline: the wide inset covers the marker side. */
+.kb-editor li.ProseMirror-selectednode:after {
+  left: auto;
+  right: auto;
+  inset-inline-start: -32px;
+  inset-inline-end: -2px;
+}
+
+/*
+ * Code blocks are deliberate LTR islands — program code must not
+ * bidi-reorder (`;` and brackets shuffle under an inherited dir="rtl").
+ * Same convention as the AudioPlayer waveform island.
+ */
+.kb-editor .codecrock-root {
+  direction: ltr;
+}
+
+/*
+ * TextAreaRich (Kerebron surface) — the component wrapper supplies the
+ * Textarea chrome (border, radius, focus ring), so the stock kb-component
+ * frame is neutralized and the editable is resized to Textarea metrics:
+ * one Input row tall (24px line + 7px padding + the wrapper's 1px borders
+ * = h-10), auto-growing with content.
+ */
+[data-slot='textarea-rich'] .kb-component {
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  padding: 0;
+}
+
+[data-slot='textarea-rich'] .kb-editor {
+  min-height: 38px;
+  padding: 7px 12px;
+  /* Unlayered package CSS (this rule, Kerebron's base.css) outranks
+     Tailwind utilities on the editable, so sized hosts (Textarea `size`)
+     override through the variables instead. The 1rem/1.5rem defaults make
+     a one-line editable 24px + 14px padding = the 38px md Input row. */
+  font-size: var(--textarea-rich-font-size, 1rem);
+  line-height: var(--textarea-rich-line-height, 1.5rem);
+  overflow-y: auto;
+  transition:
+    min-height 0.2s ease-out,
+    padding 0.2s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot='textarea-rich'] .kb-editor {
+    transition: none;
+  }
+}
+
+/* Kerebron's stock mobile toolbar is fixed to the bottom of the viewport, so
+ * menu.css clears it with `padding-bottom: 60px !important` on every editable
+ * under 768px. TextAreaRich replaces that toolbar with its own top-anchored
+ * kb-custom-menu, so on phones the clearance is just a dead band under the
+ * text — restore the Textarea metrics (!important to beat the library's). */
+@media (max-width: 767px) {
+  [data-slot='textarea-rich'] .kb-component {
+    padding-bottom: 0 !important;
+  }
+  [data-slot='textarea-rich'] .kb-editor {
+    padding-bottom: 7px !important;
+  }
+}
+
+/* Indent past the block gutter's floating + trigger only while the writer
+ * is engaged (hovering, focused, or using the + menu) — at rest the text
+ * slides back flush with the Textarea padding. */
+[data-slot='textarea-rich'][data-gutter]
+  [data-slot='textarea-rich-body']:hover
+  .kb-editor,
+[data-slot='textarea-rich'][data-gutter]:focus-within .kb-editor,
+[data-slot='textarea-rich'][data-gutter][data-block-menu] .kb-editor {
+  padding-inline-start: 2.5rem;
+}
+
+/* On touch devices the + trigger is always visible (no hover to reveal it),
+ * so the indent must be permanent — otherwise an unfocused field starts its
+ * text under the trigger. */
+@media (hover: none) {
+  [data-slot='textarea-rich'][data-gutter] .kb-editor {
+    padding-inline-start: 2.5rem;
+  }
+}
+
+/* The toolbar stays mounted (its buttons carry live editor state) but is
+ * chrome the field reveals on demand. Only the menu bar itself is hidden —
+ * its wrapper also contains the editable surface. */
+[data-slot='textarea-rich'][data-toolbar='hidden'] .kb-custom-menu,
+[data-slot='textarea-rich'][data-toolbar='hidden']
+  .kb-custom-menu__overflow-menu {
+  display: none;
+}
+
+/* Kerebron's menu bar has a -8px top overhang (margin: calc(-1 * --kb-space-sm))
+ * sized for document-length editors. Inside the bordered one-comment field the
+ * overhang pokes above the field, painting over its top border, rounded
+ * corners, and anything docked above (the mediaCapture ribbon, mieweb/ui#734).
+ * Zero the overhang and round the top corners to the field's inner radius —
+ * but keep Kerebron's `position: sticky` so the toolbar still pins to the
+ * viewport while scrolling long content, exactly as upstream intends. The
+ * editable's offset (editorTop) is measured from live rects, so it follows
+ * automatically. */
+[data-slot='textarea-rich'] .kb-custom-menu {
+  margin-top: 0;
+  border-start-start-radius: calc(var(--mieweb-radius-lg, 0.75rem) - 1px);
+  border-start-end-radius: calc(var(--mieweb-radius-lg, 0.75rem) - 1px);
+}
+
+/* With the mediaCapture ribbon attached above it, the ribbon owns the
+ * field's top corners and the toolbar butts squarely against it. */
+[data-slot='textarea-rich']:has(> [data-slot='capture-ribbon'])
+  .kb-custom-menu {
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+
+/* Disabled/readOnly: the toolbar is made `inert` (see TextAreaRichKerebron);
+ * dim it so it also reads as unavailable. */
+[data-slot='textarea-rich'][data-inert] .kb-custom-menu {
+  opacity: 0.5;
+}
+
+/* Working space while the docked macro panel is open. The panel docks
+ * below the toolbar (which keeps its full width), so only the editable
+ * sidesteps it; tall enough for search plus a few rows, far less when the
+ * compact panel is just rows. */
+@media (min-width: 768px) {
+  [data-slot='textarea-rich'][data-macros-open] .kb-editor {
+    min-height: 250px;
+    margin-inline-end: 18rem;
+  }
+  [data-slot='textarea-rich'][data-macros-open][data-compact-macros]
+    .kb-editor {
+    min-height: 140px;
+  }
+}
+
+/* RichEditor isolates `.kb-component` (inline style) so the toolbar's
+ * z-index:1000 can't escape into the page — but the docked macro panel is
+ * a later sibling OUTSIDE that boundary, so it painted over the toolbar's
+ * dropdowns and its "…" overflow popup. Move the isolation boundary up to
+ * the field root: the toolbar and its popups now rise above the docked
+ * panel (and the panel stays above the editable by DOM order), while
+ * their z-index still can't leak past the field. */
+[data-slot='textarea-rich'] {
+  isolation: isolate;
+}
+[data-slot='textarea-rich'] .kb-component {
+  isolation: auto !important;
+}
+
+/* Kerebron caps the "…" overflow popup at 320px, which wraps the grid onto
+ * a second row once our Macros/Dictate items join it. Let it grow with its
+ * content, up to the field's width (minus its inset on both sides). */
+[data-slot='textarea-rich'] .kb-custom-menu__overflow-menu {
+  max-width: calc(100% - 2 * var(--kb-space-xs, 4px));
+}
+
+/*
+ * RichMediaCaptureEditor: like TextAreaRich, the component's card supplies
+ * the frame (border, radius, focus ring) so the capture ribbon can dock
+ * inside it. Kerebron's own frame is neutralized; its padding and the
+ * toolbar's matching overhang stay, so the toolbar butts against the ribbon.
+ */
+[data-slot='rich-media-capture-editor'] .kb-component,
+[data-slot='rich-media-capture-editor'] .kb-component:focus-within {
+  border: 0;
+  box-shadow: none;
+  border-radius: calc(var(--mieweb-radius-lg, 0.75rem) - 1px);
+}
+[data-slot='rich-media-capture-editor']:has(> [data-slot='capture-ribbon'])
+  .kb-component {
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+/* Without a ribbon (editor locked), the toolbar follows the card's corners. */
+[data-slot='rich-media-capture-editor']:not(
+    :has(> [data-slot='capture-ribbon'])
+  )
+  .kb-custom-menu {
+  border-start-start-radius: calc(var(--mieweb-radius-lg, 0.75rem) - 1px);
+  border-start-end-radius: calc(var(--mieweb-radius-lg, 0.75rem) - 1px);
+}
+
+/*
+ * ChatComposer's rich input (`editor="rich"`): the composer card is the
+ * frame, so the editor drops its own border, padding and toolbar space and
+ * sizes to its text, like the plain textarea.
+ */
+[data-slot='chat-composer-rich-input'] .kb-component {
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+/* No stock mobile toolbar here either: drop menu.css's phone clearance
+ * (!important to beat it), as TextAreaRich does above. */
+[data-slot='chat-composer-rich-input'] .kb-component,
+[data-slot='chat-composer-rich-input'] .ProseMirror {
+  padding-bottom: 0 !important;
+}
+/* Kerebron mounts the formatting toolbar inside the editor; the composer
+ * moves it to its own row across the top of the card the first time the
+ * writer shows it from `+`. Until then it stays hidden in the input. */
+[data-slot='chat-composer-rich-input'] .kb-custom-menu,
+[data-slot='chat-composer-rich-input'] .kb-custom-menu__overflow-menu {
+  display: none;
+}
+/* The moved toolbar leaves RichEditor's isolated root; the card takes over
+ * as its stacking boundary, so Kerebron's z-index: 1000 toolbar and popups
+ * stay below dialogs and overlays. */
+[data-slot='chat-composer-card']:has(
+  > [data-slot='chat-composer-rich-toolbar']
+) {
+  isolation: isolate;
+}
+/* Without Kerebron's top overhang; first in the card (no docked ribbon
+ * above it), it follows the card's top corners. */
+[data-slot='chat-composer-rich-toolbar'] .kb-custom-menu {
+  margin-top: 0;
+}
+[data-slot='chat-composer-card']
+  > [data-slot='chat-composer-rich-toolbar']:first-child
+  .kb-custom-menu {
+  border-start-start-radius: calc(0.5rem - 1px);
+  border-start-end-radius: calc(0.5rem - 1px);
+}
+[data-slot='chat-composer-rich-input'] .ProseMirror {
+  min-height: 1.5rem;
+  padding: 0;
+}
+[data-slot='chat-composer-rich-input'] .ProseMirror p {
+  margin: 0;
 }

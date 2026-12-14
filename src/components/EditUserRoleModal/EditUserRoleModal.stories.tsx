@@ -1,8 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react';
 import { useState } from 'react';
-
-import { Button } from '../Button/Button';
 import { EditUserRoleModal, UserRole } from './EditUserRoleModal';
+import { Button } from '../Button/Button';
 
 const sampleRoles: UserRole[] = [
   {

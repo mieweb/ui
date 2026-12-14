@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, type LucideIcon } from 'lucide-react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '../../utils/cn';
 
@@ -46,6 +46,12 @@ export interface AccordionItem {
   title: React.ReactNode;
   /** Panel content (e.g. the answer). */
   content: React.ReactNode;
+  /**
+   * Optional leading icon shown before the title. Pass a library icon
+   * component (lucide-react / `@mieweb/ui` Icons barrel), not an element:
+   * `icon: HelpCircleIcon`. Unsupported values are ignored.
+   */
+  icon?: LucideIcon;
   disabled?: boolean;
 }
 
@@ -65,11 +71,51 @@ export interface AccordionProps
   collapsible?: boolean;
   /** Heading level wrapping each trigger for document outline (default h3). */
   headingLevel?: 'h2' | 'h3' | 'h4';
+  /**
+   * Persists the open ids in `localStorage` under this key (uncontrolled
+   * only). Restored after mount, so server and hydration renders use
+   * `defaultOpenIds`.
+   */
+  storageKey?: string;
 }
 
 // =============================================================================
 // Accordion
 // =============================================================================
+
+// Leading icons are restricted to library icon components. Every
+// lucide-react icon (and therefore the `@mieweb/ui` Icons barrel) is a
+// `forwardRef` exotic component, so the guard requires exactly that shape:
+// `$$typeof` of react.forward_ref with a callable `render`. Plain function
+// components, elements (`<Icon />`), strings, memo wrappers, and malformed
+// tagged objects are all rejected, so the slot cannot be abused as a
+// free-form content area and invalid values cannot crash the render.
+// A true identity allowlist would require bundling the entire icon set
+// (defeating lucide's tree-shaking) — the `LucideIcon` type remains the
+// compile-time library-membership contract, and the unit test rendering a
+// real library icon guards this shape against lucide upgrades.
+const FORWARD_REF_TYPE = Symbol.for('react.forward_ref');
+
+function isLibraryIcon(icon: unknown): icon is LucideIcon {
+  return (
+    typeof icon === 'object' &&
+    icon !== null &&
+    (icon as { $$typeof?: unknown }).$$typeof === FORWARD_REF_TYPE &&
+    typeof (icon as { render?: unknown }).render === 'function'
+  );
+}
+
+// Warn once per session (dev builds only) about rejected icon values.
+// Bundlers replace `process.env.NODE_ENV` at build time, so this branch is
+// dead-code-eliminated from production bundles.
+let didWarnInvalidIcon = false;
+function warnInvalidIconOnce(id: string) {
+  if (process.env.NODE_ENV === 'production' || didWarnInvalidIcon) return;
+  didWarnInvalidIcon = true;
+  console.warn(
+    `[@mieweb/ui] Accordion item "${id}": \`icon\` must be a library icon component (e.g. \`icon: HelpCircleIcon\`), not an element or other value. The icon was ignored.`
+  );
+}
 
 /**
  * A vertically stacked set of expandable panels — FAQ lists, settings
@@ -98,6 +144,7 @@ export const Accordion = React.forwardRef<HTMLDivElement, AccordionProps>(
       onOpenChange,
       collapsible = true,
       headingLevel: Heading = 'h3',
+      storageKey,
       variant,
       className,
       ...props
@@ -108,13 +155,33 @@ export const Accordion = React.forwardRef<HTMLDivElement, AccordionProps>(
     const [internalOpen, setInternalOpen] = React.useState<string[]>(
       () => defaultOpenIds ?? []
     );
+    const persists = Boolean(storageKey) && controlledOpen === undefined;
+
+    React.useEffect(() => {
+      if (!persists || !storageKey) return;
+      try {
+        const stored: unknown = JSON.parse(
+          window.localStorage.getItem(storageKey) ?? 'null'
+        );
+        if (Array.isArray(stored)) {
+          setInternalOpen(
+            stored.filter((id): id is string => typeof id === 'string')
+          );
+        }
+      } catch {
+        // Storage blocked or value corrupt: keep defaultOpenIds.
+      }
+    }, [persists, storageKey]);
     const rawOpen = controlledOpen ?? internalOpen;
     // Single mode keeps at most one panel open, even if defaultOpenIds or a
-    // controlled openIds array hands us several.
-    const open = React.useMemo(
-      () => (type === 'single' ? rawOpen.slice(0, 1) : rawOpen),
-      [type, rawOpen]
-    );
+    // controlled openIds array hands us several. Stored ids for removed items
+    // are dropped first so they can't crowd out a valid one.
+    const open = React.useMemo(() => {
+      const known = persists
+        ? rawOpen.filter((id) => items.some((item) => item.id === id))
+        : rawOpen;
+      return type === 'single' ? known.slice(0, 1) : known;
+    }, [type, rawOpen, persists, items]);
     const openSet = React.useMemo(() => new Set(open), [open]);
 
     const toggle = (id: string) => {
@@ -126,6 +193,13 @@ export const Accordion = React.forwardRef<HTMLDivElement, AccordionProps>(
         next = type === 'single' ? [id] : [...open, id];
       }
       if (controlledOpen === undefined) setInternalOpen(next);
+      if (persists && storageKey) {
+        try {
+          window.localStorage.setItem(storageKey, JSON.stringify(next));
+        } catch {
+          // Storage blocked or full; state still updates in memory.
+        }
+      }
       onOpenChange?.(next);
     };
 
@@ -139,6 +213,10 @@ export const Accordion = React.forwardRef<HTMLDivElement, AccordionProps>(
           const isOpen = openSet.has(item.id);
           const triggerId = `${baseId}-${item.id}-trigger`;
           const panelId = `${baseId}-${item.id}-panel`;
+          const hasIcon = item.icon !== undefined;
+          const LeadingIcon =
+            hasIcon && isLibraryIcon(item.icon) ? item.icon : null;
+          if (hasIcon && !LeadingIcon) warnInvalidIconOnce(item.id);
           return (
             <div key={item.id} className={cn(itemVariants({ variant }))}>
               <Heading className="m-0">
@@ -156,7 +234,14 @@ export const Accordion = React.forwardRef<HTMLDivElement, AccordionProps>(
                     'disabled:pointer-events-none disabled:opacity-50'
                   )}
                 >
-                  <span className="text-foreground min-w-0 text-sm font-semibold">
+                  {LeadingIcon ? (
+                    <LeadingIcon
+                      aria-hidden="true"
+                      data-slot="accordion-icon"
+                      className="text-muted-foreground/70 -me-2 h-4 w-4 shrink-0"
+                    />
+                  ) : null}
+                  <span className="text-foreground min-w-0 flex-1 text-sm font-semibold">
                     {item.title}
                   </span>
                   <ChevronDown

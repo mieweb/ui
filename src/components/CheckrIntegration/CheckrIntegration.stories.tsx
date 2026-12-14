@@ -1,9 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react';
 import { useState } from 'react';
-
 import {
-  type BackgroundCheckReport,
   CheckrIntegration,
+  type BackgroundCheckReport,
 } from './CheckrIntegration';
 
 const samplePackages = [

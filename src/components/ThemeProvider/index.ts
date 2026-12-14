@@ -1,13 +1,14 @@
 export {
   ThemeProvider,
   ThemeProviderContext,
-  type ThemeProviderContextValue,
-  type ThemeProviderProps,
   useThemeContext,
+  type ThemeProviderProps,
+  type ThemeProviderContextValue,
 } from './ThemeProvider';
+
 export {
   ThemeToggle,
+  themeToggleVariants,
   themeToggleIconVariants,
   type ThemeToggleProps,
-  themeToggleVariants,
 } from './ThemeToggle';

@@ -1,10 +1,10 @@
 export {
+  LanguageSelector,
+  LanguageSelectorNative,
+  LanguageSelectorInline,
   DEFAULT_LANGUAGES,
   type Language,
-  LanguageSelector,
-  LanguageSelectorInline,
-  type LanguageSelectorInlineProps,
-  LanguageSelectorNative,
-  type LanguageSelectorNativeProps,
   type LanguageSelectorProps,
+  type LanguageSelectorNativeProps,
+  type LanguageSelectorInlineProps,
 } from './LanguageSelector';

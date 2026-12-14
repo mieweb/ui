@@ -1,33 +1,32 @@
-import type { Meta, StoryObj } from '@storybook/react-vite';
 import * as React from 'react';
-
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableFooter,
+  TableRow,
+  TableHead,
+  TableCell,
+  TableCaption,
+} from './Table';
 import { Badge } from '../Badge';
 import { Checkbox } from '../Checkbox';
 import {
   Dropdown,
   DropdownContent,
   DropdownItem,
-  DropdownLabel,
   DropdownSeparator,
+  DropdownLabel,
 } from '../Dropdown';
 import {
+  FilterIcon,
   ChevronDownIcon,
   ChevronUpIcon,
   EyeOffIcon,
-  FilterIcon,
   LockIcon,
   XIcon,
 } from '../Icons';
-import {
-  Table,
-  TableBody,
-  TableCaption,
-  TableCell,
-  TableFooter,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from './Table';
 
 const meta: Meta<typeof Table> = {
   id: 'grids-table',
@@ -62,14 +61,14 @@ A semantic \`<table>\` with library styling: \`Table\`, \`TableHeader\`, \`Table
   <TableHeader>
     <TableRow>
       <TableHead>Service</TableHead>
-      <TableHead className="text-end">Amount</TableHead>
+      <TableHead numeric>Amount</TableHead>
     </TableRow>
   </TableHeader>
   <TableBody>
     {items.map((item) => (
       <TableRow key={item.id}>
         <TableCell>{item.name}</TableCell>
-        <TableCell className="text-end">{formatMoney(item.amount)}</TableCell>
+        <TableCell numeric>{formatMoney(item.amount)}</TableCell>
       </TableRow>
     ))}
   </TableBody>
@@ -82,12 +81,17 @@ The **Playground** story below deliberately hand-rolls sorting, filtering, pinne
 
 - No built-in sorting, filtering, selection, virtualisation or keyboard grid navigation; \`aria-sort\` and row selection are the host's responsibility.
 - Horizontal scrolling on narrow screens comes from the wrapper only; columns do not collapse or stack.
-- Uses logical text alignment (\`text-start\` / \`text-end\`) so RTL mirrors correctly; number alignment is up to the consumer.`,
+- Uses logical text alignment (\`text-start\` / \`text-end\`) so RTL mirrors correctly. For numeric columns, set \`numeric\` on \`TableHead\` and \`TableCell\`: the cells become \`dir="ltr"\` islands right-aligned with \`tabular-nums\`, so digits and alignment match in LTR and RTL; header labels are wrapped in \`<bdi>\` so RTL-script column names keep their natural direction.`,
       },
     },
     catalog: {
       entry: '@mieweb/ui',
       relationships: [
+        {
+          type: 'alternative to',
+          target: 'reports-benchmarktablesection',
+          why: 'On a public report page, BenchmarkTableSection is the whole section: heading, provenance, formatting and bars.',
+        },
         {
           type: 'alternative to',
           target: 'grids-datavis-nitro',
@@ -389,7 +393,7 @@ function PlaygroundTable({
       return (
         <TableHead
           key={col.key}
-          className={isPinned ? 'min-w-[140px] bg-background' : 'min-w-[140px]'}
+          className={isPinned ? 'bg-background min-w-[140px]' : 'min-w-[140px]'}
           style={getPinnedStyle(index, col.key)}
         >
           {col.label}
@@ -422,10 +426,10 @@ function PlaygroundTable({
             className="z-[100]"
             trigger={
               <button
-                className="rounded p-0.5 transition-colors hover:bg-muted"
+                className="hover:bg-muted rounded p-0.5 transition-colors"
                 aria-label={`Options for ${col.label}`}
               >
-                <ChevronDownIcon className="h-4 w-4 text-muted-foreground" />
+                <ChevronDownIcon className="text-muted-foreground h-4 w-4" />
               </button>
             }
           >
@@ -459,7 +463,7 @@ function PlaygroundTable({
                           [col.key]: e.target.value,
                         }))
                       }
-                      className="w-full rounded-md border border-input bg-background px-2 py-1 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="border-input bg-background text-foreground placeholder:text-muted-foreground w-full rounded-md border px-2 py-1 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
                       onClick={(e) => e.stopPropagation()}
                     />
                   </div>
@@ -500,7 +504,7 @@ function PlaygroundTable({
       {/* Show hidden columns restore UI */}
       {hiddenColumns.size > 0 && (
         <div className="mb-4 flex flex-wrap gap-2">
-          <span className="text-sm text-muted-foreground">Hidden columns:</span>
+          <span className="text-muted-foreground text-sm">Hidden columns:</span>
           {Array.from(hiddenColumns).map((key) => {
             const col = allColumns.find((c) => c.key === key);
             return (
@@ -513,7 +517,7 @@ function PlaygroundTable({
                     return newSet;
                   })
                 }
-                className="hover:bg-muted/80 inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs transition-colors"
+                className="bg-muted hover:bg-muted/80 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs transition-colors"
               >
                 {col?.label}
                 <XIcon className="h-3 w-3" />
@@ -527,7 +531,7 @@ function PlaygroundTable({
           <TableRow>
             {selectable && (
               <TableHead
-                className="w-12 bg-background"
+                className="bg-background w-12"
                 style={getCheckboxPinnedStyle()}
               >
                 <Checkbox
@@ -548,7 +552,7 @@ function PlaygroundTable({
             <TableRow>
               <TableCell
                 colSpan={visibleColumns.length + (selectable ? 1 : 0)}
-                className="h-24 text-center text-muted-foreground"
+                className="text-muted-foreground h-24 text-center"
               >
                 No results found.
               </TableCell>
@@ -579,7 +583,7 @@ function PlaygroundTable({
                       key={col.key}
                       className={`${index === 0 ? 'font-medium' : ''} ${
                         isPinned
-                          ? 'min-w-[140px] bg-background'
+                          ? 'bg-background min-w-[140px]'
                           : 'min-w-[140px]'
                       }`}
                       style={getPinnedStyle(index, col.key)}
@@ -636,7 +640,7 @@ function PlaygroundTable({
         )}
       </Table>
       {selectable && (
-        <p className="mt-4 text-sm text-muted-foreground">
+        <p className="text-muted-foreground mt-4 text-sm">
           {selectedIds.size} of {filteredData.length} row(s) selected.
         </p>
       )}
@@ -796,31 +800,33 @@ export const WithFooter: Story = {
         <TableHeader>
           <TableRow>
             <TableHead>Product</TableHead>
-            <TableHead>Quantity</TableHead>
-            <TableHead className="text-right">Price</TableHead>
+            <TableHead numeric>Quantity</TableHead>
+            <TableHead numeric>Price</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           <TableRow>
             <TableCell className="font-medium">Widget A</TableCell>
-            <TableCell>10</TableCell>
-            <TableCell className="text-right">$100.00</TableCell>
+            <TableCell numeric>10</TableCell>
+            <TableCell numeric>$100.00</TableCell>
           </TableRow>
           <TableRow>
             <TableCell className="font-medium">Widget B</TableCell>
-            <TableCell>5</TableCell>
-            <TableCell className="text-right">$75.00</TableCell>
+            <TableCell numeric>5</TableCell>
+            <TableCell numeric>$75.00</TableCell>
           </TableRow>
           <TableRow>
             <TableCell className="font-medium">Widget C</TableCell>
-            <TableCell>15</TableCell>
-            <TableCell className="text-right">$150.00</TableCell>
+            <TableCell numeric>15</TableCell>
+            <TableCell numeric>$150.00</TableCell>
           </TableRow>
         </TableBody>
         <TableFooter>
           <TableRow>
             <TableCell colSpan={2}>Total</TableCell>
-            <TableCell className="text-right font-bold">$325.00</TableCell>
+            <TableCell numeric className="font-bold">
+              $325.00
+            </TableCell>
           </TableRow>
         </TableFooter>
       </Table>
@@ -966,7 +972,7 @@ function SelectableTableDemo() {
           ))}
         </TableBody>
       </Table>
-      <p className="mt-4 text-sm text-muted-foreground">
+      <p className="text-muted-foreground mt-4 text-sm">
         {selectedIds.size} of {users.length} row(s) selected.
       </p>
     </div>
@@ -992,7 +998,7 @@ export const Empty: Story = {
           <TableRow>
             <TableCell
               colSpan={3}
-              className="h-24 text-center text-muted-foreground"
+              className="text-muted-foreground h-24 text-center"
             >
               No results found.
             </TableCell>

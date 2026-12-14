@@ -1,5 +1,4 @@
 import type { Meta, StoryObj } from '@storybook/react';
-
 import { ServiceGrid, ServiceGridProps } from './ServiceGrid';
 
 const meta: Meta<typeof ServiceGrid> = {

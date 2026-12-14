@@ -10,10 +10,20 @@ const meta: Meta<typeof ConfirmDialog> = {
   component: ConfirmDialog,
   tags: ['autodocs', 'scope:general-purpose', 'maturity:beta'],
   parameters: {
-    catalog: {"entry": "@mieweb/ui", "relationships": [{"type": "uses", "target": "overlays-modal", "why": "Modal supplies the dialog, focus management and overlay."}]},
+    catalog: {
+      entry: '@mieweb/ui',
+      relationships: [
+        {
+          type: 'uses',
+          target: 'overlays-modal',
+          why: 'Modal supplies the dialog, focus management and overlay.',
+        },
+      ],
+    },
     docs: {
       description: {
-        component: "### What it's for\n\nA focused confirmation step, composed from Modal and Buttons, with an optional message field.\n\n### Use it when\n\nThe user must confirm one consequential action or add a note before sending an invitation.\n\n### Don't use it when\n\nUse Modal for a multi-step form, or Button directly for a reversible routine action.\n\n### Example\n\nThe parent owns open and isSubmitting; onConfirm performs the request and closes only after success.\n\n### Limitations\n\nModal manages focus and Escape. The caller owns request errors, translated labels and permission checks. Keep the body short enough for mobile.",
+        component:
+          "### What it's for\n\nA focused confirmation step, composed from Modal and Buttons, with an optional message field.\n\n### Use it when\n\nThe user must confirm one consequential action or add a note before sending an invitation.\n\n### Don't use it when\n\nUse Modal for a multi-step form, or Button directly for a reversible routine action.\n\n### Example\n\nThe parent owns open and isSubmitting; onConfirm performs the request and closes only after success.\n\n### Limitations\n\nModal manages focus and Escape. The caller owns request errors, translated labels and permission checks. Keep the body short enough for mobile.",
       },
     },
   },
@@ -32,7 +42,7 @@ function Harness(props: React.ComponentProps<typeof ConfirmDialog>) {
     <div className="space-y-3">
       <Button onClick={() => setOpen(true)}>Open dialog</Button>
       {lastMessage !== undefined && (
-        <div className="rounded-md border border-border bg-muted p-3 text-sm">
+        <div className="border-border bg-muted rounded-md border p-3 text-sm">
           <strong>Last confirmed message:</strong>{' '}
           {lastMessage || <em>(none)</em>}
         </div>

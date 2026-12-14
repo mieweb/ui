@@ -1,12 +1,17 @@
 import React, {
   type ReactNode,
   useRef,
-  useId,
   useCallback,
+  useId,
   useState,
   useEffect,
 } from 'react';
 import { cn } from '../../utils/cn';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { useDirection } from '../../hooks/useDirection';
+import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
+import { Animated, AnimatedPresence } from '../../motion';
 import { useSidebar } from './SidebarProvider';
 
 // =============================================================================
@@ -131,57 +136,26 @@ export function Sidebar({
 }: SidebarProps): React.JSX.Element {
   const { isCollapsed, isMobileOpen, closeMobile, isMobileViewport } =
     useSidebar();
-  const navRef = useRef<HTMLElement>(null);
 
+  // The off-canvas drawer slides along the inline axis, so its direction has to
+  // be resolved in JS for the motion path — CSS logical properties cover the
+  // fallback, but a transform value cannot be expressed logically.
+  //
+  // Resolved from the nav itself rather than `<html>`: the CSS fallback uses
+  // `rtl:` variants, which follow the nearest inherited `dir`. Reading the
+  // document would disagree with that under a local `dir="rtl"` subtree and
+  // spring the drawer off the wrong edge — so the two paths must resolve
+  // direction the same way.
+  const drawerOpen = isMobileViewport && isMobileOpen;
+  const navRef = useFocusTrap<HTMLElement>(drawerOpen, { restoreFocus: true });
+  useEscapeKey(closeMobile, drawerOpen, navRef);
   useEffect(() => {
-    if (!isMobileViewport || !isMobileOpen) return;
-    const trigger = document.activeElement as HTMLElement | null;
-    const nav = navRef.current;
-    if (!nav) return;
-    const focusable = () =>
-      Array.from(
-        nav.querySelectorAll<HTMLElement>(
-          'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), [tabindex="0"]'
-        )
-      ).filter(
-        (element) =>
-          element.getClientRects().length > 0 && !element.closest('[inert]')
-      );
-    (
-      nav.querySelector<HTMLElement>('[aria-label="Close navigation"]') ??
-      focusable()[0]
-    )?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        closeMobile();
-      }
-      if (event.key !== 'Tab') return;
-      const elements = focusable();
-      const first = elements[0];
-      const last = elements[elements.length - 1];
-      if (
-        event.shiftKey &&
-        (document.activeElement === first ||
-          !nav.contains(document.activeElement))
-      ) {
-        event.preventDefault();
-        last?.focus();
-      } else if (
-        !event.shiftKey &&
-        (document.activeElement === last ||
-          !nav.contains(document.activeElement))
-      ) {
-        event.preventDefault();
-        first?.focus();
-      }
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('keydown', onKeyDown);
-      trigger?.focus();
-    };
-  }, [isMobileViewport, isMobileOpen, closeMobile]);
+    if (drawerOpen)
+      navRef.current
+        ?.querySelector<HTMLElement>('[data-slot="sidebar-close"]')
+        ?.focus();
+  }, [drawerOpen, navRef]);
+  const isRtl = useDirection(navRef) === 'rtl';
 
   // Determine effective width
   const width = isMobileViewport
@@ -193,35 +167,69 @@ export function Sidebar({
   return (
     <>
       {/* Mobile backdrop */}
-      {isMobileViewport && isMobileOpen && (
-        <div
-          data-slot="sidebar-backdrop"
-          className="fixed inset-0 z-40 bg-black/50 lg:hidden"
-          onClick={closeMobile}
-          aria-hidden="true"
-        />
+      {isMobileViewport && (
+        <AnimatedPresence>
+          {isMobileOpen && (
+            <Animated
+              key="sidebar-backdrop"
+              preset="overlay"
+              mode="presence"
+              data-slot="sidebar-backdrop"
+              // No `lg:hidden` here: this only renders when `isMobileViewport`
+              // is true, which follows the provider's configurable
+              // `mobileBreakpoint`. A hardcoded 1024px CSS gate on top of that
+              // disagrees with any custom breakpoint and hides the backdrop
+              // while the drawer is open, leaving no way to dismiss it.
+              className="fixed inset-0 z-40 bg-black/50"
+              onClick={closeMobile}
+              aria-hidden="true"
+            />
+          )}
+        </AnimatedPresence>
       )}
 
       {/* Sidebar */}
-      <nav
+      <Animated
         ref={navRef}
+        as="nav"
+        preset="drawerStart"
+        mode="toggle"
+        // Only the mobile drawer slides. On desktop the sidebar sits in normal
+        // flow, so it renders as a plain nav rather than being pinned at rest
+        // by a transform that would capture `position: fixed` descendants.
+        // Crossing the breakpoint therefore remounts the nav — deliberate; see
+        // the render branches in `Animated` for why the alternative is worse.
+        enabled={isMobileViewport}
+        open={isMobileOpen}
+        custom={isRtl}
         inert={isMobileViewport && !isMobileOpen ? true : undefined}
         aria-hidden={isMobileViewport && !isMobileOpen ? true : undefined}
         data-slot="sidebar"
         data-testid={testId}
         className={cn(
-          'flex h-dvh flex-col',
+          'flex flex-col',
           'border-e border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900',
-          'transition-all duration-300 ease-in-out',
           // Mobile positioning (start-pinned; off-canvas direction flips in RTL)
-          isMobileViewport && 'fixed start-0 top-0 z-50',
+          // 100vh includes space behind mobile browser toolbars. Follow their
+          // current height so the footer stays inside the visible viewport.
+          isMobileViewport && 'fixed start-0 top-0 z-50 h-[100dvh]',
+          // Desktop positioning. Collapsing animates `width`, which motion does
+          // not drive, so this transition belongs on both paths — but scoped to
+          // desktop, where width is the only thing that changes.
+          !isMobileViewport &&
+            'relative h-screen transition-[width,min-width] duration-300 ease-in-out',
+          className
+        )}
+        // CSS path only, and only on mobile. `transition-transform` rather than
+        // the `transition-all` this used to carry: `width` is set inline, and
+        // animating it during the slide forces layout every frame, which is what
+        // made the drawer stutter. Transforms alone stay on the compositor.
+        fallbackClassName={cn(
+          isMobileViewport && 'transition-transform duration-300 ease-in-out',
           isMobileViewport &&
             (isMobileOpen
               ? 'translate-x-0'
-              : '-translate-x-full rtl:translate-x-full'),
-          // Desktop positioning
-          !isMobileViewport && 'relative',
-          className
+              : '-translate-x-full rtl:translate-x-full')
         )}
         style={{
           width,
@@ -231,7 +239,7 @@ export function Sidebar({
         aria-label="Main navigation"
       >
         {children}
-      </nav>
+      </Animated>
     </>
   );
 }
@@ -275,8 +283,13 @@ export function SidebarHeader({
       </div>
       {showMobileClose && isMobileViewport && (
         <button
+          type="button"
+          data-slot="sidebar-close"
           onClick={closeMobile}
-          className="-me-2 rounded-lg p-2 text-neutral-500 transition-colors hover:bg-neutral-100 dark:hover:bg-neutral-800 lg:hidden"
+          // See the backdrop in `Sidebar`: `isMobileViewport` already gates
+          // this, so a hardcoded `lg:hidden` would only ever contradict a
+          // custom `mobileBreakpoint` and strip the drawer's close affordance.
+          className="-me-2 rounded-lg p-2 text-neutral-500 transition-colors hover:bg-neutral-100 dark:hover:bg-neutral-800"
           aria-label="Close navigation"
         >
           <XIcon />
@@ -379,6 +392,25 @@ export interface SidebarNavGroupProps {
   groupId?: string;
   /** Additional CSS classes */
   className?: string;
+  /**
+   * Keep items mounted when the group is collapsed, hidden via `hidden`.
+   *
+   * For groups whose children own DOM state that a remount would destroy —
+   * uncontrolled inputs, media playback position, an editor instance. State
+   * survives the group's own collapse *and* the desktop rail collapsing.
+   *
+   * Does **not** make collapsed items findable by in-page search: `hidden` is
+   * `display: none`, and browsers do not match text inside it. `hidden="until-found"`
+   * would deliver that, but it is not portable enough to build the API on yet.
+   *
+   * Mirrors `CollapsibleContent`'s prop of the same name, and carries the same
+   * caveat: this path does **not** animate. `hidden` is `display: none`, which
+   * an animated height cannot run through, and dropping it for the duration
+   * would let keyboard users tab into content that is visually collapsed. Not
+   * animating is the safe answer until `hidden` can be sequenced around the
+   * animation.
+   */
+  forceMount?: boolean;
 }
 
 export function SidebarNavGroup({
@@ -388,12 +420,16 @@ export function SidebarNavGroup({
   defaultExpanded = false,
   groupId,
   className,
+  forceMount,
 }: SidebarNavGroupProps): React.JSX.Element {
   const { isCollapsed, isMobileViewport, expandedGroup, toggleGroup } =
     useSidebar();
   const showCollapsed = !isMobileViewport && isCollapsed;
+  const prefersReducedMotion = usePrefersReducedMotion();
 
   const contentId = useId();
+  const groupRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   // Determine if this group is expanded
   const isExpanded = groupId ? expandedGroup === groupId : defaultExpanded;
@@ -402,23 +438,121 @@ export function SidebarNavGroup({
   const [localExpanded, setLocalExpanded] = useState(defaultExpanded);
   const effectiveExpanded = groupId ? isExpanded : localExpanded;
 
+  /*
+   * Whether the items are actually reachable right now.
+   *
+   * Three different things can take them away and every one of them strands
+   * focus, so they are collapsed into a single predicate rather than checked
+   * individually at each site:
+   *
+   * - the group is collapsed (panel unmounts, or goes `hidden` under
+   *   `forceMount`);
+   * - the desktop rail is collapsed, which hides the panel whatever the group's
+   *   own state says.
+   *
+   * `forceMount` does not exempt anything here. It avoids *remounting*, not the
+   * need to move focus: `hidden` is `display: none`, and a focused element
+   * inside a `display: none` subtree is blurred by the browser just as surely
+   * as one that was removed.
+   */
+  const itemsVisible = !showCollapsed && effectiveExpanded;
+
+  /*
+   * Hiding the items destroys whatever inside them had focus. Left alone, focus
+   * falls back to `<body>` and the next Tab restarts from the top of the
+   * document — a silent loss of keyboard position.
+   *
+   * Reachable without the user doing anything unusual: in `groupId` accordion
+   * mode, expanding one group collapses its siblings, so focus parked in a
+   * sibling evaporates on a click the user made somewhere else entirely. The
+   * rail collapsing does the same thing to every group at once.
+   *
+   * Whether focus was inside has to be recorded *before* the panel goes. By the
+   * time an effect can observe it, the browser has already moved focus and
+   * `activeElement` is `<body>`, so a check made there always answers "no" and
+   * the restore never fires.
+   *
+   * Two recorders, because neither covers both cases:
+   *
+   * - `captureFocusInside()` runs synchronously in the toggle handler, before
+   *   the state change. This is the common path and it depends on nothing but
+   *   `document.activeElement`, so it still works where focus events do not
+   *   fire at all — an unfocused window, which is also what most automated
+   *   browsers run in.
+   * - the `focusin` listener covers changes this component did not initiate,
+   *   where there is no handler to hook: an accordion sibling opening, a
+   *   controlled `groupId` changing underneath it, or the rail collapsing.
+   */
+  const focusWasInsideRef = useRef(false);
+
+  const captureFocusInside = useCallback(() => {
+    const active = document.activeElement;
+    focusWasInsideRef.current =
+      active !== triggerRef.current &&
+      groupRef.current?.contains(active) === true;
+  }, []);
+
+  useEffect(() => {
+    if (!itemsVisible) return;
+
+    function trackFocus(event: FocusEvent) {
+      const target = event.target as Node | null;
+      focusWasInsideRef.current =
+        target !== triggerRef.current &&
+        groupRef.current?.contains(target) === true;
+    }
+
+    document.addEventListener('focusin', trackFocus);
+    return () => document.removeEventListener('focusin', trackFocus);
+  }, [itemsVisible]);
+
+  useEffect(() => {
+    if (itemsVisible) return;
+    if (focusWasInsideRef.current) {
+      focusWasInsideRef.current = false;
+      triggerRef.current?.focus();
+    }
+  }, [itemsVisible]);
+
   const handleToggle = useCallback(() => {
+    captureFocusInside();
     if (groupId) {
       toggleGroup(groupId);
     } else {
       setLocalExpanded((prev) => !prev);
     }
-  }, [groupId, toggleGroup]);
+  }, [captureFocusInside, groupId, toggleGroup]);
+
+  const items = <div className="mt-1 ps-2">{children}</div>;
+
+  /*
+   * `aria-controls` tracks whether the panel is in the DOM, not whether it is
+   * visible, because it may only reference an element that exists — pointing at
+   * an id that is not in the document is a dangling reference. `forceMount`
+   * renders outside the rail gate so its panel is always present; the animated
+   * branch is inside it, so that one is present exactly when it is visible.
+   *
+   * `aria-expanded` tracks `itemsVisible` instead, since that is what the user
+   * can actually see. It stays present while the rail is collapsed: the trigger
+   * is still rendered and still toggles the group, so dropping its disclosure
+   * state would leave the control undiscoverable to a screen reader while
+   * remaining operable.
+   */
+  const panelInDom = forceMount || itemsVisible;
 
   return (
-    <div data-slot="sidebar-nav-group" className={cn('mb-2', className)}>
+    <div
+      ref={groupRef}
+      data-slot="sidebar-nav-group"
+      className={cn('mb-2', className)}
+    >
       {/* Group Header */}
       <button
+        ref={triggerRef}
         data-slot="sidebar-nav-group-button"
-        type="button"
-        aria-expanded={!showCollapsed && effectiveExpanded}
-        aria-controls={!showCollapsed ? contentId : undefined}
         onClick={handleToggle}
+        aria-expanded={itemsVisible}
+        aria-controls={panelInDom ? contentId : undefined}
         className={cn(
           'flex w-full items-center rounded-lg px-3 py-2 text-sm font-semibold',
           'text-neutral-700 dark:text-neutral-300',
@@ -431,43 +565,90 @@ export function SidebarNavGroup({
         {icon && (
           <span
             className={cn(
-              'h-5 w-5 flex-shrink-0 text-muted-foreground',
+              'text-muted-foreground h-5 w-5 flex-shrink-0',
               !showCollapsed && 'me-3'
             )}
           >
             {icon}
           </span>
         )}
-        {!showCollapsed && (
-          <>
-            <span className="flex-1 truncate text-start">{label}</span>
-            <span
+        <AnimatedPresence initial={false}>
+          {!showCollapsed && (
+            <Animated
+              key="label"
+              as="span"
+              preset="sidebarLabel"
+              mode="presence"
+              className="flex-1 truncate text-start"
+            >
+              {label}
+            </Animated>
+          )}
+          {!showCollapsed && (
+            <Animated
+              key="chevron"
+              as="span"
+              preset="sidebarLabel"
+              mode="presence"
               className={cn(
                 'ms-2 flex-shrink-0 transition-transform duration-200',
                 effectiveExpanded && 'rotate-180'
               )}
             >
               <ChevronDownIcon />
-            </span>
-          </>
-        )}
+            </Animated>
+          )}
+        </AnimatedPresence>
       </button>
 
       {/* Group Items */}
-      {!showCollapsed && (
+      {forceMount ? (
+        /*
+         * Deliberately outside the rail-collapsed gate. Gating it there would
+         * unmount the items whenever the sidebar collapsed, destroying exactly
+         * the state this prop exists to preserve — the prop would hold its
+         * promise for the group's own toggle and quietly break it for the
+         * rail's, which is worse than not offering it.
+         */
         <div
           id={contentId}
-          inert={!effectiveExpanded ? true : undefined}
-          aria-hidden={!effectiveExpanded ? true : undefined}
-          className={cn(
-            'overflow-hidden transition-all duration-300',
-            effectiveExpanded
-              ? 'mt-1 max-h-[1000px] opacity-100'
-              : 'max-h-0 opacity-0'
-          )}
+          data-slot="sidebar-nav-group-items"
+          data-state={itemsVisible ? 'open' : 'closed'}
+          hidden={!itemsVisible}
         >
-          <div className="ps-2">{children}</div>
+          {items}
         </div>
+      ) : (
+        !showCollapsed && (
+          <AnimatedPresence initial={false}>
+            {effectiveExpanded && (
+              <Animated
+                key="items"
+                id={contentId}
+                data-slot="sidebar-nav-group-items"
+                data-state="open"
+                preset="collapse"
+                mode="presence"
+                /*
+                 * `collapse` animates height, which `MotionConfig
+                 * reducedMotion="user"` does not treat as a transform or layout
+                 * animation and so leaves running. Honouring the preference is
+                 * the component's job here.
+                 */
+                enabled={!prefersReducedMotion}
+                /*
+                 * Required by the preset — without it the items spill past the
+                 * box while its height is still travelling. The group's own
+                 * `mt-1` lives on the inner wrapper so the margin collapses
+                 * with the height instead of surviving it.
+                 */
+                className="overflow-hidden"
+              >
+                {items}
+              </Animated>
+            )}
+          </AnimatedPresence>
+        )
       )}
     </div>
   );
@@ -553,23 +734,46 @@ export function SidebarNavItem({
           {icon}
         </span>
       )}
-      {!showCollapsed && (
-        <>
-          <span className="flex-1 truncate text-start">{label}</span>
-          {badge && (
-            <span
-              className={cn(
-                'ms-2 rounded-full px-2 py-0.5 text-xs font-medium',
-                isActive
-                  ? 'dark:bg-primary-900/30 bg-primary-100 text-primary-700 dark:text-primary-300'
-                  : 'bg-neutral-100 text-neutral-600 dark:bg-neutral-700 dark:text-neutral-400'
-              )}
-            >
-              {badge}
-            </span>
-          )}
-        </>
-      )}
+      {/*
+        Labels fade out rather than vanishing on the frame the rail starts
+        collapsing. The accessible name is unaffected: once collapsed the
+        control carries `aria-label`, which takes precedence over text content,
+        so a label still finishing its exit is never read twice.
+
+        `initial={false}` because this animates a *state change*, not arrival.
+        Without it every label fades up on first paint, which makes the whole
+        sidebar look like it is loading and leaves the text mid-transparency
+        while assistive tooling and contrast checks are reading it.
+      */}
+      <AnimatedPresence initial={false}>
+        {!showCollapsed && (
+          <Animated
+            key="label"
+            as="span"
+            preset="sidebarLabel"
+            mode="presence"
+            className="flex-1 truncate text-start"
+          >
+            {label}
+          </Animated>
+        )}
+        {!showCollapsed && badge && (
+          <Animated
+            key="badge"
+            as="span"
+            preset="sidebarLabel"
+            mode="presence"
+            className={cn(
+              'ms-2 rounded-full px-2 py-0.5 text-xs font-medium',
+              isActive
+                ? 'bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-300'
+                : 'bg-neutral-100 text-neutral-600 dark:bg-neutral-700 dark:text-neutral-400'
+            )}
+          >
+            {badge}
+          </Animated>
+        )}
+      </AnimatedPresence>
     </>
   );
 
@@ -588,6 +792,7 @@ export function SidebarNavItem({
       <a
         data-slot="sidebar-nav-item"
         href={href}
+        aria-current={isActive ? 'page' : undefined}
         onClick={handleClick}
         data-testid={testId}
         className={baseClasses}
@@ -638,9 +843,9 @@ export function SidebarToggle({
     <button
       onClick={toggleCollapsed}
       className={cn(
-        'rounded-lg p-2 text-muted-foreground',
+        'text-muted-foreground rounded-lg p-2',
         'transition-colors hover:bg-neutral-100 dark:hover:bg-neutral-800',
-        'focus:outline-none focus:ring-2 focus:ring-primary-500',
+        'focus:ring-primary-500 focus:ring-2 focus:outline-none',
         className
       )}
       aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
@@ -684,9 +889,9 @@ export function SidebarMobileToggle({
     <button
       onClick={openMobile}
       className={cn(
-        'rounded-lg p-2 text-muted-foreground',
+        'text-muted-foreground rounded-lg p-2',
         'transition-colors hover:bg-neutral-100 dark:hover:bg-neutral-800',
-        'focus:outline-none focus:ring-2 focus:ring-primary-500',
+        'focus:ring-primary-500 focus:ring-2 focus:outline-none',
         className
       )}
       aria-label="Open navigation"
@@ -772,10 +977,10 @@ export function SidebarSearch({
           placeholder={`${placeholder} (${shortcutHint})`}
           data-testid={testId}
           className={cn(
-            'w-full rounded-lg py-2 pe-4 ps-10 text-sm',
+            'w-full rounded-lg py-2 ps-10 pe-4 text-sm',
             'border-transparent bg-neutral-100 dark:bg-neutral-800',
             'text-neutral-900 placeholder-neutral-400 dark:text-white dark:placeholder-neutral-500',
-            'focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary-500 dark:focus:bg-neutral-700',
+            'focus:ring-primary-500 focus:bg-white focus:ring-2 focus:outline-none dark:focus:bg-neutral-700',
             'transition-colors'
           )}
         />

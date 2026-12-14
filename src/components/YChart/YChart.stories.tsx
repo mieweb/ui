@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react';
 import * as React from 'react';
+import { expect, waitFor, within } from 'storybook/test';
 
 // --- Inline React wrapper for the vanilla YChartEditor class ---
 
@@ -40,9 +41,13 @@ type YChartEditorConstructor = new (
 ) => YChartEditorInstance;
 
 const storyLayoutStyles = `
-  html,
-  body,
-  #storybook-root {
+  /* Full-viewport canvas layout. Scoped via :has() to canvas view only
+     (story mounted in #storybook-root) — on autodocs pages the story is
+     inlined in #storybook-docs and this global scroll lock must not leak,
+     or the docs page can't scroll. */
+  html:has(#storybook-root [data-ychart-story-root]),
+  body:has(#storybook-root [data-ychart-story-root]),
+  #storybook-root:has([data-ychart-story-root]) {
     height: 100%;
     min-height: 0;
     overflow: hidden;
@@ -288,6 +293,7 @@ function YChartWrapper({
     let resizeObserver: InstanceType<typeof window.ResizeObserver> | null =
       null;
     let resizeFrame = 0;
+    let accessibilityObserver: MutationObserver | null = null;
 
     const syncRendererHeight = () => {
       const container = containerRef.current;
@@ -431,6 +437,17 @@ function YChartWrapper({
 
       const mountContainer = containerRef.current;
 
+      // Normalize replacement editor nodes before the next paint, not just
+      // after clicks. Observe structure only: our attribute writes must not
+      // recursively trigger this observer.
+      accessibilityObserver = new MutationObserver(
+        normalizeGeneratedAccessibility
+      );
+      accessibilityObserver.observe(mountContainer, {
+        childList: true,
+        subtree: true,
+      });
+
       const YChartEditor = mod.default;
       const editor = new YChartEditor({
         nodeWidth: options.nodeWidth,
@@ -442,6 +459,7 @@ function YChartWrapper({
 
       editor.initView(mountContainer, yamlData);
       editorRef.current = editor;
+      normalizeGeneratedAccessibility();
 
       if ('ResizeObserver' in window) {
         resizeObserver = new window.ResizeObserver(scheduleRendererHeightSync);
@@ -457,7 +475,6 @@ function YChartWrapper({
       requestAnimationFrame(() => {
         window.dispatchEvent(new Event('resize'));
         syncRendererHeight();
-        normalizeGeneratedAccessibility();
       });
 
       mountContainer.addEventListener(
@@ -472,6 +489,7 @@ function YChartWrapper({
 
     return () => {
       cancelled = true;
+      accessibilityObserver?.disconnect();
       if (editorRef.current?.destroy) {
         editorRef.current.destroy();
       }
@@ -514,6 +532,20 @@ const meta: Meta<typeof YChartWrapper> = {
   title: 'Components/Data display/YChart',
   tags: ['autodocs', 'scope:application-local', 'maturity:experimental'],
   component: YChartWrapper,
+  // The dynamic import is outside Storybook's render lifecycle. Wait for the
+  // actual editor, so postVisit's axe audit cannot pass on an empty container
+  // or run before the generated DOM has been normalized.
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => {
+      expect(
+        canvas.getByRole('textbox', { name: 'YAML source editor' })
+      ).toBeInTheDocument();
+      expect(
+        canvas.getByRole('region', { name: 'Scrollable YAML editor' })
+      ).toHaveAttribute('tabindex', '0');
+    });
+  },
   render: (args, context) => (
     <YChartWrapper
       {...args}
@@ -553,8 +585,8 @@ editor.destroy?.();
 ### Limitations
 
 - Not shipped: the dynamic import 404s unless \`git submodule update --init --recursive\` has been run. The wrapper's \`useEffect\` re-creates the editor on every option change.
-- Accessibility is **patched after the fact** by the story: it walks the generated DOM to add \`aria-hidden\` to icon SVGs, copy tooltips into \`aria-label\`s, label the CodeMirror region and the "Show/Hide YAML editor" toggle — the engine itself emits none of this, and the patch re-runs only on click.
-- Theming is bespoke: the story bridges light/dark by overriding the engine's inline colours with \`[data-ychart-story-root][data-yc-theme]\` CSS and \`!important\`; \`--mieweb-*\` tokens are not used. The story also forces \`html, body, #storybook-root { overflow: hidden }\`.
+- Accessibility is **patched by the story**, not the engine: it labels generated controls and the CodeMirror region synchronously after initialization and on DOM replacement. The story waits for the named, keyboard-accessible editor before its accessibility audit.
+- Theming is bespoke: the story bridges light/dark by overriding the engine's inline colours with \`[data-ychart-story-root][data-yc-theme]\` CSS and \`!important\`; \`--mieweb-*\` tokens are not used. The story also forces \`html, body, #storybook-root { overflow: hidden }\` in canvas view (scoped with \`:has()\` so docs pages keep scrolling).
 - No RTL handling, no i18n (engine strings are English), no React props contract — everything above is the demo wrapper's API, not a library API.`,
       },
     },

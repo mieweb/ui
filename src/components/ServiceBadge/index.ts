@@ -1,15 +1,16 @@
 export {
-  DOTBadge,
-  type DOTBadgeProps,
-  SelectedServicesBadges,
-  type SelectedServicesBadgesProps,
   ServiceBadge,
   ServiceBadgeGroup,
-  type ServiceBadgeGroupProps,
-  type ServiceBadgeProps,
   ServiceCategoryBadge,
-  type ServiceCategoryBadgeProps,
   ServiceTagCloudBadges,
+  SelectedServicesBadges,
+  DOTBadge,
+  type ServiceBadgeProps,
+  type ServiceBadgeGroupProps,
+  type ServiceCategoryBadgeProps,
   type ServiceTagCloudProps as ServiceTagCloudBadgesProps,
+  type SelectedServicesBadgesProps,
+  type DOTBadgeProps,
 } from './ServiceBadge';
+
 export { default } from './ServiceBadge';

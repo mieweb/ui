@@ -1,7 +1,7 @@
 export {
-  Radio,
   RadioGroup,
+  Radio,
+  radioVariants,
   type RadioGroupProps,
   type RadioProps,
-  radioVariants,
 } from './Radio';

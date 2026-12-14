@@ -1,8 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react';
-
 import {
-  type FAQItem,
   HelpSupportPanel,
+  type FAQItem,
   type SupportContact,
 } from './HelpSupportPanel';
 

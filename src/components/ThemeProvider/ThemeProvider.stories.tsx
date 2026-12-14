@@ -1,7 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-
-import { Button } from '../Button';
 import { ThemeProvider, useThemeContext } from './ThemeProvider';
+import { Button } from '../Button';
 
 const meta: Meta<typeof ThemeProvider> = {
   id: 'foundations-themeprovider',

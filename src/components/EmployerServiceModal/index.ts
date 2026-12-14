@@ -1,5 +1,5 @@
-export type {
-  EmployerServiceConfig,
-  EmployerServiceModalProps,
-} from './EmployerServiceModal';
 export { EmployerServiceModal } from './EmployerServiceModal';
+export type {
+  EmployerServiceModalProps,
+  EmployerServiceConfig,
+} from './EmployerServiceModal';

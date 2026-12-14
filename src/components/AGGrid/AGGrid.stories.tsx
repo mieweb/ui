@@ -286,6 +286,7 @@ A themed AG Grid wrapper component that integrates with the MIE Web UI design sy
 - **Visual variants**: Default, bordered, and striped styles
 - **Loading states**: Built-in loading overlay support
 - **Full AG Grid API**: Access all AG Grid features through the wrapper
+- **RTL**: the wrapper resolves the inherited \`dir\` (via \`useDirection\`) and passes AG Grid's native \`enableRtl\`, so the grid mirrors automatically under \`dir="rtl"\`. Pass \`enableRtl\` explicitly to pin a direction. \`enableRtl\` is an initial-only AG Grid option, so the grid remounts (losing sort/filter state) when the resolved direction changes — preview with the toolbar direction switch.
 
 ## Installation
 
@@ -295,8 +296,10 @@ This keeps the base package lightweight for consumers who don't need data grids.
 **1. Install AG Grid alongside \`@mieweb/ui\`:**
 
 \`\`\`bash
-npm install @mieweb/ui ag-grid-community ag-grid-react
+pnpm add @mieweb/ui ag-grid-community ag-grid-react
 \`\`\`
+
+(Use \`npm install\` or \`yarn add\` with the same packages if that is your project's package manager.)
 
 **2. Import from the \`@mieweb/ui/ag-grid\` sub-path** (not the main entry):
 

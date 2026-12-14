@@ -1,11 +1,10 @@
-import type { Meta, StoryObj } from '@storybook/react';
 import * as React from 'react';
-
+import type { Meta, StoryObj } from '@storybook/react';
 import {
-  type Language,
   LanguageSelector,
-  LanguageSelectorInline,
   LanguageSelectorNative,
+  LanguageSelectorInline,
+  type Language,
 } from './LanguageSelector';
 
 const limitedLanguages: Language[] = [
@@ -246,7 +245,7 @@ export const AllVariantsComparison: Story = {
     return (
       <div className="space-y-6">
         <div>
-          <p className="mb-2 text-sm text-muted-foreground">Custom Dropdown</p>
+          <p className="text-muted-foreground mb-2 text-sm">Custom Dropdown</p>
           <LanguageSelector
             {...args}
             value={dropdownValue}
@@ -254,7 +253,7 @@ export const AllVariantsComparison: Story = {
           />
         </div>
         <div>
-          <p className="mb-2 text-sm text-muted-foreground">Native Select</p>
+          <p className="text-muted-foreground mb-2 text-sm">Native Select</p>
           <LanguageSelectorNative
             {...args}
             value={nativeValue}
@@ -262,7 +261,7 @@ export const AllVariantsComparison: Story = {
           />
         </div>
         <div>
-          <p className="mb-2 text-sm text-muted-foreground">Inline Buttons</p>
+          <p className="text-muted-foreground mb-2 text-sm">Inline Buttons</p>
           <LanguageSelectorInline
             {...args}
             value={inlineValue}
@@ -289,8 +288,8 @@ export const InHeader: Story = {
     }, [args.value]);
 
     return (
-      <header className="flex items-center justify-between rounded-lg border border-border bg-card px-4 py-3">
-        <div className="font-semibold text-foreground">BlueHive</div>
+      <header className="border-border bg-card flex items-center justify-between rounded-lg border px-4 py-3">
+        <div className="text-foreground font-semibold">BlueHive</div>
         <div className="flex items-center gap-4">
           <LanguageSelector
             {...args}

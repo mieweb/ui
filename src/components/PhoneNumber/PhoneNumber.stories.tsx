@@ -4,7 +4,7 @@ import { PhoneNumber } from './PhoneNumber';
 
 const meta: Meta<typeof PhoneNumber> = {
   id: 'components-phonenumber',
-  title: 'Components/Data display/PhoneNumber',
+  title: 'Components/Identity/PhoneNumber',
   component: PhoneNumber,
   tags: ['autodocs', 'scope:general-purpose', 'maturity:beta'],
   parameters: {
@@ -102,7 +102,7 @@ export const InRow: Story = {
   render: () => (
     <button
       type="button"
-      className="hover:bg-muted/50 flex w-96 items-center justify-between rounded-lg border bg-card p-3 text-left"
+      className="hover:bg-muted/50 bg-card flex w-96 items-center justify-between rounded-lg border p-3 text-left"
       onClick={() => window.alert('Row clicked')}
     >
       <span className="text-sm font-medium">Jake Pollard</span>

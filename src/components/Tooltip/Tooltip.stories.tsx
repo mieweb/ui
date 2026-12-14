@@ -1,7 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-
-import { Button } from '../Button';
 import { Tooltip } from './Tooltip';
+import { Button } from '../Button';
 
 const meta: Meta<typeof Tooltip> = {
   id: 'overlays-tooltip',
@@ -42,7 +41,7 @@ A short label that appears on hover or keyboard focus of a single child element.
 - The child must accept \`onFocus\` / \`onBlur\` / \`aria-describedby\` props (any \`Button\` or native element does). A disabled button fires no events, so wrap it in a span.
 - The tooltip is a description, not a name: an icon button still needs \`aria-label\`.
 - Respects \`prefers-reduced-motion\` by skipping the fade.
-- Rendered at \`z-[9999]\` so it clears modals; \`placement\` is physical (\`left\`/\`right\`), not logical.`,
+- Rendered at \`z-[9999]\` so it clears modals; \`placement\` accepts physical (\`left\`/\`right\`) and logical (\`start\`/\`end\`) values — logical ones follow the trigger's text direction, so \`start\` is the right side in RTL.`,
       },
     },
     catalog: {
@@ -65,9 +64,9 @@ A short label that appears on hover or keyboard focus of a single child element.
   argTypes: {
     placement: {
       control: 'select',
-      options: ['top', 'bottom', 'left', 'right'],
+      options: ['top', 'bottom', 'left', 'right', 'start', 'end'],
       description:
-        'Preferred placement. Automatically flips if not enough space.',
+        'Preferred placement. `start`/`end` are logical (direction-aware). Automatically flips if not enough space.',
     },
     delay: {
       control: 'number',
@@ -119,6 +118,28 @@ export const Placements: Story = {
   ),
 };
 
+export const LogicalPlacements: Story = {
+  name: 'Logical Placements (start/end)',
+  parameters: {
+    docs: {
+      description: {
+        story:
+          '`start` and `end` follow the trigger text direction: in LTR `start` is the left side, in RTL it is the right. Toggle the toolbar direction global to see them swap. Rendered open for visual testing.',
+      },
+    },
+  },
+  render: () => (
+    <div className="flex items-center justify-center gap-32 p-20">
+      <Tooltip content="Inline start" placement="start" open>
+        <Button variant="outline">Start</Button>
+      </Tooltip>
+      <Tooltip content="Inline end" placement="end" open>
+        <Button variant="outline">End</Button>
+      </Tooltip>
+    </div>
+  ),
+};
+
 export const SmartPositioning: Story = {
   name: 'Smart Positioning (Edge Detection)',
   parameters: {
@@ -132,7 +153,7 @@ export const SmartPositioning: Story = {
       </p>
 
       {/* Top-left corner */}
-      <div className="absolute left-2 top-12">
+      <div className="absolute top-12 left-2">
         <Tooltip
           content="I flip to bottom-right when near the corner!"
           placement="top"
@@ -144,7 +165,7 @@ export const SmartPositioning: Story = {
       </div>
 
       {/* Top-right corner */}
-      <div className="absolute right-2 top-12">
+      <div className="absolute top-12 right-2">
         <Tooltip
           content="I flip to bottom-left when near the corner!"
           placement="top"
@@ -168,7 +189,7 @@ export const SmartPositioning: Story = {
       </div>
 
       {/* Bottom-right corner */}
-      <div className="absolute bottom-4 right-2">
+      <div className="absolute right-2 bottom-4">
         <Tooltip
           content="I flip to top-left when near the corner!"
           placement="bottom"
@@ -180,7 +201,7 @@ export const SmartPositioning: Story = {
       </div>
 
       {/* Center */}
-      <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
         <Tooltip
           content="I have plenty of space, so I stay on top!"
           placement="top"

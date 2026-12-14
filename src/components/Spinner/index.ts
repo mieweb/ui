@@ -1,9 +1,9 @@
 export {
-  FullPageSpinner,
-  type FullPageSpinnerProps,
   Spinner,
-  type SpinnerProps,
-  spinnerVariants,
   SpinnerWithLabel,
+  FullPageSpinner,
+  spinnerVariants,
+  type SpinnerProps,
   type SpinnerWithLabelProps,
+  type FullPageSpinnerProps,
 } from './Spinner';

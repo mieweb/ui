@@ -10,14 +10,21 @@ import { cn } from '../../utils/cn';
 import type {
   AIMessage,
   AIMessageContent,
+  AIRenderCustomContent,
   AIRenderMessageFooter,
   AIRenderTextContent,
   MCPResourceLink,
+  MCPToolCall,
 } from './types';
 import { MCPToolCallDisplay } from './MCPToolCall';
+import {
+  MCPToolCallGroup,
+  type MCPToolCallGroupOptions,
+} from './MCPToolCallGroup';
 import { SparklesIcon } from './icons';
 import { CollapsiblePill } from './CollapsiblePill';
 import { AudioPlayer } from '../AudioPlayer';
+import { formatFileSize } from '../../utils/fileSize';
 
 // ============================================================================
 // Avatar Component
@@ -178,11 +185,19 @@ function ThinkingBlock({
 }) {
   const startedAt = React.useRef(Date.now());
   const [elapsed, setElapsed] = React.useState<number | null>(null);
+  // Set once on the streaming → done transition so the pill auto-collapses
+  // when thinking finishes; the user can still re-expand it afterwards.
+  const [autoCollapsed, setAutoCollapsed] = React.useState(false);
   const prevStreaming = React.useRef(streaming);
 
   React.useEffect(() => {
     if (prevStreaming.current && !streaming) {
       setElapsed(Math.round((Date.now() - startedAt.current) / 1000));
+      setAutoCollapsed(true);
+    } else if (!prevStreaming.current && streaming) {
+      // Re-streaming in the same block: re-expand for the new thinking pass.
+      startedAt.current = Date.now();
+      setAutoCollapsed(false);
     }
     prevStreaming.current = streaming;
   }, [streaming]);
@@ -205,10 +220,15 @@ function ThinkingBlock({
       <CollapsiblePill
         label={label}
         leadingIcon={dot}
-        defaultOpen={!defaultCollapsed}
+        defaultOpen={!defaultCollapsed && !autoCollapsed}
         pillClassName="bg-violet-50 border-violet-200 text-violet-600 hover:bg-violet-100 dark:bg-violet-950/30 dark:border-violet-800 dark:text-violet-400 dark:hover:bg-violet-950/50 focus-visible:ring-violet-500"
       >
-        <div className="border-s-2 border-violet-200 ps-3 text-[13px] leading-relaxed text-neutral-600 italic dark:border-violet-700 dark:text-neutral-400">
+        {/* The writer's direction, not the English label's; long URLs and
+            identifiers wrap within the pill. */}
+        <div
+          dir="auto"
+          className="border-s-2 border-violet-200 ps-3 text-[13px] leading-relaxed break-words text-neutral-600 italic dark:border-violet-700 dark:text-neutral-400"
+        >
           {text}
         </div>
       </CollapsiblePill>
@@ -227,6 +247,7 @@ interface ContentBlockProps {
   streaming: boolean;
   role: AIMessage['role'];
   renderTextContent?: AIRenderTextContent;
+  renderCustomContent?: AIRenderCustomContent;
 }
 
 function ContentBlock({
@@ -236,6 +257,7 @@ function ContentBlock({
   streaming,
   role,
   renderTextContent,
+  renderCustomContent,
 }: ContentBlockProps) {
   if (content.type === 'text' && content.text) {
     if (renderTextContent) {
@@ -249,6 +271,13 @@ function ContentBlock({
       <div className="prose prose-sm dark:prose-invert max-w-none">
         <p className="whitespace-pre-wrap">{content.text}</p>
       </div>
+    );
+  }
+
+  // Host-owned widgets (e.g. players) are not prose, so no `prose` wrapper.
+  if (content.type === 'custom') {
+    return (
+      <>{renderCustomContent?.(content.data, { messageId, streaming, role })}</>
     );
   }
 
@@ -398,13 +427,6 @@ function ContentBlock({
   return null;
 }
 
-/** Human-readable file size (e.g. "1.2 MB"). */
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
 // ============================================================================
 // AI Message Component
 // ============================================================================
@@ -426,7 +448,11 @@ const messageVariants = cva('flex gap-3', {
 const bubbleVariants = cva('rounded-2xl px-4 py-2.5 w-fit max-w-[85%]', {
   variants: {
     variant: {
-      user: 'bg-primary-800 text-white dark:bg-primary-800',
+      // Links inherit the bubble's white text: a Markdown link's own
+      // `text-primary-800` is the bubble's background, so it would vanish.
+      // A reference chip keeps its own colours — white on its light tint
+      // would vanish instead.
+      user: 'bg-primary-800 text-white dark:bg-primary-800 [&_a:not([data-slot=reference-chip])]:text-current [&_a:not([data-slot=reference-chip]):hover]:text-current',
       assistant:
         'bg-neutral-100 text-neutral-900 dark:bg-neutral-800 dark:text-white',
       system:
@@ -445,9 +471,12 @@ export interface ChatBubbleProps
     VariantProps<typeof bubbleVariants> {
   /** Show error styling (red border). */
   hasError?: boolean;
+  /** Show the message as not delivered yet (e.g. scheduled): dashed outline, no fill. */
+  pending?: boolean;
   /**
-   * Optional left-border accent color. Used by multi-participant surfaces
-   * (e.g. SuperChat) to tint a speaker's bubble; AI chat leaves it unset.
+   * Optional inline-start border accent color. Used by multi-participant
+   * surfaces (e.g. SuperChat) to tint a speaker's bubble; AI chat leaves it
+   * unset.
    */
   accent?: string;
 }
@@ -459,19 +488,35 @@ export interface ChatBubbleProps
  */
 const ChatBubble = React.forwardRef<HTMLDivElement, ChatBubbleProps>(
   (
-    { className, variant, hasError, accent, style, children, ...props },
+    {
+      className,
+      variant,
+      hasError,
+      pending,
+      accent,
+      style,
+      children,
+      ...props
+    },
     ref
   ) => {
     return (
       <div
         ref={ref}
         data-slot="chat-bubble"
+        data-pending={pending || undefined}
         className={cn(
           bubbleVariants({ variant }),
+          pending &&
+            'border-2 border-dashed border-neutral-400 bg-transparent text-neutral-900 dark:border-neutral-500 dark:bg-transparent dark:text-white',
           hasError && 'border border-red-300 dark:border-red-700',
           className
         )}
-        style={accent ? { borderLeft: `3px solid ${accent}`, ...style } : style}
+        style={
+          accent
+            ? { borderInlineStart: `3px solid ${accent}`, ...style }
+            : style
+        }
         {...props}
       >
         {children}
@@ -487,7 +532,7 @@ export interface AIMessageDisplayProps {
   message: AIMessage;
   /** User name for user messages */
   userName?: string;
-  /** Whether to show the avatar */
+  /** Whether to show the avatar. `tool` messages never show one. */
   showAvatar?: boolean;
   /** Whether to show timestamp */
   showTimestamp?: boolean;
@@ -499,13 +544,85 @@ export interface AIMessageDisplayProps {
    */
   renderTextContent?: AIRenderTextContent;
   /**
+   * Optional renderer for `custom` content blocks. Called per custom block with
+   * its `data` and `{ messageId, streaming, role }`. Without it, custom blocks
+   * render nothing.
+   */
+  renderCustomContent?: AIRenderCustomContent;
+  /**
    * Optional renderer for a per-message footer shown below the bubble (e.g.
    * message action controls). Aligned with the message (right for user, left
    * for assistant).
    */
   renderMessageFooter?: AIRenderMessageFooter;
+  /**
+   * Opt in to grouped tool calls: each run of consecutive `tool_use` blocks
+   * renders as one {@link MCPToolCallGroup} (compact rows under a "Used N
+   * tools" header, with approval controls) instead of a pill per call. The
+   * options carry the group's callbacks and labels.
+   */
+  toolCallGroup?: MCPToolCallGroupOptions;
   /** Additional class name */
   className?: string;
+}
+
+/**
+ * Renders a message's content blocks in order. With `toolCallGroup`, each run
+ * of consecutive `tool_use` blocks becomes one group, keyed by its first call
+ * so the group keeps its state as later calls join it.
+ */
+function MessageContentBlocks({
+  message,
+  streaming,
+  onLinkClick,
+  renderTextContent,
+  renderCustomContent,
+  toolCallGroup,
+}: {
+  message: AIMessage;
+  streaming: boolean;
+  onLinkClick?: (link: MCPResourceLink) => void;
+  renderTextContent?: AIRenderTextContent;
+  renderCustomContent?: AIRenderCustomContent;
+  toolCallGroup?: MCPToolCallGroupOptions;
+}) {
+  const nodes: React.ReactNode[] = [];
+  let run: MCPToolCall[] = [];
+  const flushRun = () => {
+    if (run.length === 0) return;
+    nodes.push(
+      <MCPToolCallGroup
+        key={`tool-call-group-${run[0].id}`}
+        toolCalls={run}
+        onLinkClick={onLinkClick}
+        {...toolCallGroup}
+      />
+    );
+    run = [];
+  };
+
+  message.content.forEach((content, index) => {
+    if (toolCallGroup && content.type === 'tool_use' && content.toolCall) {
+      run.push(content.toolCall);
+      return;
+    }
+    flushRun();
+    nodes.push(
+      <ContentBlock
+        key={index}
+        content={content}
+        onLinkClick={onLinkClick}
+        messageId={message.id}
+        streaming={streaming}
+        role={message.role}
+        renderTextContent={renderTextContent}
+        renderCustomContent={renderCustomContent}
+      />
+    );
+  });
+  flushRun();
+
+  return <>{nodes}</>;
 }
 
 /**
@@ -518,12 +635,24 @@ export function AIMessageDisplay({
   showTimestamp = false,
   onLinkClick,
   renderTextContent,
+  renderCustomContent,
   renderMessageFooter,
+  toolCallGroup,
   className,
 }: AIMessageDisplayProps) {
   const isStreaming = message.status === 'streaming';
   const hasContent = message.content.length > 0;
   const messageFooter = renderMessageFooter?.(message);
+  const contentBlocks = (
+    <MessageContentBlocks
+      message={message}
+      streaming={isStreaming}
+      onLinkClick={onLinkClick}
+      renderTextContent={renderTextContent}
+      renderCustomContent={renderCustomContent}
+      toolCallGroup={toolCallGroup}
+    />
+  );
 
   const formatTime = (timestamp: Date | string) => {
     const date = new Date(timestamp);
@@ -533,27 +662,16 @@ export function AIMessageDisplay({
     });
   };
 
-  // For tool messages, render just the tool call without bubble
+  // Tool messages render just the tool call: no bubble and no avatar. They sit
+  // between the assistant's own messages, so a per-call avatar only repeats
+  // who is speaking and pushes the conversation out of view.
   if (message.role === 'tool') {
     return (
       <div
         data-slot="ai-message"
         className={cn(messageVariants({ role: message.role }), className)}
       >
-        {showAvatar && <MessageAvatar role={message.role} />}
-        <div className="flex-1 space-y-2">
-          {message.content.map((content, index) => (
-            <ContentBlock
-              key={index}
-              content={content}
-              onLinkClick={onLinkClick}
-              messageId={message.id}
-              streaming={isStreaming}
-              role={message.role}
-              renderTextContent={renderTextContent}
-            />
-          ))}
-        </div>
+        <div className="min-w-0 flex-1 space-y-2">{contentBlocks}</div>
       </div>
     );
   }
@@ -579,19 +697,7 @@ export function AIMessageDisplay({
           hasError={message.status === 'error'}
         >
           {hasContent ? (
-            <div className="space-y-3">
-              {message.content.map((content, index) => (
-                <ContentBlock
-                  key={index}
-                  content={content}
-                  onLinkClick={onLinkClick}
-                  messageId={message.id}
-                  streaming={isStreaming}
-                  role={message.role}
-                  renderTextContent={renderTextContent}
-                />
-              ))}
-            </div>
+            <div className="space-y-3">{contentBlocks}</div>
           ) : isStreaming ? (
             <div className="flex items-center justify-center">
               <AITypingIndicator />
@@ -616,7 +722,7 @@ export function AIMessageDisplay({
 
         {message.status === 'error' && (
           <span className="px-2 text-xs text-red-500">
-            {message.role === 'user' ? 'Failed to send' : 'An error occurred'}
+            {message.role === 'user' ? 'Failed to send' : 'Response failed'}
           </span>
         )}
       </div>
@@ -624,4 +730,11 @@ export function AIMessageDisplay({
   );
 }
 
-export { MessageAvatar, AITypingIndicator, ChatBubble, bubbleVariants };
+export {
+  MessageAvatar,
+  AITypingIndicator,
+  ChatBubble,
+  bubbleVariants,
+  // Internal: shared with SuperChat so reasoning renders the same in both.
+  ThinkingBlock,
+};

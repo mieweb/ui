@@ -1,5 +1,5 @@
-export type {
-  InventoryLogEntry,
-  InventoryManagerProps,
-} from './InventoryManager';
 export { InventoryManager } from './InventoryManager';
+export type {
+  InventoryManagerProps,
+  InventoryLogEntry,
+} from './InventoryManager';

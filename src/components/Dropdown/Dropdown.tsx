@@ -3,11 +3,14 @@ import { createPortal } from 'react-dom';
 import { ChevronRight as ChevronRightIcon } from 'lucide-react';
 import { cn } from '../../utils/cn';
 import { useClickOutside } from '../../hooks/useClickOutside';
+import { isRtl, useDirection } from '../../hooks/useDirection';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import {
   useAnchoredPosition,
   type AnchoredPlacement,
+  type AnchoredSide,
 } from '../../hooks/useAnchoredPosition';
+import { Animated, AnimatedPresence } from '../../motion';
 import { inputVariants } from '../Input';
 
 export type DropdownPlacement = AnchoredPlacement;
@@ -27,7 +30,12 @@ export interface DropdownProps {
   open?: boolean;
   /** Callback when open state changes */
   onOpenChange?: (open: boolean) => void;
-  /** Placement of the dropdown */
+  /**
+   * Placement of the dropdown. On the vertical placements, `-start`/`-end`
+   * are logical: they resolve against the trigger's computed direction, so
+   * `bottom-start` aligns to the right edge inside a `dir="rtl"` subtree.
+   * `left*`/`right*` are physical sides.
+   */
   placement?: DropdownPlacement;
   /** Additional class name for the dropdown menu */
   className?: string;
@@ -58,6 +66,42 @@ export interface DropdownProps {
 }
 
 const placementOffset = 8; // matches the previous mt-2/mb-2 gap
+
+/**
+ * How long (ms) after the visual viewport resizes a scroll still counts as the
+ * on-screen keyboard's: iOS scrolls to keep the focused search field in view
+ * as the keyboard opens, and that must not close the menu.
+ */
+const keyboardScrollWindow = 300;
+
+/**
+ * How long (ms) after opening a scroll is still the one that brought the
+ * trigger into view: a browser sends scroll events a frame late, so a scroll
+ * just before the tap (scrollIntoView, a fling the tap stopped) arrives after.
+ */
+const openingScrollWindow = 300;
+
+/**
+ * Scale origin per resolved side, so the menu grows out of its trigger rather
+ * than out of its own middle. Written as whole literal class names because
+ * Tailwind's scanner only matches complete strings.
+ */
+const menuTransformOrigin: Record<AnchoredSide, string> = {
+  bottom: 'origin-top',
+  top: 'origin-bottom',
+  right: 'origin-left',
+  left: 'origin-right',
+};
+
+/**
+ * CSS stand-in used when no motion runtime is active.
+ *
+ * Note this replaces `animate-in fade-in zoom-in-95 duration-100`, which was
+ * dead markup: those are `tailwindcss-animate` utilities and that plugin is not
+ * installed, so none of them were ever emitted into the stylesheet. `animate-fade-in`
+ * is a real utility from this package's own Tailwind preset.
+ */
+const DROPDOWN_FALLBACK_ANIMATION = 'animate-fade-in';
 
 interface DropdownContextValue {
   close: () => void;
@@ -434,27 +478,116 @@ function Dropdown({
       registerOutsideRef,
       close: handleClose,
     }),
-    [multiSelect, selectedValues, toggleSelectedValue, registerOutsideRef, handleClose]
+    [
+      multiSelect,
+      selectedValues,
+      toggleSelectedValue,
+      registerOutsideRef,
+      handleClose,
+    ]
   );
 
   useEscapeKey(handleClose, isOpen);
 
+  // The trigger's computed direction, not the document's: a dropdown inside
+  // a local `dir` island must position and render to the island's direction.
+  // Resolved from the trigger's own DOM node (the wrapper's only rendered
+  // child), not the wrapper, so a `dir` set directly on the trigger element
+  // is honored too. Lazy getter so a re-rendered trigger node never goes
+  // stale. Reactive (not sampled at open) so an open menu tracks live flips.
+  const triggerDomRef = React.useMemo(
+    () => ({
+      get current() {
+        return (
+          (containerRef.current?.firstElementChild as HTMLElement | null) ??
+          containerRef.current
+        );
+      },
+    }),
+    []
+  );
+  const direction = useDirection(triggerDomRef);
+
+  // `-start`/`-end` on the vertical placements are logical. The positioning
+  // hook is deliberately physical (`-start` = left edge), so map here using
+  // the resolved direction. Horizontal (`left*`/`right*`) placements keep
+  // their suffix: there it means top/bottom alignment, which direction
+  // never flips.
+  const resolvedPlacement = React.useMemo<DropdownPlacement>(() => {
+    if (
+      direction !== 'rtl' ||
+      placement.startsWith('left') ||
+      placement.startsWith('right')
+    ) {
+      return placement;
+    }
+    if (placement.endsWith('-start')) {
+      return placement.replace('-start', '-end') as DropdownPlacement;
+    }
+    if (placement.endsWith('-end')) {
+      return placement.replace('-end', '-start') as DropdownPlacement;
+    }
+    return placement;
+  }, [direction, placement]);
+
   // Portal + fixed positioning so the menu escapes overflow-hidden ancestors.
-  const { anchorRef, floatingRef, style } = useAnchoredPosition<
-    HTMLDivElement,
-    HTMLDivElement
-  >({
-    open: isOpen,
-    placement,
-    offset: placementOffset,
-    matchMinWidth: width === 'trigger',
-  });
+  const { anchorRef, floatingRef, style, actualSide, update } =
+    useAnchoredPosition<HTMLDivElement, HTMLDivElement>({
+      open: isOpen,
+      placement: resolvedPlacement,
+      offset: placementOffset,
+      matchMinWidth: width === 'trigger',
+    });
+
+  // A live dir flip mirrors the page layout, which can move the trigger
+  // without resizing it — invisible to the hook's scroll/resize/
+  // ResizeObserver reposition triggers, and to its placement dependency when
+  // the resolved placement is unchanged (`bottom`, `top`, `left*`, `right*`).
+  // Reposition explicitly. Redundant with the placement-change reposition on
+  // `-start`/`-end` swaps, but update() is idempotent.
+  React.useEffect(() => {
+    if (isOpen) update();
+  }, [direction, isOpen, update]);
 
   const outsideRefs = React.useMemo(
     () => [containerRef, floatingRef, ...extraOutsideRefs],
     [floatingRef, extraOutsideRefs]
   );
   useClickOutside(outsideRefs, handleClose, isOpen);
+
+  // Scrolling what holds the trigger (a thread, a list) closes the menu: it's
+  // fixed to the screen, so it would float on over whatever scrolled under.
+  // Scrolling inside the menu or a submenu leaves it open, as do the scroll
+  // that arrives just after opening (openingScrollWindow) and the one iOS
+  // makes as the keyboard opens for the search field — told apart by the
+  // visual viewport resizing just before (a searchable menu focuses its field
+  // on open, so focus alone can't tell it).
+  React.useEffect(() => {
+    if (!isOpen) return;
+    const openedAt = Date.now();
+    const inMenu = (node: Node | null) =>
+      !!node && outsideRefs.some((ref) => ref.current?.contains(node));
+    let viewportResizedAt = -Infinity;
+    const onViewportResize = () => {
+      viewportResizedAt = Date.now();
+    };
+    const onScroll = (event: Event) => {
+      const target = event.target;
+      const trigger = containerRef.current;
+      if (!(target instanceof Element) || !trigger) return;
+      if (!target.contains(trigger) || inMenu(target)) return;
+      if (Date.now() - openedAt < openingScrollWindow) return;
+      if (Date.now() - viewportResizedAt < keyboardScrollWindow) return;
+      handleClose();
+    };
+    const viewport = window.visualViewport;
+    viewport?.addEventListener('resize', onViewportResize);
+    window.addEventListener('scroll', onScroll, true);
+    return () => {
+      viewport?.removeEventListener('resize', onViewportResize);
+      window.removeEventListener('scroll', onScroll, true);
+    };
+  }, [isOpen, outsideRefs, handleClose]);
 
   React.useEffect(() => {
     if (!isOpen) {
@@ -527,78 +660,99 @@ function Dropdown({
         className="relative inline-flex"
       >
         {triggerElement}
-        {isOpen &&
+        {typeof document !== 'undefined' &&
           createPortal(
-            <div
-              ref={floatingRef}
-              style={{ ...style, ...widthStyle }}
-              data-slot="dropdown-menu"
-              className={cn(
-                'flex min-w-[12rem] flex-col overflow-hidden',
-                'rounded-xl border border-neutral-200 bg-white shadow-lg',
-                'dark:border-neutral-700 dark:bg-neutral-800',
-                'animate-in fade-in zoom-in-95 duration-100',
-                className
-              )}
-            >
-              {searchable && (
-                <div
-                  className="shrink-0 border-b border-neutral-200 p-2 dark:border-neutral-700"
-                  data-slot="dropdown-search"
-                >
-                  <input
-                    ref={searchInputRef}
-                    type="search"
-                    value={searchQuery}
-                    onChange={(event) => setSearchQuery(event.target.value)}
-                    placeholder={searchPlaceholder}
-                    aria-label={searchAriaLabel}
-                    aria-controls={menuId}
-                    aria-autocomplete="list"
-                    data-slot="dropdown-search-input"
-                    className={cn(
-                      inputVariants({ size: 'sm' }),
-                      'text-sm',
-                      'dark:border-neutral-600 dark:bg-neutral-700 dark:text-neutral-100'
-                    )}
-                  />
-                </div>
-              )}
-              <div id={menuId} role="menu" className="min-h-0 overflow-y-auto">
-                {multiSelect &&
-                  showSelectAll &&
-                  visibleSelectableValues.length > 0 && (
-                    <>
-                      <div className="p-2" data-slot="dropdown-select-all">
-                        <DropdownItem
-                          checked={allVisibleSelected}
-                          indeterminate={
-                            !allVisibleSelected && someVisibleSelected
-                          }
-                          onClick={handleSelectAll}
-                        >
-                          {selectAllLabel}
-                        </DropdownItem>
-                      </div>
-                      <DropdownSeparator />
-                    </>
+            <AnimatedPresence>
+              {isOpen && (
+                <Animated
+                  key="dropdown-menu"
+                  ref={floatingRef as React.Ref<HTMLElement>}
+                  preset="menu"
+                  mode="presence"
+                  // Post-flip side, not the requested `placement`: a menu that
+                  // flipped for want of room has to animate from where it
+                  // actually landed.
+                  custom={actualSide}
+                  style={{ ...style, ...widthStyle }}
+                  // The panel portals to <body>, escaping any local `dir`
+                  // island around the trigger — carry the direction along.
+                  dir={direction}
+                  data-slot="dropdown-menu"
+                  className={cn(
+                    'flex min-w-[12rem] flex-col overflow-hidden',
+                    'rounded-xl border border-neutral-200 bg-white shadow-lg',
+                    'dark:border-neutral-700 dark:bg-neutral-800',
+                    // Anchors the scale to the trigger. Static per side and never
+                    // animated, so CSS owns it rather than the preset.
+                    menuTransformOrigin[actualSide],
+                    className
                   )}
-                {searchable ? (
-                  hasSearchResults ? (
-                    filteredChildren
-                  ) : (
+                  fallbackClassName={DROPDOWN_FALLBACK_ANIMATION}
+                >
+                  {searchable && (
                     <div
-                      className="text-muted-foreground px-3 py-4 text-center text-sm"
-                      data-slot="dropdown-empty"
+                      className="shrink-0 border-b border-neutral-200 p-2 dark:border-neutral-700"
+                      data-slot="dropdown-search"
                     >
-                      {searchEmptyState}
+                      <input
+                        ref={searchInputRef}
+                        type="search"
+                        value={searchQuery}
+                        onChange={(event) => setSearchQuery(event.target.value)}
+                        placeholder={searchPlaceholder}
+                        aria-label={searchAriaLabel}
+                        aria-controls={menuId}
+                        aria-autocomplete="list"
+                        data-slot="dropdown-search-input"
+                        className={cn(
+                          inputVariants({ size: 'sm' }),
+                          'text-sm',
+                          'dark:border-neutral-600 dark:bg-neutral-700 dark:text-neutral-100'
+                        )}
+                      />
                     </div>
-                  )
-                ) : (
-                  children
-                )}
-              </div>
-            </div>,
+                  )}
+                  <div
+                    id={menuId}
+                    role="menu"
+                    className="min-h-0 overflow-y-auto"
+                  >
+                    {multiSelect &&
+                      showSelectAll &&
+                      visibleSelectableValues.length > 0 && (
+                        <>
+                          <div className="p-2" data-slot="dropdown-select-all">
+                            <DropdownItem
+                              checked={allVisibleSelected}
+                              indeterminate={
+                                !allVisibleSelected && someVisibleSelected
+                              }
+                              onClick={handleSelectAll}
+                            >
+                              {selectAllLabel}
+                            </DropdownItem>
+                          </div>
+                          <DropdownSeparator />
+                        </>
+                      )}
+                    {searchable ? (
+                      hasSearchResults ? (
+                        filteredChildren
+                      ) : (
+                        <div
+                          className="text-muted-foreground px-3 py-4 text-center text-sm"
+                          data-slot="dropdown-empty"
+                        >
+                          {searchEmptyState}
+                        </div>
+                      )
+                    ) : (
+                      children
+                    )}
+                  </div>
+                </Animated>
+              )}
+            </AnimatedPresence>,
             document.body
           )}
       </div>
@@ -912,9 +1066,10 @@ const submenuCloseDelay = 150;
 /**
  * A dropdown item that opens a nested flyout menu.
  *
- * Opens on hover or click, and via ArrowRight/Enter/Space from the keyboard;
- * ArrowLeft or Escape closes just the submenu (Escape is stopped so the root
- * menu stays open) and returns focus to the trigger.
+ * Opens on hover or click, and from the keyboard via Enter/Space or the
+ * arrow toward the inline-end (ArrowRight in LTR, ArrowLeft in RTL); the
+ * opposite arrow or Escape closes just the submenu (Escape is stopped so the
+ * root menu stays open) and returns focus to the trigger.
  *
  * @example
  * ```tsx
@@ -935,16 +1090,23 @@ function DropdownSubmenu({
   children,
 }: DropdownSubmenuProps) {
   const [open, setOpen] = React.useState(false);
+  // The flyout opens toward the inline-end — physical left under RTL — so
+  // the panel side matches the open key and the flipped chevron. Resolved
+  // from the trigger (not the document) so local `dir` islands are honored,
+  // and reactive so an open flyout tracks live dir flips.
+  const triggerRef = React.useRef<HTMLButtonElement | null>(null);
+  const direction = useDirection(triggerRef);
+  const rtl = direction === 'rtl';
   const menuId = React.useId();
   const dropdownContext = React.useContext(DropdownContext);
   const closeTimer = React.useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined
   );
 
-  const { anchorRef, floatingRef, style } = useAnchoredPosition<
+  const { anchorRef, floatingRef, style, actualSide } = useAnchoredPosition<
     HTMLButtonElement,
     HTMLDivElement
-  >({ open, placement: 'right-start', offset: 4 });
+  >({ open, placement: rtl ? 'left-start' : 'right-start', offset: 4 });
 
   // Let the root dropdown treat clicks inside the portaled flyout as "inside"
   // so they don't dismiss the whole menu. Layout effect so the registration
@@ -987,7 +1149,10 @@ function DropdownSubmenu({
   return (
     <>
       <button
-        ref={anchorRef}
+        ref={(node) => {
+          anchorRef.current = node;
+          triggerRef.current = node;
+        }}
         type="button"
         role="menuitem"
         disabled={disabled}
@@ -1020,13 +1185,18 @@ function DropdownSubmenu({
           if (event.detail === 0) focusFirstItem();
         }}
         onKeyDown={(event) => {
-          if (event.key === 'ArrowRight') {
+          // The submenu opens toward the inline-end and its chevron flips
+          // under RTL, so the open/close arrows are visual and invert too.
+          const rtl = isRtl(event.currentTarget);
+          const openKey = rtl ? 'ArrowLeft' : 'ArrowRight';
+          const closeKey = rtl ? 'ArrowRight' : 'ArrowLeft';
+          if (event.key === openKey) {
             event.preventDefault();
             openNow();
             focusFirstItem();
           } else if (
             open &&
-            (event.key === 'ArrowLeft' || event.key === 'Escape')
+            (event.key === closeKey || event.key === 'Escape')
           ) {
             event.preventDefault();
             // Keep the root menu open: stop Escape before it reaches the
@@ -1050,39 +1220,60 @@ function DropdownSubmenu({
           className="shrink-0 text-neutral-400 rtl:-scale-x-100"
         />
       </button>
-      {open &&
+      {typeof document !== 'undefined' &&
         createPortal(
-          <div
-            ref={floatingRef}
-            style={style}
-            id={menuId}
-            role="menu"
-            // Programmatically focusable (a11y: interactive role); focus lands
-            // on the menu items themselves.
-            tabIndex={-1}
-            data-slot="dropdown-submenu"
-            className={cn(
-              // min() keeps the preferred width from beating the hook's
-              // maxWidth viewport clamp on very narrow screens.
-              'flex min-w-[min(10rem,calc(100vw-1rem))] flex-col overflow-hidden',
-              'rounded-xl border border-neutral-200 bg-white shadow-lg',
-              'dark:border-neutral-700 dark:bg-neutral-800',
-              'animate-in fade-in zoom-in-95 duration-100'
+          <AnimatedPresence>
+            {open && (
+              <Animated
+                key="dropdown-submenu"
+                ref={floatingRef}
+                style={style}
+                preset="menu"
+                mode="presence"
+                // A submenu opens to the side and flips when it runs out of
+                // room, so it has to animate from the side it actually landed
+                // on — same contract as the root menu.
+                custom={actualSide}
+                // Portaled to <body>, so the trigger's local direction does
+                // not inherit — carry it along (same as the root menu).
+                dir={direction}
+                id={menuId}
+                role="menu"
+                // Programmatically focusable (a11y: interactive role); focus
+                // lands on the menu items themselves.
+                tabIndex={-1}
+                data-slot="dropdown-submenu"
+                className={cn(
+                  // min() keeps the preferred width from beating the hook's
+                  // maxWidth viewport clamp on very narrow screens.
+                  'flex min-w-[min(10rem,calc(100vw-1rem))] flex-col overflow-hidden',
+                  'rounded-xl border border-neutral-200 bg-white shadow-lg',
+                  'dark:border-neutral-700 dark:bg-neutral-800',
+                  // Anchors the scale to the trigger, as on the root menu.
+                  menuTransformOrigin[actualSide]
+                )}
+                fallbackClassName={DROPDOWN_FALLBACK_ANIMATION}
+                onPointerEnter={cancelClose}
+                onPointerLeave={(event) => {
+                  if (event.pointerType === 'mouse') scheduleClose();
+                }}
+                onKeyDown={(event) => {
+                  // The panel is portaled to document.body, so computing the
+                  // direction from event.currentTarget would miss a local dir
+                  // override around the dropdown — reuse the direction sampled
+                  // from the in-place trigger when the flyout opened.
+                  const closeKey = rtl ? 'ArrowRight' : 'ArrowLeft';
+                  if (event.key === closeKey || event.key === 'Escape') {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    closeAndRefocus();
+                  }
+                }}
+              >
+                <div className="min-h-0 overflow-y-auto">{children}</div>
+              </Animated>
             )}
-            onPointerEnter={cancelClose}
-            onPointerLeave={(event) => {
-              if (event.pointerType === 'mouse') scheduleClose();
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'ArrowLeft' || event.key === 'Escape') {
-                event.preventDefault();
-                event.stopPropagation();
-                closeAndRefocus();
-              }
-            }}
-          >
-            <div className="min-h-0 overflow-y-auto">{children}</div>
-          </div>,
+          </AnimatedPresence>,
           document.body
         )}
     </>

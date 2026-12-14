@@ -391,7 +391,7 @@ function MiniCalendar({
               onClick={() => onSelect(new Date(viewYear, viewMonth, day))}
               className={cn(
                 'h-8 w-8 rounded-md text-sm transition-colors',
-                'focus:ring-primary-500 focus:outline-none focus:ring-2',
+                'focus:ring-primary-500 focus:ring-2 focus:outline-none',
                 disabled && 'cursor-not-allowed opacity-30',
                 !disabled &&
                   !selected &&
@@ -497,9 +497,7 @@ const DatePicker = React.forwardRef<HTMLDivElement, DatePickerProps>(
         (d) => d.toDateString() === selectedDate.toDateString()
       );
       if (exists) return dates;
-      return [...dates, selectedDate].sort(
-        (a, b) => a.getTime() - b.getTime()
-      );
+      return [...dates, selectedDate].sort((a, b) => a.getTime() - b.getTime());
     }, [dates, selectedDate, allowCustomDate]);
 
     return (

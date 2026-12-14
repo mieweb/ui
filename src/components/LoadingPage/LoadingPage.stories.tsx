@@ -1,13 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react';
 import * as React from 'react';
-
 import {
-  CardSkeleton,
-  LoadingBar,
   LoadingDots,
-  LoadingOverlay,
+  LoadingBar,
   LoadingPage,
+  LoadingOverlay,
   LoadingSkeleton,
+  CardSkeleton,
 } from './LoadingPage';
 
 // =============================================================================
@@ -91,13 +90,13 @@ function LoadingPageDemo({
       return (
         <div className="p-8">
           <LoadingOverlay isLoading={overlayLoading} message="Saving...">
-            <div className="max-w-md rounded-lg border border-border bg-card p-6">
-              <h3 className="mb-4 text-lg font-semibold text-foreground">
+            <div className="bg-card border-border max-w-md rounded-lg border p-6">
+              <h3 className="text-foreground mb-4 text-lg font-semibold">
                 Edit Profile
               </h3>
               <input
                 placeholder="Name"
-                className="mb-4 w-full rounded border border-border bg-background px-3 py-2"
+                className="border-border bg-background mb-4 w-full rounded border px-3 py-2"
               />
               <button
                 onClick={() => {
@@ -128,6 +127,10 @@ function LoadingPageDemo({
           </div>
           <LoadingSkeleton variant="rounded" height={160} />
           <LoadingSkeleton variant="text" count={3} />
+          <div>
+            <p className="text-muted-foreground mb-1 text-sm">Wave</p>
+            <LoadingSkeleton variant="text" count={2} animation="wave" />
+          </div>
         </div>
       );
 
@@ -146,15 +149,15 @@ function LoadingPageDemo({
           <div className="flex items-center gap-8">
             <div className="text-center">
               <LoadingDots size="sm" />
-              <p className="mt-2 text-xs text-muted-foreground">Small</p>
+              <p className="text-muted-foreground mt-2 text-xs">Small</p>
             </div>
             <div className="text-center">
               <LoadingDots size="md" />
-              <p className="mt-2 text-xs text-muted-foreground">Medium</p>
+              <p className="text-muted-foreground mt-2 text-xs">Medium</p>
             </div>
             <div className="text-center">
               <LoadingDots size="lg" />
-              <p className="mt-2 text-xs text-muted-foreground">Large</p>
+              <p className="text-muted-foreground mt-2 text-xs">Large</p>
             </div>
           </div>
         </div>
@@ -164,20 +167,24 @@ function LoadingPageDemo({
       return (
         <div className="max-w-md space-y-4 p-8">
           <div>
-            <p className="mb-1 text-sm text-muted-foreground">Primary</p>
+            <p className="text-muted-foreground mb-1 text-sm">Primary</p>
             <LoadingBar progress={60} color="primary" />
           </div>
           <div>
-            <p className="mb-1 text-sm text-muted-foreground">Success</p>
+            <p className="text-muted-foreground mb-1 text-sm">Success</p>
             <LoadingBar progress={60} color="success" />
           </div>
           <div>
-            <p className="mb-1 text-sm text-muted-foreground">Warning</p>
+            <p className="text-muted-foreground mb-1 text-sm">Warning</p>
             <LoadingBar progress={60} color="warning" />
           </div>
           <div>
-            <p className="mb-1 text-sm text-muted-foreground">Error</p>
+            <p className="text-muted-foreground mb-1 text-sm">Error</p>
             <LoadingBar progress={60} color="error" />
+          </div>
+          <div>
+            <p className="text-muted-foreground mb-1 text-sm">Indeterminate</p>
+            <LoadingBar color="primary" />
           </div>
         </div>
       );

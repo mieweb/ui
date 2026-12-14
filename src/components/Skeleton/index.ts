@@ -1,11 +1,11 @@
 export {
   Skeleton,
-  SkeletonCard,
-  type SkeletonCardProps,
-  type SkeletonProps,
-  SkeletonTable,
-  type SkeletonTableProps,
   SkeletonText,
-  type SkeletonTextProps,
+  SkeletonCard,
+  SkeletonTable,
   skeletonVariants,
+  type SkeletonProps,
+  type SkeletonTextProps,
+  type SkeletonCardProps,
+  type SkeletonTableProps,
 } from './Skeleton';

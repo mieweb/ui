@@ -1,6 +1,6 @@
 export {
   Breadcrumb,
-  type BreadcrumbItem,
-  type BreadcrumbProps,
   BreadcrumbSlash,
+  type BreadcrumbProps,
+  type BreadcrumbItem,
 } from './Breadcrumb';

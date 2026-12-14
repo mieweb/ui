@@ -1,13 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react';
 import * as React from 'react';
-
 import {
-  type ConnectionState,
-  ConnectionStatusBadge,
-  ConnectionStatusBar,
   ConnectionStatusOverlay,
   UpdateAvailableOverlay,
+  ConnectionStatusBadge,
+  ConnectionStatusBar,
   useConnectionStatus,
+  type ConnectionState,
 } from './ConnectionStatus';
 
 const meta: Meta<typeof ConnectionStatusOverlay> = {

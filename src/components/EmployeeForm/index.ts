@@ -1,8 +1,8 @@
 export {
-  type Department,
   EmployeeForm,
-  type EmployeeFormData,
   type EmployeeFormProps,
+  type EmployeeFormData,
+  type Department,
 } from './EmployeeForm';
 
 // Note: EmployeePhone and EmployeeAddress types are exported from EmployeeProfile

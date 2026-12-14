@@ -1,5 +1,4 @@
 import type { Meta, StoryObj } from '@storybook/react';
-
 import { QuickLinksCard } from './QuickLinksCard';
 
 const meta: Meta<typeof QuickLinksCard> = {

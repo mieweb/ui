@@ -1,10 +1,10 @@
 export {
   AudioRecorder,
-  type AudioRecorderControlsRenderProps,
-  type AudioRecorderProps,
-  type AudioRecorderState,
   audioRecorderVariants,
+  waveformContainerVariants,
   controlButtonVariants,
   formatTime,
-  waveformContainerVariants,
+  type AudioRecorderProps,
+  type AudioRecorderState,
+  type AudioRecorderControlsRenderProps,
 } from './AudioRecorder';

@@ -1,8 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react';
 import { useEffect, useState } from 'react';
-
-import { Button } from '../Button/Button';
 import { AddContactModal, ContactFormData } from './AddContactModal';
+import { Button } from '../Button/Button';
 
 const meta: Meta<typeof AddContactModal> = {
   id: 'users-integrations-addcontactmodal',
@@ -94,7 +93,6 @@ function InteractiveWrapper({
   };
 
   const handleSave = (contact: ContactFormData) => {
-    console.log('Saved contact:', contact);
     setSavedContact(contact);
     setOpen(false);
     onSave?.(contact);
@@ -212,6 +210,38 @@ export const Mobile: Story = {
   parameters: {
     viewport: {
       defaultViewport: 'mobile1',
+    },
+  },
+};
+
+/** Translate validation and navigation along with the visible field labels. */
+export const Spanish: Story = {
+  render: (args) => <InteractiveWrapper {...args} />,
+  args: {
+    title: 'Agregar contacto',
+    showAddress: false,
+    showCustomFields: false,
+    labels: {
+      firstName: 'Nombre',
+      lastName: 'Apellido',
+      firstNameRequired: 'Escribe el nombre',
+      lastNameRequired: 'Escribe el apellido',
+      emailRequired: 'Escribe el correo electrónico',
+      emailInvalid: 'Revisa el correo electrónico',
+      sex: 'Sexo',
+      female: 'Femenino',
+      male: 'Masculino',
+      undisclosed: 'Sin especificar',
+      select: 'Seleccionar…',
+      positionTitle: 'Cargo',
+      positionExample: 'Ej. Gerente de oficina',
+      degree: 'Título',
+      degreeExample: 'Ej. MD, RN, PA',
+      phone: 'Teléfono',
+      email: 'Correo electrónico',
+      save: 'Guardar contacto',
+      saving: 'Guardando…',
+      cancel: 'Cancelar',
     },
   },
 };

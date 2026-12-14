@@ -69,7 +69,7 @@ export function HeroActionCard({
     <section
       className={cn(
         'border-primary-200/60 relative overflow-hidden rounded-2xl border',
-        'to-primary-100/40 bg-gradient-to-br from-primary-50 via-white',
+        'to-primary-100/40 from-primary-50 bg-gradient-to-br via-white',
         'dark:border-primary-800/60 dark:to-primary-900/20 dark:from-primary-950 dark:via-neutral-900',
         'shadow-sm',
         className
@@ -82,7 +82,7 @@ export function HeroActionCard({
       />
       <div
         aria-hidden="true"
-        className="bg-primary-300/30 dark:bg-primary-500/10 pointer-events-none absolute -bottom-20 end-24 h-40 w-40 rounded-full blur-3xl"
+        className="bg-primary-300/30 dark:bg-primary-500/10 pointer-events-none absolute end-24 -bottom-20 h-40 w-40 rounded-full blur-3xl"
       />
 
       <div
@@ -91,22 +91,22 @@ export function HeroActionCard({
           compact ? 'p-5 sm:p-6' : 'p-6 sm:p-8'
         )}
       >
-        <div className="min-w-0 max-w-2xl">
+        <div className="max-w-2xl min-w-0">
           {eyebrow && (
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-primary-700 dark:text-primary-300">
+            <p className="text-primary-700 dark:text-primary-300 mb-2 text-xs font-semibold tracking-wider uppercase">
               {eyebrow}
             </p>
           )}
           <h2
             className={cn(
-              'font-bold text-foreground',
+              'text-foreground font-bold',
               compact ? 'text-xl sm:text-2xl' : 'text-2xl sm:text-3xl'
             )}
           >
             {title}
           </h2>
           {description && (
-            <p className="mt-2 text-sm text-muted-foreground sm:text-base">
+            <p className="text-muted-foreground mt-2 text-sm sm:text-base">
               {description}
             </p>
           )}
@@ -118,12 +118,14 @@ export function HeroActionCard({
               className={compact ? 'min-h-11' : undefined}
               onClick={primaryAction.onClick}
               disabled={primaryAction.disabled}
+              leftIcon={
+                primaryAction.icon ? (
+                  <span aria-hidden="true" className="block h-5 w-5">
+                    {primaryAction.icon}
+                  </span>
+                ) : undefined
+              }
             >
-              {primaryAction.icon && (
-                <span className="h-5 w-5" aria-hidden="true">
-                  {primaryAction.icon}
-                </span>
-              )}
               {primaryAction.label}
             </Button>
             {secondaryActions?.map((action) => (
@@ -134,12 +136,14 @@ export function HeroActionCard({
                 className={compact ? 'min-h-11' : undefined}
                 onClick={action.onClick}
                 disabled={action.disabled}
+                leftIcon={
+                  action.icon ? (
+                    <span aria-hidden="true" className="block h-4 w-4">
+                      {action.icon}
+                    </span>
+                  ) : undefined
+                }
               >
-                {action.icon && (
-                  <span className="h-4 w-4" aria-hidden="true">
-                    {action.icon}
-                  </span>
-                )}
                 {action.label}
               </Button>
             ))}

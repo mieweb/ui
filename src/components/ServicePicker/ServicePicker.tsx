@@ -532,7 +532,7 @@ function ServiceItem({
             {service.badge && (
               <span
                 data-slot="service-picker-item-badge"
-                className="bg-primary-800/10 text-primary-800 dark:bg-primary-200/10 dark:text-primary-200 shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide"
+                className="bg-primary-800/10 text-primary-800 dark:bg-primary-200/10 dark:text-primary-200 shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide uppercase"
               >
                 {service.badge}
               </span>

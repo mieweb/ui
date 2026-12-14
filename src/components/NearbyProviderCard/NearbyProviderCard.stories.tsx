@@ -8,8 +8,19 @@ const meta: Meta<typeof NearbyProviderCard> = {
   tags: ['autodocs', 'scope:product-specific', 'maturity:beta'],
   parameters: {
     layout: 'padded',
-    catalog: { entry: '@mieweb/ui', relationships: [{"type": "alternative to", "target": "providers-providermap", "why": "Use the card to compare contact details; use the map to locate one clinic."}] },
-    docs: { description: { component: `### What it's for
+    catalog: {
+      entry: '@mieweb/ui',
+      relationships: [
+        {
+          type: 'alternative to',
+          target: 'providers-providermap',
+          why: 'Use the card to compare contact details; use the map to locate one clinic.',
+        },
+      ],
+    },
+    docs: {
+      description: {
+        component: `### What it's for
 
 A nearby clinic summary with location, distance, phone and a provider-profile link.
 
@@ -27,12 +38,22 @@ Fetch authorized search results in the page and render one card per provider; pa
 
 ### Limitations
 
-Distance is supplied in miles. Profile links use BlueHive's provider route. The caller owns localization, geolocation and ordering. Logos fall back to initials when missing or broken.` } },
+Distance is supplied in miles. Profile links use BlueHive's provider route. The caller owns localization, geolocation and ordering. Logos fall back to initials when missing or broken.`,
+      },
+    },
   },
   args: {
     provider: {
-      id: 'clinic-1', name: 'Midwest Occupational Health', slug: 'midwest-occ-health', distance: 2.4,
-      address: { street1: '101 Main Street', city: 'Fort Wayne', state: 'IN', postalCode: '46802' },
+      id: 'clinic-1',
+      name: 'Midwest Occupational Health',
+      slug: 'midwest-occ-health',
+      distance: 2.4,
+      address: {
+        street1: '101 Main Street',
+        city: 'Fort Wayne',
+        state: 'IN',
+        postalCode: '46802',
+      },
       phoneNumber: '2605550100',
     },
   },
@@ -40,6 +61,26 @@ Distance is supplied in miles. Profile links use BlueHive's provider route. The 
 export default meta;
 type Story = StoryObj<typeof NearbyProviderCard>;
 export const Default: Story = {};
-export const BrokenLogo: Story = { args: { provider: { ...meta.args!.provider!, logoUrl: '/missing-clinic-logo.svg' } } };
-export const Dark: Story = { decorators: [(Story) => <div className="dark rounded-xl bg-background p-4"><Story /></div>] };
-export const Narrow: Story = { decorators: [(Story) => <div className="max-w-sm"><Story /></div>] };
+export const BrokenLogo: Story = {
+  args: {
+    provider: { ...meta.args!.provider!, logoUrl: '/missing-clinic-logo.svg' },
+  },
+};
+export const Dark: Story = {
+  decorators: [
+    (Story) => (
+      <div className="dark bg-background rounded-xl p-4">
+        <Story />
+      </div>
+    ),
+  ],
+};
+export const Narrow: Story = {
+  decorators: [
+    (Story) => (
+      <div className="max-w-sm">
+        <Story />
+      </div>
+    ),
+  ],
+};

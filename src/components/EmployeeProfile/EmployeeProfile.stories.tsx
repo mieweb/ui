@@ -1,11 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react';
 import { useState } from 'react';
-
 import {
-  EmployeeData,
   EmployeeProfileCard,
-  OrderDetailSidebar,
   OrderSidebarTabs,
+  OrderDetailSidebar,
+  EmployeeData,
 } from './EmployeeProfile';
 
 // ============================================================================
@@ -71,6 +70,15 @@ const meta: Meta<typeof EmployeeProfileCard> = {
   tags: ['autodocs', 'scope:product-specific', 'maturity:stable'],
   parameters: {
     layout: 'centered',
+    catalog: {
+      relationships: [
+        {
+          type: 'alternative to',
+          target: 'record-details-recordheader',
+          why: 'For a page-width header on any record rather than an employee card, use RecordHeader.',
+        },
+      ],
+    },
   },
   argTypes: {
     showPhotoEdit: { control: 'boolean' },
@@ -263,7 +271,7 @@ export const OrderSidebar: StoryObj<typeof OrderDetailSidebar> = {
           onTabChange={setActiveTab}
           showPaymentStatus
         >
-          <div className="p-4 text-center text-muted-foreground">
+          <div className="text-muted-foreground p-4 text-center">
             {activeTab === 'timeline' && 'Timeline content goes here...'}
             {activeTab === 'services' && 'Services list goes here...'}
             {activeTab === 'attachments' && 'Attachments list goes here...'}
@@ -294,7 +302,7 @@ export const Mobile: StoryObj<typeof OrderDetailSidebar> = {
           showPaymentStatus
           showPhotoEdit
         >
-          <div className="p-4 text-center text-muted-foreground">
+          <div className="text-muted-foreground p-4 text-center">
             {activeTab === 'timeline' && 'Timeline content goes here...'}
             {activeTab === 'services' && 'Services list goes here...'}
             {activeTab === 'attachments' && 'Attachments list goes here...'}

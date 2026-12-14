@@ -59,7 +59,7 @@ src/
   hooks/  utils/  styles/  types/
   test/setup.ts         # Vitest setup
 packages/               # Git submodules with heavy/optional implementations
-  esheet/  ychart/      # (DataVis NITRO is an npm package, not a submodule)
+  datavis/  esheet/  ychart/
 .storybook/             # Storybook (react-vite) config
   taxonomy.json         # Sidebar tiers/families + tag vocabulary (single source of truth)
   CatalogDocsPage.tsx   # Autodocs template that renders the catalog metadata
@@ -84,15 +84,50 @@ If you cloned without `--recurse-submodules`, run
 
 Use Node.js 24 (the version used by CI) and the pnpm version declared in
 `package.json`. The `prestorybook` hook builds eSheet when its required artifacts
-are missing; it does not detect every stale build after a submodule update. To
-rebuild updated eSheet sources explicitly:
+are missing or its submodule revision changes. Local `@esheet/*` development
+dependencies link to that checkout, and Storybook uses its shared stylesheet.
+To rebuild updated eSheet sources explicitly:
 
 ```bash
-pnpm --dir packages/esheet --filter '@esheet/builder...' --filter '@esheet/renderer...' build
+pnpm build:esheet
 ```
 
 Storybook uses HMR for source and documentation edits. Do not restart it after
 each edit; restart when configuration or dependencies change.
+
+### Validate lockfiles after updating from main
+
+After merging or rebasing onto main, validate the resulting lockfile with the
+pinned pnpm version before committing, even if Git reports no conflicts:
+
+```bash
+pnpm install --frozen-lockfile
+```
+
+Run this in the intended checkout, preferably a clean checkout or isolated
+worktree when checking another PR. Confirm the working directory first. This
+uses the same frozen-lockfile validation as CI; keep that enforcement enabled.
+
+Git merges text, not dependency graphs. An independent dependency bump can add
+a new version record while main replaces an older record with that same version,
+leaving duplicate YAML keys in `packages` or `snapshots`. In
+[PR #865](https://github.com/mieweb/ui/pull/865), this happened when incorporating
+the DOMPurify security upgrade from
+[PR #866](https://github.com/mieweb/ui/pull/866).
+
+For identical duplicate records, retain one complete record per key in each
+mapping. Different version keys are valid and must not be removed merely because
+they belong to the same package. If duplicate records differ, reconcile their
+contents and dependency references rather than discarding one blindly. Preserve
+security overrides and transitive upgrades, inspect the diff for unrelated churn,
+then repeat the frozen install and relevant quality gates. Do not bypass the
+failure with a non-frozen install or regenerate unrelated dependencies just to
+make the merge pass.
+
+A valid main lockfile does not repair malformed lockfiles already committed on
+other PR branches. Inspect and repair each affected branch separately; do not
+assume every open PR is affected. See
+[issue #867](https://github.com/mieweb/ui/issues/867) for the repair checklist.
 
 ## Everyday commands
 
@@ -160,6 +195,9 @@ Coding conventions (the full standard lives in
   hardcode hex colors.** Support dark mode and brand switching.
 - **Accessibility** — semantic roles, `aria-*`, keyboard operability, visible
   focus. Modal/overlay components trap focus and close on `Escape`.
+- **RTL-safe styling** — logical properties, flipped directional icons,
+  direction-aware arrow keys. See
+  [RTL & direction-agnostic styling](#rtl--direction-agnostic-styling).
 - **Icons** from `lucide-react`; dates via `luxon`.
 
 For new date parsing, formatting, and comparisons, use Luxon's `DateTime`. Keep
@@ -169,6 +207,94 @@ prefer ISO-8601 values in storage and transport and localize at the UI boundary.
 After adding a component, export it from [src/index.ts](src/index.ts)
 and (if it should be individually importable) add a `tsup` entry — see
 [Exports & tree-shaking](#exports-entry-points--tree-shaking).
+
+### Modules: headless data components
+
+A component under the **Modules** tier renders a collection the caller owns — a
+list, board, calendar, inbox or thread of records. It knows what an order or a
+conversation _looks like_; it must not know where one comes from. That line is
+what lets `SuperChatInbox` ship in a library while an app's inbox page cannot.
+
+- **No data access.** No fetching, subscriptions, stores, routers, or app
+  framework imports. `meteor/*`, `next/*`, `react-router*`, `@tanstack/react-query`
+  and `@fortawesome/*` are blocked by `no-restricted-imports`; data arrives as
+  `items` / `loading` / `error` props.
+- **Mutations leave as callbacks** typed `(…args) => void | Promise<void>`. The
+  module shows the pending state, awaits, and restores the previous state when the
+  promise rejects — see `SuperChat`'s `onMessageSent`.
+- **Navigation is a prop**: `onOpen(id)` and/or `getHref(id)`, never a router hook.
+- **Generic over the item** — `<T>` plus accessor props or a config array, so an
+  app's own types never have to match the library's.
+- **Extension points follow `ChatComposer`**: `labels` for every user-facing
+  string, `classNames` keyed by the component's `data-slot` names, and `render*`
+  slots for domain content. Colour is a token _name_, never a class string.
+- **Declare it** with `parameters.catalog.collection: true`. `pnpm catalog:check`
+  then requires an `Empty`, `Loading` and `Error` story, because those three states
+  are part of the module's API and no props table shows whether they are handled.
+  Group `argTypes` under `Data` / `Callbacks` / `Slots`, and add a `Mobile` story.
+
+The full rationale lives in
+[lessons/component-policy.md → Tier 2.5](lessons/component-policy.md#tier-25-headless-modules);
+the agent rules restate it as Rule 14. Keep the three in agreement.
+
+## RTL & direction-agnostic styling
+
+Components must render correctly in right-to-left locales
+(`<html dir="rtl">`). Write direction-agnostic code by default; reach for
+`rtl:` overrides only where a logical property cannot express the behavior.
+
+- **Logical Tailwind utilities, never physical ones** — `ms-`/`me-`,
+  `ps-`/`pe-`, `start-`/`end-`, `text-start`/`text-end`,
+  `rounded-s`/`rounded-e`, `border-s`/`border-e`. A `space-x-*` or
+  `divide-x-*` utility needs its paired `rtl:space-x-reverse` /
+  `rtl:divide-x-reverse` on the same element.
+- **Logical inline styles** — in `style={{ … }}` use `insetInlineStart`,
+  `marginInlineStart`, `paddingInlineEnd`, `textAlign: 'start'`, … — never
+  `left`, `marginLeft`, `textAlign: 'left'`.
+- **Directional icons flip with `rtl:-scale-x-100`** — arrows and chevrons
+  that point along the reading direction (navigation, "more", breadcrumb,
+  back/forward) get `className="rtl:-scale-x-100"`. Use this idiom
+  consistently — not `rtl:rotate-180`. Icons with fixed physical meaning
+  (media play/seek triangles, trig or chart geometry) do **not** flip.
+- **Keyboard arrows invert** — `ArrowLeft`/`ArrowRight` handling must follow
+  the reading direction. Use the `useDirection()` hook from
+  [src/hooks/useDirection.ts](src/hooks/useDirection.ts), or
+  `getComputedStyle(element).direction` inside an event handler (see
+  [BoardView](src/components/BoardView/BoardView.tsx) for the pattern).
+- **Safelist new class strings** — any new `rtl:*` or logical utility a
+  component emits must be added to **both**
+  [src/tailwind-preset.ts](src/tailwind-preset.ts) and
+  [src/tailwind-preset.cjs](src/tailwind-preset.cjs).
+- **LTR islands for inherently left-to-right content** — phone numbers,
+  dates, URLs, dial codes and numeric table cells keep their character order
+  with an explicit `dir="ltr"` on the element (see PhoneInput, DateInput,
+  WebsiteInput, CountryCodeDropdown's dial-code spans, `TableCell numeric`,
+  and the AudioPlayer waveform). Inside an island, logical utilities resolve
+  LTR — `text-end` is the physical right. Add a short comment saying why the
+  island exists, and mention it in the story's RTL note.
+- **Genuinely physical code is exempt, with a reason** — pointer-coordinate
+  math, overlays anchored to an SVG coordinate space, LTR-by-convention
+  charts. Annotate the line (or the line above) with
+  `// rtl-ignore -- <reason>`.
+
+### The RTL guard
+
+CI runs `pnpm rtl:scan`, which flags physical-direction Tailwind classes and
+inline-style properties in `src/components`. It is a ratchet against
+[scripts/rtl-baseline.json](scripts/rtl-baseline.json): pre-existing debt is
+allowed, new offenses fail. `node scripts/rtl-scan.mjs --list` prints every
+match; after migrating a file, tighten the ratchet with
+`pnpm rtl:scan:update`.
+
+### Testing in RTL
+
+Use the **direction** toolbar global in Storybook to preview any story in
+RTL. In Playwright visual tests, load the story with
+`gotoStory(page, storyId, { globals: 'direction:rtl' })` — and pair the
+screenshot with computed-style or geometry assertions (e.g.
+`getComputedStyle(el).scale === '-1 1'` for a flipped icon, or
+`getBoundingClientRect()` alignment checks), because the screenshot
+comparison's 5% pixel tolerance can swallow icon-sized regressions.
 
 ## Stories & documentation (autodocs convention)
 
@@ -187,13 +313,21 @@ ingests, so **the story is the record of truth and the manifest is derived from 
 | `title`                                 | `Tier/Family/Component` using only the tiers and families in [.storybook/taxonomy.json](.storybook/taxonomy.json). A family holds at most 10 components; adding an 11th means splitting the family or merging variants into one page.                                                                                                                    |
 | `tags`                                  | `'autodocs'` plus exactly one `scope:*` and one `maturity:*` from the vocabulary in `taxonomy.json`. Scope must match the tier (`Inputs`/`Components`/`Modules` = general-purpose, `Healthcare` = domain-specific, `BlueHive` = product-specific).                                                                                                       |
 | `parameters.docs.description.component` | Markdown in the five-heading template below. New stories fail CI without it; existing gaps are grandfathered in `scripts/catalog-baseline.json`, which can only shrink.                                                                                                                                                                                  |
-| `parameters.catalog.entry` / `peers`    | Import path (`@mieweb/ui`, `@mieweb/ui/datavis`, `/esheet`, `/kerebron`, `/q`, `/ag-grid`) and optional peer packages. Rendered as the **Install / entry point** block.                                                                                                                                                                                  |
+| `parameters.catalog.entry` / `peers`    | Import path (`@mieweb/ui`, `@mieweb/ui/datavis`, `/esheet`, `/kerebron`, `/q`, `/templates`, `/ag-grid`, `/org-chart`, `/deck`, `/maps`) and optional peer packages. Rendered as the **Install / entry point** block.                                                                                                                                     |
+| `parameters.catalog.collection`         | `true` when the component renders a collection the caller owns — see [Modules: headless data components](#modules-headless-data-components). Requires an `Empty`, `Loading` and `Error` story.                                                                                                                                                           |
 | `parameters.catalog.relationships[]`    | `{ type, target, why }` where `type` is one of `alternative to`, `composes with`, `supersedes`, `superseded by`, `contains`, `uses`, `depends on`; `target` is another Meta `id`; `why` is one line. Rendered as **Related**. `alternative to` and `composes with` must be declared on **both** pages; `supersedes` must be answered by `superseded by`. |
 | `argTypes`                              | A `description` for every meaningful prop.                                                                                                                                                                                                                                                                                                               |
 
 `maturity:` and `scope:` drive the sidebar badge and the banner at the top of the
 page (deprecated, experimental, product-specific, demo-only), so a component never
 needs a hand-written status notice.
+
+`maturity:deprecated` and `maturity:retired` additionally **hide the entry from
+the sidebar and search** (the `tags` option in [.storybook/main.ts](.storybook/main.ts),
+[mieweb/ui#731](https://github.com/mieweb/ui/issues/731)); the docs page stays
+built and reachable by direct URL. When deprecating a component, in the same PR:
+move its `title` under the flat `Deprecated/` tier and add its row (status,
+replacement, why) to the directory at [src/catalog/Deprecated.mdx](src/catalog/Deprecated.mdx).
 
 ### Description template
 
@@ -208,6 +342,16 @@ bullet a decision aid, not a feature list:
 4. **Example** — a realistic composition showing state ownership.
 5. **Limitations** — accessibility facts as implemented (roles, focus, live regions),
    responsive/RTL behaviour, theming, i18n defaults, dependencies.
+6. **Motion** — _only for components that respond to
+   [`<MotionProvider>`](src/motion/MAINTAINERS.md)._ What changes under the opt-in
+   and what does not, plus any consequence a demo cannot show — chiefly that motion
+   writes a `transform`, making the element a containing block for `position: fixed`
+   descendants. Keep it to what the story cannot demonstrate: pair it with a
+   `Motion` story on the same page rather than narrating the animation in prose.
+   Cover **every layout the component has** — a responsive component usually has a
+   distinct animation per breakpoint, and each needs its own story at the viewport
+   where it applies. Omit the heading entirely for components that ignore the
+   provider.
 
 **Related** and **Install / entry point** are rendered from `parameters.catalog`;
 do not duplicate them in prose.
@@ -242,8 +386,13 @@ sentences live there and are quoted verbatim elsewhere.
   `src/esheet.ts`, `src/kerebron.ts`, `src/q.ts` and dedicated `tsup` entries.
   The deprecated `@mieweb/ui/ag-grid` entry remains for existing consumers only;
   do not use it as a starting point for new integrations.
-- Individually tree-shakeable components are listed explicitly in the `entry`
-  map in [tsup.config.ts](tsup.config.ts). Add yours there if it should be
+- **`@mieweb/ui/templates`** (`src/templates.ts`) is the Server-Component-safe
+  entry for the Templates tier. Nothing reachable from it may use client-only
+  React APIs (`useState`, `useEffect`, `createContext`, …) or `'use client'`;
+  `src/templates/server-safe.test.ts` enforces this.
+- Individually tree-shakeable components are listed explicitly in the entry
+  map in [tsup.entries.mjs](tsup.entries.mjs) (shared by the JS and
+  declaration builds). Add yours there if it should be
   importable as `@mieweb/ui/components/<Name>`.
 - `package.json` `sideEffects` is `["**/*.css"]` — CSS is intentionally
   side-effectful so it isn't tree-shaken away. Keep JS/TS modules side-effect
@@ -253,15 +402,22 @@ sentences live there and are quoted verbatim elsewhere.
 ## Build & bundle
 
 - **Bundler:** [tsup](tsup.config.ts) → dual **ESM + CJS**, `target: es2022`,
-  `.d.ts` emitted, sourcemaps, `treeshake` + `splitting` on. JSX is `automatic`.
+  sourcemaps, `treeshake` + `splitting` on. JSX is `automatic`.
   Types build against [tsconfig.build.json](tsconfig.build.json).
+- **Declarations:** `pnpm build:dts` ([scripts/build-dts.mjs](scripts/build-dts.mjs))
+  emits `.d.ts` / `.d.cts` after the JS build, in sequential batches of entries
+  (one tsup process each). A single pass over every entry exhausts an 8 GB heap;
+  batches peak around 2 GB. `datavis` builds alone because it is the only entry
+  that inlines dependency types (`dts.resolve`). `pnpm dev` (`tsup --watch`)
+  rebuilds JS only; run `pnpm build:dts` when you need fresh declarations.
 - **External:** `react`, `react-dom`, `datavis-ace`, and `@esheet/*` are never
   bundled (they're peers). Legacy `ag-grid-*` peers remain external for compatibility.
 - **CSS:** `pnpm build:css` compiles `src/styles/base.css` → `dist/styles.css`
   via the Tailwind CLI; brand CSS is copied into `dist/brands/`.
-- **Submodule builds:** `prebuild` runs `build:esheet`, which builds the
-  `@esheet/*` packages (nx) before the main build. The full build runs with
-  `--max-old-space-size=8192` because the type graph is large.
+- **Submodule builds:** `prebuild` runs `build:esheet` and `build:datavis`,
+  which build the `@esheet/*` packages (nx) and the `@mieweb/datavis` submodule
+  before the main build. The full build runs with `--max-old-space-size=8192`
+  because the type graph is large.
 
 ## Testing
 
@@ -287,29 +443,37 @@ sentences live there and are quoted verbatim elsewhere.
   Test brand switching via `ThemeProvider`.
 - Deep reference: [lessons/tailwind4-integration.md](lessons/tailwind4-integration.md).
 
-## Submodules (esheet, ychart)
+## Submodules (datavis, esheet, ychart)
 
-Two heavy capabilities live in **git submodules** under `packages/`, not in
+Three heavy capabilities live in **git submodules** under `packages/`, not in
 `src/`. This is the most common source of "it builds on CI but not locally"
 confusion, so know which is which:
 
-| Submodule         | Backs                              | Exposed as          | Notes                                                                                                 |
-| ----------------- | ---------------------------------- | ------------------- | ----------------------------------------------------------------------------------------------------- |
-| `packages/esheet` | `EsheetBuilder` / `EsheetRenderer` | `@mieweb/ui/esheet` | nx monorepo (`core/fields/adapters/builder/renderer`); built by `build:esheet` before the main build. |
-| `packages/ychart` | `YChart` (Storybook only)          | _not exported_      | A vanilla editor class dynamically imported by the story only.                                        |
+| Submodule          | Backs                              | Exposed as           | Notes                                                                                                                                                                           |
+| ------------------ | ---------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/datavis` | `DataVisNITRO` wrappers + styles   | `@mieweb/ui/datavis` | Built by `build:datavis` before the main build; bundled into the entry (consumers do not install `@mieweb/datavis`); its `datavis-ace` engine ships as a transitive dependency. |
+| `packages/esheet`  | `EsheetBuilder` / `EsheetRenderer` | `@mieweb/ui/esheet`  | nx monorepo (`core/fields/adapters/builder/renderer`); built by `build:esheet` before the main build.                                                                           |
+| `packages/ychart`  | `YChart` (Storybook only)          | _not exported_       | A vanilla editor class dynamically imported by the story only.                                                                                                                  |
 
-DataVis NITRO is **not** a submodule: it's consumed from the published
-`@mieweb/datavis` npm package (plus the `datavis-ace` peer), exposed as
-`@mieweb/ui/datavis`.
+DataVis NITRO is bundled into `@mieweb/ui/datavis` from the `packages/datavis`
+submodule: consumers do **not** install `@mieweb/datavis` separately, and its
+`datavis-ace` engine ships as a regular (transitive) dependency of `@mieweb/ui`
+rather than a peer they must add.
 
 If a submodule-backed component fails to resolve, run
 `git submodule update --init --recursive` then `pnpm install`.
 
 ## Optional peer dependencies
 
-`react` / `react-dom` are required peers. Everything else heavy is **optional**:
-`datavis-ace`, `@mieweb/datavis`, `@esheet/builder`, `@esheet/renderer`,
-`@kerebron/*`, `@mieweb/q`, `wavesurfer.js`. Components that need them must live behind a
+`react` / `react-dom` are required peers. Since 0.12 the `@kerebron/*` runtime
+packages (`editor`, `editor-kits`, `extension-basic-editor`, `extension-menu`,
+`wasm`) are required too: the main-barrel `Textarea` rides the Kerebron engine,
+and bundling it instead would duplicate `prosemirror-state` in consumer apps
+(ProseMirror breaks when two copies meet). Only the collab stack
+(`@kerebron/extension-yjs`, `yjs`, `y-protocols`) stays optional. Everything
+else heavy is **optional**:
+`datavis-ace`, `@mieweb/datavis`, `@esheet/core`, `@esheet/fields`, `@esheet/builder`, `@esheet/renderer`,
+`@mieweb/q`, `wavesurfer.js`, `@xyflow/react`, `elkjs`. Components that need optional peers must live behind a
 subpath entry (not the main barrel) so consumers who don't use them aren't forced
 to install them.
 
@@ -334,18 +498,43 @@ submodule, a module-level side effect, or a non-obvious extension point.
 
 Current notes:
 
-| Module                                                                       | Why it has notes                                                                                                                        |
-| ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Module                                                                       | Why it has notes                                                                                                                                                                                                |
+| ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [AI](src/components/AI/MAINTAINERS.md)                                       | `renderTextContent` extension point; host owns sanitization; reuses `ChatComposer` (legacy composerProps keys mapped)                                                                                           |
+| [ActivityFeed](src/components/ActivityFeed/MAINTAINERS.md)                   | Day grouping, optimistic overrides and record-state helpers shared with FieldHistory, AssociationList and ActionPlan; localStorage filter/density persistence                                                   |
+| [AGGrid (deprecated)](src/components/AGGrid/MAINTAINERS.md)                  | Legacy maintenance only; retained for existing consumers. Use [DataVis NITRO](src/components/DataVisNITRO/MAINTAINERS.md) for new work.                                                                         |
+| [ChatComposer](src/components/ChatComposer/MAINTAINERS.md)                   | Object-URL lifecycle with an `attachmentsRef` mirror; pure state updaters; controlled menus; stable `onError` reason keys                                                                                       |
+| [CountryCodeDropdown](src/components/CountryCodeDropdown/MAINTAINERS.md)     | Base shared with `CountryDropdown` with diverging defaults (US vs. empty); empty-state contract; lazy `google-libphonenumber` singletons                                                                        |
+| [CustomizableDashboard](src/components/CustomizableDashboard/MAINTAINERS.md) | Ported portlet grid; `@dnd-kit` is a regular dependency; layout persistence and widget registry coupling                                                                                                        |
+| [ESheet](src/components/ESheet/MAINTAINERS.md)                               | Implementation is a pnpm submodule; revision-aware `build:esheet`; shared styles; Storybook-only `src`                                                                                                                                  |
+| [DataVisNITRO](src/components/DataVisNITRO/MAINTAINERS.md)                   | Implementation is the `packages/datavis` submodule (`@mieweb/datavis`, bundled) + the `datavis-ace` dependency (transitive, external); needs `build:datavis`; context/source/grid wiring                        |
+| [Deck](src/components/Deck/MAINTAINERS.md) | Client-only `@mieweb/ui/deck` entry; JSON slide schema + `satisfies` renderer registry; CSS-only reveal gated on `data-ready`/`data-seen`; renderers resolve tone with `toneOf`; window key handler yields to inputs and tabs |
+| [DictationButton](src/components/DictationButton/MAINTAINERS.md) | Session-guarded mic lifecycle; `transcribe` extension point; default provider shares the Whisper worker (shared model setting, English-only, no mid-decode cancel) |
+| [EmailEditor](src/components/EmailEditor/MAINTAINERS.md) | Canvas preview (`EmailBlockPreview`) and MJML renderer (`renderEmailMjml`) must change together (validate with strict `mjml`); one DOMPurify policy (`sanitizeEmailHtml`) sanitises every output and pasted input — stored documents are never normalised in place |
+| [EncounterVisit](src/components/EncounterVisit/MAINTAINERS.md) | One eSheet response store across form, RichEdit and View; coded clinical adapters, MCP validation, protected MDY links and empty-report rendering invariants |
+| [FileViewer](src/components/FileViewer/MAINTAINERS.md) | Separate entry for SuperChat's optional Markdown peers; sanitising belongs to the default renderer only; LTR code safelist in both presets; FileDocument draft sync and single-flight Save/Cancel |
+| [FloatingWindow](src/components/FloatingWindow/MAINTAINERS.md)               | Manual drag/resize math; modal vs. floating modes; fully controlled                                                                                                                                             |
+| [Globe](src/components/Globe/MAINTAINERS.md)                                 | Optional `three`/`react-globe.gl` peers isolated to the `@mieweb/ui/globe` entry; WebGL palette + escaped tooltip HTML; pointer-only canvas (hosts add the keyboard path via `selectedId`)                      |
+| [MediaFeed](src/components/MediaFeed/MAINTAINERS.md)                         | Imported `news-widget` history (merge, don't squash); host owns data/navigation; feed-owned visibility via IntersectionObserver with hydration-safe fallback; consume-once `playbackRequest`; shares `MediaPlayer` with SuperChat thread previews; `stacked`/`overlay` layouts (dark by `data-theme` scoping, condensed rules scoped to stacked) |
+| [MediaPlayer](src/components/MediaPlayer/MAINTAINERS.md) | Overlay controls span two picture-in-picture and two full-screen APIs (standard and iPhone Safari); support read after mount; internal PiP helpers shared with MediaFeed and SuperChat |
+| [MegaMenu](src/components/MegaMenu/MAINTAINERS.md)                           | Shared open state across `MegaMenuBar`; viewport re-clamping incl. featured-layout swaps; `normalizePath` shared with `SiteHeader`'s mobile drawer                                                              |
+| [Messaging](src/components/Messaging/MAINTAINERS.md)                         | Shared @mention module consumed by both `MessageComposer` and `ChatComposer` (run all affected suites — see notes); `DragDropZone` reused as a pure drop target                                                 |
+| [Motion](src/motion/MAINTAINERS.md)                                          | Optional `motion` peer isolated to the `@mieweb/ui/motion` entry; cross-entry context pinned to `globalThis`; CSS fallback contract                                                                             |
+| [Nemotron diarization](src/components/AI/HeyOzwell/nemotron/MAINTAINERS.md) | Experimental shared worker/session with serialised requests and per-request cache reset; voiceprints are speaker-cache frames tied to the pinned checkpoint, preprocessing and lane order; CDN/Hugging Face assets; port validation steps |
+| [OrgChart](src/components/OrgChart/MAINTAINERS.md)                           | Optional `@xyflow/react` + `elkjs` peers isolated to `@mieweb/ui/org-chart`; consumer imports the React Flow CSS; accessible tree view is the keyboard path; elk mocked in tests                                |
+| [OrbitRing](src/components/OrbitRing/MAINTAINERS.md)                         | Pure-CSS rotation with counter-spinning chips; `motion-safe` reduced-motion contract; container-driven sizing; safelisted arbitrary-value utilities                                                             |
+| [PointMap](src/components/PointMap/MAINTAINERS.md) | Optional `leaflet` peer isolated to the `@mieweb/ui/maps` entry and loaded dynamically; cancellation + `map.remove()` cleanup contract; runtime token colours; the text list carries the data; no unit test (stories only) |
 | [PortalShell](src/components/PortalShell/MAINTAINERS.md) | SidebarProvider coupling, recursive navigation, persistence, responsive focus and inert content |
 | [ProviderMap](src/components/ProviderMap/MAINTAINERS.md) | Optional Mapbox peer/CDN loading, text-safe popups, shared assets and map lifecycle |
-| [AI](src/components/AI/MAINTAINERS.md)                                       | `renderTextContent` extension point; host owns sanitization; reuses the Messaging composer                                              |
-| [AGGrid (deprecated)](src/components/AGGrid/MAINTAINERS.md)                  | Legacy maintenance only; retained for existing consumers. Use [DataVis NITRO](src/components/DataVisNITRO/MAINTAINERS.md) for new work. |
-| [CustomizableDashboard](src/components/CustomizableDashboard/MAINTAINERS.md) | Ported portlet grid; `@dnd-kit` is a regular dependency; layout persistence and widget registry coupling                                |
-| [ESheet](src/components/ESheet/MAINTAINERS.md)                               | Implementation is a submodule (nx); needs `build:esheet`; Storybook-only `src`                                                          |
-| [DataVisNITRO](src/components/DataVisNITRO/MAINTAINERS.md)                   | Wraps `datavis-ace` + the `@mieweb/datavis` npm package; context/source/grid wiring                                                     |
-| [FloatingWindow](src/components/FloatingWindow/MAINTAINERS.md)               | Manual drag/resize math; modal vs. floating modes; fully controlled                                                                     |
-| [SuperChat](src/components/SuperChat/MAINTAINERS.md)                         | Conversation/inbox/panel surfaces, sanitization contract, plugin dependencies; design rationale in its Mission section                  |
-| [YChart](src/components/YChart/MAINTAINERS.md)                               | Vanilla editor in a submodule, dynamically imported; not in the public API                                                              |
+| [RadialExplorer](src/components/RadialExplorer/MAINTAINERS.md)               | Controlled/uncontrolled `activeId` (attract loop never runs controlled); trig geometry exempt from RTL flipping; safelisted radius math                                                                         |
+| [Sidebar](src/components/Sidebar/MAINTAINERS.md)                             | `SidebarNavGroup` unmounts its items by design (a11y + measured-height collapse); focus must be captured before the panel goes, via two recorders; `forceMount` sits outside the rail gate and does not animate |
+| [SliderCalculator](src/components/SliderCalculator/MAINTAINERS.md)           | `values`-keyed notify effect via `notifyRef` (inline `compute`/`onChange` must not loop); settled-only live announcement; `AnimatedNumber` reduced-motion branch                                                |
+| [SuperChat](src/components/SuperChat/MAINTAINERS.md)                         | Conversation/inbox/panel surfaces, sanitization contract, plugin dependencies; design rationale in its Mission section; opt-in overlay media view (phone dialog, safe-area insets); keeps the media view mounted while a clip floats in picture in picture |
+| [Templates](src/templates/MAINTAINERS.md)                                    | Server-Component-safe `@mieweb/ui/templates` entry (test + CI guard); JSON-only block data; `components`/`trackingId` threading; tone contrast tuned against axe; marquee CSS side effect; TW3 safelist block   |
+| [Views](src/views/MAINTAINERS.md)                                            | Shared accessor contract across six layouts; wall-date handling via `toDateTime`; accent tokens carry no text colour; ViewSet-owned shared props; board keyboard move is not dnd-kit's                          |
+| [VideoCard](src/components/VideoCard/MAINTAINERS.md)                         | YouTube IFrame API lifecycle in `useYouTubeHoverPreview` (shared promise with error/timeout retry); dwell-hover contract; touch/reduced-motion opt-outs                                                         |
+| [YChart](src/components/YChart/MAINTAINERS.md)                               | Vanilla editor in a submodule, dynamically imported; not in the public API                                                                                                                                      |
+| [YearTimeline](src/components/YearTimeline/MAINTAINERS.md)                   | Cadence-driven lanes with inferred defaults; SSR-safe playhead; brand-token `color-mix` fills; deliberate 800-shade contrast; separate mobile visual baseline                                                   |
 
 ## Commits, versioning & releases
 
@@ -482,11 +671,11 @@ guidance and broken links without requiring a new component or composition story
 
 ### Requesting Copilot Review
 
-Our [repository instructions](.github/copilot-instructions.md) direct Copilot code
-review to the requirements above. On the GitHub PR, request **Copilot** under
-**Reviewers**, alongside a human maintainer. After addressing feedback, request a
-re-review; new pushes are not automatically reviewed unless that option is enabled.
-See [Using GitHub Copilot code review](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/request-a-code-review/use-code-review).
+Our [repository instructions](AGENTS.md) direct agents, including Copilot
+PR review on GitHub.com, to the requirements above. On the GitHub PR, request
+**Copilot** under **Reviewers**, alongside a human maintainer. After addressing
+feedback, request another review or enable automatic review of new pushes.
+See [Using GitHub Copilot code review](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/use-code-review).
 
 Repository administrators can configure
 [automatic reviews and Review new pushes](https://docs.github.com/en/copilot/how-tos/copilot-on-github/set-up-copilot/configure-automatic-review).
@@ -507,7 +696,9 @@ when a consuming application is involved; the audit and PR requirements still ap
 
 1. `src/components/<Name>/` with `index.ts`, `<Name>.tsx`, `<Name>.stories.tsx`.
 2. Follow the [anatomy](#anatomy-of-a-component) conventions (CVA, `cn`,
-   `forwardRef`, theme tokens, a11y).
+   `forwardRef`, theme tokens, a11y) and
+   [RTL conventions](#rtl--direction-agnostic-styling) (`pnpm rtl:scan` must
+   pass).
 3. Autodocs story that satisfies the
    [metadata contract](#stories--documentation-autodocs-convention): stable `id`,
    taxonomy `title`, `scope:`/`maturity:` tags, the five-heading description,

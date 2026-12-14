@@ -108,7 +108,9 @@ export function useFileUpload({
   const [files, setFiles] = React.useState<PreviewFile[]>([]);
 
   const filesRef = React.useRef(files);
-  React.useEffect(() => { filesRef.current = files; }, [files]);
+  React.useEffect(() => {
+    filesRef.current = files;
+  }, [files]);
 
   // Cleanup the latest previews, including files added after mount.
   React.useEffect(() => {

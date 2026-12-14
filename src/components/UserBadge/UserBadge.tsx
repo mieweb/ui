@@ -82,13 +82,7 @@ const nameTextSize: Record<'xs' | 'sm' | 'md', string> = {
 
 /** True for plain primary clicks (no modifier / not middle-click). */
 function isPlainClick(e: React.MouseEvent): boolean {
-  return !(
-    e.metaKey ||
-    e.ctrlKey ||
-    e.shiftKey ||
-    e.altKey ||
-    e.button === 1
-  );
+  return !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button === 1);
 }
 
 export const UserBadge = React.forwardRef<HTMLSpanElement, UserBadgeProps>(
@@ -112,7 +106,7 @@ export const UserBadge = React.forwardRef<HTMLSpanElement, UserBadgeProps>(
       className,
       'data-testid': testId,
     },
-    ref,
+    ref
   ) {
     const [open, setOpen] = React.useState(false);
     const wrapperRef = React.useRef<HTMLSpanElement | null>(null);
@@ -130,10 +124,10 @@ export const UserBadge = React.forwardRef<HTMLSpanElement, UserBadgeProps>(
 
     const hasHoverContent = Boolean(
       email ||
-        (roles && roles.length) ||
-        lastActiveLabel ||
-        (details && details.length) ||
-        href,
+      (roles && roles.length) ||
+      lastActiveLabel ||
+      (details && details.length) ||
+      href
     );
     const hoverEnabled = !disableHoverCard && hasHoverContent;
 
@@ -171,16 +165,16 @@ export const UserBadge = React.forwardRef<HTMLSpanElement, UserBadgeProps>(
         <span
           data-slot="user-badge-name"
           className={cn(
-            'block truncate font-medium text-foreground',
+            'text-foreground block truncate font-medium',
             nameTextSize[size],
             href &&
-              'group-hover/userbadge:text-primary-600 dark:group-hover/userbadge:text-primary-400',
+              'group-hover/userbadge:text-primary-600 dark:group-hover/userbadge:text-primary-400'
           )}
         >
           {name}
         </span>
         {subtitle != null && (
-          <span className="block truncate text-xs text-muted-foreground">
+          <span className="text-muted-foreground block truncate text-xs">
             {subtitle}
           </span>
         )}
@@ -203,7 +197,7 @@ export const UserBadge = React.forwardRef<HTMLSpanElement, UserBadgeProps>(
       'inline-flex items-center gap-2 rounded-md text-start align-middle',
       href &&
         'group/userbadge cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1 focus-visible:ring-offset-background',
-      className,
+      className
     );
 
     const trigger = href ? (
@@ -247,12 +241,12 @@ export const UserBadge = React.forwardRef<HTMLSpanElement, UserBadgeProps>(
             aria-label={`${name} preview`}
             className={cn(
               'absolute top-full z-50 w-72 max-w-[calc(100vw-2rem)] pt-2',
-              align === 'right' ? 'end-0' : 'start-0',
+              align === 'right' ? 'end-0' : 'start-0'
             )}
             onMouseEnter={scheduleOpen}
             onMouseLeave={scheduleClose}
           >
-            <span className="block rounded-xl border border-border bg-card p-4 text-start shadow-lg">
+            <span className="border-border bg-card block rounded-xl border p-4 text-start shadow-lg">
               <span className="flex items-start gap-3">
                 <UserAvatar
                   src={avatarSrc ?? undefined}
@@ -261,23 +255,23 @@ export const UserBadge = React.forwardRef<HTMLSpanElement, UserBadgeProps>(
                   size="lg"
                 />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold text-foreground">
+                  <span className="text-foreground block truncate font-semibold">
                     {name}
                   </span>
                   {email && (
-                    <span className="block truncate text-sm text-muted-foreground">
+                    <span className="text-muted-foreground block truncate text-sm">
                       {email}
                     </span>
                   )}
                   {status && (
-                    <span className="mt-1 inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <span className="text-muted-foreground mt-1 inline-flex items-center gap-1.5 text-xs">
                       <span
                         aria-hidden="true"
                         className={cn(
                           'h-2 w-2 rounded-full',
                           status === 'active'
                             ? 'bg-emerald-500'
-                            : 'bg-neutral-300 dark:bg-neutral-600',
+                            : 'bg-neutral-300 dark:bg-neutral-600'
                         )}
                       />
                       {status === 'active' ? 'Active' : 'Inactive'}
@@ -297,11 +291,11 @@ export const UserBadge = React.forwardRef<HTMLSpanElement, UserBadgeProps>(
               )}
 
               {(lastActiveLabel || (details && details.length > 0)) && (
-                <span className="mt-3 block space-y-1.5 border-t border-border pt-3 text-sm">
+                <span className="border-border mt-3 block space-y-1.5 border-t pt-3 text-sm">
                   {lastActiveLabel && (
                     <span className="flex items-center justify-between gap-3">
                       <span className="text-muted-foreground">Last active</span>
-                      <span className="text-end font-medium text-foreground">
+                      <span className="text-foreground text-end font-medium">
                         {lastActiveLabel}
                       </span>
                     </span>
@@ -314,7 +308,7 @@ export const UserBadge = React.forwardRef<HTMLSpanElement, UserBadgeProps>(
                       <span className="text-muted-foreground">
                         {detail.label}
                       </span>
-                      <span className="text-end font-medium text-foreground">
+                      <span className="text-foreground text-end font-medium">
                         {detail.value}
                       </span>
                     </span>
@@ -326,7 +320,7 @@ export const UserBadge = React.forwardRef<HTMLSpanElement, UserBadgeProps>(
                 <a
                   href={href}
                   onClick={handleClick}
-                  className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-primary-600 hover:text-primary-700 focus:outline-none focus-visible:underline dark:text-primary-400 dark:hover:text-primary-300"
+                  className="text-primary-600 hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300 mt-3 inline-flex items-center gap-1 text-sm font-medium focus:outline-none focus-visible:underline"
                 >
                   {viewProfileLabel}
                   <svg
@@ -350,7 +344,7 @@ export const UserBadge = React.forwardRef<HTMLSpanElement, UserBadgeProps>(
         )}
       </span>
     );
-  },
+  }
 );
 
 UserBadge.displayName = 'UserBadge';

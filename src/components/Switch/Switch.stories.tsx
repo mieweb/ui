@@ -1,6 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react-vite';
 import * as React from 'react';
-
+import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Switch } from './Switch';
 
 const meta: Meta<typeof Switch> = {
@@ -160,7 +159,7 @@ function ControlledSwitchDemo() {
         checked={checked}
         onCheckedChange={setChecked}
       />
-      <p className="text-xs text-muted-foreground">
+      <p className="text-muted-foreground text-xs">
         State: <code className="font-mono">{checked ? 'on' : 'off'}</code>
       </p>
     </div>

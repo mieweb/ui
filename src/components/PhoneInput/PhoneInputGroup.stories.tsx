@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react';
 import { useState } from 'react';
 
-import { type PhoneEntry, PhoneInputGroup } from './PhoneInput';
+import { PhoneInputGroup, type PhoneEntry } from './PhoneInput';
 
 const meta: Meta<typeof PhoneInputGroup> = {
   id: 'text-inputs-phoneinputgroup',

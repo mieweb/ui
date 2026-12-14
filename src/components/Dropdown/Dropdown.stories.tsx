@@ -8,6 +8,9 @@ import {
   DropdownLabel,
 } from './Dropdown';
 import { Button } from '../Button';
+// Story-only import. Stories are not tsup entries, so this never reaches dist
+// and `motion` stays an optional peer dependency for consumers.
+import { MotionProvider } from '../../motion/MotionProvider';
 
 function MultiSelectStoryDemo() {
   const [selectedValues, setSelectedValues] = React.useState(['schedule']);
@@ -116,10 +119,17 @@ Choosing an item does **not** close the menu by itself — close it from \`onCli
 
 - Accessibility: \`role="menu"\` with \`role="menuitem"\` / \`role="menuitemcheckbox"\` (\`aria-checked\`, \`"mixed"\` for indeterminate) buttons; the trigger gets \`aria-haspopup="menu"\`, \`aria-expanded\`, \`aria-controls\`. **No arrow-key navigation, Home/End or typeahead** — items are reached with Tab; Escape and outside click close (via \`useEscapeKey\` / \`useClickOutside\`). Focus is not moved into the menu on open unless \`searchable\` (then the search input is focused) and is not returned to the trigger on close.
 - Selecting an item does not close the menu; the consumer must call \`onOpenChange(false)\` or control \`open\`.
+- Scrolling a container that holds the trigger (a thread, a list) closes the menu, which would otherwise float on over whatever scrolled under. It stays open for a scroll inside the menu, the page's own scroll, and the scroll iOS makes as its keyboard opens for the search field.
 - \`searchable\` filtering inspects rendered children (\`getNodeText\` + \`searchText\`) — it only understands \`DropdownItem\`, \`DropdownContent\`, \`DropdownSeparator\`, \`DropdownLabel\`, \`DropdownHeader\` and fragments; arbitrary wrappers are filtered by their nested children.
 - Not a form control: no \`name\`, nothing submits; \`multiSelect\` values live in state only.
 - Strings default to English but are props: \`searchPlaceholder\` ("Search..."), \`searchAriaLabel\` ("Search dropdown items"), \`searchEmptyState\` ("No results found"), \`selectAllLabel\` ("Select all").
-- RTL: \`placement\` uses logical \`start\` / \`end\`, item text uses \`text-start\`, and the submenu chevron mirrors (\`rtl:-scale-x-100\`). Theming: panel and items use hard-coded \`neutral-*\` / \`red-*\` palette classes with \`dark:\` variants, not semantic tokens; the checkbox glyph uses \`primary-*\`. Depends on \`Input\`'s \`inputVariants\` for the search box.`,
+- RTL: \`placement\` uses logical \`start\` / \`end\`, item text uses \`text-start\`, and the submenu chevron mirrors (\`rtl:-scale-x-100\`). Theming: panel and items use hard-coded \`neutral-*\` / \`red-*\` palette classes with \`dark:\` variants, not semantic tokens; the checkbox glyph uses \`primary-*\`. Depends on \`Input\`'s \`inputVariants\` for the search box.
+
+### Motion
+
+The menu fades in by default. An app that opts into [\`@mieweb/ui/motion\`](?path=/docs/foundations-motion--docs) gets a spring that scales out of the trigger and a real **exit** animation — which the CSS path cannot do, because the menu unmounts on close and leaves nothing to transition. The scale is anchored to the side the menu actually landed on **after flipping**, not the requested \`placement\`, so a menu that flipped for want of room still grows out of its trigger rather than away from it. See the **Motion** story below; nothing changes at the call site either way.
+
+Note for anyone auditing the diff: the previous fallback was \`animate-in fade-in zoom-in-95\`, which emitted no CSS at all — those are \`tailwindcss-animate\` utilities and that plugin is not installed. The menu had no enter animation before this. The fallback is now \`animate-fade-in\`, which this package's Tailwind preset actually defines.`,
       },
     },
     catalog: {
@@ -144,6 +154,16 @@ Choosing an item does **not** close the menu by itself — close it from \`onCli
           type: 'alternative to',
           target: 'chat-composermodelselector',
           why: 'Dropdown holds arbitrary menu items; ComposerModelSelector adds provider grouping, a filter strip and an effort drill-down for LLM choice.',
+        },
+        {
+          type: 'composes with',
+          target: 'chat-chatcomposer',
+          why: "ChatComposer's + menu and agent selector are Dropdown menus opening above the composer.",
+        },
+        {
+          type: 'composes with',
+          target: 'foundations-motion',
+          why: 'MotionProvider scales the menu out of its trigger and gives it a real exit animation, which the CSS path cannot do because the menu unmounts on close.',
         },
       ],
     },
@@ -216,7 +236,7 @@ export const WithSubmenu: Story = {
     docs: {
       description: {
         story:
-          'A `DropdownSubmenu` opens a nested flyout on hover, click, or ArrowRight; ArrowLeft/Escape closes just the flyout.',
+          'A `DropdownSubmenu` opens a nested flyout on hover, click, or the arrow toward the inline-end (ArrowRight in LTR, ArrowLeft in RTL — the flyout and chevron flip sides too); the opposite arrow or Escape closes just the flyout.',
       },
     },
   },
@@ -312,6 +332,47 @@ export const Placements: Story = {
   ),
 };
 
+/**
+ * The panel follows the **trigger's** computed direction, not the document's:
+ * inside a local `dir` island the portaled menu renders with the island's
+ * direction and `bottom-start` aligns to the island's start edge (the right
+ * edge under RTL). Flip the toolbar direction to check the opposite island.
+ */
+export const DirectionIslands: Story = {
+  render: () => (
+    <div className="flex flex-col gap-6">
+      <div
+        dir="rtl"
+        data-testid="rtl-island"
+        className="rounded-lg border border-dashed border-neutral-300 p-4"
+      >
+        <Dropdown
+          trigger={<Button>قائمة (RTL island)</Button>}
+          placement="bottom-start"
+        >
+          <DropdownLabel>الحساب</DropdownLabel>
+          <DropdownItem>الملف الشخصي</DropdownItem>
+          <DropdownItem>الإعدادات</DropdownItem>
+        </Dropdown>
+      </div>
+      <div
+        dir="ltr"
+        data-testid="ltr-island"
+        className="rounded-lg border border-dashed border-neutral-300 p-4"
+      >
+        <Dropdown
+          trigger={<Button>Menu (LTR island)</Button>}
+          placement="bottom-start"
+        >
+          <DropdownLabel>Account</DropdownLabel>
+          <DropdownItem>Profile</DropdownItem>
+          <DropdownItem>Settings</DropdownItem>
+        </Dropdown>
+      </div>
+    </div>
+  ),
+};
+
 export const Disabled: Story = {
   render: () => (
     <Dropdown trigger={<Button>Disabled Menu</Button>} disabled>
@@ -350,4 +411,77 @@ export const MultiSelect: Story = {
 
 export const SearchableMultiSelect: Story = {
   render: () => <SearchableMultiSelectStoryDemo />,
+};
+
+// ============================================================================
+// Motion
+// ============================================================================
+
+/**
+ * A/B harness for the motion opt-in.
+ *
+ * Two triggers with opposite placements, because the whole point of the preset
+ * is that the scale is anchored to the side the menu lands on — a single
+ * `bottom-start` menu would look identical to a plain fade and prove nothing.
+ *
+ * Flipping the switch remounts the `Animated` element (it swaps between a
+ * motion component and a plain tag), so compare by repeating the gesture with
+ * the switch set each way rather than flipping it mid-animation.
+ */
+function MotionDemo() {
+  const [motionEnabled, setMotionEnabled] = React.useState(true);
+
+  return (
+    <MotionProvider disabled={!motionEnabled}>
+      <div className="flex flex-col items-center gap-6">
+        <div className="flex items-center gap-3">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => setMotionEnabled((enabled) => !enabled)}
+            aria-pressed={motionEnabled}
+          >
+            Motion: {motionEnabled ? 'on' : 'off'}
+          </Button>
+          <p className="text-muted-foreground text-xs">
+            Open and close each menu with the switch set each way.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-4">
+          <Dropdown
+            placement="bottom-start"
+            trigger={<Button>Opens below</Button>}
+          >
+            <DropdownItem>Schedule Visit</DropdownItem>
+            <DropdownItem>Message Patient</DropdownItem>
+            <DropdownSeparator />
+            <DropdownItem destructive>Cancel Visit</DropdownItem>
+          </Dropdown>
+
+          <Dropdown
+            placement="top-start"
+            trigger={<Button>Opens above</Button>}
+          >
+            <DropdownItem>Schedule Visit</DropdownItem>
+            <DropdownItem>Message Patient</DropdownItem>
+            <DropdownSeparator />
+            <DropdownItem destructive>Cancel Visit</DropdownItem>
+          </Dropdown>
+        </div>
+      </div>
+    </MotionProvider>
+  );
+}
+
+export const Motion: Story = {
+  render: () => <MotionDemo />,
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Dropdown under `@mieweb/ui/motion`. With motion on, each menu springs out of its trigger — the one placed above scales from its bottom edge, the one below from its top — and animates back on close. With it off both fade in and then disappear on the frame they close, because the menu unmounts and CSS has nothing left to transition. The origin follows the side the menu actually lands on, so a menu that flips near a viewport edge still grows out of its trigger. The provider is normally mounted once at the app root; it is local here so the comparison can be toggled.',
+      },
+    },
+  },
 };

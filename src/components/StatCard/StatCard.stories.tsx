@@ -8,7 +8,13 @@ const meta: Meta<typeof StatCard> = {
   title: 'Modules/Dashboards/StatCard',
   component: StatCard,
   tags: ['autodocs', 'scope:general-purpose', 'maturity:beta'],
-  parameters: { docs: { description: { component: 'Compact dashboard metric with optional trend and supporting context.' } },
+  parameters: {
+    docs: {
+      description: {
+        component:
+          'Compact dashboard metric with optional trend and supporting context.',
+      },
+    },
     layout: 'padded',
   },
 };

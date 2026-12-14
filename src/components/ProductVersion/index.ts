@@ -1,5 +1,6 @@
+export { ProductVersion, ProductVersionBadge, default } from './ProductVersion';
+
 export type {
-  ProductVersionBadgeProps,
   ProductVersionProps,
+  ProductVersionBadgeProps,
 } from './ProductVersion';
-export { default, ProductVersion, ProductVersionBadge } from './ProductVersion';

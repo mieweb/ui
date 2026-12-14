@@ -1,6 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react';
-
-import { type PendingClaim, PendingClaimsTable } from './PendingClaimsTable';
+import { PendingClaimsTable, type PendingClaim } from './PendingClaimsTable';
 
 const meta: Meta<typeof PendingClaimsTable> = {
   id: 'billing-pendingclaimstable',

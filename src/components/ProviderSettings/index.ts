@@ -1,5 +1,5 @@
 export {
   ProviderSettings,
-  type ProviderSettingsData,
   type ProviderSettingsProps,
+  type ProviderSettingsData,
 } from './ProviderSettings';

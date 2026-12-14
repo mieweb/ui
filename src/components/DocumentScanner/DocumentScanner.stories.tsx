@@ -94,6 +94,11 @@ Throwing from \`onScan\` shows its \`message\` in the error state with **Try aga
           target: 'chat-reconciliationpanel',
           why: 'Hand the fields from onResult to AIReconciliationPanel so the user reviews AI-extracted values before they are saved.',
         },
+        {
+          type: 'alternative to',
+          target: 'chat-chatcomposer',
+          why: 'Use DocumentScanner to turn one document into fields on the web. ChatComposer’s captureRibbon instead opens the native document camera when available and attaches the pages to a message.',
+        },
       ],
     },
   },

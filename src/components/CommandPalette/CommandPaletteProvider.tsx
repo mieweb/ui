@@ -1,12 +1,11 @@
 import React, {
   createContext,
-  type ReactNode,
-  useCallback,
   useContext,
-  useMemo,
+  useCallback,
   useState,
+  useMemo,
+  type ReactNode,
 } from 'react';
-
 import { useCommandK } from '../../hooks/useKeyboardShortcut';
 
 // =============================================================================

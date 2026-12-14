@@ -1,6 +1,6 @@
 export {
-  type BackgroundCheckCandidate,
-  type BackgroundCheckReport,
   CheckrIntegration,
   type CheckrIntegrationProps,
+  type BackgroundCheckCandidate,
+  type BackgroundCheckReport,
 } from './CheckrIntegration';

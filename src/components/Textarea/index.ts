@@ -1,1 +1,6 @@
-export { Textarea, type TextareaProps, textareaVariants } from './Textarea';
+export {
+  Textarea,
+  plainToHtml,
+  htmlToPlain,
+  type TextareaProps,
+} from './Textarea';

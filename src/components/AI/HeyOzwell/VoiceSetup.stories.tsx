@@ -16,7 +16,7 @@ const meta: Meta<typeof VoiceSetup> = {
       description: {
         component: `### What it's for
 
-**The guided, Apple-style enrollment screen: tap the octopus, say "hey ozwell" and "ozwell I'm done" three times each, and both the speaker (WHO) and phrase (WHAT) voiceprints are saved on-device.** \`VoiceSetup\` is presentation over \`useVoiceSetup\`, which runs \`useSpeakerVerify\` + \`useWakeWord\` together: the wake detector supplies the shared mic stream and phrase embeddings, a rolling recorder captures each utterance, and on completion the TitaNet centroid is stored per phrase (\`enroll\`) and the phrase-prints are saved (\`saveWhatPrints\`). Props: \`mode\` \`enroll\` (replace the default voice \`you\`) | \`add\` (append another voice or condition under \`voiceId\` / \`label\`), \`logoSrc\`, \`onDone\`, \`onCancel\`. Phases (\`VoiceSetupPhase\`): \`intro\` → \`getready\` → \`speak\` → \`gotit\` | \`deny\` (retry: "Let's try that again") → \`done\`, with progress dots for the 6 reps, a volume-reactive octopus and "Add another spot" to append a further room/distance condition. Also exported: \`useVoiceSetup\` (\`ready\`, \`phase\`, \`phrase\`, \`step\`, \`total\`, \`level\`, \`start\`, \`addAnotherSpot\`, \`cancel\`).
+**The guided, Apple-style enrollment screen: tap the octopus, say "hey ozwell" and "ozwell I'm done" three times each, and both the speaker (WHO) and phrase (WHAT) voiceprints are saved on-device.** \`VoiceSetup\` is presentation over \`useVoiceSetup\`, which runs \`useSpeakerVerify\` + \`useWakeWord\` together: the wake detector supplies the shared mic stream and phrase embeddings, a rolling recorder captures each utterance, and on completion the TitaNet centroid is stored per phrase (\`enroll\`) and the phrase-prints are saved (\`saveWhatPrints\`). Props: \`mode\` \`enroll\` (replace the default voice \`you\`) | \`add\` (append another voice or condition under \`voiceId\` / \`label\`), \`logoSrc\`, \`voiceprintNamespace\` (scope the persisted enrollment per user of a shared browser profile), \`onDone\`, \`onCancel\`. Phases (\`VoiceSetupPhase\`): \`intro\` → \`getready\` → \`speak\` → \`gotit\` | \`deny\` (retry: "Let's try that again") → \`done\`, with progress dots for the 6 reps, a volume-reactive octopus and "Add another spot" to append a further room/distance condition. Also exported: \`useVoiceSetup\` (\`ready\`, \`phase\`, \`phrase\`, \`step\`, \`total\`, \`level\`, \`start\`, \`addAnotherSpot\`, \`cancel\`).
 
 ### Use it when
 
@@ -35,10 +35,13 @@ const meta: Meta<typeof VoiceSetup> = {
 import { VoiceSetup } from '@mieweb/ui';
 
 // Onboarding step: enroll the signed-in clinician, then continue.
+// voiceprintNamespace must MATCH the verifying surface (HeyOzwell / HandsFreeChat) and VoiceManager —
+// scoped stores start empty (no legacy unscoped records), so a mismatched enroll is invisible to them.
 <VoiceSetup
   mode="enroll"
   voiceId={user.id}
   label={user.displayName}
+  voiceprintNamespace={user.id}
   logoSrc={branding.ozwellIcon}
   onDone={() => { analytics.track('voice_enrolled'); next(); }}
   onCancel={skip}
@@ -50,7 +53,7 @@ import { VoiceSetup } from '@mieweb/ui';
 - **Models and mic on mount:** loads the speaker runtime (~50 MB) and the wake models (~6 MB, \`onnxruntime-web\`) and opens the microphone as soon as the hook initialises, before the user taps — the permission prompt appears immediately. Requires a secure context, AudioWorklet, WASM and IndexedDB.
 - **Fixed enrollment protocol:** two English phrases × 3 reps, 5 s timeout per rep, phrase validation via the wake model; a rejected rep shakes and repeats (\`deny\`). Quality depends on enrolling in the real room/mic — mismatches later show up as ignored wakes.
 - **Accessibility as implemented:** the octopus is a real \`<button>\` (\`aria-label\` "Set up your voice" in intro, disabled otherwise); "← Cancel", "Add another spot" and "Done" are \`Button\`s. Phase text ("Get ready…", "Now say it", "Got it!") changes without a live region and the progress dots are visual only; motion (float, bounce, shake, rings) does not honour \`prefers-reduced-motion\`.
-- **Physical positioning:** Cancel is \`absolute top-4 left-4\`, the success check sits at \`right:-2; bottom:-2\` — not RTL-aware. Layout uses inline styles and Ozwell accent colours (\`--mieweb-ozwell\`) over the themeable background.
+- **Positioning:** Cancel is \`absolute start-4 top-4\` and the success check sits at \`insetInlineEnd:-2; bottom:-2\` — both logical, so they mirror in RTL (the pulse rings stay physically centered, which is direction-neutral). Layout uses inline styles and Ozwell accent colours (\`--mieweb-ozwell\`) over the themeable background.
 - i18n: all copy is English and hard-coded; \`onDone\` fires only from the Done button (no auto-advance). Entry \`@mieweb/ui\`.`,
       },
     },

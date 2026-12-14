@@ -1,16 +1,15 @@
 import type { Meta, StoryObj } from '@storybook/react';
 import * as React from 'react';
-
-import { AudioPlayer } from '../AudioPlayer';
-import { Input } from '../Input';
-import { Textarea } from '../Textarea';
 import {
   RecordButton,
-  type RecordButtonSize,
   type RecordButtonState,
   type RecordButtonVariant,
+  type RecordButtonSize,
   type TranscriptionState,
 } from './RecordButton';
+import { Input } from '../Input';
+import { Textarea } from '../Textarea';
+import { AudioPlayer } from '../AudioPlayer';
 
 // ============================================================================
 // Mock Transcription Service
@@ -156,7 +155,7 @@ function StateCard({
   showPulse?: boolean;
 }) {
   return (
-    <div className="flex flex-col items-center gap-3 rounded-xl border bg-card p-4">
+    <div className="bg-card flex flex-col items-center gap-3 rounded-xl border p-4">
       <RecordButton
         state={state}
         variant={variant}
@@ -166,7 +165,7 @@ function StateCard({
       />
       <div className="space-y-0.5 text-center">
         <p className="text-sm font-medium">{label}</p>
-        <p className="max-w-[140px] text-xs text-muted-foreground">
+        <p className="text-muted-foreground max-w-[140px] text-xs">
           {description}
         </p>
       </div>
@@ -198,7 +197,7 @@ function VariantRow({
     <div className="space-y-3">
       <div className="flex items-center gap-2">
         <span className="text-sm font-medium">{label}</span>
-        <code className="rounded bg-muted px-1.5 py-0.5 text-xs">
+        <code className="bg-muted rounded px-1.5 py-0.5 text-xs">
           variant=&quot;{variant}&quot;
         </code>
       </div>
@@ -206,7 +205,7 @@ function VariantRow({
         {states.map((state) => (
           <div key={state} className="flex flex-col items-center gap-2">
             <RecordButton state={state} variant={variant} />
-            <span className="text-xs text-muted-foreground">{state}</span>
+            <span className="text-muted-foreground text-xs">{state}</span>
           </div>
         ))}
       </div>
@@ -257,7 +256,7 @@ function InteractiveDemo() {
   }, []);
 
   return (
-    <div className="flex flex-col items-center gap-6 rounded-xl border bg-card p-8">
+    <div className="bg-card flex flex-col items-center gap-6 rounded-xl border p-8">
       <RecordButton
         state={state}
         variant="default"
@@ -272,9 +271,9 @@ function InteractiveDemo() {
           {state === 'processing' && 'Processing audio...'}
           {state === 'success' && 'Done!'}
         </p>
-        <p className="text-xs text-muted-foreground">
+        <p className="text-muted-foreground text-xs">
           Current state:{' '}
-          <code className="rounded bg-muted px-1 py-0.5">{state}</code>
+          <code className="bg-muted rounded px-1 py-0.5">{state}</code>
         </p>
       </div>
     </div>
@@ -322,7 +321,7 @@ function PressAndHoldDemo() {
   }, []);
 
   return (
-    <div className="flex flex-col items-center gap-6 rounded-xl border bg-card p-8">
+    <div className="bg-card flex flex-col items-center gap-6 rounded-xl border p-8">
       <RecordButton
         state={state}
         variant="default"
@@ -342,7 +341,7 @@ function PressAndHoldDemo() {
           {state === 'processing' && 'Processing...'}
           {state === 'success' && 'Sent!'}
         </p>
-        <p className="text-xs text-muted-foreground">
+        <p className="text-muted-foreground text-xs">
           Shows waveform animation while recording
         </p>
       </div>
@@ -428,9 +427,9 @@ The button owns the microphone; the host owns the transcription phase and the te
 
 - Browser APIs: needs a secure context and the microphone permission; a refusal or missing \`MediaRecorder\` reaches \`onRecordingError\` and shows the \`error\` state for 2 s with **no message** — tell the user yourself. Output container/codec is whatever the browser supports; when \`mimeType\` is unsupported the Blob is still labelled with the requested type.
 - \`onRecordingComplete\`'s \`duration\` comes from a closure captured at record start, so as implemented it does not report the take's real length; derive it from the blob if you need it.
-- Accessibility: a single \`<button>\` whose \`aria-label\` follows the state ("Start recording", "Stop recording", "Processing recording", "Recording unavailable", "Recording failed", "Recording complete"), with \`aria-pressed\` while recording and \`aria-busy\` while processing. The duration and "Listening…"/"Transcribing…" captions are plain \`<span>\`s — no \`aria-live\`, so state changes are not announced. The button is \`disabled\` during \`processing\`, which drops focus in some browsers.
+- Accessibility: a single \`<button>\` whose \`aria-label\` follows the state ("Start recording", "Stop recording", "Processing recording", "Recording unavailable", "Recording failed", "Recording complete"), with \`aria-pressed\` while recording and \`aria-busy\` while processing. Pass \`aria-label\` to replace the generated label (for example to localize it); in controlled mode, update it whenever \`state\` changes. The duration and "Listening…"/"Transcribing…" captions are plain \`<span>\`s — no \`aria-live\`, so state changes are not announced. The button is \`disabled\` during \`processing\`, which drops focus in some browsers.
 - Controlled mode disables capture entirely: with \`state\` set, \`onRecordingComplete\`/\`maxDuration\`/\`mimeType\` are inert and only \`onClick\` fires.
-- i18n: all labels and \`m:ss\` are hard-coded English. \`showWaveform\` needs the \`animate-waveform\` keyframes from \`@mieweb/ui/styles.css\`.
+- i18n: the generated labels and \`m:ss\` are hard-coded English; override the label with \`aria-label\`. \`showWaveform\` needs the \`animate-waveform\` keyframes from \`@mieweb/ui/styles.css\`.
 - Theming: \`primary\`, \`destructive\`, \`success\`, \`muted\` tokens but a hard-coded \`red-500\`/\`red-400\` for the recording state. RTL: the caption sits after the button in a symmetric \`inline-flex\` (\`gap-2\`). Depends on \`class-variance-authority\`. Entry \`@mieweb/ui\`.`,
       },
     },
@@ -441,6 +440,11 @@ The button owns the microphone; the host owns the transcription phase and the te
           type: 'alternative to',
           target: 'media-audiorecorder',
           why: 'AudioRecorder is a full record/pause/review panel with waveform playback; RecordButton is one toolbar button that hands off a Blob.',
+        },
+        {
+          type: 'alternative to',
+          target: 'media-dictationbutton',
+          why: 'DictationButton keeps the audio and hands back editable text (transcribed on-device by default); RecordButton hands the host the Blob.',
         },
         {
           type: 'composes with',
@@ -567,7 +571,7 @@ export const LiveRecording: Story = {
           showPulse
           showDuration
         />
-        <p className="text-sm text-muted-foreground">
+        <p className="text-muted-foreground text-sm">
           Click to start recording
         </p>
         {lastRecording && (
@@ -631,7 +635,7 @@ export const AllStates: Story = {
     <div className="space-y-4">
       <div className="space-y-1">
         <h2 className="text-lg font-semibold tracking-tight">All States</h2>
-        <p className="text-sm text-muted-foreground">
+        <p className="text-muted-foreground text-sm">
           The 6 essential states a mic button needs to cover all use cases.
         </p>
       </div>
@@ -683,11 +687,11 @@ export const Variants: Story = {
     <div className="space-y-4">
       <div className="space-y-1">
         <h2 className="text-lg font-semibold tracking-tight">Variants</h2>
-        <p className="text-sm text-muted-foreground">
+        <p className="text-muted-foreground text-sm">
           Four visual styles to match different UI contexts.
         </p>
       </div>
-      <div className="space-y-8 rounded-xl border bg-card p-6">
+      <div className="bg-card space-y-8 rounded-xl border p-6">
         <VariantRow variant="default" label="Default" />
         <VariantRow variant="outline" label="Outline" />
         <VariantRow variant="ghost" label="Ghost" />
@@ -709,17 +713,17 @@ export const Sizes: Story = {
     <div className="space-y-4">
       <div className="space-y-1">
         <h2 className="text-lg font-semibold tracking-tight">Sizes</h2>
-        <p className="text-sm text-muted-foreground">
+        <p className="text-muted-foreground text-sm">
           Three sizes for different contexts and layouts.
         </p>
       </div>
-      <div className="flex flex-wrap items-end gap-8 rounded-xl border bg-card p-6">
+      <div className="bg-card flex flex-wrap items-end gap-8 rounded-xl border p-6">
         {(['sm', 'md', 'lg'] as RecordButtonSize[]).map((size) => (
           <div key={size} className="flex flex-col items-center gap-3">
             <RecordButton size={size} />
             <div className="text-center">
               <p className="text-sm font-medium">{size.toUpperCase()}</p>
-              <code className="text-xs text-muted-foreground">
+              <code className="text-muted-foreground text-xs">
                 size=&quot;{size}&quot;
               </code>
             </div>
@@ -744,34 +748,34 @@ export const RecordingAnimations: Story = {
         <h2 className="text-lg font-semibold tracking-tight">
           Recording Animations
         </h2>
-        <p className="text-sm text-muted-foreground">
+        <p className="text-muted-foreground text-sm">
           Different visual feedback options for the recording state.
         </p>
       </div>
       <div className="grid gap-4 sm:grid-cols-3">
-        <div className="flex flex-col items-center gap-4 rounded-xl border bg-card p-6">
+        <div className="bg-card flex flex-col items-center gap-4 rounded-xl border p-6">
           <RecordButton state="recording" showPulse showWaveform={false} />
           <div className="space-y-1 text-center">
             <p className="text-sm font-medium">Pulse + Stop Icon</p>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-muted-foreground text-xs">
               Default recording state with pulse rings
             </p>
           </div>
         </div>
-        <div className="flex flex-col items-center gap-4 rounded-xl border bg-card p-6">
+        <div className="bg-card flex flex-col items-center gap-4 rounded-xl border p-6">
           <RecordButton state="recording" showPulse showWaveform />
           <div className="space-y-1 text-center">
             <p className="text-sm font-medium">Pulse + Waveform</p>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-muted-foreground text-xs">
               Shows audio activity with waveform bars
             </p>
           </div>
         </div>
-        <div className="flex flex-col items-center gap-4 rounded-xl border bg-card p-6">
+        <div className="bg-card flex flex-col items-center gap-4 rounded-xl border p-6">
           <RecordButton state="recording" showPulse={false} showWaveform />
           <div className="space-y-1 text-center">
             <p className="text-sm font-medium">Waveform Only</p>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-muted-foreground text-xs">
               Subtle animation without pulse rings
             </p>
           </div>
@@ -795,7 +799,7 @@ export const InteractiveDemos: Story = {
         <h2 className="text-lg font-semibold tracking-tight">
           Interactive Demos
         </h2>
-        <p className="text-sm text-muted-foreground">
+        <p className="text-muted-foreground text-sm">
           Try the different interaction patterns.
         </p>
       </div>
@@ -803,7 +807,7 @@ export const InteractiveDemos: Story = {
         <div className="space-y-3">
           <div className="flex items-center gap-2">
             <span className="text-sm font-medium">Toggle Pattern</span>
-            <span className="rounded-full bg-muted px-2 py-0.5 text-xs">
+            <span className="bg-muted rounded-full px-2 py-0.5 text-xs">
               Click to toggle
             </span>
           </div>
@@ -812,7 +816,7 @@ export const InteractiveDemos: Story = {
         <div className="space-y-3">
           <div className="flex items-center gap-2">
             <span className="text-sm font-medium">Press & Hold Pattern</span>
-            <span className="rounded-full bg-muted px-2 py-0.5 text-xs">
+            <span className="bg-muted rounded-full px-2 py-0.5 text-xs">
               Hold to record
             </span>
           </div>
@@ -834,7 +838,7 @@ export const WithDuration: Story = {
   render: function WithDurationStory() {
     return (
       <div className="space-y-4">
-        <p className="text-sm text-muted-foreground">
+        <p className="text-muted-foreground text-sm">
           Click to start recording and see the duration timer.
         </p>
         <RecordButton showDuration maxDuration={30} />
@@ -860,7 +864,7 @@ export const InInputField: Story = {
 
     return (
       <div className="w-96 space-y-4">
-        <p className="text-sm text-muted-foreground">
+        <p className="text-muted-foreground text-sm">
           RecordButton embedded in an input field. Click the mic to record.
         </p>
         <div className="relative">
@@ -870,7 +874,7 @@ export const InInputField: Story = {
             value={inputValue}
             onChange={(e) => setInputValue(e.target.value)}
           />
-          <div className="absolute right-2 top-1/2 -translate-y-1/2">
+          <div className="absolute top-1/2 right-2 -translate-y-1/2">
             <RecordButton
               size="sm"
               variant="ghost"
@@ -879,8 +883,8 @@ export const InInputField: Story = {
           </div>
         </div>
         {inputValue && (
-          <p className="text-xs text-muted-foreground">
-            Value: <code className="rounded bg-muted px-1">{inputValue}</code>
+          <p className="text-muted-foreground text-xs">
+            Value: <code className="bg-muted rounded px-1">{inputValue}</code>
           </p>
         )}
       </div>
@@ -916,7 +920,7 @@ export const BatchTranscription: Story = {
       <div className="w-96 space-y-4">
         <div className="space-y-1">
           <h3 className="text-sm font-medium">Batch Transcription</h3>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-muted-foreground text-xs">
             Record audio, then transcribe after recording completes.
           </p>
         </div>
@@ -940,7 +944,7 @@ export const BatchTranscription: Story = {
               reset();
               setText('');
             }}
-            className="text-xs text-muted-foreground hover:text-foreground"
+            className="text-muted-foreground hover:text-foreground text-xs"
           >
             Reset
           </button>
@@ -983,7 +987,7 @@ export const StreamingTranscription: Story = {
       <div className="w-96 space-y-4">
         <div className="space-y-1">
           <h3 className="text-sm font-medium">Streaming Transcription</h3>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-muted-foreground text-xs">
             See text appear word-by-word as you speak.
           </p>
         </div>
@@ -1017,7 +1021,7 @@ export const StreamingTranscription: Story = {
               reset();
               setText('');
             }}
-            className="text-xs text-muted-foreground hover:text-foreground"
+            className="text-muted-foreground hover:text-foreground text-xs"
           >
             Reset
           </button>

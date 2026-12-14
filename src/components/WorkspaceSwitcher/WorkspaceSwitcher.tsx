@@ -72,7 +72,7 @@ function WorkspaceAvatar({
     <span
       className={cn(
         'flex h-6 w-6 items-center justify-center rounded',
-        'bg-primary-100 text-[10px] font-semibold uppercase text-primary-800',
+        'bg-primary-100 text-primary-800 text-[10px] font-semibold uppercase',
         'dark:bg-primary-900 dark:text-primary-100',
         className
       )}
@@ -85,7 +85,7 @@ function WorkspaceAvatar({
 
 const ChevronDownIcon = () => (
   <svg
-    className="h-4 w-4 text-muted-foreground"
+    className="text-muted-foreground h-4 w-4"
     fill="none"
     viewBox="0 0 24 24"
     stroke="currentColor"
@@ -98,7 +98,7 @@ const ChevronDownIcon = () => (
 
 const CheckIcon = () => (
   <svg
-    className="h-4 w-4 text-primary-600 dark:text-primary-300"
+    className="text-primary-600 dark:text-primary-300 h-4 w-4"
     fill="none"
     viewBox="0 0 24 24"
     stroke="currentColor"
@@ -141,7 +141,7 @@ export function WorkspaceSwitcher({
         className={cn('flex min-w-0 items-center gap-2 px-2 py-1', className)}
       >
         <WorkspaceAvatar name={current.name} logoUrl={current.logoUrl} />
-        <span className="truncate text-sm font-medium text-foreground">
+        <span className="text-foreground truncate text-sm font-medium">
           {current.name}
         </span>
       </div>
@@ -153,19 +153,19 @@ export function WorkspaceSwitcher({
       type="button"
       className={cn(
         'flex min-w-0 items-center gap-2 rounded-lg px-2 py-1.5',
-        'text-start transition-colors hover:bg-muted',
-        'focus:outline-none focus:ring-2 focus:ring-primary-500',
+        'hover:bg-muted text-start transition-colors',
+        'focus:ring-primary-500 focus:ring-2 focus:outline-none',
         className
       )}
       aria-label="Switch workspace"
     >
       <WorkspaceAvatar name={current.name} logoUrl={current.logoUrl} />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium text-foreground">
+        <span className="text-foreground block truncate text-sm font-medium">
           {current.name}
         </span>
         {current.subtitle && (
-          <span className="block truncate text-[11px] text-muted-foreground">
+          <span className="text-muted-foreground block truncate text-[11px]">
             {current.subtitle}
           </span>
         )}
@@ -175,9 +175,15 @@ export function WorkspaceSwitcher({
   );
 
   return (
-    <Dropdown open={open} onOpenChange={setOpen} trigger={trigger} placement="bottom-start" width={260}>
+    <Dropdown
+      open={open}
+      onOpenChange={setOpen}
+      trigger={trigger}
+      placement="bottom-start"
+      width={260}
+    >
       <DropdownContent>
-        <div className="border-b border-border px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+        <div className="border-border text-muted-foreground border-b px-3 py-2 text-[11px] font-semibold tracking-wider uppercase">
           Workspaces
         </div>
         {workspaces.map((ws) => {
@@ -193,11 +199,11 @@ export function WorkspaceSwitcher({
               <div className="flex w-full items-center gap-2">
                 <WorkspaceAvatar name={ws.name} logoUrl={ws.logoUrl} />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm font-medium text-foreground">
+                  <div className="text-foreground truncate text-sm font-medium">
                     {ws.name}
                   </div>
                   {ws.subtitle && (
-                    <div className="truncate text-[11px] text-muted-foreground">
+                    <div className="text-muted-foreground truncate text-[11px]">
                       {ws.subtitle}
                     </div>
                   )}
@@ -209,9 +215,14 @@ export function WorkspaceSwitcher({
         })}
         {onCreate && (
           <>
-            <div className="my-1 h-px bg-border" role="separator" />
-            <DropdownItem onClick={() => { setOpen(false); onCreate(); }}>
-              <span className="flex w-full items-center gap-2 text-sm text-primary-700 dark:text-primary-300">
+            <div className="bg-border my-1 h-px" role="separator" />
+            <DropdownItem
+              onClick={() => {
+                setOpen(false);
+                onCreate();
+              }}
+            >
+              <span className="text-primary-700 dark:text-primary-300 flex w-full items-center gap-2 text-sm">
                 <svg
                   className="h-4 w-4"
                   fill="none"

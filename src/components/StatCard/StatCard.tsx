@@ -70,7 +70,8 @@ export interface StatCardDelta {
 }
 
 export interface StatCardProps
-  extends Omit<React.HTMLAttributes<HTMLDivElement>, 'onClick'>,
+  extends
+    Omit<React.HTMLAttributes<HTMLDivElement>, 'onClick'>,
     VariantProps<typeof statCardVariants> {
   /** Stat label (e.g. "Active Employees"). */
   label: string;
@@ -191,12 +192,12 @@ export function StatCard({
             </div>
           )}
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium text-muted-foreground">{label}</p>
+            <p className="text-muted-foreground text-sm font-medium">{label}</p>
             <div className="mt-1 flex items-baseline gap-2">
               {loading ? (
-                <span className="inline-block h-8 w-20 animate-pulse rounded bg-muted" />
+                <span className="bg-muted inline-block h-8 w-20 animate-pulse rounded" />
               ) : (
-                <p className="truncate text-3xl font-bold tracking-tight text-foreground">
+                <p className="text-foreground truncate text-3xl font-bold tracking-tight">
                   {value}
                 </p>
               )}
@@ -214,12 +215,12 @@ export function StatCard({
               )}
             </div>
             {description && !loading && (
-              <p className="mt-1 truncate text-xs text-muted-foreground">
+              <p className="text-muted-foreground mt-1 truncate text-xs">
                 {description}
               </p>
             )}
             {delta?.label && !loading && (
-              <p className="mt-0.5 text-[11px] text-muted-foreground">
+              <p className="text-muted-foreground mt-0.5 text-[11px]">
                 {delta.label}
               </p>
             )}

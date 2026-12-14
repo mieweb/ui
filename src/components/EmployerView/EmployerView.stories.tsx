@@ -1,6 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react';
-
-import { type EmployerDetails, EmployerView } from './EmployerView';
+import { EmployerView, type EmployerDetails } from './EmployerView';
 
 const meta: Meta<typeof EmployerView> = {
   id: 'employers-employerview',

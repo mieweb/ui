@@ -1,8 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react';
 import { useState } from 'react';
-
-import { Button } from '../Button/Button';
 import { RejectionModal, RejectionReason } from './RejectionModal';
+import { Button } from '../Button/Button';
 
 const meta: Meta<typeof RejectionModal> = {
   id: 'users-integrations-rejectionmodal',

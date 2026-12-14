@@ -10,7 +10,7 @@ import {
   ModalHeader,
   ModalTitle,
 } from '../Modal/Modal';
-import { Textarea } from '../Textarea/Textarea';
+import { TextAreaPlain } from '../TextAreaPlain';
 
 export type ConfirmDialogVariant = 'default' | 'danger' | 'warning' | 'info';
 
@@ -194,13 +194,13 @@ export function ConfirmDialog({
       </ModalHeader>
       <ModalBody className="space-y-4">
         {description && (
-          <div className="text-sm text-muted-foreground">{description}</div>
+          <div className="text-muted-foreground text-sm">{description}</div>
         )}
 
         {children}
 
         {fieldOpts && (
-          <Textarea
+          <TextAreaPlain
             id="confirm-dialog-message"
             label={fieldOpts.label ?? 'Personal Message (optional)'}
             rows={rows}

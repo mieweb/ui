@@ -1,7 +1,7 @@
+export { CreateInvoiceModal } from './CreateInvoiceModal';
 export type {
-  CreateInvoiceData,
   CreateInvoiceModalProps,
+  CreateInvoiceData,
   EmployerOption,
   OrderOption,
 } from './CreateInvoiceModal';
-export { CreateInvoiceModal } from './CreateInvoiceModal';

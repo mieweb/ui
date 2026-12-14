@@ -1,85 +1,16 @@
-import { cva, type VariantProps } from 'class-variance-authority';
 import * as React from 'react';
-
+import type { VariantProps } from 'class-variance-authority';
 import { cn } from '../../utils/cn';
+import { injectButtonCriticalStyles } from './button-critical';
+import { buttonVariants } from './button-variants';
 
-const buttonVariants = cva(
-  // Base styles
-  [
-    'inline-flex items-center justify-center gap-2',
-    'min-w-0 whitespace-nowrap',
-    'font-semibold transition-all duration-200',
-    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
-    'disabled:pointer-events-none disabled:opacity-50',
-    'active:scale-[0.98]',
-  ],
-  {
-    variants: {
-      variant: {
-        primary: [
-          'bg-primary-800 text-white',
-          'hover:bg-primary-900',
-          'active:bg-primary-950',
-        ],
-        brand: [
-          'bg-gradient-brand text-white shadow-glow',
-          'hover:-translate-y-0.5 hover:shadow-glow-hover',
-          'active:translate-y-0 active:shadow-glow',
-        ],
-        secondary: [
-          'bg-neutral-200 text-neutral-900',
-          'hover:bg-neutral-300',
-          'active:bg-neutral-400',
-          'dark:bg-neutral-700 dark:text-neutral-100',
-          'dark:hover:bg-neutral-600',
-          'dark:active:bg-neutral-500',
-        ],
-        ghost: [
-          'bg-transparent text-neutral-600',
-          'hover:bg-neutral-100',
-          'active:bg-neutral-200',
-          'dark:text-neutral-400',
-          'dark:hover:bg-neutral-800',
-          'dark:active:bg-neutral-700',
-        ],
-        outline: [
-          'border-2 border-primary-800 text-primary-800 bg-transparent',
-          'hover:bg-primary-50 hover:text-primary-900',
-          'active:bg-primary-100',
-          'dark:border-primary-400 dark:text-primary-400',
-          'dark:hover:bg-primary-950',
-          'dark:active:bg-primary-900',
-        ],
-        danger: [
-          'bg-red-600 text-white',
-          'hover:bg-red-700',
-          'active:bg-red-800',
-        ],
-        link: [
-          'text-primary-800 underline-offset-4',
-          'hover:underline hover:text-primary-900',
-          'active:text-primary-950',
-          'dark:text-primary-400',
-        ],
-      },
-      size: {
-        sm: 'h-8 px-3 text-sm rounded-md',
-        md: 'h-10 px-4 text-base rounded-lg',
-        lg: 'h-12 px-6 text-lg rounded-xl',
-        icon: 'h-10 w-10 rounded-lg',
-      },
-      fullWidth: {
-        true: 'w-full',
-        false: '',
-      },
-    },
-    defaultVariants: {
-      variant: 'primary',
-      size: 'md',
-      fullWidth: false,
-    },
-  }
-);
+/**
+ * Label wrapper classes. Icons passed as `children` (rather than
+ * leftIcon/rightIcon) land inside this span; preflight makes SVGs
+ * display:block which would force line breaks inside the inline span,
+ * so restore inline flow for them.
+ */
+const labelClasses = 'truncate [&_svg]:inline-block [&_svg]:align-middle';
 
 export interface ButtonProps
   extends
@@ -101,9 +32,10 @@ export interface ButtonProps
  * @example
  * ```tsx
  * <Button variant="primary" size="md">Click me</Button>
- * <Button variant="brand" size="lg">Get started</Button>
  * <Button variant="danger" leftIcon={<TrashIcon />}>Delete</Button>
  * <Button variant="ghost" isLoading loadingText="Saving...">Save</Button>
+ * <Button effect="sheen">Request a demo</Button>
+ * <Button variant="outline" effect="orbit">Watch the film</Button>
  * ```
  */
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
@@ -113,6 +45,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       variant,
       size,
       fullWidth,
+      effect,
       leftIcon,
       rightIcon,
       isLoading,
@@ -129,16 +62,18 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     const innerRef = React.useRef<HTMLButtonElement>(null);
     React.useImperativeHandle(ref, () => innerRef.current as HTMLButtonElement);
 
+    // Guarantees correct icon/label layout even when the consumer's Tailwind
+    // build is missing our utility classes. See button-critical.ts.
+    React.useInsertionEffect(() => {
+      injectButtonCriticalStyles();
+    }, []);
+
     // When the label truncates, expose the full text as a native tooltip.
     // A consumer-provided `title` always takes precedence.
     React.useLayoutEffect(() => {
       const label = labelRef.current;
       const button = innerRef.current;
-      if (!button || title !== undefined) return;
-      if (!label) {
-        button.removeAttribute('title');
-        return;
-      }
+      if (!label || !button || title !== undefined) return;
 
       const update = () => {
         if (label.scrollWidth > label.clientWidth) {
@@ -155,24 +90,13 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       return () => observer.disconnect();
     }, [title, children, isLoading, loadingText]);
 
-    const content = isLoading ? loadingText || children : children;
-    const textOnly = React.Children.toArray(content).every(
-      (child) => typeof child === 'string' || typeof child === 'number'
-    );
-    const labelContent = textOnly ? (
-      <span ref={labelRef} data-slot="button-label" className="truncate">
-        {content}
-      </span>
-    ) : (
-      content
-    );
-
     return (
       <button
         data-slot="button"
         data-size={resolvedSize}
+        data-variant={variant ?? 'primary'}
         className={cn(
-          buttonVariants({ variant, size: resolvedSize, fullWidth }),
+          buttonVariants({ variant, size: resolvedSize, fullWidth, effect }),
           className
         )}
         ref={innerRef}
@@ -184,16 +108,32 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         {isLoading ? (
           <>
             <LoadingSpinner />
-            {labelContent}
+            <span
+              ref={labelRef}
+              data-slot="button-label"
+              className={labelClasses}
+            >
+              {loadingText || children}
+            </span>
           </>
         ) : (
           <>
             {React.isValidElement(leftIcon) && (
-              <span className="shrink-0">{leftIcon}</span>
+              <span data-slot="button-icon" className="shrink-0">
+                {leftIcon}
+              </span>
             )}
-            {labelContent}
+            <span
+              ref={labelRef}
+              data-slot="button-label"
+              className={labelClasses}
+            >
+              {children}
+            </span>
             {React.isValidElement(rightIcon) && (
-              <span className="shrink-0">{rightIcon}</span>
+              <span data-slot="button-icon" className="shrink-0">
+                {rightIcon}
+              </span>
             )}
           </>
         )}

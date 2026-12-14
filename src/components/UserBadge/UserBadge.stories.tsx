@@ -8,10 +8,20 @@ const meta: Meta<typeof UserBadge> = {
   component: UserBadge,
   tags: ['autodocs', 'scope:general-purpose', 'maturity:beta'],
   parameters: {
-    catalog: {"entry": "@mieweb/ui", "relationships": [{"type": "uses", "target": "components-useravatar", "why": "UserAvatar supplies the compact identity image."}]},
+    catalog: {
+      entry: '@mieweb/ui',
+      relationships: [
+        {
+          type: 'uses',
+          target: 'components-useravatar',
+          why: 'UserAvatar supplies the compact identity image.',
+        },
+      ],
+    },
     docs: {
       description: {
-        component: "### What it's for\n\nAn inline identity with avatar, name, optional profile navigation and a hover/focus preview.\n\n### Use it when\n\nA person appears in a row and users need quick profile context without leaving it.\n\n### Don't use it when\n\nUse UserAvatar for an image-only treatment, or a full profile page for editing or lengthy details.\n\n### Example\n\nPass name, email and href from an authorized user record; the router can handle onNavigate.\n\n### Limitations\n\nThe caller controls visible personal data and localized labels. Essential actions must remain available outside the hover preview, especially on touch devices.",
+        component:
+          "### What it's for\n\nAn inline identity with avatar, name, optional profile navigation and a hover/focus preview.\n\n### Use it when\n\nA person appears in a row and users need quick profile context without leaving it.\n\n### Don't use it when\n\nUse UserAvatar for an image-only treatment, or a full profile page for editing or lengthy details.\n\n### Example\n\nPass name, email and href from an authorized user record; the router can handle onNavigate.\n\n### Limitations\n\nThe caller controls visible personal data and localized labels. Essential actions must remain available outside the hover preview, especially on touch devices.",
       },
     },
   },
@@ -99,10 +109,10 @@ export const Sizes: Story = {
 
 export const InProse: Story = {
   render: (args) => (
-    <p className="max-w-md text-sm text-foreground">
-      This order was placed by{' '}
-      <UserBadge {...args} avatarOnly /> earlier today. Hover the avatar for a
-      quick preview, or click through to the full profile.
+    <p className="text-foreground max-w-md text-sm">
+      This order was placed by <UserBadge {...args} avatarOnly /> earlier today.
+      Hover the avatar for a quick preview, or click through to the full
+      profile.
     </p>
   ),
   args: {

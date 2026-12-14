@@ -1,11 +1,10 @@
-import type { Meta, StoryObj } from '@storybook/react-vite';
 import * as React from 'react';
-
+import type { Meta, StoryObj } from '@storybook/react-vite';
 import {
   Skeleton,
+  SkeletonText,
   SkeletonCard,
   SkeletonTable,
-  SkeletonText,
 } from './Skeleton';
 
 // =============================================================================
@@ -204,7 +203,7 @@ function SkeletonExample({
 
     case 'profileCard':
       return (
-        <div className="w-80 rounded-xl border border-border bg-card p-4">
+        <div className="border-border bg-card w-80 rounded-xl border p-4">
           <div className="mb-4 flex items-center gap-4">
             <Skeleton circle width={64} height={64} />
             <div className="flex-1 space-y-2">
@@ -577,31 +576,31 @@ export const AllVariants: Story = {
   render: () => (
     <div className="w-80 space-y-6">
       <div>
-        <p className="mb-2 text-sm text-muted-foreground">Default</p>
+        <p className="text-muted-foreground mb-2 text-sm">Default</p>
         <Skeleton width="100%" height={40} />
       </div>
       <div>
-        <p className="mb-2 text-sm text-muted-foreground">Text</p>
+        <p className="text-muted-foreground mb-2 text-sm">Text</p>
         <Skeleton variant="text" />
       </div>
       <div>
-        <p className="mb-2 text-sm text-muted-foreground">Title</p>
+        <p className="text-muted-foreground mb-2 text-sm">Title</p>
         <Skeleton variant="title" width="60%" />
       </div>
       <div>
-        <p className="mb-2 text-sm text-muted-foreground">Avatar</p>
+        <p className="text-muted-foreground mb-2 text-sm">Avatar</p>
         <Skeleton variant="avatar" circle width={48} height={48} />
       </div>
       <div>
-        <p className="mb-2 text-sm text-muted-foreground">Button</p>
+        <p className="text-muted-foreground mb-2 text-sm">Button</p>
         <Skeleton variant="button" />
       </div>
       <div>
-        <p className="mb-2 text-sm text-muted-foreground">Card</p>
+        <p className="text-muted-foreground mb-2 text-sm">Card</p>
         <Skeleton variant="card" />
       </div>
       <div>
-        <p className="mb-2 text-sm text-muted-foreground">Image</p>
+        <p className="text-muted-foreground mb-2 text-sm">Image</p>
         <Skeleton variant="image" className="rounded-lg" />
       </div>
     </div>

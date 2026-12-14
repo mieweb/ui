@@ -1,12 +1,12 @@
 export {
   Tabs,
-  TabsContent,
-  type TabsContentProps,
   TabsList,
-  type TabsListProps,
-  tabsListVariants,
-  type TabsProps,
   TabsTrigger,
-  type TabsTriggerProps,
+  TabsContent,
+  tabsListVariants,
   tabsTriggerVariants,
+  type TabsProps,
+  type TabsListProps,
+  type TabsTriggerProps,
+  type TabsContentProps,
 } from './Tabs';

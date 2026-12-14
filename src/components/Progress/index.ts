@@ -1,9 +1,9 @@
 export {
-  CircularProgress,
-  type CircularProgressProps,
-  circularProgressVariants,
   Progress,
-  progressBarFillVariants,
+  CircularProgress,
   progressBarTrackVariants,
+  progressBarFillVariants,
+  circularProgressVariants,
   type ProgressProps,
+  type CircularProgressProps,
 } from './Progress';

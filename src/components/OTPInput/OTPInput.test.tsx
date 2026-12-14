@@ -31,21 +31,33 @@ function Harness({
 }
 
 describe('OTPInput', () => {
-  it.each([/\d/g, /\d/y])('accepts repeated characters with stateful pattern %s', async (pattern) => {
-    const user = userEvent.setup();
-    const onComplete = vi.fn();
-    renderWithTheme(<Harness length={4} pattern={pattern} onComplete={onComplete} />);
-    screen.getAllByRole('textbox')[0].focus();
-    await user.keyboard('1111');
-    expect(onComplete).toHaveBeenCalledWith('1111');
-  });
+  it.each([/\d/g, /\d/y])(
+    'accepts repeated characters with stateful pattern %s',
+    async (pattern) => {
+      const user = userEvent.setup();
+      const onComplete = vi.fn();
+      renderWithTheme(
+        <Harness length={4} pattern={pattern} onComplete={onComplete} />
+      );
+      screen.getAllByRole('textbox')[0].focus();
+      await user.keyboard('1111');
+      expect(onComplete).toHaveBeenCalledWith('1111');
+    }
+  );
 
-  it.each([/\d/g, /\d/y])('pastes every digit with stateful pattern %s', (pattern) => {
-    const onComplete = vi.fn();
-    renderWithTheme(<Harness length={4} pattern={pattern} onComplete={onComplete} />);
-    fireEvent.paste(screen.getAllByRole('textbox')[0], { clipboardData: { getData: () => '1a234' } });
-    expect(onComplete).toHaveBeenCalledWith('1234');
-  });
+  it.each([/\d/g, /\d/y])(
+    'pastes every digit with stateful pattern %s',
+    (pattern) => {
+      const onComplete = vi.fn();
+      renderWithTheme(
+        <Harness length={4} pattern={pattern} onComplete={onComplete} />
+      );
+      fireEvent.paste(screen.getAllByRole('textbox')[0], {
+        clipboardData: { getData: () => '1a234' },
+      });
+      expect(onComplete).toHaveBeenCalledWith('1234');
+    }
+  );
 
   it('renders one cell per length', () => {
     renderWithTheme(<Harness length={4} />);
@@ -112,7 +124,6 @@ describe('OTPInput', () => {
     renderWithTheme(
       <OTPInput
         label="Verification code"
-
         value="0000"
         onChange={() => {}}
         error="Invalid code"

@@ -1,7 +1,7 @@
 export {
   Alert,
-  AlertDescription,
-  type AlertProps,
   AlertTitle,
+  AlertDescription,
   alertVariants,
+  type AlertProps,
 } from './Alert';

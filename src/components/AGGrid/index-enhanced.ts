@@ -1,97 +1,100 @@
 // Main AG Grid Component with enhanced brand support
+export { AGGrid, AgGridReact } from './AGGrid';
 export type {
-  AGColDef,
   AGGridProps,
-  CellClickedEvent,
-  CellValueChangedEvent,
   ColDef,
-  FilterChangedEvent,
-  FirstDataRenderedEvent,
+  AGColDef,
   GridApi,
   GridReadyEvent,
   RowClickedEvent,
-  RowSelectedEvent,
+  CellClickedEvent,
+  CellValueChangedEvent,
   SelectionChangedEvent,
+  FilterChangedEvent,
   SortChangedEvent,
+  RowSelectedEvent,
+  FirstDataRenderedEvent,
 } from './AGGrid';
-export { AGGrid, AgGridReact } from './AGGrid';
 
 // Original Cell Renderers (backward compatibility)
-export type {
-  DateRendererProps,
-  ProgressRendererProps,
-  StatusBadgeRendererProps,
-  StatusConfig,
-} from './CellRenderers';
 export {
+  CellRenderers,
   // Individual renderers
   AvatarNameRenderer,
-  BooleanRenderer,
-  CellRenderers,
-  CompanyRenderer,
-  CurrencyRenderer,
-  DateRenderer,
-  DomainRenderer,
-  EmailRenderer,
+  StatusBadgeRenderer,
   EngagementScoreRenderer,
-  // Utilities
-  formatPhoneDisplay,
+  EmailRenderer,
+  PhoneRenderer,
   LinkedInRenderer,
+  DomainRenderer,
+  CurrencyRenderer,
+  NumberRenderer,
+  DateRenderer,
+  BooleanRenderer,
+  CompanyRenderer,
+  ProgressRenderer,
+  TagsRenderer,
   // Memoized renderers (recommended)
   MemoizedAvatarNameRenderer,
+  MemoizedStatusBadgeRenderer,
+  MemoizedEngagementScoreRenderer,
+  MemoizedEmailRenderer,
+  MemoizedPhoneRenderer,
+  MemoizedLinkedInRenderer,
+  MemoizedDomainRenderer,
+  MemoizedCurrencyRenderer,
+  MemoizedNumberRenderer,
+  MemoizedDateRenderer,
   MemoizedBooleanRenderer,
   MemoizedCompanyRenderer,
-  MemoizedCurrencyRenderer,
-  MemoizedDateRenderer,
-  MemoizedDomainRenderer,
-  MemoizedEmailRenderer,
-  MemoizedEngagementScoreRenderer,
-  MemoizedLinkedInRenderer,
-  MemoizedNumberRenderer,
-  MemoizedPhoneRenderer,
   MemoizedProgressRenderer,
-  MemoizedStatusBadgeRenderer,
   MemoizedTagsRenderer,
-  NumberRenderer,
-  PhoneRenderer,
-  ProgressRenderer,
-  StatusBadgeRenderer,
+  // Utilities
+  formatPhoneDisplay,
   statusColors,
-  TagsRenderer,
+} from './CellRenderers';
+
+export type {
+  StatusConfig,
+  StatusBadgeRendererProps,
+  DateRendererProps,
+  ProgressRendererProps,
 } from './CellRenderers';
 
 // Enhanced Cell Renderers with Design System Integration
+export {
+  EnhancedAvatarNameRenderer,
+  EnhancedStatusBadgeRenderer,
+  EnhancedActionsRenderer,
+  EnhancedBooleanRenderer,
+  EnhancedCurrencyRenderer,
+  EnhancedDateRenderer,
+  EnhancedProgressRenderer,
+  EnhancedTagsRenderer,
+  enhancedCellRenderers,
+} from './EnhancedCellRenderers';
+
 export type {
   ActionsRendererProps,
   EnhancedCellRendererType,
 } from './EnhancedCellRenderers';
-export {
-  EnhancedActionsRenderer,
-  EnhancedAvatarNameRenderer,
-  EnhancedBooleanRenderer,
-  enhancedCellRenderers,
-  EnhancedCurrencyRenderer,
-  EnhancedDateRenderer,
-  EnhancedProgressRenderer,
-  EnhancedStatusBadgeRenderer,
-  EnhancedTagsRenderer,
-} from './EnhancedCellRenderers';
 
 // Brand Theme Utilities
+export {
+  agGridBrandThemes,
+  generateAGGridBrandCSS,
+  generateAGGridDarkBrandCSS,
+  useAGGridBrandTheme,
+  injectAGGridBrandStyles,
+  createBrandAwareColumnDef,
+  applyBrandThemeToColumns,
+  createResponsiveColumn,
+  getBrandAwareGridOptions,
+} from './brand-theme-utils';
+
 export type {
   AGGridBrandName,
   AGGridBrandTheme,
-  ResponsiveColumnOptions,
   UseAGGridBrandThemeOptions,
-} from './brand-theme-utils';
-export {
-  agGridBrandThemes,
-  applyBrandThemeToColumns,
-  createBrandAwareColumnDef,
-  createResponsiveColumn,
-  generateAGGridBrandCSS,
-  generateAGGridDarkBrandCSS,
-  getBrandAwareGridOptions,
-  injectAGGridBrandStyles,
-  useAGGridBrandTheme,
+  ResponsiveColumnOptions,
 } from './brand-theme-utils';

@@ -17,19 +17,23 @@ import { useReadReceipts } from './hooks';
 /**
  * Groups messages by date.
  */
-function groupMessagesByDate(messages: Message[]): MessageGroup[] {
+function groupMessagesByDate(
+  messages: Message[],
+  locale?: string
+): MessageGroup[] {
   const groups: Map<string, Message[]> = new Map();
 
   messages.forEach((message) => {
     const date = new Date(message.timestamp);
     const dateKey = date.toDateString();
-    const existing = groups.get(dateKey) || [];
-    groups.set(dateKey, [...existing, message]);
+    const existing = groups.get(dateKey);
+    if (existing) existing.push(message);
+    else groups.set(dateKey, [message]);
   });
 
   return Array.from(groups.entries()).map(([dateKey, msgs]) => ({
     date: dateKey,
-    label: formatDateLabel(new Date(dateKey)),
+    label: formatDateLabel(new Date(msgs[0].timestamp), locale),
     messages: msgs,
   }));
 }
@@ -37,7 +41,7 @@ function groupMessagesByDate(messages: Message[]): MessageGroup[] {
 /**
  * Format date label for message grouping.
  */
-function formatDateLabel(date: Date): string {
+function formatDateLabel(date: Date, locale?: string): string {
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const yesterday = new Date(today);
@@ -49,22 +53,32 @@ function formatDateLabel(date: Date): string {
   );
 
   if (messageDate.getTime() === today.getTime()) {
-    return 'Today';
+    return locale
+      ? new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(
+          0,
+          'day'
+        )
+      : 'Today';
   }
   if (messageDate.getTime() === yesterday.getTime()) {
-    return 'Yesterday';
+    return locale
+      ? new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(
+          -1,
+          'day'
+        )
+      : 'Yesterday';
   }
 
   // Check if same year
   if (date.getFullYear() === now.getFullYear()) {
-    return date.toLocaleDateString(undefined, {
+    return date.toLocaleDateString(locale, {
       weekday: 'long',
       month: 'long',
       day: 'numeric',
     });
   }
 
-  return date.toLocaleDateString(undefined, {
+  return date.toLocaleDateString(locale, {
     weekday: 'long',
     month: 'long',
     day: 'numeric',
@@ -387,6 +401,12 @@ export interface MessageListProps {
   isLoading?: boolean;
   /** Whether more messages are available */
   hasMore?: boolean;
+  /** Language for date separators and the default message time. */
+  locale?: string;
+  /** Tab order for the scrollable history. Use 0 when it needs keyboard scrolling. */
+  tabIndex?: number;
+  /** Localized names for the message log and its controls. */
+  labels?: { history?: string; loading?: string; scrollToBottom?: string };
   /** Whether more messages are being loaded */
   isLoadingMore?: boolean;
   /** Typing indicator state */
@@ -447,6 +467,9 @@ const MessageList = React.forwardRef<HTMLDivElement, MessageListProps>(
       typingState,
       showAvatars = true,
       showSenderNames = false,
+      tabIndex,
+      labels,
+      locale,
       groupByDate = true,
       onLoadMore,
       onRetryMessage,
@@ -495,10 +518,11 @@ const MessageList = React.forwardRef<HTMLDivElement, MessageListProps>(
     const scrollToBottom = React.useCallback((smooth: boolean) => {
       const container = scrollContainerRef.current;
       if (!container) return;
-      container.scrollTo({
-        top: container.scrollHeight,
-        behavior: smooth ? 'smooth' : 'auto',
-      });
+      if (smooth && typeof container.scrollTo === 'function') {
+        container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+      } else {
+        container.scrollTop = container.scrollHeight;
+      }
     }, []);
 
     // Auto-scroll on new messages
@@ -532,9 +556,21 @@ const MessageList = React.forwardRef<HTMLDivElement, MessageListProps>(
     }, [isLoading, scrollToBottom]);
 
     // Group messages
-    const messageGroups = groupByDate
-      ? groupMessagesByDate(messages)
-      : [{ date: 'all', label: '', messages }];
+    const messageGroups = React.useMemo(
+      () =>
+        groupByDate
+          ? groupMessagesByDate(messages, locale)
+          : [{ date: 'all', label: '', messages }],
+      [messages, groupByDate, locale]
+    );
+    const displayTime = React.useMemo(() => {
+      if (formatTimestamp || !locale) return formatTimestamp;
+      const time = new Intl.DateTimeFormat(locale, {
+        hour: 'numeric',
+        minute: '2-digit',
+      });
+      return (value: Date | string) => time.format(new Date(value));
+    }, [formatTimestamp, locale]);
 
     // Loading skeleton
     if (isLoading) {
@@ -546,7 +582,7 @@ const MessageList = React.forwardRef<HTMLDivElement, MessageListProps>(
             className
           )}
           aria-busy="true"
-          aria-label="Loading messages"
+          aria-label={labels?.loading ?? 'Loading messages'}
         >
           {Array.from({ length: 8 }).map((_, i) => (
             <SkeletonMessage
@@ -575,7 +611,8 @@ const MessageList = React.forwardRef<HTMLDivElement, MessageListProps>(
         )}
         onScroll={handleScroll}
         role="log"
-        aria-label="Message history"
+        tabIndex={tabIndex}
+        aria-label={labels?.history ?? 'Message history'}
         aria-live="polite"
       >
         {/* Load more button */}
@@ -631,7 +668,7 @@ const MessageList = React.forwardRef<HTMLDivElement, MessageListProps>(
                       onAttachmentClick={(attachment) =>
                         onAttachmentClick?.(attachment, message)
                       }
-                      formatTimestamp={formatTimestamp}
+                      formatTimestamp={displayTime}
                     />
                   </div>
                 );
@@ -664,7 +701,7 @@ const MessageList = React.forwardRef<HTMLDivElement, MessageListProps>(
               'focus:ring-primary-500 focus:ring-2 focus:outline-none',
               'transition-all'
             )}
-            aria-label="Scroll to bottom"
+            aria-label={labels?.scrollToBottom ?? 'Scroll to bottom'}
           >
             <svg
               aria-hidden="true"

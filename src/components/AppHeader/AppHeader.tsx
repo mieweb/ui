@@ -104,7 +104,7 @@ export function AppHeaderBrand({
       {logo && <div data-slot="app-header-brand-logo">{logo}</div>}
       <span
         data-slot="app-header-brand-name"
-        className="hidden font-semibold text-gray-900 dark:text-white sm:block"
+        className="hidden font-semibold text-gray-900 sm:block dark:text-white"
       >
         {children}
       </span>
@@ -135,7 +135,7 @@ export function AppHeaderTitle({
         {children}
       </h1>
       {subtitle && (
-        <p className="truncate text-sm text-muted-foreground">{subtitle}</p>
+        <p className="text-muted-foreground truncate text-sm">{subtitle}</p>
       )}
     </div>
   );
@@ -227,9 +227,9 @@ export function AppHeaderIconButton({
         'relative rounded-lg p-2 transition-colors',
         'text-muted-foreground',
         'hover:bg-gray-100 dark:hover:bg-gray-800',
-        'focus:outline-none focus:ring-2 focus:ring-primary-500',
+        'focus:ring-primary-500 focus:ring-2 focus:outline-none',
         isActive &&
-          'bg-gray-100 text-primary-800 dark:bg-gray-800 dark:text-primary-400',
+          'text-primary-800 dark:text-primary-400 bg-gray-100 dark:bg-gray-800',
         className
       )}
       aria-label={label}
@@ -316,7 +316,7 @@ export function AppHeaderSearch({
       )}
     >
       <SearchIcon />
-      <span className="flex-1 whitespace-nowrap text-start">{placeholder}</span>
+      <span className="flex-1 text-start whitespace-nowrap">{placeholder}</span>
       <kbd
         className={cn(
           'hidden items-center gap-0.5 px-2 py-0.5 xl:inline-flex',
@@ -384,7 +384,7 @@ export function AppHeaderUserMenu({
       className={cn(
         'flex items-center gap-3 rounded-lg px-2 py-1.5 transition-colors',
         'hover:bg-gray-100 dark:hover:bg-gray-800',
-        'focus:outline-none focus:ring-2 focus:ring-primary-500',
+        'focus:ring-primary-500 focus:ring-2 focus:outline-none',
         isOpen && 'bg-gray-100 dark:bg-gray-800',
         className
       )}
@@ -394,7 +394,7 @@ export function AppHeaderUserMenu({
         data-slot="app-header-user-avatar"
         className={cn(
           'flex h-8 w-8 items-center justify-center overflow-hidden rounded-full',
-          'bg-primary-100 text-sm font-medium text-primary-900 dark:bg-primary-900 dark:text-primary-100'
+          'bg-primary-100 text-primary-900 dark:bg-primary-900 dark:text-primary-100 text-sm font-medium'
         )}
       >
         {avatarUrl ? (
@@ -419,7 +419,7 @@ export function AppHeaderUserMenu({
         {email && (
           <div
             data-slot="app-header-user-email"
-            className="max-w-[150px] truncate text-xs text-muted-foreground"
+            className="text-muted-foreground max-w-[150px] truncate text-xs"
           >
             {email}
           </div>

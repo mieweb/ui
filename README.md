@@ -56,17 +56,17 @@ The components require React 18+ and React DOM 18+ to render, including when
 embedded in a non-React page. If your project already has those dependencies:
 
 ```bash
-npm install @mieweb/ui
+pnpm add @mieweb/ui
 ```
 
-Use `pnpm add @mieweb/ui` or `yarn add @mieweb/ui` if that is your project's
-package manager. You do not need to clone this repository or run Storybook to use
+If your project uses npm or yarn instead, run `npm install @mieweb/ui` or
+`yarn add @mieweb/ui`. You do not need to clone this repository or run Storybook to use
 the library.
 
 For a project without React, install the rendering dependencies:
 
 ```bash
-npm install react react-dom
+pnpm add react react-dom
 ```
 
 Using an AI coding agent? [Set up its instructions](#set-up-your-ai-coding-agent)
@@ -160,6 +160,18 @@ you only install what you need:
 
 Check the selected integration's dependencies before importing its entry point.
 AGGrid is deprecated for new work; start with DataVis NITRO for tabular data.
+
+`@mieweb/ui/esheet` requires matching `@esheet/core`, `@esheet/fields`,
+`@esheet/renderer` and `@esheet/builder` optional peers (0.0.6-17 or newer).
+Their shared `@esheet/styles` dependency supplies eSheet CSS automatically;
+keep loading `@mieweb/ui/styles.css` for the composed controls. EncounterVisit's
+RichEdit mode also needs the Kerebron peers, CSS and WASM assets. **With Kerebron
+0.8.12, the host must override the ProseMirror core packages to single
+versions (`prosemirror-view` 1.42.3, `prosemirror-model` 1.25.9,
+`prosemirror-state` 1.4.3, `prosemirror-transform` 1.10.4).**
+The library's development override does not configure an installed consumer.
+Follow the shipped [eSheet and EncounterVisit setup](https://github.com/mieweb/ui/blob/main/MIGRATION.md#esheet-and-encountervisit)
+for the package-manager configuration and verification command.
 
 ## Explore and Compose Components
 

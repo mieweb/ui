@@ -1,10 +1,10 @@
 export {
-  CompactCookieBanner,
-  type CompactCookieBannerProps,
   CookieConsentBanner,
-  type CookieConsentBannerProps,
-  type CookieConsentLink,
+  CompactCookieBanner,
   useCookieConsent,
+  type CookieConsentBannerProps,
+  type CompactCookieBannerProps,
+  type CookieConsentLink,
   type UseCookieConsentOptions,
   type UseCookieConsentReturn,
 } from './CookieConsent';

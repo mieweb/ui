@@ -15,6 +15,8 @@ import { useWakeWord } from './WakeWord/useWakeWord';
 import { warmWhisper } from '../whisperTranscribe';
 import { loadWhatPrints, saveWhatPrints } from '../voiceprintStore';
 import { openRollingRecorder, chime, type RollingRecorder } from './audio';
+import { warmNemotron } from './nemotron/runNemotron';
+import { useNemotronWakeVoices, type WakeClip } from './useNemotronWakeVoices';
 
 export type VoiceSetupPhase =
   | 'intro'
@@ -34,6 +36,11 @@ const VP_CAP = 18;
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms)); // global setTimeout — safe to import in SSR/Node
 
 export interface UseVoiceSetupOptions {
+  /** Isolates persisted enrollment (WHO + WHAT prints) from other users of the same browser profile —
+   *  e.g. pass the signed-in user's id. A scoped store starts empty (it does NOT inherit legacy
+   *  unscoped records); omit to keep the original shared store. Enroll with the SAME value the
+   *  verifying surface (`useHeyOzwell` / `HandsFreeChat`) uses, or it can't see this enrollment. */
+  voiceprintNamespace?: string;
   /** Start directly in "add a voice" (append) mode instead of a fresh enroll — for the settings menu's
    *  "Add a voice", which appends another authorized voice / condition to the existing voiceprints. */
   startAdding?: boolean;
@@ -70,7 +77,7 @@ export interface UseVoiceSetupResult {
 export function useVoiceSetup(
   options: UseVoiceSetupOptions = {}
 ): UseVoiceSetupResult {
-  const { startAdding = false, voiceId, label } = options;
+  const { startAdding = false, voiceId, label, voiceprintNamespace } = options;
   // Resolve the voice id once: the caller's, else "you" for a fresh enroll, else a fresh id (add mode).
   const [enrollVoiceId] = React.useState(
     () =>
@@ -79,7 +86,10 @@ export function useVoiceSetup(
         ? `voice-${Date.now()}-${Math.floor(Math.random() * 1e4)}`
         : 'you')
   );
-  const sv = useSpeakerVerify();
+  const sv = useSpeakerVerify({ voiceprintNamespace });
+  // The doctor check uses Nemotron voiceprints; TitaNet ones still name speakers in useDiarization.
+  const wakeVoices = useNemotronWakeVoices({ voiceprintNamespace });
+  const [saveError, setSaveError] = React.useState<string | null>(null);
   const expectRef = React.useRef<string | null>(null);
   const resolveRef = React.useRef<((n: string) => void) | null>(null);
   const whatRef = React.useRef<Record<string, Float32Array[]>>({});
@@ -94,7 +104,7 @@ export function useVoiceSetup(
   });
   const wakeRef = React.useRef(wake);
   wakeRef.current = wake;
-  const bothReady = sv.ready && wake.ready;
+  const bothReady = sv.ready && wake.ready && wakeVoices.ready;
 
   const [phase, setPhase] = React.useState<VoiceSetupPhase>('intro');
   const [phrase, setPhrase] = React.useState('hey ozwell');
@@ -106,10 +116,24 @@ export function useVoiceSetup(
   // persisted WHAT templates so "Add another spot" appends across reloads.
   React.useEffect(() => {
     warmWhisper();
-    void loadWhatPrints().then((w) => {
-      whatRef.current = w;
+    void warmNemotron().catch(() => {});
+    let cancelled = false;
+    whatRef.current = {};
+    void loadWhatPrints(voiceprintNamespace).then((w) => {
+      if (!cancelled) whatRef.current = w;
     });
-  }, []);
+    return () => {
+      cancelled = true;
+      // Namespace switched (or unmounted) mid-pass: abort the enrollment loop — its closures hold
+      // the PREVIOUS namespace's scoped handle, so letting it finish would enroll WHO/WHAT into the
+      // old namespace (or mix the freshly-hydrated whatRef into an old-namespace save). Mirrors
+      // cancel(): unblock a pending awaitWake so the loop actually sees the abort.
+      abortRef.current = true;
+      resolveRef.current?.('__cancelled__');
+      setPhase('intro');
+      setStep(0);
+    };
+  }, [voiceprintNamespace]);
 
   // Rolling recorder (for the enrollment clips) + a room-volume analyser for the octopus pulse — both as
   // second consumers of the detector's shared stream (no extra getUserMedia).
@@ -195,8 +219,10 @@ export function useVoiceSetup(
     for (let i = 0; i < 20 && !recRef.current; i++) await delay(50);
     if (!recRef.current) return;
     abortRef.current = false;
+    setSaveError(null);
     const append = adding;
     let overall = 0;
+    const allClips: WakeClip[] = [];
     for (const ph of PHRASES) {
       const clips: { samples: Float32Array; sampleRate: number }[] = [];
       const embs: Float32Array[] = [];
@@ -231,15 +257,45 @@ export function useVoiceSetup(
       // append keeps prior conditions: WHO adds a new centroid, WHAT concatenates templates (capped).
       // voiceId/label group this enrollment under one voice (the doctor, or an added assistant).
       sv.enroll(ph.key, clips, { append, voiceId: enrollVoiceId, label });
+      allClips.push(...clips);
       const prior = append ? whatRef.current[ph.key] || [] : [];
       const merged = [...prior, ...embs].slice(-VP_CAP);
       whatRef.current[ph.key] = merged;
       wakeRef.current.setVoiceprint(ph.key, merged);
     }
-    void saveWhatPrints(whatRef.current);
+    void saveWhatPrints(whatRef.current, voiceprintNamespace);
+    // A new pass replaces this voice's Nemotron print (one lane per person). Cancel, unmount or a
+    // namespace switch during the analysis sets abortRef, so nothing is saved or reported.
+    try {
+      await wakeVoices.enroll(
+        enrollVoiceId,
+        label ?? enrollVoiceId,
+        allClips,
+        () => abortRef.current
+      );
+    } catch (e) {
+      if (abortRef.current) return;
+      console.error(
+        '[voice-setup] could not save the doctor-check voiceprint',
+        e
+      );
+      setSaveError(e instanceof Error ? e.message : String(e));
+      setPhase('intro');
+      return;
+    }
+    if (abortRef.current) return;
     setAdding(false);
     setPhase('done');
-  }, [bothReady, phase, adding, sv, enrollVoiceId, label]);
+  }, [
+    bothReady,
+    phase,
+    adding,
+    sv,
+    wakeVoices,
+    enrollVoiceId,
+    label,
+    voiceprintNamespace,
+  ]);
 
   const addAnotherSpot = React.useCallback(() => {
     setAdding(true);
@@ -256,7 +312,7 @@ export function useVoiceSetup(
 
   return {
     ready: bothReady,
-    error: sv.error || wake.error,
+    error: sv.error || wake.error || wakeVoices.error || saveError,
     phase,
     phrase,
     step,

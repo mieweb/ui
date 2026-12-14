@@ -1,10 +1,10 @@
 export {
   QuickAction,
-  type QuickActionColor,
   QuickActionGroup,
-  type QuickActionGroupProps,
   QuickActionIcons,
+  quickActionVariants,
   quickActionIconVariants,
   type QuickActionProps,
-  quickActionVariants,
+  type QuickActionGroupProps,
+  type QuickActionColor,
 } from './QuickAction';

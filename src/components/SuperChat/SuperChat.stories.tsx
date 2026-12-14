@@ -9,12 +9,22 @@ import {
   createImagePlugin,
   createNitroTablePlugin,
   createAttachmentPlugin,
+  createReferencesPlugin,
   attachmentMarkdown,
   attachmentCache,
 } from './plugins';
+import {
+  PersonIcon,
+  sampleReferenceDatabase,
+  sampleReferenceLink,
+  sampleTriggers,
+} from '../ReferenceChip/storyData';
 import type { SuperChatConversation } from './index';
 import { conversation, richConversation, registry } from './storyData';
 import { markdownShowcaseConversation } from './storyData';
+import { fullHeightChat } from '../../../.storybook/full-height';
+import { MotionProvider } from '../../motion/MotionProvider';
+import { Button } from '../Button';
 import 'katex/dist/katex.min.css';
 
 // ============================================================================
@@ -26,7 +36,70 @@ const meta: Meta<typeof SuperChat> = {
   title: 'Modules/SuperChat/SuperChat (Panel)',
   component: SuperChat,
   tags: ['autodocs', 'scope:general-purpose', 'maturity:stable'],
+  // Every story is a page-level panel: fill the canvas height (#504).
+  decorators: [fullHeightChat],
   argTypes: {
+    view: {
+      control: 'inline-radio',
+      options: ['thread', 'media'],
+      description:
+        "Controlled view: the message thread, or the conversation's media (every picture and clip in time order). Omit to let an attachment open the media view and Back return to the thread.",
+      table: { category: 'Behavior' },
+    },
+    defaultView: {
+      control: 'inline-radio',
+      options: ['thread', 'media'],
+      description: "Uncontrolled initial view (default `'thread'`).",
+      table: { category: 'Behavior' },
+    },
+    onViewChange: {
+      control: false,
+      description:
+        'Fired with `(view, { conversation })` when the reader opens the media view or goes back.',
+      table: { category: 'Callbacks' },
+    },
+    mediaFeedProps: {
+      control: false,
+      description:
+        "The media view's MediaFeed behaviour, labels and action slots; the conversation supplies its items. `layout: 'overlay'` makes it mobile-first (full screen on a phone, as a dialog) and needs `useKeyboardInset()` mounted in the app shell.",
+      table: { category: 'Slots' },
+    },
+    mediaLabels: {
+      control: false,
+      description:
+        'Localized media wording: Back, open/play and their named forms (`openMediaNamed`, `playMediaNamed`), the gallery and its "+N" cell (`gallery`, `moreMedia`), "Sending…" (`sending`, `sendingProgress`), a tile that didn\'t load (`mediaUnavailable`), the editor\'s attachments (`editAttachments`, `removeAttachment`, `attachmentName`) and `unknownAuthor`. English by default.',
+      table: { category: 'Rendering' },
+    },
+    mediaMaxSize: {
+      control: 'text',
+      description:
+        "The box an attachment card in the thread fits in, both ways: a pixel number or any CSS length (default `'18rem'`). The built-in card is this wide; a host card gets it as `maxSize`. Cards shrink to fit a narrower message.",
+      table: { category: 'Appearance' },
+    },
+    renderMessageMedia: {
+      control: false,
+      description:
+        "The host's card for an attachment in the thread, in place of the built-in one. Receives `{ message, attachment, open, launchId, maxSize }`; put `launchId` on the card's control as `data-media-launch-id`, and draw it disabled while `open` is undefined (the message is being edited). Return `null` to keep the built-in card.",
+      table: { category: 'Slots' },
+    },
+    acceptedFileTypes: {
+      control: false,
+      description:
+        "Kinds of file the composer takes (`image`, `video`, `audio`, `pdf`, `document`); default `['image', 'video', 'audio', 'pdf']`.",
+      table: { category: 'Behavior' },
+    },
+    maxFileSize: {
+      control: 'number',
+      description:
+        'Largest file the composer takes, in bytes (default 25 MB); a larger one is refused through `onComposerError`.',
+      table: { category: 'Behavior' },
+    },
+    onComposerError: {
+      control: false,
+      description:
+        "Fired with `(message, context?)` when the composer refuses a file (too large, a type not accepted, over the attachment limit) or a send fails. `message` is English; word it yourself from `context.reason` (e.g. `'send-failed'`).",
+      table: { category: 'Callbacks' },
+    },
     readOnly: {
       control: 'boolean',
       description: 'Disable the composer.',
@@ -62,18 +135,31 @@ const meta: Meta<typeof SuperChat> = {
     renderTextContent: { control: false, table: { category: 'Rendering' } },
     linkBuilder: { control: false, table: { category: 'Rendering' } },
     className: { control: false },
-    onMessageSent: { control: false, table: { category: 'Callbacks' } },
-    onMessageEdited: { control: false, table: { category: 'Callbacks' } },
+    onMessageSent: {
+      control: false,
+      description:
+        "Fired with `(text, { conversation, mentions, attachments })` on send. Return a promise to keep the send button busy (`isSending`, per conversation) until it settles; if it rejects, the text and files go back into the composer and `onComposerError` hears `'send-failed'`.",
+      table: { category: 'Callbacks' },
+    },
+    onMessageEdited: {
+      control: false,
+      description:
+        'Enables Edit on your own text messages. Fired with `(messageId, text, { conversation, removedMedia, removedFiles })`: the new text and the ids of the attachments the author removed in the editor.',
+      table: { category: 'Callbacks' },
+    },
     onConversationClosed: { control: false, table: { category: 'Callbacks' } },
     onReferenceClick: { control: false, table: { category: 'Callbacks' } },
   },
   parameters: {
     layout: 'fullscreen',
+    githubSourceFooter: false,
     docs: {
       description: {
         component: `### What it's for
 
-**The single-conversation panel of SuperChat: header (title, participant face-pile, optional back/close), a \`role="log"\` thread ordered by \`time\`, and a mention-aware composer — rendering exactly one \`conversation\` the host owns.** \`SuperChat\` takes \`conversation: SuperChatConversation\` (\`participants: Participant[]\` with \`kind\` \`human\` | \`agent\` | \`system\`, \`color\`, \`avatar\`; \`thread: SuperChatMessage[]\` with \`participantId\`, \`text\` and/or \`content\` blocks, \`time\`, \`status\`, \`editedAt\`, \`ref\`), \`currentParticipantId\` (drives alignment and compose identity), \`renderPlugins?: SuperChatRenderPlugin[]\` (composed by \`createMarkdownRenderer\` into one \`renderTextContent\`: GFM Markdown + \`rehype-sanitize\` by default), \`renderTextContent\` (replace the renderer entirely), \`trustedContent\` (skip sanitisation), \`readOnly\`, \`order\` \`asc\` | \`desc\`, \`virtualized\` (windowed rows via \`@tanstack/react-virtual\`), \`acceptedFileTypes: AttachmentKind[]\`, \`linkBuilder(ref)\`, and callbacks \`onMessageSent(text, { conversation, mentions, attachments })\`, \`onMessageEdited(messageId, text, { conversation })\` (enables inline Edit on your own text messages), \`onConversationClosed\`, \`onReferenceClick\`, \`onBack\`. Each message is an \`article\` with a Copy menu (rich + Markdown / Markdown / plain), speaker colour accent via \`ChatBubble\`, and \`MCPToolCallDisplay\` for tool blocks. Also exported from the same entry: \`SuperChatConversations\`, \`SuperChatInbox\`, \`createMarkdownRenderer\`, \`TextRenderContext\` / \`useTextRenderContext\`; rich plugins live in \`@mieweb/ui/components/SuperChat/plugins\`.
+**The single-conversation panel of SuperChat: header (title, participant face-pile, optional back/close), a \`role="log"\` thread ordered by \`time\`, and a mention-aware composer — rendering exactly one \`conversation\` the host owns.** \`SuperChat\` takes \`conversation: SuperChatConversation\` (\`participants: Participant[]\` with \`kind\` \`human\` | \`agent\` | \`system\`, \`color\`, \`avatar\`; \`thread: SuperChatMessage[]\` with \`participantId\`, \`text\` and/or \`content\` blocks, \`time\`, \`status\`, \`editedAt\`, \`scheduledFor\` (a pending, dashed bubble with a "Scheduled · {time}" indicator — prefix via \`messageLabels\`), \`ref\`), \`currentParticipantId\` (drives alignment and compose identity), \`renderPlugins?: SuperChatRenderPlugin[]\` (composed by \`createMarkdownRenderer\` into one \`renderTextContent\`: GFM Markdown + \`rehype-sanitize\` by default), \`renderTextContent\` (replace the renderer entirely), \`trustedContent\` (skip sanitisation), \`readOnly\`, \`order\` \`asc\` | \`desc\`, \`virtualized\` (windowed rows via \`@tanstack/react-virtual\`), \`acceptedFileTypes: AttachmentKind[]\`, \`linkBuilder(ref)\`, and callbacks \`onMessageSent(text, { conversation, mentions, attachments, sendOption })\` (\`sendOption\`: the id of the \`composerProps.sendOptions\` entry the user sent with), \`onMessageEdited(messageId, text, { conversation, removedMedia, removedFiles })\` (enables inline Edit on your own text messages; the editor can also take attachments off), \`onConversationClosed\`, \`onReferenceClick\`, \`onBack\`. A message's \`media\` (pictures, clips, recordings) and \`files\` (documents) follow its text as tiles on the author's side, each fitting \`mediaMaxSize\` (\`renderMessageMedia\` draws your own card); opening one switches to the media view (\`view\`, \`defaultView\`, \`onViewChange\`, \`mediaFeedProps\`, \`mediaLabels\`). See the Inbox [Attachment groups](?path=/story/superchat-inbox--attachment-groups), [Attachments sending](?path=/story/superchat-inbox--attachments-sending) and [Editing attachments](?path=/story/superchat-inbox--editing-attachments) stories. Each message is an \`article\` with a Copy menu (rich + Markdown / Markdown / plain), speaker colour accent via \`ChatBubble\`, and \`MCPToolCallDisplay\` for tool blocks. Also exported from the same entry: \`SuperChatConversations\`, \`SuperChatInbox\`, \`createMarkdownRenderer\`, \`MarkdownLink\` (the default link, for a plugin that overrides \`a\` for only some links), \`TextRenderContext\` / \`useTextRenderContext\`; rich plugins live in \`@mieweb/ui/components/SuperChat/plugins\` — among them \`createReferencesPlugin({ triggers })\`, which draws links to people and tickets as \`ReferenceChip\`s (see the **References** story).
+
+**Conversation actions** (rename, share, copy link, delete, a files toggle) go in \`headerActions\`, at the end of the header before Close and beside Back on small screens; \`composerProps.headerSlot\` is for content above the message box instead. Use the standalone panel when your own layout or navigation hosts it; in \`SuperChatInbox\` the same prop keeps the built-in selection and mobile Back. Either way you supply accessible controls and implement what they do. See the Inbox [Header actions](?path=/story/superchat-inbox--header-actions) story.
 
 ### Use it when
 
@@ -86,6 +172,7 @@ const meta: Meta<typeof SuperChat> = {
 - You want the list and the panel together with selection handled — \`SuperChatInbox\`.
 - One user talks to one assistant and you do not need Markdown, participants or a conversation model — \`AIChat\` is lighter (no \`react-markdown\` peers).
 - Plain human-to-human messaging with delivery states and read receipts — the Messaging module; SuperChat has no \`status\` icons or read receipts.
+- The messages are rows in a DataVis view (an exported thread, an audit log) that users only read — [DataVisNitroChat](?path=/docs/grids-datavis-chat--docs) maps sender / message / time columns onto this panel in read-only mode, alongside the NITRO grid over the same view.
 - The host cannot install the Markdown-core peers (\`react-markdown\`, \`remark-gfm\`, \`rehype-sanitize\`) — they are required for the default renderer.
 
 ### Example
@@ -119,18 +206,28 @@ const append = (m: SuperChatMessage) =>
 
 ### Limitations
 
-- **Accessibility as implemented:** panel is a \`section role="group"\` labelled by its \`<h2>\`; the thread is \`role="log" aria-label="Messages" aria-live="polite"\` and focusable; each message is \`role="article"\` named "author, time"; system messages are \`role="status"\`. The composer is Messaging's \`MessageComposer\` (textarea "Message", mention listbox "Mention", Enter sends). Copy / Edit / Close / Back are icon buttons with English \`aria-label\`s; the Copy menu appears on hover **or** focus. Nothing moves focus after send.
+- **Accessibility as implemented:** panel is a \`section role="group"\` labelled by its \`<h2>\`; the thread is \`role="log" aria-label="Messages" aria-live="polite"\` and focusable; each message is \`role="article"\` named "author, time"; system messages are \`role="status"\`. The composer is the shared \`ChatComposer\` (textarea "Message", mention listbox "Mention", Enter sends; attachments live behind the \`+\` menu "Add to message" → "Attach files"; internals expose \`chat-composer-*\` data-slots). Copy / Edit / Close / Back are icon buttons with English \`aria-label\`s; the Copy menu appears on hover **or** focus. Nothing moves focus after send.
 - **Security is shared.** Default rendering sanitises with \`rehype-sanitize\`; \`trustedContent\`, a custom \`renderTextContent\`, the Mermaid plugin (\`dangerouslySetInnerHTML\` under \`securityLevel: 'strict'\`) and any plugin's \`sanitizeSchema\` widen the trust boundary — you own it. GenUI widgets render only host-registered, schema-validated components.
-- Copy uses \`navigator.clipboard.write\` (secure context; plain-text fallback). Attachments are delivered to the host as base64 \`dataUrl\`s — upload and swap URLs yourself; \`attachmentCache\` (IndexedDB) is opt-in.
+- Copy uses \`navigator.clipboard.write\` (secure context; plain-text fallback). Attachments reach the host as base64 \`dataUrl\`s plus the picked \`file\`. To upload, set \`attachmentDataUrls={false}\` (no base64 read; \`dataUrl\` is empty), upload \`attachment.file\` and put the hosted URL in the message, and raise \`maxFileSize\` (25 MB by default; a function sets it per file) — see the README's [Attaching files](https://github.com/mieweb/ui/blob/main/src/components/SuperChat/README.md#attaching-files). \`attachmentCache\` (IndexedDB) is opt-in.
+- **Overlay media view** (\`mediaFeedProps.layout: 'overlay'\`): on a screen under 40rem wide, or under 30rem tall and sideways, the whole panel is \`position: fixed\` over the screen, inside the safe areas (\`--mieweb-safe-area-top/right/bottom/left\` override \`env()\` for native shells): the header hides, the media fills the space and the message box stays at the bottom. There it is a \`role="dialog"\` with \`aria-modal\`, labelled by the conversation title; Tab stays inside, and Escape goes back unless another dialog or menu is open. The media view is dark in every theme (\`data-theme="dark"\`), so host actions should use library components or theme tokens. Inside a transformed ancestor (a Motion sheet) \`fixed\` can't cover the screen; render SuperChat outside it. In both layouts, a clip floating in picture in picture keeps the media view mounted but hidden after Back, until its window closes. For the layouts themselves (\`stacked\` cards or \`overlay\` edge to edge) and their controls, see [MediaFeed](?path=/docs/media-mediafeed--docs). For a thread card of your own, with \`launchId\` returning focus on Back, see the Inbox [Host media card](?path=/story/superchat-inbox--host-media-card) story.
 - **Layout.** Fills its flex parent (\`h-full\`); you must give it a bounded height. Non-virtualised threads render every row (rows are \`React.memo\`; keep message objects referentially stable). \`order="desc"\` anchors to the top.
-- i18n: "Messages", "Participants", "Send message", "Copy message", "Edit message", "(edited)" and time via \`toLocaleTimeString\` are English/locale-default. RTL: alignment is flex-based, but the speaker accent is a physical \`borderLeft\` and the Copy control floats left/right by author.
-- Peers: \`react-markdown\`, \`remark-gfm\`, \`rehype-sanitize\` (core); \`rehype-highlight\`, \`remark-math\` + \`rehype-katex\` + \`katex\`, \`mermaid\`, \`@mieweb/datavis\` per plugin — all optional in \`package.json\`. Not in the main barrel: import from \`@mieweb/ui/components/SuperChat\`.`,
+- i18n: "Messages", "Participants", "Send message", "Copy message", "Edit message", "(edited)" and time via \`toLocaleTimeString\` are English/locale-default. RTL: alignment is flex-based, the speaker accent is a logical \`borderInlineStart\`, and the Copy control follows the author's side via flex order and logical Dropdown placements — all flip with \`dir\`.
+- Peers: \`react-markdown\`, \`remark-gfm\`, \`rehype-sanitize\` (core); \`rehype-highlight\`, \`remark-math\` + \`rehype-katex\` + \`katex\`, \`mermaid\`, \`@mieweb/datavis\` per plugin — all optional in \`package.json\`. Not in the main barrel: import from \`@mieweb/ui/components/SuperChat\`.
+
+### Motion
+
+An app that opts into [\`@mieweb/ui/motion\`](?path=/docs/foundations-motion--docs) gets a fade on the jump-to-bottom button as it appears and disappears, and the message action menus inherit Dropdown's menu animation. Nothing changes at the call site; see the **Motion** story. Message rows deliberately do **not** animate in — see the module MAINTAINERS for why.`,
       },
     },
     catalog: {
       entry: '@mieweb/ui/components/SuperChat',
       peers: ['react-markdown', 'remark-gfm', 'rehype-sanitize'],
       relationships: [
+        {
+          type: 'composes with',
+          target: 'editors-referencechip',
+          why: '`createReferencesPlugin({ triggers })` goes in `renderPlugins` and draws the links a trigger claims in message text as ReferenceChips; use ReferenceChip directly to show a reference outside a message.',
+        },
         {
           type: 'alternative to',
           target: 'chat-aichat',
@@ -148,8 +245,18 @@ const append = (m: SuperChatMessage) =>
         },
         {
           type: 'uses',
-          target: 'chat-messaging',
-          why: 'The compose box is Messaging’s MessageComposer with mentionOptions built from the participants.',
+          target: 'chat-chatcomposer',
+          why: 'The compose box is the shared ChatComposer (attachments behind its `+` menu, `chat-composer-*` data-slots) with mentionOptions built from the participants.',
+        },
+        {
+          type: 'composes with',
+          target: 'media-dictationbutton',
+          why: 'The `dictation` prop puts DictationButton in the composer and appends its transcript to the draft; use DictationButton directly only for host-owned inputs.',
+        },
+        {
+          type: 'composes with',
+          target: 'foundations-motion',
+          why: 'MotionProvider fades the jump-to-bottom button in and out, which the CSS path cannot do because the button unmounts once the thread is back at the bottom.',
         },
       ],
     },
@@ -166,12 +273,17 @@ type Story = StoryObj<typeof SuperChat>;
 // shows the expected host wiring: append the sent message to the conversation's
 // thread, and simulate a reply from any @-mentioned agent.
 
+type SentMessageMeta = Parameters<
+  NonNullable<React.ComponentProps<typeof SuperChat>['onMessageSent']>
+>[1];
+
 function InteractivePanel(
   props: Omit<React.ComponentProps<typeof SuperChat>, 'conversation'> & {
     initial: SuperChatConversation;
+    sentMessageLabel?: (meta: SentMessageMeta) => string | undefined;
   }
 ) {
-  const { initial, ...rest } = props;
+  const { initial, sentMessageLabel, ...rest } = props;
   const [convo, setConvo] = React.useState(initial);
 
   const appendMessage = (message: SuperChatConversation['thread'][number]) => {
@@ -225,7 +337,13 @@ function InteractivePanel(
           id: `m-${Date.now()}`,
           participantId: props.currentParticipantId ?? 'u1',
           text: body,
+          mentions: meta.mentions,
+          label: sentMessageLabel?.(meta),
           time: new Date().toISOString(),
+          // The ScheduledMessages story's "Send later…" holds it for an hour.
+          ...(meta.sendOption === 'later'
+            ? { scheduledFor: new Date(Date.now() + 3_600_000).toISOString() }
+            : {}),
         });
         meta.conversation.participants
           .filter((p) => p.kind === 'agent' && meta.mentions.includes(p.id))
@@ -318,30 +436,54 @@ const longConversation = makeLongConversation(300, 'long');
 // ============================================================================
 
 export const Playground: Story = {
+  parameters: {
+    composerEditor: 'rich',
+  },
   args: {
     currentParticipantId: 'u1',
     readOnly: false,
     trustedContent: false,
   },
   render: (args) => (
-    <div style={{ height: 'min(90vh, 600px)', display: 'flex' }}>
-      <InteractivePanel
-        {...args}
-        initial={richConversation}
-        renderPlugins={[
-          createCodePlugin(),
-          createMathPlugin(),
-          createGenUIPlugin(registry),
-          createMermaidPlugin(),
-          createImagePlugin(),
-          createNitroTablePlugin(),
-          createAttachmentPlugin(),
-        ]}
-        onReferenceClick={(ref) => console.log('ref', ref)}
-        linkBuilder={(ref) => `#/${ref.refType}/${ref.refId}`}
-      />
-    </div>
+    <InteractivePanel
+      {...args}
+      initial={richConversation}
+      composerProps={{
+        ...args.composerProps,
+        triggers: args.composerProps?.triggers ?? playgroundTriggers,
+      }}
+      renderPlugins={[
+        createReferencesPlugin({
+          triggers: playgroundTriggers,
+          icon: playgroundPersonIcon,
+        }),
+        createCodePlugin(),
+        createMathPlugin(),
+        createGenUIPlugin(registry),
+        createMermaidPlugin(),
+        createImagePlugin(),
+        createNitroTablePlugin(),
+        createAttachmentPlugin(),
+      ]}
+      onReferenceClick={(ref) => console.log('ref', ref)}
+      linkBuilder={(ref) => `#/${ref.refType}/${ref.refId}`}
+    />
   ),
+};
+
+/** Rich formatting with the same people and ticket pickers as Playground. */
+export const RichComposer: Story = {
+  ...Playground,
+  parameters: {
+    ...Playground.parameters,
+    composerEditor: 'rich',
+    docs: {
+      description: {
+        story:
+          'Rich-text composing with Markdown shortcuts, the formatting toolbar, and the same @ people and # ticket autocomplete as Playground. Selected references remain linked chips after sending.',
+      },
+    },
+  },
 };
 
 // Reverse (newest-first, social-feed style) ordering. Same conversation and
@@ -367,23 +509,21 @@ export const Reverse: Story = {
     },
   },
   render: (args) => (
-    <div style={{ height: 'min(90vh, 600px)', display: 'flex' }}>
-      <InteractivePanel
-        {...args}
-        initial={richConversation}
-        renderPlugins={[
-          createCodePlugin(),
-          createMathPlugin(),
-          createGenUIPlugin(registry),
-          createMermaidPlugin(),
-          createImagePlugin(),
-          createNitroTablePlugin(),
-          createAttachmentPlugin(),
-        ]}
-        onReferenceClick={(ref) => console.log('ref', ref)}
-        linkBuilder={(ref) => `#/${ref.refType}/${ref.refId}`}
-      />
-    </div>
+    <InteractivePanel
+      {...args}
+      initial={richConversation}
+      renderPlugins={[
+        createCodePlugin(),
+        createMathPlugin(),
+        createGenUIPlugin(registry),
+        createMermaidPlugin(),
+        createImagePlugin(),
+        createNitroTablePlugin(),
+        createAttachmentPlugin(),
+      ]}
+      onReferenceClick={(ref) => console.log('ref', ref)}
+      linkBuilder={(ref) => `#/${ref.refType}/${ref.refId}`}
+    />
   ),
 };
 
@@ -411,11 +551,7 @@ export const Long: Story = {
       },
     },
   },
-  render: (args) => (
-    <div style={{ height: 'min(90vh, 600px)', display: 'flex' }}>
-      <InteractivePanel {...args} initial={longConversation} />
-    </div>
-  ),
+  render: (args) => <InteractivePanel {...args} initial={longConversation} />,
 };
 
 // The same 300-message thread, newest-first (social-feed style, top-anchored).
@@ -437,10 +573,89 @@ export const LongReverse: Story = {
       },
     },
   },
-  render: (args) => (
-    <div style={{ height: 'min(90vh, 600px)', display: 'flex' }}>
-      <InteractivePanel {...args} initial={longConversation} />
-    </div>
+  render: (args) => <InteractivePanel {...args} initial={longConversation} />,
+};
+
+// ============================================================================
+// Motion
+// ============================================================================
+
+/**
+ * A/B harness for the motion opt-in. Uses the long thread so there is room to
+ * scroll away from the bottom and summon the jump-to-bottom button.
+ */
+function MotionDemo() {
+  const [motionEnabled, setMotionEnabled] = React.useState(true);
+
+  return (
+    <MotionProvider disabled={!motionEnabled}>
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div className="flex items-center gap-3 border-b border-neutral-200 p-3 dark:border-neutral-700">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => setMotionEnabled((enabled) => !enabled)}
+            aria-pressed={motionEnabled}
+          >
+            Motion: {motionEnabled ? 'on' : 'off'}
+          </Button>
+          <p className="text-muted-foreground text-xs">
+            Scroll up, then jump back down, with the switch set each way.
+          </p>
+        </div>
+        <InteractivePanel
+          currentParticipantId="u1"
+          initial={longConversation}
+          className="min-h-0"
+        />
+      </div>
+    </MotionProvider>
+  );
+}
+
+export const Motion: Story = {
+  render: () => <MotionDemo />,
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'SuperChat under `@mieweb/ui/motion`. With motion on, the jump-to-bottom button fades in when you scroll away from the newest message and fades out when you return; with it off the button appears and disappears instantly, because it unmounts. Hover a message and open its ⋯ menu to see the Dropdown menu animation it inherits. Opacity survives `reducedMotion="user"`, so the fade still runs with the OS setting on. The provider is normally mounted once at the app root; it is local here so the comparison can be toggled.',
+      },
+    },
+  },
+};
+
+// The only plugin-less example. Math (`$$ … $$`, `$x$`) and the ```genui``` block
+// in the sample thread intentionally render as raw text here — see the note.
+export const ScheduledMessages: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'A message with `scheduledFor` is drawn as pending — a dashed, unfilled bubble with a "Scheduled · {time}" indicator (prefix via `messageLabels.scheduled`). The host owns delivery and clears `scheduledFor` once the message goes out. Here `composerProps.sendOptions` adds a "Send later…" entry beside the send button; `onMessageSent` receives its id as `meta.sendOption`, and this demo schedules such a message an hour ahead.',
+      },
+    },
+  },
+  render: () => (
+    <InteractivePanel
+      initial={{
+        ...conversation,
+        thread: [
+          ...conversation.thread,
+          {
+            id: 'scheduled-1',
+            participantId: 'u1',
+            text: 'Reminder: retro notes are due before standup.',
+            time: new Date().toISOString(),
+            scheduledFor: new Date(Date.now() + 18 * 3_600_000).toISOString(),
+          },
+        ],
+      }}
+      currentParticipantId="u1"
+      composerProps={{
+        sendOptions: [{ id: 'later', label: 'Send later…' }],
+      }}
+    />
   ),
 };
 
@@ -464,14 +679,12 @@ export const CoreNoPlugins: Story = {
     },
   },
   render: () => (
-    <div style={{ height: 'min(90vh, 600px)', display: 'flex' }}>
-      <InteractivePanel
-        initial={conversation}
-        currentParticipantId="u1"
-        onReferenceClick={(ref) => console.log('ref', ref)}
-        linkBuilder={(ref) => `#/${ref.refType}/${ref.refId}`}
-      />
-    </div>
+    <InteractivePanel
+      initial={conversation}
+      currentParticipantId="u1"
+      onReferenceClick={(ref) => console.log('ref', ref)}
+      linkBuilder={(ref) => `#/${ref.refType}/${ref.refId}`}
+    />
   ),
 };
 
@@ -498,13 +711,609 @@ export const MarkdownShowcase: Story = {
     },
   },
   render: (args) => (
-    <div style={{ height: 'min(90vh, 600px)', display: 'flex' }}>
+    <InteractivePanel
+      {...args}
+      initial={markdownShowcaseConversation}
+      renderPlugins={[createCodePlugin()]}
+      linkBuilder={(ref) => `#/${ref.refType}/${ref.refId}`}
+    />
+  ),
+};
+
+// ============================================================================
+// References (people and tickets named in a message)
+// ============================================================================
+
+const { people, tickets } = sampleReferenceDatabase;
+const referencesConversation: SuperChatConversation = {
+  id: 'references',
+  title: 'Daily plan',
+  unread: 0,
+  participants: [
+    {
+      id: people.ann.id,
+      kind: 'human',
+      name: people.ann.name,
+      color: '#0e7490',
+    },
+    {
+      id: people.raj.id,
+      kind: 'human',
+      name: people.raj.name,
+      color: '#9333ea',
+    },
+  ],
+  thread: [
+    {
+      id: 'r1',
+      participantId: people.raj.id,
+      text: [
+        'Today I’ll take:',
+        '',
+        `- [ ] ${sampleReferenceLink(tickets.login)}`,
+        `- [ ] ${sampleReferenceLink(tickets.safety)}`,
+        '',
+        `${sampleReferenceLink(people.ann)} can you review ${tickets.login.key} after lunch? ${sampleReferenceLink(people.annMarie)} put the notes in [the wiki](https://example.com/wiki).`,
+      ].join('\n'),
+      time: '2026-06-07T09:01:00Z',
+    },
+    {
+      id: 'r2',
+      participantId: people.ann.id,
+      text: `Sure, ${sampleReferenceLink(people.raj)}. I’ll pair with ${sampleReferenceLink(people.sofia)} on ${sampleReferenceLink(tickets.catalog)} first.`,
+      time: '2026-06-07T09:03:00Z',
+    },
+  ],
+};
+
+const personIcon = (reference: { kind: string; id: string }) => {
+  const person = Object.values(people).find((p) => p.id === reference.id);
+  return reference.kind === 'person' && person ? (
+    <PersonIcon name={person.name} />
+  ) : null;
+};
+
+// Conversation participants and directory people share one linked-reference path.
+// Otherwise built-in participant picks become plain mentions, not ReferenceChips.
+const playgroundTriggers = sampleTriggers.map((trigger) =>
+  trigger.char !== '@'
+    ? trigger
+    : {
+        ...trigger,
+        search: async (query: string) => {
+          const directory = await trigger.search(query);
+          const participants = richConversation.participants
+            .filter(
+              (participant) =>
+                participant.kind !== 'system' &&
+                participant.name.toLowerCase().includes(query.toLowerCase())
+            )
+            .map((participant) => ({
+              id: participant.id,
+              kind: trigger.kind,
+              label: `@${participant.name}`,
+              icon: <PersonIcon name={participant.name} />,
+              href: trigger.toHref(participant.id),
+            }));
+          return [...participants, ...directory];
+        },
+      }
+);
+
+const playgroundPersonIcon = (reference: { kind: string; id: string }) => {
+  const participant = richConversation.participants.find(
+    (person) => person.id === reference.id
+  );
+  return reference.kind === 'person' && participant ? (
+    <PersonIcon name={participant.name} />
+  ) : (
+    personIcon(reference)
+  );
+};
+
+function mentionSummary({ mentions, mentionRecords }: SentMessageMeta) {
+  if (!mentionRecords.length) return;
+  const recipients = mentions.map(
+    (id) => Object.values(people).find((person) => person.id === id)?.name ?? id
+  );
+  return [
+    `**Mentions** ${mentionRecords.map((record) => record.label).join(', ')}`,
+    `**Recipients** ${recipients.join(', ') || 'None'}`,
+  ].join('  \n');
+}
+
+/**
+ * `createReferencesPlugin` draws the links a trigger claims as chips — the
+ * same `ReferenceTrigger`s RichEditor inserts them with — and leaves other
+ * links alone. `onOpen` routes a click in a single-page app.
+ */
+export const References: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story: [
+          'Type `@` to mention a person by name or `#` to mention a ticket by key or title.',
+          'People in the conversation and the sample directory share one picker. Selecting Ann Lee addresses her and links her profile.',
+          '',
+          'After sending, the message shows the records reported in `meta.mentionRecords` and the recipients identified by `meta.mentions`.',
+          'The composer and `createReferencesPlugin` share the same triggers to save and render each linked mention as a [`ReferenceChip`](?path=/docs/editors-referencechip--docs).',
+        ].join('\n'),
+      },
+    },
+  },
+  render: () => (
+    <InteractivePanel
+      initial={referencesConversation}
+      currentParticipantId={people.ann.id}
+      sentMessageLabel={mentionSummary}
+      composerProps={{
+        placeholder: 'Type @ for people or # for tickets…',
+        triggers: sampleTriggers,
+      }}
+      renderPlugins={[
+        createReferencesPlugin({
+          triggers: sampleTriggers,
+          icon: personIcon,
+          onOpen: (reference) => console.log('open', reference),
+        }),
+      ]}
+    />
+  ),
+};
+
+// ============================================================================
+// Streaming response (scroll anchoring + jump to bottom)
+// ============================================================================
+// A long AI answer streams in chunk by chunk. While the user is at the bottom
+// the thread follows the stream; the moment they scroll up to read, their
+// position is preserved and the floating ↓ button appears. A follow-up
+// message lands after the stream completes, so scrolling up also demos the
+// "New messages" hint on the button.
+
+const streamParticipants = [
+  {
+    id: 'u1',
+    kind: 'human' as const,
+    name: 'Dr. Alice Reyes',
+    color: '#0e7490',
+  },
+  { id: 'a1', kind: 'agent' as const, name: 'Summary Agent', color: '#2563eb' },
+];
+
+const streamedAnswer = `Here is the **full visit summary** — no detail spared.
+
+## Presenting concerns
+
+The patient presented with a two-week history of intermittent palpitations, most noticeable in the evening and after caffeine. No syncope, no chest pain, no dyspnea on exertion. Symptoms are non-positional and resolve spontaneously within minutes.
+
+## History
+
+- Hypertension, well controlled on lisinopril 10 mg daily
+- No prior arrhythmia, no structural heart disease on last echo (2024)
+- Family history: father with atrial fibrillation at age 62
+- Social: two espressos daily, no tobacco, alcohol 2–3 drinks/week
+
+## Examination
+
+Vitals today: BP **128/82**, HR 76 regular, afebrile. Cardiac exam unremarkable — no murmurs, rubs, or gallops. Lungs clear bilaterally. No peripheral edema.
+
+## Data review
+
+| Study | Date | Result |
+| --- | --- | --- |
+| 12-lead ECG | today | Normal sinus rhythm, no ectopy |
+| CBC | last week | Within normal limits |
+| TSH | last week | 2.1 mIU/L (normal) |
+| Potassium | today | 4.6 mmol/L |
+
+## Assessment
+
+Palpitations, most consistent with benign premature beats provoked by caffeine. Low suspicion for sustained arrhythmia given the normal ECG, normal thyroid function, and absence of red-flag features. Family history of AF warrants a documented rhythm before fully closing the loop.
+
+## Plan
+
+1. 14-day ambulatory rhythm monitor to capture a symptomatic episode
+2. Trial of caffeine reduction (one espresso daily) with a symptom diary
+3. Continue lisinopril unchanged; recheck BP at follow-up
+4. Return precautions reviewed — syncope, chest pain, or sustained rapid palpitations prompt urgent evaluation
+5. Follow-up visit in three weeks to review the monitor data
+
+The rhythm monitor referral has been queued and the symptom diary template added to the patient portal. All of today's findings are documented in the encounter note.`;
+
+/** Sentence-ish chunks so the stream reads naturally. */
+const streamChunks = streamedAnswer.match(/[^ ]+( |$)/g) ?? [streamedAnswer];
+
+const streamingInitial: SuperChatConversation = {
+  id: 'streaming-demo',
+  title: 'Visit summary',
+  reference_id: 'patient/4821',
+  participants: streamParticipants,
+  thread: [
+    {
+      id: 'sm-1',
+      participantId: 'a1',
+      text: 'The encounter note is ready for review. Want the highlights or the full summary?',
+      time: '2026-06-01T09:00:00Z',
+    },
+    {
+      id: 'sm-2',
+      participantId: 'u1',
+      text: '@Summary give me the **full** summary — don’t spare any detail.',
+      time: '2026-06-01T09:00:30Z',
+    },
+  ],
+};
+
+function StreamingPanel(
+  props: Partial<React.ComponentProps<typeof SuperChat>>
+) {
+  const [convo, setConvo] = React.useState(streamingInitial);
+  const intervalRef = React.useRef<number | undefined>(undefined);
+  const timeoutsRef = React.useRef<number[]>([]);
+
+  const streamResponse = React.useCallback(() => {
+    const messageId = `stream-${Date.now()}`;
+    setConvo((prev) => ({
+      ...prev,
+      thread: [
+        ...prev.thread,
+        {
+          id: messageId,
+          participantId: 'a1',
+          text: '',
+          status: 'streaming' as const,
+          time: new Date().toISOString(),
+        },
+      ],
+    }));
+    let cursor = 0;
+    window.clearInterval(intervalRef.current);
+    intervalRef.current = window.setInterval(() => {
+      // A few words per tick ≈ token streaming.
+      cursor = Math.min(cursor + 4, streamChunks.length);
+      const done = cursor >= streamChunks.length;
+      const text = streamChunks.slice(0, cursor).join('');
+      setConvo((prev) => ({
+        ...prev,
+        thread: prev.thread.map((m) =>
+          m.id === messageId
+            ? { ...m, text, status: done ? undefined : ('streaming' as const) }
+            : m
+        ),
+      }));
+      if (done) {
+        window.clearInterval(intervalRef.current);
+        // A trailing message a beat later — scrolled-up users get the
+        // "New messages" hint on the jump-to-bottom button.
+        timeoutsRef.current.push(
+          window.setTimeout(() => {
+            setConvo((prev) => ({
+              ...prev,
+              thread: [
+                ...prev.thread,
+                {
+                  id: `after-${Date.now()}`,
+                  participantId: 'a1',
+                  text: 'Anything else you’d like me to pull from the chart?',
+                  time: new Date().toISOString(),
+                },
+              ],
+            }));
+          }, 1200)
+        );
+      }
+    }, 120);
+  }, []);
+
+  // Kick off the demo stream shortly after mount; clean up on unmount.
+  React.useEffect(() => {
+    const kickoff = window.setTimeout(streamResponse, 800);
+    const timeouts = timeoutsRef.current;
+    return () => {
+      window.clearTimeout(kickoff);
+      window.clearInterval(intervalRef.current);
+      timeouts.forEach((t) => window.clearTimeout(t));
+    };
+  }, [streamResponse]);
+
+  return (
+    <SuperChat
+      {...props}
+      conversation={convo}
+      currentParticipantId="u1"
+      onMessageSent={(text) => {
+        setConvo((prev) => ({
+          ...prev,
+          thread: [
+            ...prev.thread,
+            {
+              id: `m-${Date.now()}`,
+              participantId: 'u1',
+              text,
+              time: new Date().toISOString(),
+            },
+          ],
+        }));
+        // Every send triggers another long streamed answer.
+        timeoutsRef.current.push(window.setTimeout(streamResponse, 600));
+      }}
+    />
+  );
+}
+
+export const StreamingResponse: Story = {
+  parameters: {
+    docs: {
+      description: {
+        story: [
+          'A long AI answer **streams in** while the user reads. Scroll behavior:',
+          '',
+          '- **Incoming streams never push the view** — when a reply starts',
+          '  streaming, its first line is revealed and the scroll then holds; the',
+          '  response fills below the fold under a ↓ arrow that upgrades to',
+          '  **“New messages”** when it finishes. A short reply that fits resumes',
+          '  normal pinning.',
+          '- **Scrolled up** — the position is preserved exactly; nothing yanks the',
+          '  reader down. A floating **↓ jump-to-bottom** button appears over the',
+          '  thread (`data-slot="superchat-jump-to-bottom"`).',
+          '- When messages arrive while scrolled up, the button grows a',
+          '  **“New messages”** hint. Clicking it returns to the newest message and',
+          '  resumes pinning.',
+          '- **Sending your own message opens an anchored turn** (the',
+          '  ChatGPT/Claude UX): your bubble scrolls to the **top** of the',
+          '  viewport and the reply streams into reserved space below',
+          '  (`data-slot="superchat-turn"`). The view stays put while you read — even',
+          '  past the fold; jump-to-bottom or scrolling down yourself resumes',
+          '  pinning.',
+          '',
+          'Try it: send a message and watch it anchor to the top. While the answer',
+          'streams, scroll up — then click ↓. Sending any',
+          'message triggers another long streamed answer. The same behavior is',
+          'reusable via the exported `useStickToBottom` hook.',
+        ].join('\n'),
+      },
+    },
+  },
+  render: (args) => <StreamingPanel {...args} />,
+};
+
+// Composer agent + model selectors. Host-owned state: the agent list, the
+// models each agent allows, and the selection. Switching agents resets the
+// model to that agent's default; a simulated reply streams with a stop button.
+const selectorAgents = [
+  { id: 'triage', label: 'Triage Agent', description: 'Intake and routing' },
+  { id: 'scribe', label: 'Scribe', description: 'Visit notes' },
+];
+
+const selectorModels: Record<
+  string,
+  { provider: string; model: string; label: string }[]
+> = {
+  triage: [
+    { provider: 'anthropic', model: 'claude-opus-5', label: 'claude-opus-5' },
+    {
+      provider: 'anthropic',
+      model: 'claude-sonnet-5-5',
+      label: 'claude-sonnet-5-5',
+    },
+  ],
+  scribe: [{ provider: 'openai', model: 'gpt-5.2', label: 'gpt-5.2' }],
+};
+
+function ComposerSelectorsPanel() {
+  const [convo, setConvo] = React.useState<SuperChatConversation>({
+    id: 'selectors',
+    title: 'Ask an agent',
+    participants: [
+      { id: 'u1', kind: 'human', name: 'Dr. Alice Reyes' },
+      { id: 'triage', kind: 'agent', name: 'Triage Agent', color: '#2563eb' },
+      { id: 'scribe', kind: 'agent', name: 'Scribe', color: '#0e7490' },
+    ],
+    thread: [
+      {
+        id: 'w1',
+        participantId: 'triage',
+        text: 'Pick an agent and model below, then ask a question.',
+        time: '2026-06-07T09:00:00Z',
+      },
+    ],
+  });
+  const [agent, setAgent] = React.useState('triage');
+  const [model, setModel] = React.useState(selectorModels.triage[0]);
+  const [streaming, setStreaming] = React.useState(false);
+  const timer = React.useRef<number | undefined>(undefined);
+  const models = selectorModels[agent];
+
+  const stop = () => {
+    window.clearTimeout(timer.current);
+    setStreaming(false);
+    setConvo((prev) => ({
+      ...prev,
+      thread: prev.thread.map((m) =>
+        m.status === 'streaming' ? { ...m, status: 'complete' } : m
+      ),
+    }));
+  };
+
+  return (
+    <SuperChat
+      conversation={convo}
+      currentParticipantId="u1"
+      placeholder="Ask the selected agent…"
+      allowAttachments={false}
+      agents={selectorAgents}
+      selectedAgent={agent}
+      onAgentChange={(id) => {
+        setAgent(id);
+        setModel(selectorModels[id][0]);
+      }}
+      modelSelectorProps={
+        models.length > 1
+          ? {
+              models,
+              value: model,
+              onChange: (v) => setModel({ ...model, ...v }),
+            }
+          : undefined
+      }
+      isStreaming={streaming}
+      onStop={stop}
+      onMessageSent={(text) => {
+        const now = Date.now();
+        const replyId = `r-${now}`;
+        setConvo((prev) => ({
+          ...prev,
+          thread: [
+            ...prev.thread,
+            {
+              id: `u-${now}`,
+              participantId: 'u1',
+              text,
+              time: new Date(now).toISOString(),
+            },
+            {
+              id: replyId,
+              participantId: agent,
+              text: `Answering with **${model.model}**…`,
+              status: 'streaming',
+              time: new Date(now + 1).toISOString(),
+            },
+          ],
+        }));
+        setStreaming(true);
+        timer.current = window.setTimeout(stop, 2500);
+      }}
+    />
+  );
+}
+
+export const ComposerSelectors: Story = {
+  render: () => <ComposerSelectorsPanel />,
+};
+
+const mockTranscribe = (_audio: Blob, signal: AbortSignal) =>
+  new Promise<string>((resolve, reject) => {
+    const timer = window.setTimeout(
+      () => resolve('Please summarize my last visit.'),
+      800
+    );
+    signal.addEventListener('abort', () => {
+      window.clearTimeout(timer);
+      reject(new Error('Dictation cancelled'));
+    });
+  });
+
+function RealDictationPanel(args: React.ComponentProps<typeof SuperChat>) {
+  const [modelStatus, setModelStatus] = React.useState('');
+  const [dictationError, setDictationError] = React.useState('');
+  React.useEffect(() => {
+    let disposed = false;
+    let unsubscribe: (() => void) | undefined;
+    void import('../AI/whisperTranscribe')
+      .then((model) => {
+        if (disposed) return;
+        const update = () => {
+          const load = model.getDictationLoad();
+          setModelStatus(
+            load.active
+              ? `Loading speech recognition model: ${Math.round(load.progress * 100)}%. First use can take several minutes.`
+              : load.done
+                ? 'Speech recognition model ready.'
+                : 'Speech recognition model has not loaded yet.'
+          );
+        };
+        unsubscribe = model.subscribeDictationLoad(update);
+        update();
+        model.warmWhisper();
+      })
+      .catch((error: unknown) => {
+        if (!disposed)
+          setDictationError(
+            error instanceof Error ? error.message : String(error)
+          );
+      });
+    return () => {
+      disposed = true;
+      unsubscribe?.();
+    };
+  }, []);
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <p role="status" className="text-muted-foreground mb-3 text-sm">
+        {modelStatus}
+      </p>
+      {dictationError && (
+        <p role="alert" className="text-destructive mb-3 text-sm">
+          Dictation error: {dictationError}
+        </p>
+      )}
       <InteractivePanel
         {...args}
-        initial={markdownShowcaseConversation}
-        renderPlugins={[createCodePlugin()]}
-        linkBuilder={(ref) => `#/${ref.refType}/${ref.refId}`}
+        className="min-h-0"
+        initial={conversation}
+        dictation={{
+          onRecordingStart: () => setDictationError(''),
+          onPartialText: () => setDictationError(''),
+          onError: (error) =>
+            setDictationError(`${error.name}: ${error.message}`),
+        }}
       />
     </div>
+  );
+}
+
+export const Dictation: Story = {
+  args: {
+    currentParticipantId: 'u1',
+    dictation: true,
+  },
+  render: (args) => <RealDictationPanel {...args} />,
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Real microphone dictation using on-device Whisper, not simulated text. This story starts loading the model when opened; wait for the ready status for the lowest startup latency. Click the mic and speak: provisional words appear while each audio window is decoded, rather than waiting for the entire decode. Whisper is window-based, not instantaneous speech recognition; loading and inference speed depend on your device. Click again to finalize the transcript for review; nothing is sent automatically. Escape discards the take. The first use downloads a large speech model and can take time; live previews require AudioContext. Speech audio stays in the browser. Recognition is English-only. Microphone permission is required, and embedded hosts must grant allow="microphone". Use a regular supported browser if the integrated preview cannot decode microphone audio. For a custom service pass both `transcribe` and `transcribePartial`; a final-only provider stays final-only. See [DictationButton](?path=/docs/media-dictationbutton--docs), [RecordButton: Recording Animations](?path=/story/media-recordbutton--recording-animations), and the separately labeled [Simulated Dictation](?path=/story/superchat-superchat-panel--simulated-dictation) for a deterministic animation demo.',
+      },
+    },
+  },
+};
+
+export const SimulatedDictation: Story = {
+  name: 'Simulated Dictation (fixed text)',
+  args: {
+    currentParticipantId: 'u1',
+    dictation: {
+      transcribe: mockTranscribe,
+      transcribePartial: async (samples, sampleRate, signal) => {
+        if (signal.aborted) return '';
+        const words = 'Please summarize my last visit.'.split(' ');
+        return words
+          .slice(
+            0,
+            Math.max(
+              1,
+              Math.min(words.length, Math.floor(samples.length / sampleRate))
+            )
+          )
+          .join(' ');
+      },
+    },
+  },
+  render: (args) => (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <p role="note" className="text-muted-foreground mb-3 text-sm">
+        Simulation only: this example displays fixed text, not what you say. Use
+        the Dictation story for real speech recognition.
+      </p>
+      <InteractivePanel {...args} className="min-h-0" initial={conversation} />
+    </div>
   ),
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Voice typing with the standard pulse-and-waveform recording control. Click the mic: provisional words progressively appear in the composer, replacing the current take’s preview. Click again to reconcile the final transcript for review; nothing is sent automatically. Escape discards the take and restores the original draft. Typing or sending while a take is pending prevents late results from overwriting your edit. This story uses deterministic mock `transcribe` and `transcribePartial` providers, not actual speech recognition. In an app pass both providers for live server transcription; a final-only `transcribe` remains supported without loading Whisper for previews. `dictation={true}` uses on-device, English-only Whisper for live and final transcription, with a large first-use model download. Live previews require AudioContext and may lag on slower devices; final transcription still works when live capture is unavailable. The browser asks for microphone permission; inside an iframe the host must also grant `allow="microphone"`. See [DictationButton](?path=/docs/media-dictationbutton--docs) and [RecordButton: Recording Animations](?path=/story/media-recordbutton--recording-animations).',
+      },
+    },
+  },
 };

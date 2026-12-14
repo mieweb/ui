@@ -12,6 +12,8 @@
  *   - a missing / duplicate / malformed stable `id`
  *   - a missing `parameters.docs.description.component`, unless the id is
  *     grandfathered in catalog-baseline.json (ratchet — entries can only leave)
+ *   - a `parameters.catalog.collection` entry without an Empty / Loading / Error
+ *     story (the module contract — see CONTRIBUTING)
  *   - a `parameters.catalog.relationships[]` item with an unknown type, an
  *     unknown target, no `why`, or a reciprocal type that the target does not
  *     return
@@ -30,6 +32,9 @@ import { getStorySortParameter, loadCsf } from 'storybook/internal/csf-tools';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = join(root, 'src');
+// Story roots must mirror the `stories` globs in .storybook/main.ts. DataVis
+// NITRO stories live in the datavis submodule but are catalogued here.
+const STORY_ROOTS = [SRC, join(root, 'packages', 'datavis', 'stories')];
 const TAXONOMY = JSON.parse(
   readFileSync(join(root, '.storybook', 'taxonomy.json'), 'utf8')
 );
@@ -105,6 +110,11 @@ function walk(dir, out = []) {
   return out;
 }
 
+function walkStoryRoots(out = []) {
+  for (const dir of STORY_ROOTS) walk(dir, out);
+  return out;
+}
+
 // ---------------------------------------------------------------------------
 // Parse
 // ---------------------------------------------------------------------------
@@ -143,7 +153,7 @@ function parseTitle(title, file) {
 }
 
 const entries = [];
-for (const file of walk(SRC)) {
+for (const file of walkStoryRoots()) {
   const code = readFileSync(file, 'utf8');
   if (file.endsWith('.mdx')) {
     const m = code.match(/<Meta\s+title="([^"]+)"/);
@@ -319,6 +329,34 @@ if (updateBaseline) {
   }
 }
 
+// Module state stories. A component that renders a caller-supplied collection
+// owns "no data", "not loaded yet" and "the call failed" as part of its API, and
+// a consumer cannot tell whether they are handled without a story for each.
+// Opting in with `parameters.catalog.collection` is the module contract; it also
+// tells the catalog (#421) which entries are data-driven.
+const STATE_STORIES = {
+  Empty: /empty|no\s?(data|items|results)/i,
+  Loading: /loading|skeleton|pending/i,
+  Error: /error|failed|failure/i,
+};
+for (const e of csfEntries) {
+  if (e.catalog?.collection === undefined) continue;
+  const loc = rel(e.file);
+  if (e.catalog.collection !== true) {
+    errors.push(
+      `${loc}: parameters.catalog.collection must be \`true\` when present (omit it otherwise)`
+    );
+    continue;
+  }
+  const missing = Object.entries(STATE_STORIES)
+    .filter(([, re]) => !e.stories.some((s) => re.test(s)))
+    .map(([name]) => name);
+  if (missing.length)
+    errors.push(
+      `${loc}: "${e.id}" renders a collection but has no ${missing.join(' / ')} story — every collection state needs one (module contract, CONTRIBUTING)`
+    );
+}
+
 // Relationships.
 const reciprocal = TAXONOMY.reciprocalRelationships;
 for (const e of csfEntries) {
@@ -362,10 +400,45 @@ for (const e of csfEntries) {
         );
     }
   }
+}
+
+// Entry / availability metadata — validated for every entry that declares
+// `parameters.catalog`, independently of whether it lists relationships.
+for (const e of csfEntries) {
+  if (!e.catalog) continue;
+  const loc = rel(e.file);
   if (e.catalog.entry && typeof e.catalog.entry !== 'string')
     errors.push(
       `${loc}: parameters.catalog.entry must be a string like "@mieweb/ui/datavis"`
     );
+  if (e.catalog.unexported !== undefined && e.catalog.unexported !== true)
+    errors.push(
+      `${loc}: parameters.catalog.unexported must be true (omit it once the component is exported)`
+    );
+  if (e.catalog.unexported && e.catalog.entry)
+    errors.push(
+      `${loc}: parameters.catalog.unexported contradicts catalog.entry — an unexported component has no import entry`
+    );
+}
+
+// Deep links. `?path=/docs/<id>--docs` is the documented way to link a page, so
+// a typo silently produces a Storybook 404 that nobody notices until a reader
+// hits it. Every target must be a known Meta id or a landing page's derived id.
+{
+  const pageIds = new Set(
+    entries
+      .filter((e) => e.kind === 'mdx')
+      .map((e) => e.title.toLowerCase().replace(/[^a-z0-9]+/g, '-'))
+  );
+  for (const file of walkStoryRoots()) {
+    const code = readFileSync(file, 'utf8');
+    for (const [, id] of code.matchAll(/\?path=\/docs\/([a-z0-9-]+)--docs/g)) {
+      if (!byId.has(id) && !pageIds.has(id))
+        errors.push(
+          `${rel(file)}: deep link "?path=/docs/${id}--docs" matches no Meta id or landing page`
+        );
+    }
+  }
 }
 
 function slug(s) {

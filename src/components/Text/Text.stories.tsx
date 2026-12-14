@@ -1,6 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-
-import { SmallMuted, Text } from './Text';
+import { Text, SmallMuted } from './Text';
 
 const meta: Meta<typeof Text> = {
   id: 'foundations-text',

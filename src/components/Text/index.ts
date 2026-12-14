@@ -1,1 +1,1 @@
-export { SmallMuted, Text, type TextProps, textVariants } from './Text';
+export { Text, SmallMuted, textVariants, type TextProps } from './Text';

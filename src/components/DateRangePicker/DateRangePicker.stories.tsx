@@ -1,7 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react';
 import { useState } from 'react';
-
-import { DateRange, DateRangeFilter, DateRangePicker } from './DateRangePicker';
+import { DateRangePicker, DateRangeFilter, DateRange } from './DateRangePicker';
 
 // ============================================================================
 // DateRangePicker Stories
@@ -365,7 +364,7 @@ export const FilterDropdown: StoryObj<typeof DateRangeFilter> = {
           activePreset={preset}
         />
         {preset && (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-muted-foreground text-sm">
             Selected: {preset}
             {range.start &&
               ` (${range.start.toLocaleDateString()} - ${range.end?.toLocaleDateString()})`}

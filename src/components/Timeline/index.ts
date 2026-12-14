@@ -1,12 +1,12 @@
 export {
-  OrderConfirmation,
-  type OrderConfirmationProps,
-  type TimelineEvent,
-  TimelineEventList,
-  type TimelineEventListProps,
   TimelineProgress,
+  TimelineEventList,
+  OrderConfirmation,
   type TimelineProgressProps,
-  type TimelineSize,
+  type TimelineEventListProps,
+  type OrderConfirmationProps,
   type TimelineStep,
   type TimelineStepState,
+  type TimelineSize,
+  type TimelineEvent,
 } from './Timeline';

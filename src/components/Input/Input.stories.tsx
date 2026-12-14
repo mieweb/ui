@@ -1,5 +1,4 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-
 import { Input } from './Input';
 
 const meta: Meta<typeof Input> = {
@@ -114,7 +113,7 @@ Controlled or uncontrolled exactly like a native input; validation and the \`err
   },
   decorators: [
     (Story) => (
-      <div style={{ width: '300px' }}>
+      <div style={{ width: '300px', maxWidth: '100%' }}>
         <Story />
       </div>
     ),

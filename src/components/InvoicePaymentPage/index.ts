@@ -1,7 +1,7 @@
+export { InvoicePaymentPage } from './InvoicePaymentPage';
 export type {
-  InvoiceLineItem,
-  InvoicePaymentDetails,
   InvoicePaymentPageProps,
+  InvoicePaymentDetails,
+  InvoiceLineItem,
   PaymentFormData,
 } from './InvoicePaymentPage';
-export { InvoicePaymentPage } from './InvoicePaymentPage';

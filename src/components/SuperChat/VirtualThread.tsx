@@ -13,8 +13,9 @@
  */
 
 import * as React from 'react';
-import { useVirtualizer } from '@tanstack/react-virtual';
+import { useVirtualizer, type VirtualItem } from '@tanstack/react-virtual';
 import { MessageRow } from './parts';
+import type { MCPToolCallGroupOptions } from '../AI/MCPToolCallGroup';
 import type {
   AIRenderTextContent,
   Participant,
@@ -22,7 +23,18 @@ import type {
   SuperChatLinkBuilder,
   SuperChatMessage,
   SuperChatRef,
+  SuperChatRenderMessageMedia,
+  SuperChatAttachmentLabels,
+  SuperChatMessageEdits,
 } from './types';
+
+/** What a remounted thread needs to come back on the same rows. */
+export interface VirtualThreadLayout {
+  /** Whose rows these are (see {@link VirtualThreadProps.layoutKey}). */
+  key?: string;
+  measurements: VirtualItem[];
+  offset: number;
+}
 
 export interface VirtualThreadProps {
   /** The messages to render, already sorted in display order. */
@@ -40,16 +52,51 @@ export interface VirtualThreadProps {
   /** Whether self-authored text messages expose an inline "Edit" affordance. */
   editable?: boolean;
   /** Save handler for an inline message edit (bound to the message's id). */
-  onMessageEdited?: (messageId: string, text: string) => void;
+  onMessageEdited?: (
+    messageId: string,
+    text: string,
+    edits: SuperChatMessageEdits
+  ) => void;
   /** Format for a message's default copy action (Ctrl/Cmd-click on copy). */
   defaultCopyFormat?: SuperChatCopyFormat;
+  onOpenMedia?: (
+    messageId: string,
+    attachmentId: string,
+    play?: boolean
+  ) => void;
+  openMediaLabel?: string;
+  playMediaLabel?: string;
+  attachmentLabels?: SuperChatAttachmentLabels;
+  /** Localized preview load-error/retry text, forwarded to each row. */
+  mediaErrorLabel?: string;
+  mediaRetryLabel?: string;
+  /** Prefix of a scheduled message's indicator, forwarded to each row. */
+  scheduledLabel?: string;
+  /** The host's card for an attachment, forwarded to each row. */
+  renderMessageMedia?: SuperChatRenderMessageMedia;
+  /** The attachment cards' box, a CSS length, forwarded to each row. */
+  mediaMaxSize?: string;
+  /** Tool-call grouping options, forwarded to each row. */
+  toolCallGroup?: MCPToolCallGroupOptions;
   /**
-   * Thread ordering. `'asc'` anchors new messages to the bottom; `'desc'`
-   * anchors them to the top (feed style).
+   * Host-owned ref for the scroll container. {@link SuperChat} owns all
+   * scroll anchoring (bottom-pinning, jump-to-bottom) through this ref.
    */
-  order: 'asc' | 'desc';
-  /** Conversation id — changing it re-anchors scroll to the newest message. */
-  conversationId: string;
+  scrollRef: React.RefObject<HTMLDivElement | null>;
+  /** Host-owned ref for the inner sizer — its growth re-pins the scroll. */
+  contentRef: React.RefObject<HTMLDivElement | null>;
+  /**
+   * Host-owned store for the measured rows and scroll offset, kept across
+   * remounts (the media view unmounts the thread) so the thread comes back
+   * on the same rows instead of fresh estimates.
+   */
+  layoutRef?: React.RefObject<VirtualThreadLayout | undefined>;
+  /**
+   * Whose rows the thread shows (SuperChat: the conversation and its order).
+   * A stored layout under another key is someone else's rows, so it isn't
+   * reused.
+   */
+  layoutKey?: string;
   /** Props forwarded to the scroll container (role/aria/tabIndex/className). */
   containerProps: React.HTMLAttributes<HTMLDivElement> & {
     'data-slot'?: string;
@@ -66,41 +113,53 @@ export function VirtualThread({
   editable,
   onMessageEdited,
   defaultCopyFormat,
-  order,
-  conversationId,
+  onOpenMedia,
+  openMediaLabel,
+  playMediaLabel,
+  attachmentLabels,
+  mediaErrorLabel,
+  mediaRetryLabel,
+  scheduledLabel,
+  renderMessageMedia,
+  mediaMaxSize,
+  toolCallGroup,
+  scrollRef,
+  contentRef,
+  layoutRef,
+  layoutKey,
   containerProps,
 }: VirtualThreadProps) {
-  const parentRef = React.useRef<HTMLDivElement>(null);
-
+  const [initialLayout] = React.useState(() =>
+    layoutRef?.current?.key === layoutKey ? layoutRef?.current : undefined
+  );
   const virtualizer = useVirtualizer({
     count: items.length,
-    getScrollElement: () => parentRef.current,
+    getScrollElement: () => scrollRef.current,
     // Rough first guess; real heights are measured via measureElement.
     estimateSize: () => 88,
     overscan: 10,
     getItemKey: (index) => items[index]?.id ?? index,
+    initialMeasurementsCache: initialLayout?.measurements,
+    initialOffset: initialLayout?.offset,
   });
-
-  // Anchor to the newest message: bottom for ascending order, top for
-  // descending (feed-style) order. Runs on mount, when the conversation
-  // changes, and when a message is appended.
-  const count = items.length;
-  React.useEffect(() => {
-    if (count === 0) return;
-    if (order === 'desc') {
-      virtualizer.scrollToIndex(0, { align: 'start' });
-    } else {
-      virtualizer.scrollToIndex(count - 1, { align: 'end' });
-    }
-    // `virtualizer` is stable across renders for a given instance.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [count, conversationId, order]);
+  React.useEffect(
+    () => () => {
+      if (layoutRef)
+        layoutRef.current = {
+          key: layoutKey,
+          measurements: virtualizer.takeSnapshot(),
+          offset: virtualizer.scrollOffset ?? 0,
+        };
+    },
+    [layoutRef, layoutKey, virtualizer]
+  );
 
   const virtualItems = virtualizer.getVirtualItems();
 
   return (
-    <div {...containerProps} ref={parentRef}>
+    <div {...containerProps} ref={scrollRef}>
       <div
+        ref={contentRef}
         style={{
           height: virtualizer.getTotalSize(),
           position: 'relative',
@@ -118,7 +177,7 @@ export function VirtualThread({
               style={{
                 position: 'absolute',
                 top: 0,
-                left: 0,
+                insetInlineStart: 0,
                 width: '100%',
                 transform: `translateY(${virtualRow.start}px)`,
               }}
@@ -139,6 +198,16 @@ export function VirtualThread({
                   editable={editable}
                   onMessageEdited={onMessageEdited}
                   defaultCopyFormat={defaultCopyFormat}
+                  onOpenMedia={onOpenMedia}
+                  openMediaLabel={openMediaLabel}
+                  playMediaLabel={playMediaLabel}
+                  attachmentLabels={attachmentLabels}
+                  mediaErrorLabel={mediaErrorLabel}
+                  mediaRetryLabel={mediaRetryLabel}
+                  scheduledLabel={scheduledLabel}
+                  renderMessageMedia={renderMessageMedia}
+                  mediaMaxSize={mediaMaxSize}
+                  toolCallGroup={toolCallGroup}
                 />
               </div>
             </div>

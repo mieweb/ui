@@ -19,7 +19,7 @@ const meta: Meta = {
       description: {
         component: `### What it's for
 
-**A full-height, always-listening voice chat: the Hey Ozwell flow rendered as an inline \`AIChat\` instead of a floating popup.** \`HandsFreeChat\` calls \`useHeyOzwell({ autoStart: true, … })\` and renders \`AIChat\` (\`title\` default "Ozwell Assistant — hands-free", \`suggestions\`, \`userName\`) with the octopus \`HeyOzwellToggle\` + \`OzwellSettingsMenu\` overlaid in the header's top-right, a status-driven composer placeholder ("Ozwell is off — tap the octopus to listen" → "Say “hey ozwell”, or type…" → live caption while dictating), and a controlled \`RecordButton\` in the composer's trailing slot wired to \`startDictation\` / \`stopDictation\` on the **shared** stream so tap-to-talk and "hey ozwell" do the same thing. Deployment options are props — \`requireDoctor\` (default \`true\`), \`transcription\` \`browser\` | \`server\`, \`autoDictateOnWake\` (default \`true\`), \`liveTranscript\`, \`conversationMode\`, \`reviewBeforeSend\` — not runtime toggles; the settings menu's "Your voice" opens \`VoiceManager\` in a \`Modal\`. Say **"hey ozwell"** to dictate and **"ozwell I'm done"** to transcribe and send.
+**A full-height, always-listening voice chat: the Hey Ozwell flow rendered as an inline \`AIChat\` instead of a floating popup.** \`HandsFreeChat\` calls \`useHeyOzwell({ autoStart: true, … })\` and renders \`AIChat\` (\`title\` default "Ozwell Assistant — hands-free", \`suggestions\`, \`userName\`) with the octopus \`HeyOzwellToggle\` + \`OzwellSettingsMenu\` overlaid in the header's top-right, a status-driven composer placeholder ("Ozwell is off — tap the octopus to listen" → "Say “hey ozwell”, or type…" → live caption while dictating), and a controlled \`RecordButton\` in the composer's mic slot wired to \`startDictation\` / \`stopDictation\` on the **shared** stream so tap-to-talk and "hey ozwell" do the same thing. Deployment options are props — \`requireDoctor\` (default \`true\`), \`transcription\` \`browser\` | \`server\`, \`autoDictateOnWake\` (default \`true\`), \`liveTranscript\`, \`conversationMode\`, \`reviewBeforeSend\` — not runtime toggles; the settings menu's "Your voice" opens \`VoiceManager\` in a \`Modal\`. Say **"hey ozwell"** to dictate and **"ozwell I'm done"** to transcribe and send.
 
 ### Use it when
 
@@ -32,6 +32,7 @@ const meta: Meta = {
 - You need multiple speakers attributed in one transcript rather than a turn-taking chat — \`VisitScribe\`.
 - The product's chat is not \`AIChat\` — use \`useHeyOzwell\` and spread \`chatProps\` / \`toggleProps\` onto your own components.
 - You cannot accept an auto-started microphone: \`autoStart\` is hard-wired here, so the permission prompt appears on mount.
+- You only want the wake phrase to open dictation into your own composer, where the user reviews and sends — [DictationButton](?path=/docs/media-dictationbutton--docs) with \`handleRef\` (*Start From Code*). Its text is never auto-sent.
 
 ### Example
 
@@ -53,7 +54,7 @@ import { HandsFreeChat } from '@mieweb/ui';
 ### Limitations
 
 - **No \`onSend\` prop.** Unlike \`HeyOzwell\`, this component always uses the hook's built-in send: a streamed reply from the OpenAI-compatible endpoint in \`localStorage.ozwellConfig\` / \`window.__ozwell\`, or a canned "Heard: …" reply when no key is configured. To route to your own backend use \`useHeyOzwell({ onSend })\` with your own layout. A browser-held API key is visible to users — proxy it in production.
-- **Layout is fixed:** \`height: 100vh\` flex column with the octopus absolutely positioned (\`top: 11px; right: 16px\`) over \`AIChat\`'s header — it is a page, not an embeddable widget, and the overlay is physical (RTL would need repositioning).
+- **Layout is fixed:** \`height: 100vh\` flex column with the octopus absolutely positioned (\`top: 11px; insetInlineEnd: 16px\`) over \`AIChat\`'s header — it is a page, not an embeddable widget; the overlay follows the inline-end corner in RTL.
 - Inherits every dependency of \`HeyOzwell\`: wake models (~6 MB), the speaker runtime (~50 MB, loaded because \`requireDoctor\` defaults to \`true\`), Transformers.js + Whisper (~1.3 GB turbo / ~75 MB base.en) from configurable hosts, OPFS / Cache API / service-worker caching, \`worker-src blob:\` under strict CSP, IndexedDB for voiceprints. \`transcription="server"\` POSTs audio to \`/v1/audio/transcriptions\` on the configured base URL (falls back to on-device on failure); \`conversationMode\` overrides it.
 - **Accessibility as implemented:** the same as \`AIChat\` plus the toggle's \`aria-pressed\`; phase changes surface only as placeholder text and animation (no live region); the composer mic is a controlled \`RecordButton\` whose wrapper intercepts clicks (capture phase) to start/stop the shared recorder, so the button's own \`aria-label\`s describe a recorder it does not run. Errors from model loading appear as "⚠️ …" placeholder text.
 - i18n: title, placeholders and the settings menu are English; wake phrases are fixed English models. Entry \`@mieweb/ui\`.`,
@@ -101,6 +102,8 @@ interface HandsFreeArgs {
   conversationMode: boolean;
   /** Put the transcript in the box to edit before sending, instead of auto-sending. */
   reviewBeforeSend: boolean;
+  /** Isolates persisted enrollment per user of a shared browser profile (empty = unscoped). */
+  voiceprintNamespace: string;
 }
 
 /** Say "hey ozwell" to dictate, "ozwell I'm done" to send. Use the Controls panel to configure it. */
@@ -112,6 +115,7 @@ export const HandsFree: StoryObj<HandsFreeArgs> = {
     liveTranscript: false,
     conversationMode: false,
     reviewBeforeSend: false,
+    voiceprintNamespace: '',
   },
   argTypes: {
     requireDoctor: {
@@ -155,6 +159,14 @@ export const HandsFree: StoryObj<HandsFreeArgs> = {
         'On “done”, drop the transcript into the message box to review/edit before sending, instead of ' +
         'auto-sending. An accuracy safety net; off keeps the flow fully hands-free.',
     },
+    voiceprintNamespace: {
+      name: 'Voiceprint namespace',
+      control: 'text',
+      description:
+        'Scopes the on-device enrollment (WHO + WHAT prints) so users sharing a browser profile ' +
+        'don’t hear each other’s voiceprints. Empty = the legacy unscoped store. Isolation only — ' +
+        'not authentication.',
+    },
   },
   render: (args) => (
     <HandsFreeChat
@@ -166,6 +178,7 @@ export const HandsFree: StoryObj<HandsFreeArgs> = {
       liveTranscript={args.liveTranscript}
       conversationMode={args.conversationMode}
       reviewBeforeSend={args.reviewBeforeSend}
+      voiceprintNamespace={args.voiceprintNamespace.trim() || undefined}
     />
   ),
 };
