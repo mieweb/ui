@@ -100,20 +100,22 @@ export const Tones: Story = {
 
 export const InRow: Story = {
   render: () => (
-    <button
-      type="button"
-      className="hover:bg-muted/50 bg-card flex w-96 items-center justify-between rounded-lg border p-3 text-left"
-      onClick={() => window.alert('Row clicked')}
-    >
-      <span className="text-sm font-medium">Jake Pollard</span>
+    <div className="bg-card flex w-full max-w-96 items-center justify-between gap-3 rounded-lg border p-3">
+      <button
+        type="button"
+        className="hover:bg-muted/50 focus-visible:ring-ring min-w-0 flex-1 rounded text-start text-sm font-medium focus-visible:ring-2"
+        onClick={() => window.alert('Row clicked')}
+      >
+        Jake Pollard
+      </button>
       <PhoneNumber value={{ number: '3175550123', type: 'Cell' }} showIcon />
-    </button>
+    </div>
   ),
   parameters: {
     docs: {
       description: {
         story:
-          'The component stops click propagation by default, so tapping the phone in a clickable row triggers the dialer without also triggering the row action.',
+          'The name and phone are separate controls. Use Tab to move from the row action to the phone link, then Enter to open the dialer.',
       },
     },
   },

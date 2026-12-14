@@ -54,6 +54,10 @@ it('keeps custom fields and address fields named, and disables edits during save
   expect(
     screen.getByRole('dialog', { name: 'Editar contacto' })
   ).toBeInTheDocument();
+  const fields = screen.getByRole('region', { name: 'Saving...' });
+  expect(fields).toHaveAttribute('tabindex', '0');
+  fields.focus();
+  expect(fields).toHaveFocus();
   for (const name of [
     'First Name',
     'Email',

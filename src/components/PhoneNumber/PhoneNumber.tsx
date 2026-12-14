@@ -105,7 +105,7 @@ const phoneNumberVariants = cva('inline-flex items-center gap-1.5', {
     tone: {
       muted:
         'text-muted-foreground hover:text-foreground focus-visible:text-foreground',
-      link: 'text-primary-600 hover:text-primary-700 hover:underline focus-visible:underline',
+      link: 'text-primary-800 hover:text-primary-900 dark:text-primary-300 dark:hover:text-primary-100 hover:underline focus-visible:underline',
       plain: 'text-inherit hover:underline',
     },
   },
@@ -237,9 +237,9 @@ export function PhoneNumber({
       {iconEl}
       <span className="truncate">
         {formatted}
-        {ext ? <span className="ms-1 opacity-80">ext. {ext}</span> : null}
+        {ext ? <span className="ms-1">ext. {ext}</span> : null}
         {derivedLabel ? (
-          <span className="ms-1 text-xs opacity-70">({derivedLabel})</span>
+          <span className="ms-1 text-xs">({derivedLabel})</span>
         ) : null}
       </span>
     </>

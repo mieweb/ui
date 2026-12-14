@@ -72,7 +72,7 @@ function WorkspaceAvatar({
     <span
       className={cn(
         'flex h-6 w-6 items-center justify-center rounded',
-        'bg-primary-100 text-primary-800 text-[10px] font-semibold uppercase',
+        'bg-primary-100 text-primary-950 text-[10px] font-semibold uppercase',
         'dark:bg-primary-900 dark:text-primary-100',
         className
       )}
@@ -222,7 +222,7 @@ export function WorkspaceSwitcher({
                 onCreate();
               }}
             >
-              <span className="text-primary-700 dark:text-primary-300 flex w-full items-center gap-2 text-sm">
+              <span className="text-primary-900 dark:text-primary-200 flex w-full items-center gap-2 text-sm">
                 <svg
                   className="h-4 w-4"
                   fill="none"

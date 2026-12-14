@@ -125,3 +125,57 @@ describe('Modal Escape ownership', () => {
     );
   });
 });
+
+describe('Modal focus restoration', () => {
+  it('returns focus one level at a time when cancelling nested dialogs', async () => {
+    function Dialogs() {
+      const [outer, setOuter] = React.useState(false);
+      const [inner, setInner] = React.useState(false);
+      return (
+        <>
+          <button onClick={() => setOuter(true)}>Edit clinic</button>
+          <Modal open={outer} onOpenChange={setOuter} aria-label="Clinic">
+            <button onClick={() => setInner(true)}>Remove file</button>
+            <Modal
+              open={inner}
+              onOpenChange={setInner}
+              aria-label="Remove file"
+            >
+              <button>Cancel</button>
+            </Modal>
+          </Modal>
+        </>
+      );
+    }
+    const user = userEvent.setup();
+    render(<Dialogs />);
+    const edit = screen.getByRole('button', { name: 'Edit clinic' });
+    await user.click(edit);
+    const remove = screen.getByRole('button', { name: 'Remove file' });
+    await user.click(remove);
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(remove).toHaveFocus());
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(edit).toHaveFocus());
+  });
+
+  it('leaves focus on the next workflow when the caller moves it', () => {
+    const view = (open: boolean) => (
+      <>
+        <button>Start</button>
+        <Modal open={open} onOpenChange={vi.fn()} aria-label="Review">
+          <button>Review</button>
+        </Modal>
+        <button>Next</button>
+      </>
+    );
+    const { rerender } = render(view(false));
+    screen.getByRole('button', { name: 'Start' }).focus();
+    rerender(view(true));
+    const next = screen.getByRole('button', { name: 'Next' });
+    next.focus();
+    rerender(view(false));
+    expect(next).toHaveFocus();
+  });
+});

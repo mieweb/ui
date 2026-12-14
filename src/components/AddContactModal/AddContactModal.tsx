@@ -263,7 +263,14 @@ export function AddContactModal({
         aria-busy={isSaving}
         className="flex min-h-0 flex-col"
       >
-        <ModalBody className={cn('space-y-4', className)}>
+        <ModalBody
+          className={cn('space-y-4', className)}
+          // While saving every input is disabled. Keep the scrollable fields
+          // reachable by keyboard without a redundant stop during editing.
+          tabIndex={isSaving ? 0 : undefined}
+          role={isSaving ? 'region' : undefined}
+          aria-label={isSaving ? text.saving : undefined}
+        >
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <Input
               label={text.firstName}

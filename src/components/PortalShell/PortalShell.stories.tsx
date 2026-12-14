@@ -95,7 +95,11 @@ const BellIcon = (
 
 export const Default: Story = {
   args: {
-    brand: <div className="text-primary-700 font-bold">BlueHive Employer</div>,
+    brand: (
+      <div className="text-primary-900 dark:text-primary-200 font-bold">
+        BlueHive Employer
+      </div>
+    ),
     navGroups: groups,
     isItemActive: (it) => it.key === 'dash',
     topBarRight: (

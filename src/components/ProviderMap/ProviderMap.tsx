@@ -257,7 +257,7 @@ export function ProviderMap({
       >
         <div
           role="alert"
-          className="text-center text-gray-500 dark:text-gray-400"
+          className="text-center text-gray-700 dark:text-gray-200"
         >
           <p>Map unavailable</p>
           {directionsUrl && (
@@ -265,7 +265,7 @@ export function ProviderMap({
               href={directionsUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-primary-600 hover:text-primary-700 dark:text-primary-400 mt-2 inline-block"
+              className="text-primary-900 hover:text-primary-950 dark:text-primary-200 dark:hover:text-primary-100 mt-2 inline-block"
             >
               Get Directions →
             </a>
@@ -306,7 +306,7 @@ export function ProviderMap({
           href={directionsUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="bg-primary-600 hover:bg-primary-700 absolute start-2 top-2 z-10 rounded px-3 py-1.5 text-xs font-medium text-white shadow"
+          className="bg-primary-800 hover:bg-primary-900 absolute start-2 top-2 z-10 rounded px-3 py-1.5 text-xs font-medium text-white shadow"
         >
           GET DIRECTIONS
         </a>
@@ -353,14 +353,14 @@ function StaticMapFallback({
         src={staticMapUrl}
         className="h-full w-full border-0"
         loading="lazy"
-        referrerPolicy="no-referrer-when-downgrade"
+        referrerPolicy="no-referrer"
       />
       {directionsUrl && (
         <a
           href={directionsUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="bg-primary-600 hover:bg-primary-700 absolute start-2 top-2 z-10 rounded px-3 py-1.5 text-xs font-medium text-white shadow"
+          className="bg-primary-800 hover:bg-primary-900 absolute start-2 top-2 z-10 rounded px-3 py-1.5 text-xs font-medium text-white shadow"
         >
           GET DIRECTIONS
         </a>
