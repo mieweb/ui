@@ -3,15 +3,8 @@
 import * as React from 'react';
 import { cn } from '../../utils/cn';
 
-export type OrderStatus =
-  | 'pending'
-  | 'active'
-  | 'scheduled'
-  | 'in-progress'
-  | 'completed'
-  | 'rejected'
-  | 'invoiced'
-  | 'cancelled';
+import type { OrderStatus } from '../OrderCard/OrderCard';
+export type { OrderStatus } from '../OrderCard/OrderCard';
 
 export interface OrderListTab {
   /** Unique identifier for the tab */
@@ -43,6 +36,8 @@ export interface OrderListProps<T> {
   emptyMessage?: string;
   /** Empty state icon */
   emptyIcon?: React.ReactNode;
+  /** Accessible names for the filter group and scrollable order region. */
+  labels?: { filters?: string; list?: string };
   /** Search placeholder */
   searchPlaceholder?: string;
   /** Search value */
@@ -70,6 +65,7 @@ export function OrderList<T>({
   isLoading = false,
   emptyMessage = 'No orders found',
   emptyIcon,
+  labels,
   searchPlaceholder = 'Search orders...',
   searchValue = '',
   onSearchChange,
@@ -117,18 +113,20 @@ export function OrderList<T>({
         <div className="flex flex-col gap-4 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
           {/* Tabs */}
           <div
-            className="flex gap-1 overflow-x-auto"
+            className="flex min-w-0 gap-1 overflow-x-auto"
             data-slot="order-list-tabs"
             role="region"
             // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- scrollable region needs keyboard access
             tabIndex={0}
-            aria-label="Order filter tabs"
+            aria-label={labels?.filters ?? 'Order filter tabs'}
           >
             {tabs.map((tab) => {
               const count = tab.count ?? tabCounts[tab.id];
               return (
                 <button
                   key={tab.id}
+                  type="button"
+                  aria-pressed={activeTab === tab.id}
                   onClick={() => onTabChange?.(tab.id)}
                   data-slot="order-list-tab"
                   className={cn(
@@ -159,11 +157,14 @@ export function OrderList<T>({
 
           {/* Actions and search */}
           <div
-            className="flex items-center gap-2"
+            className="flex min-w-0 flex-wrap items-center gap-2"
             data-slot="order-list-actions"
           >
             {showSearch && (
-              <div className="relative" data-slot="order-list-search">
+              <div
+                className="relative min-w-0 flex-1 sm:min-w-48"
+                data-slot="order-list-search"
+              >
                 <svg
                   aria-hidden="true"
                   className="absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
@@ -180,10 +181,11 @@ export function OrderList<T>({
                 </svg>
                 <input
                   type="text"
+                  aria-label={searchPlaceholder}
                   placeholder={searchPlaceholder}
                   value={searchValue}
                   onChange={(e) => onSearchChange?.(e.target.value)}
-                  className="rounded-lg border border-gray-300 bg-white py-2 ps-9 pe-4 text-sm text-gray-900 placeholder-gray-500 focus:ring-2 focus:ring-blue-500 focus:outline-none dark:border-gray-600 dark:bg-gray-800 dark:text-white dark:placeholder-gray-400"
+                  className="border-border bg-background text-foreground placeholder:text-muted-foreground focus:ring-ring w-full min-w-0 rounded-lg border py-2 ps-9 pe-4 text-sm focus:ring-2 focus:outline-none"
                 />
               </div>
             )}
@@ -194,12 +196,13 @@ export function OrderList<T>({
 
       {/* Order list */}
       <div
-        className="flex-1 overflow-y-auto"
+        className="min-h-0 flex-1 overflow-y-auto"
         data-slot="order-list-body"
         role="region"
         // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- scrollable region needs keyboard access
         tabIndex={0}
-        aria-label="Order list"
+        aria-label={labels?.list ?? 'Order list'}
+        aria-busy={isLoading}
       >
         {isLoading ? (
           <div

@@ -8,11 +8,17 @@ const meta: Meta<typeof OrderSidebar> = {
   title: 'BlueHive/Orders/OrderSidebar',
   tags: ['autodocs', 'scope:product-specific', 'maturity:stable'],
   parameters: {
+    docs: {
+      description: {
+        component:
+          'Show a single order beside an existing list. Use OrderCard for each summary and OrderList for filtering the collection. Provide only permitted fields and actions. The application owns authorization and loading. Supply labels and locale for translated views.',
+      },
+    },
     layout: 'fullscreen',
   },
   decorators: [
     (Story) => (
-      <div className="relative h-[700px] w-full bg-background">
+      <div className="bg-background relative h-[700px] w-full">
         <Story />
       </div>
     ),
@@ -120,5 +126,40 @@ export const MinimalInfo: Story = {
     orderId: 'ORD-2024-006',
     status: 'Pending',
     serviceName: 'Drug Screen',
+  },
+};
+
+export const LocalizedSummary: Story = {
+  args: {
+    open: true,
+    locale: 'es',
+    orderId: '1048',
+    status: 'Aceptado',
+    labels: {
+      title: 'Detalles del pedido',
+      close: 'Cerrar los detalles',
+      employer: 'Empresa',
+      provider: 'Centro de atención',
+      service: 'Servicios',
+      created: 'Fecha del pedido',
+      scheduled: 'Hora local de la clínica',
+      notSet: 'Sin programar',
+    },
+    employerName: 'Industrias del Valle',
+    providerName: 'Clínica de Salud Ocupacional del Centro',
+    serviceName:
+      'Examen físico para el trabajo y evaluación de la capacidad auditiva',
+    createdAt: '2026-06-15',
+    scheduledDate: '2026-06-17T07:30',
+    showScheduledTime: true,
+    actions: [
+      {
+        id: 'cancel',
+        label: 'Cancelar pedido',
+        onClick: () => {},
+        variant: 'danger',
+      },
+      { id: 'new', label: 'Nuevo pedido', onClick: () => {} },
+    ],
   },
 };

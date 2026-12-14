@@ -1,6 +1,10 @@
 'use client';
 
 import * as React from 'react';
+import { DateTime } from 'luxon';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { cn } from '../../utils/cn';
 import { Button } from '../Button/Button';
 import { Badge } from '../Badge/Badge';
 
@@ -13,12 +17,32 @@ export interface OrderSidebarProps {
   patientName?: string;
   /** Employer name */
   employerName?: string;
+  /** Optional location where services will be performed. */
+  providerName?: string;
+  /** Locale for formatting dates. */
+  locale?: string;
+  /** Translated labels for a read-only summary. */
+  labels?: {
+    title?: string;
+    close?: string;
+    patient?: string;
+    employer?: string;
+    provider?: string;
+    service?: string;
+    created?: string;
+    scheduled?: string;
+    notSet?: string;
+    notes?: string;
+    priority?: string;
+  };
   /** Service name */
   serviceName?: string;
   /** Order creation date */
   createdAt?: Date | string;
   /** Scheduled date */
   scheduledDate?: Date | string;
+  /** Include the recorded time. ISO strings without an offset retain their wall time. */
+  showScheduledTime?: boolean;
   /** Priority level */
   priority?: 'normal' | 'urgent' | 'stat';
   /** Notes about the order */
@@ -49,9 +73,13 @@ export function OrderSidebar({
   status,
   patientName,
   employerName,
+  providerName,
   serviceName,
+  labels,
+  locale = 'en-US',
   createdAt,
   scheduledDate,
+  showScheduledTime = false,
   priority = 'normal',
   notes,
   open = false,
@@ -60,14 +88,31 @@ export function OrderSidebar({
   children,
   className = '',
 }: OrderSidebarProps) {
-  const formatDate = (date: Date | string | undefined) => {
-    if (!date) return 'Not set';
-    const d = typeof date === 'string' ? new Date(date) : date;
-    return d.toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-    });
+  // Save the trigger before useFocusTrap moves focus into the dialog.
+  React.useEffect(() => {
+    if (!open) return;
+    const trigger = document.activeElement;
+    return () => {
+      if (trigger instanceof HTMLElement && trigger.isConnected) {
+        trigger.focus({ preventScroll: true });
+      }
+    };
+  }, [open]);
+  const focusTrap = useFocusTrap<HTMLDivElement>(open);
+  useEscapeKey(() => onClose?.(), open && !!onClose);
+
+  const formatDate = (date: Date | string | undefined, withTime = false) => {
+    const missing = labels?.notSet ?? 'Not set';
+    if (!date) return missing;
+    const value =
+      typeof date === 'string'
+        ? DateTime.fromISO(date, withTime ? { zone: 'utc', setZone: true } : {})
+        : DateTime.fromJSDate(date);
+    return value.isValid
+      ? value
+          .setLocale(locale)
+          .toLocaleString(withTime ? DateTime.DATETIME_MED : DateTime.DATE_MED)
+      : missing;
   };
 
   const getStatusVariant = (
@@ -112,29 +157,36 @@ export function OrderSidebar({
 
       {/* Sidebar */}
       <div
+        ref={focusTrap}
         data-slot="order-sidebar"
-        className={`fixed end-0 top-0 z-50 h-full w-full max-w-md translate-x-0 transform bg-white shadow-xl transition-transform duration-300 dark:bg-gray-900 ${className}`}
+        className={cn(
+          'bg-background text-foreground fixed end-0 top-0 z-50 flex h-dvh w-full max-w-md flex-col [overflow-wrap:anywhere] shadow-xl',
+          className
+        )}
         role="dialog"
         aria-modal="true"
-        aria-label="Order details"
+        aria-label={labels?.title ?? 'Order details'}
       >
         {/* Header */}
         <div
           data-slot="order-sidebar-header"
-          className="flex items-center justify-between border-b border-gray-200 p-4 dark:border-gray-700"
+          className="border-border flex shrink-0 items-center justify-between gap-2 border-b p-4"
         >
           <div>
-            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
-              Order Details
+            <h2 className="text-foreground text-lg font-semibold">
+              {labels?.title ?? 'Order Details'}
             </h2>
             {orderId && (
-              <p className="text-muted-foreground text-sm">#{orderId}</p>
+              <p className="text-muted-foreground text-sm">
+                <bdi dir="ltr">#{orderId}</bdi>
+              </p>
             )}
           </div>
           <button
             onClick={onClose}
-            className="rounded-lg p-2 transition-colors hover:bg-gray-100 dark:hover:bg-gray-800"
-            aria-label="Close sidebar"
+            className="hover:bg-muted focus-visible:ring-ring shrink-0 rounded-lg p-2 transition-colors focus-visible:ring-2"
+            type="button"
+            aria-label={labels?.close ?? 'Close sidebar'}
           >
             <svg
               aria-hidden="true"
@@ -156,7 +208,7 @@ export function OrderSidebar({
         {/* Content */}
         <div
           data-slot="order-sidebar-content"
-          className="h-[calc(100%-8rem)] overflow-y-auto p-4"
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4"
         >
           {/* Status & Priority */}
           <div
@@ -170,7 +222,7 @@ export function OrderSidebar({
               <span
                 className={`text-xs font-medium uppercase ${getPriorityColor()}`}
               >
-                {priority}
+                {labels?.priority ?? priority}
               </span>
             )}
           </div>
@@ -180,64 +232,54 @@ export function OrderSidebar({
             data-slot="order-sidebar-details"
             className="grid grid-cols-2 gap-4"
           >
-            {patientName && (
-              <div data-slot="order-sidebar-detail" className="col-span-2">
-                <dt className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-                  Patient
-                </dt>
-                <dd className="mt-1 text-sm text-gray-900 dark:text-white">
-                  {patientName}
-                </dd>
-              </div>
-            )}
-
-            {employerName && (
-              <div data-slot="order-sidebar-detail" className="col-span-2">
-                <dt className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-                  Employer
-                </dt>
-                <dd className="mt-1 text-sm text-gray-900 dark:text-white">
-                  {employerName}
-                </dd>
-              </div>
-            )}
-
-            {serviceName && (
-              <div data-slot="order-sidebar-detail" className="col-span-2">
-                <dt className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-                  Service
-                </dt>
-                <dd className="mt-1 text-sm text-gray-900 dark:text-white">
-                  {serviceName}
-                </dd>
-              </div>
+            {(
+              [
+                ['patient', labels?.patient ?? 'Patient', patientName],
+                ['employer', labels?.employer ?? 'Employer', employerName],
+                ['provider', labels?.provider ?? 'Provider', providerName],
+                ['service', labels?.service ?? 'Service', serviceName],
+              ] as const
+            ).map(
+              ([key, label, value]) =>
+                value && (
+                  <div
+                    key={key}
+                    data-slot="order-sidebar-detail"
+                    className="col-span-2"
+                  >
+                    <dt className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+                      {label}
+                    </dt>
+                    <dd className="text-foreground mt-1 text-sm">{value}</dd>
+                  </div>
+                )
             )}
 
             <div data-slot="order-sidebar-detail">
               <dt className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-                Created
+                {labels?.created ?? 'Created'}
               </dt>
-              <dd className="mt-1 text-sm text-gray-900 dark:text-white">
-                {formatDate(createdAt)}
+              <dd className="text-foreground mt-1 text-sm">
+                <bdi>{formatDate(createdAt)}</bdi>
               </dd>
             </div>
             <div data-slot="order-sidebar-detail">
               <dt className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-                Scheduled
+                {labels?.scheduled ?? 'Scheduled'}
               </dt>
-              <dd className="mt-1 text-sm text-gray-900 dark:text-white">
-                {formatDate(scheduledDate)}
+              <dd className="text-foreground mt-1 text-sm">
+                <bdi>{formatDate(scheduledDate, showScheduledTime)}</bdi>
               </dd>
             </div>
 
             {notes && (
               <div data-slot="order-sidebar-detail" className="col-span-2">
                 <dt className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-                  Notes
+                  {labels?.notes ?? 'Notes'}
                 </dt>
                 <dd
                   data-slot="order-sidebar-notes"
-                  className="text-muted-foreground mt-1 rounded-lg bg-gray-50 p-3 text-sm dark:bg-gray-800"
+                  className="text-muted-foreground bg-muted mt-1 rounded-lg p-3 text-sm"
                 >
                   {notes}
                 </dd>
@@ -253,7 +295,7 @@ export function OrderSidebar({
         {actions.length > 0 && (
           <div
             data-slot="order-sidebar-footer"
-            className="absolute start-0 end-0 bottom-0 border-t border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900"
+            className="border-border shrink-0 border-t p-4"
           >
             <div className="flex flex-wrap gap-2">
               {actions.map((action) => (
@@ -262,7 +304,7 @@ export function OrderSidebar({
                   variant={action.variant || 'primary'}
                   onClick={action.onClick}
                   disabled={action.disabled}
-                  className="flex-1"
+                  className="h-auto min-h-10 flex-1 whitespace-normal"
                 >
                   {action.label}
                 </Button>

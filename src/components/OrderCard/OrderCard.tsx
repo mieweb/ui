@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { DateTime } from 'luxon';
 import { Avatar } from '../Avatar/Avatar';
 import { Badge } from '../Badge/Badge';
 import { Card } from '../Card/Card';
@@ -13,6 +14,7 @@ export type OrderStatus =
   | 'completed'
   | 'rejected'
   | 'invoiced'
+  | 'expired'
   | 'cancelled';
 
 export interface OrderService {
@@ -70,6 +72,19 @@ export interface OrderCardProps {
   onReject?: (id: string) => void;
   /** Additional CSS classes */
   className?: string;
+  /** Locale for relative dates and currency. */
+  locale?: string;
+  /** Translated labels and an optional order-specific status. */
+  labels?: {
+    status?: string;
+    services?: string;
+    more?: string;
+    viewDetails?: string;
+    scheduled?: string;
+    reason?: string;
+    accept?: string;
+    reject?: string;
+  };
   /** Currency code for formatting */
   currency?: string;
 }
@@ -88,34 +103,23 @@ const statusConfig: Record<
   completed: { label: 'Completed', variant: 'success' },
   rejected: { label: 'Rejected', variant: 'danger' },
   invoiced: { label: 'Invoiced', variant: 'success' },
+  expired: { label: 'Expired', variant: 'secondary' },
   cancelled: { label: 'Cancelled', variant: 'secondary' },
 };
 
-function formatDate(date: Date): string {
-  return new Intl.DateTimeFormat('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  }).format(date);
+function orderDate(date: Date, locale: string): string {
+  const value = DateTime.fromJSDate(date).setLocale(locale);
+  return value.isValid ? value.toLocaleString(DateTime.DATE_MED) : '';
 }
 
-function formatRelativeTime(date: Date): string {
-  const now = new Date();
-  const diffInMs = now.getTime() - date.getTime();
-  const diffInDays = Math.floor(diffInMs / (1000 * 60 * 60 * 24));
-
-  if (diffInDays === 0) return 'Today';
-  if (diffInDays === 1) return 'Yesterday';
-  if (diffInDays < 7) return `${diffInDays} days ago`;
-  if (diffInDays < 30) return `${Math.floor(diffInDays / 7)} weeks ago`;
-  return formatDate(date);
-}
-
-function formatCurrency(amount: number, currency: string = 'USD'): string {
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency,
-  }).format(amount);
+function relativeDate(date: Date, locale: string): string {
+  const value = DateTime.fromJSDate(date).setLocale(locale);
+  if (!value.isValid) return '';
+  const days = Math.round(
+    value.startOf('day').diff(DateTime.local().startOf('day'), 'days').days
+  );
+  if (Math.abs(days) >= 30) return orderDate(date, locale);
+  return value.toRelativeCalendar({ unit: 'days' }) ?? orderDate(date, locale);
 }
 
 /**
@@ -139,6 +143,8 @@ export function OrderCard({
   onAccept,
   onReject,
   className = '',
+  labels,
+  locale = 'en-US',
   currency = 'USD',
 }: OrderCardProps) {
   const statusInfo = statusConfig[status];
@@ -180,23 +186,28 @@ export function OrderCard({
         {/* Header */}
         <div className="mb-3 flex items-start justify-between gap-4">
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <span className="text-foreground font-semibold">
-                #{orderNumber}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-foreground font-semibold [overflow-wrap:anywhere]">
+                <bdi dir="ltr">#{orderNumber}</bdi>
               </span>
-              <Badge variant={statusInfo.variant}>{statusInfo.label}</Badge>
+              <Badge variant={statusInfo.variant}>
+                {labels?.status ?? statusInfo.label}
+              </Badge>
             </div>
             <p
               className="text-muted-foreground mt-1 text-sm"
-              title={formatDate(createdAt)}
+              title={orderDate(createdAt, locale)}
             >
-              {formatRelativeTime(createdAt)}
+              <bdi>{relativeDate(createdAt, locale)}</bdi>
             </p>
           </div>
           {totalAmount !== undefined && (
             <div className="flex-shrink-0 text-end">
               <p className="text-foreground font-semibold">
-                {formatCurrency(totalAmount, currency)}
+                {new Intl.NumberFormat(locale, {
+                  style: 'currency',
+                  currency,
+                }).format(totalAmount)}
               </p>
             </div>
           )}
@@ -225,20 +236,20 @@ export function OrderCard({
         {/* Services */}
         <div className="mb-3">
           <p className="text-muted-foreground mb-1 text-xs font-medium tracking-wider uppercase">
-            Services ({services.length})
+            {labels?.services ?? 'Services'} ({services.length})
           </p>
           <div className="flex flex-wrap gap-1">
             {services.slice(0, 3).map((service) => (
               <span
                 key={service.id}
-                className="bg-muted text-foreground inline-flex items-center rounded px-2 py-0.5 text-xs font-medium"
+                className="bg-muted text-foreground inline-flex max-w-full items-center rounded px-2 py-0.5 text-xs font-medium [overflow-wrap:anywhere]"
               >
                 {service.name}
               </span>
             ))}
             {services.length > 3 && (
               <span className="bg-muted text-muted-foreground inline-flex items-center rounded px-2 py-0.5 text-xs font-medium">
-                +{services.length - 3} more
+                +{services.length - 3} {labels?.more ?? 'more'}
               </span>
             )}
           </div>
@@ -261,14 +272,18 @@ export function OrderCard({
                 d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
               />
             </svg>
-            <span>Scheduled: {formatDate(scheduledDate)}</span>
+            <span>
+              {labels?.scheduled ?? 'Scheduled'}:{' '}
+              <bdi>{orderDate(scheduledDate, locale)}</bdi>
+            </span>
           </div>
         )}
 
         {/* Rejection Reason */}
         {status === 'rejected' && rejectionReason && (
           <div className="bg-destructive/10 text-destructive-700 dark:text-destructive-400 mb-3 rounded p-2 text-sm">
-            <span className="font-medium">Reason:</span> {rejectionReason}
+            <span className="font-medium">{labels?.reason ?? 'Reason'}:</span>{' '}
+            {rejectionReason}
           </div>
         )}
 
@@ -277,10 +292,11 @@ export function OrderCard({
           {onView && (
             <button
               type="button"
+              aria-label={`${labels?.viewDetails ?? 'View Details'} #${orderNumber}`}
               onClick={handleViewClick}
-              className="text-primary-800 hover:text-primary-800/80 dark:text-primary-400 text-sm font-medium"
+              className="text-primary-800 hover:text-primary-800/80 dark:text-primary-400 focus-visible:ring-ring rounded-sm text-sm font-medium focus-visible:ring-2"
             >
-              View Details
+              {labels?.viewDetails ?? 'View Details'}
             </button>
           )}
           {showActions && (
@@ -291,7 +307,7 @@ export function OrderCard({
                   onClick={handleRejectClick}
                   className="text-destructive hover:bg-destructive/10 rounded-md px-3 py-1.5 text-sm font-medium transition-colors"
                 >
-                  Reject
+                  {labels?.reject ?? 'Reject'}
                 </button>
               )}
               {onAccept && (
@@ -300,7 +316,7 @@ export function OrderCard({
                   onClick={handleAcceptClick}
                   className="bg-primary-800 hover:bg-primary-900 rounded-md px-3 py-1.5 text-sm font-medium text-white transition-colors"
                 >
-                  Accept
+                  {labels?.accept ?? 'Accept'}
                 </button>
               )}
             </div>

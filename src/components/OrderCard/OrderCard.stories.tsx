@@ -8,11 +8,17 @@ const meta: Meta<typeof OrderCard> = {
   component: OrderCard,
   tags: ['autodocs', 'scope:product-specific', 'maturity:stable'],
   parameters: {
+    docs: {
+      description: {
+        component:
+          'Show the status and services for one order in a compact list. Compose with OrderList for filtering and OrderSidebar for accessible details. Pass an onView action when the card opens details so keyboard users can choose a specific order. Load and authorize data in the application.',
+      },
+    },
     layout: 'centered',
   },
   decorators: [
     (Story) => (
-      <div className="w-96">
+      <div className="w-full max-w-sm">
         <Story />
       </div>
     ),
