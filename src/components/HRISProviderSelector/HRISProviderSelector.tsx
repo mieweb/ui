@@ -2,6 +2,8 @@
 
 import * as React from 'react';
 import { cn } from '../../utils';
+import { Button } from '../Button';
+import { Input } from '../Input';
 
 export interface HRISProvider {
   /** Provider ID (from Finch) */
@@ -31,7 +33,9 @@ export interface HRISProviderSelectorProps {
   onRefreshSync?: () => void;
   /** Whether providers are loading */
   loading?: boolean;
-  /** Search query */
+  /** Format dates and normalize searches using the caller's locale. */
+  locale?: string;
+  /** Controlled search query. Omit for a self-contained search. */
   searchQuery?: string;
   /** Callback when search changes */
   onSearchChange?: (query: string) => void;
@@ -47,6 +51,7 @@ export interface HRISProviderSelectorProps {
     importCSV?: string;
     connected?: string;
     lastSync?: string;
+    never?: string;
     disconnect?: string;
     refreshSync?: string;
     noProviders?: string;
@@ -62,7 +67,8 @@ export function HRISProviderSelector({
   onDisconnect,
   onRefreshSync,
   loading = false,
-  searchQuery = '',
+  searchQuery,
+  locale,
   onSearchChange,
   showCSVOption = true,
   onCSVImport,
@@ -73,6 +79,7 @@ export function HRISProviderSelector({
     search = 'Search HR Providers...',
     importCSV = 'Import from CSV',
     lastSync = 'Last HRIS Sync',
+    never = 'Never',
     disconnect = 'Disconnect',
     refreshSync = 'Update Employees',
     noProviders = 'No providers found',
@@ -80,22 +87,29 @@ export function HRISProviderSelector({
     supportEmail = 'support@bluehive.com',
   } = labels;
 
+  const [localSearch, setLocalSearch] = React.useState('');
+  const query = searchQuery ?? localSearch;
   const filteredProviders = React.useMemo(() => {
-    if (!searchQuery.trim()) return providers;
-    const query = searchQuery.toLowerCase();
-    return providers.filter((p) => p.displayName.toLowerCase().includes(query));
-  }, [providers, searchQuery]);
+    const term = query.trim().toLocaleLowerCase(locale);
+    if (!term) return providers;
+    return providers.filter((p) =>
+      p.displayName.toLocaleLowerCase(locale).includes(term)
+    );
+  }, [providers, query, locale]);
 
   const formatLastSync = (date?: Date | string) => {
-    if (!date) return 'Never';
+    if (!date) return never;
     const d = typeof date === 'string' ? new Date(date) : date;
-    return d.toLocaleString();
+    return Number.isFinite(d.getTime()) ? d.toLocaleString(locale) : never;
   };
 
   // If there's a connected provider, show the connection status
   if (currentProvider) {
     return (
-      <div className={cn('hris-provider-selector', className)}>
+      <div
+        className={cn('hris-provider-selector', className)}
+        aria-busy={loading}
+      >
         <div
           className="border-border bg-muted/50 rounded-lg border p-4"
           data-slot="hris-connected-card"
@@ -110,14 +124,15 @@ export function HRISProviderSelector({
                 <img
                   src={currentProvider.logoUrl}
                   alt=""
-                  className="h-16 w-auto object-contain"
+                  referrerPolicy="no-referrer"
+                  className="h-16 w-auto max-w-full object-contain"
                   data-slot="hris-connected-logo"
                 />
               </div>
             )}
 
             {/* Provider Info */}
-            <div className="flex-1">
+            <div className="min-w-0 flex-1 break-words">
               <h4
                 className="text-foreground text-lg font-bold"
                 data-slot="hris-connected-title"
@@ -128,17 +143,21 @@ export function HRISProviderSelector({
                 className="text-muted-foreground text-sm"
                 data-slot="hris-connected-desc"
               >
-                Your data will automatically sync as we receive updates from{' '}
-                {currentProvider.displayName}. For issues, change requests, or
-                additional information regarding your HRIS connection, please
-                email{' '}
-                <a
-                  href={`mailto:${supportEmail}`}
-                  className="text-primary-800 dark:text-primary-300 underline"
-                >
-                  {supportEmail}
-                </a>
-                .
+                {currentProvider.statusMessage ?? (
+                  <>
+                    Your data will automatically sync as we receive updates from{' '}
+                    {currentProvider.displayName}. For issues, change requests,
+                    or additional information regarding your HRIS connection,
+                    please email{' '}
+                    <a
+                      href={`mailto:${supportEmail}`}
+                      className="text-primary-800 dark:text-primary-300 underline"
+                    >
+                      {supportEmail}
+                    </a>
+                    .
+                  </>
+                )}
               </p>
 
               <div className="mt-2 text-sm" data-slot="hris-connected-sync">
@@ -148,7 +167,7 @@ export function HRISProviderSelector({
                 </span>
               </div>
 
-              {!currentProvider.lastSync && (
+              {!currentProvider.lastSync && syncPending && (
                 <div
                   className="mt-3 flex items-center gap-2 rounded-lg border border-yellow-400 bg-yellow-50 p-3 text-yellow-800 dark:border-yellow-600 dark:bg-yellow-900/30 dark:text-yellow-300"
                   data-slot="hris-connected-alert"
@@ -160,30 +179,34 @@ export function HRISProviderSelector({
             </div>
           </div>
 
-          {/* Actions */}
-          <div
-            className="mt-4 flex flex-wrap gap-2"
-            data-slot="hris-connected-actions"
-          >
-            <button
-              type="button"
-              onClick={onDisconnect}
-              className="border-border bg-card text-foreground hover:bg-muted rounded-lg border px-4 py-2"
-              data-slot="hris-connected-btn"
+          {(onDisconnect || onRefreshSync) && (
+            <div
+              className="mt-4 flex flex-wrap gap-2"
+              data-slot="hris-connected-actions"
             >
-              <i className="fas fa-link-slash me-2" />
-              {disconnect}
-            </button>
-            <button
-              type="button"
-              onClick={onRefreshSync}
-              className="bg-primary-800 hover:bg-primary-900 rounded-lg px-4 py-2 text-white"
-              data-slot="hris-connected-btn-primary"
-            >
-              <i className="fas fa-rotate me-2" />
-              {refreshSync}
-            </button>
-          </div>
+              {onDisconnect && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={loading}
+                  onClick={onDisconnect}
+                  data-slot="hris-connected-btn"
+                >
+                  {disconnect}
+                </Button>
+              )}
+              {onRefreshSync && (
+                <Button
+                  type="button"
+                  disabled={loading}
+                  onClick={onRefreshSync}
+                  data-slot="hris-connected-btn-primary"
+                >
+                  {refreshSync}
+                </Button>
+              )}
+            </div>
+          )}
         </div>
       </div>
     );
@@ -191,25 +214,23 @@ export function HRISProviderSelector({
 
   // Show provider selection grid
   return (
-    <div className={cn('hris-provider-selector', className)}>
+    <div
+      className={cn('hris-provider-selector', className)}
+      aria-busy={loading}
+    >
       {/* Search Input */}
       <div className="mb-4" data-slot="hris-search-wrapper">
-        <div className="relative">
-          <span
-            className="text-muted-foreground absolute start-3 top-1/2 -translate-y-1/2"
-            data-slot="hris-search-icon"
-          >
-            <i className="fas fa-search" />
-          </span>
-          <input
-            type="search"
-            placeholder={search}
-            value={searchQuery}
-            onChange={(e) => onSearchChange?.(e.target.value)}
-            className="focus:border-primary focus:ring-primary border-input bg-background text-foreground placeholder:text-muted-foreground w-full rounded-lg border py-2 ps-10 pe-4 focus:ring-1 focus:outline-none"
-            data-slot="hris-search-input"
-          />
-        </div>
+        <Input
+          type="search"
+          aria-label={search}
+          placeholder={search}
+          value={query}
+          onChange={(e) => {
+            if (searchQuery === undefined) setLocalSearch(e.target.value);
+            onSearchChange?.(e.target.value);
+          }}
+          data-slot="hris-search-input"
+        />
       </div>
 
       {/* Provider Grid */}
@@ -221,18 +242,20 @@ export function HRISProviderSelector({
         {showCSVOption && (
           <button
             type="button"
+            disabled={loading || !onCSVImport}
             onClick={onCSVImport}
-            className="border-border bg-card dark:hover:bg-muted/50 flex flex-col items-center justify-center rounded-lg border p-4 shadow-sm transition-shadow hover:shadow-md"
+            className="focus-visible:ring-ring border-border bg-card dark:hover:bg-muted/50 flex flex-col items-center justify-center rounded-lg border p-4 shadow-sm transition-shadow hover:shadow-md focus-visible:ring-2 focus-visible:ring-offset-2"
             data-slot="hris-card"
           >
             <div
               className="mb-3 flex h-16 w-16 items-center justify-center"
+              aria-hidden="true"
               data-slot="hris-card-icon"
             >
               <i className="fas fa-file-csv text-muted-foreground text-4xl" />
             </div>
             <span
-              className="text-foreground text-center text-sm font-medium"
+              className="text-foreground max-w-full text-center text-sm font-medium break-words"
               data-slot="hris-card-label"
             >
               {importCSV}
@@ -251,6 +274,7 @@ export function HRISProviderSelector({
               >
                 <div
                   className="bg-muted mb-3 h-16 w-16 animate-pulse rounded-lg"
+                  aria-hidden="true"
                   data-slot="hris-card-icon"
                 />
                 <div className="bg-muted h-4 w-20 animate-pulse rounded" />
@@ -265,17 +289,21 @@ export function HRISProviderSelector({
             <button
               key={provider.id}
               type="button"
+              disabled={!onProviderSelect}
               onClick={() => onProviderSelect?.(provider)}
-              className="border-border bg-card dark:hover:bg-muted/50 flex flex-col items-center justify-center rounded-lg border p-4 shadow-sm transition-shadow hover:shadow-md"
+              className="focus-visible:ring-ring border-border bg-card dark:hover:bg-muted/50 flex flex-col items-center justify-center rounded-lg border p-4 shadow-sm transition-shadow hover:shadow-md focus-visible:ring-2 focus-visible:ring-offset-2"
               data-slot="hris-card"
             >
               <div
                 className="mb-3 flex h-16 w-16 items-center justify-center"
+                aria-hidden="true"
                 data-slot="hris-card-icon"
               >
                 {provider.logoUrl ? (
                   <>
                     <img
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
                       src={provider.logoUrl}
                       alt=""
                       className="max-h-full max-w-full object-contain"
@@ -307,7 +335,7 @@ export function HRISProviderSelector({
                 )}
               </div>
               <span
-                className="text-foreground text-center text-sm font-medium"
+                className="text-foreground max-w-full text-center text-sm font-medium break-words"
                 data-slot="hris-card-label"
               >
                 {provider.displayName}
@@ -319,6 +347,7 @@ export function HRISProviderSelector({
         {!loading && filteredProviders.length === 0 && (
           <div
             className="text-muted-foreground col-span-full py-8 text-center"
+            role="status"
             data-slot="hris-no-results"
           >
             {noProviders}
