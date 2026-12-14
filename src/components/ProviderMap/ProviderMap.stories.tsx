@@ -9,7 +9,7 @@ const meta: Meta<typeof ProviderMap> = {
   parameters: {
     layout: 'padded',
     catalog: {
-      entry: '@mieweb/ui',
+      entry: '@mieweb/ui/components/ProviderMap',
       peers: ['mapbox-gl (optional)'],
       relationships: [
         {

@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { hasEmailShape } from '../../utils/email';
 import { cn } from '../../utils/cn';
 import { Input } from '../Input';
 import { PhoneInput } from '../PhoneInput';
@@ -302,8 +303,7 @@ export function EmployeeForm({
     if (!firstName.trim()) newErrors.firstName = firstNameRequired;
     if (!lastName.trim()) newErrors.lastName = lastNameRequired;
     if (!email.trim()) newErrors.email = emailRequired;
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))
-      newErrors.email = emailInvalid;
+    else if (!hasEmailShape(email.trim())) newErrors.email = emailInvalid;
     if (!dob) newErrors.dob = dobRequired;
 
     const street1 = (address.street1 ?? '').trim();

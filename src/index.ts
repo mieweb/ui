@@ -163,7 +163,8 @@ export * from './components/Progress';
 export * from './components/PropertyList';
 export * from './components/ProviderCard';
 export * from './components/ProviderDetailHeader';
-export * from './components/ProviderMap';
+// Mapbox is an optional peer. Import @mieweb/ui/components/ProviderMap
+// directly so the main entry stays independent of the map renderer.
 // ProviderOverview exports QuickAction type which conflicts with QuickAction component
 export {
   ProviderOverview,

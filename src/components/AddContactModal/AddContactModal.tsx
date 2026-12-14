@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { hasEmailShape } from '../../utils/email';
 import { useState, useEffect } from 'react';
 import {
   Modal,
@@ -226,7 +227,7 @@ export function AddContactModal({
     }
     if (!formData.email.trim()) {
       newErrors.email = text.emailRequired;
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@.]+$/.test(formData.email)) {
+    } else if (!hasEmailShape(formData.email)) {
       newErrors.email = text.emailInvalid;
     }
 

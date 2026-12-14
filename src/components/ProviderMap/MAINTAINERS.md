@@ -1,5 +1,7 @@
 # ProviderMap maintenance
 
+Use the dedicated `@mieweb/ui/components/ProviderMap` entry. Keep the Mapbox loader out of the package root, as with the other optional map integrations.
+
 Consumer configuration and token guidance belong in `ProviderMap.stories.tsx`. Mapbox GL is an optional peer; importing the component must not require it at module evaluation time.
 
 ## Loading and lifecycle
