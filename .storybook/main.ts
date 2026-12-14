@@ -70,6 +70,12 @@ const localUiAliases = [
     find: /^@mieweb\/ui\/styles\.css$/,
     replacement: path.join(workspaceRoot, 'src/styles/base.css'),
   },
+  // DataVis stories use the same hook exports as package consumers. Pages
+  // builds the catalog from source before any library dist files exist.
+  {
+    find: /^@mieweb\/ui\/hooks$/,
+    replacement: path.join(workspaceRoot, 'src/hooks/index.ts'),
+  },
   {
     find: /^@mieweb\/ui\/utils$/,
     replacement: path.join(workspaceRoot, 'src/utils/index.ts'),
