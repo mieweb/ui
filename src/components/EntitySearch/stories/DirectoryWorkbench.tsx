@@ -13,10 +13,11 @@ import { useKeyboardInset } from '../../../hooks/useKeyboardInset';
 import { Button } from '../../Button';
 import { inputVariants } from '../../Input';
 import { EntitySearch } from '../../../esheet-fields/ContactRegistrationProvider';
-import type {
-  EntitySearchCapabilities,
-  EntitySearchSession,
-  EntitySearchRemoteSource,
+import {
+  EntitySearchRequestError,
+  type EntitySearchCapabilities,
+  type EntitySearchSession,
+  type EntitySearchRemoteSource,
 } from '../entitySearchClient';
 import { ContactDetail } from './ContactDetail';
 import { SearchGuide } from './SearchGuide';
@@ -254,8 +255,16 @@ export function DirectoryWorkbench({
       setPromptOpen(false);
       refresh();
       restoreFocus();
-    } catch {
-      if (epoch === authorityEpoch.current) setActionError(true);
+    } catch (error) {
+      if (epoch === authorityEpoch.current) {
+        setActionError(true);
+        if (error instanceof EntitySearchRequestError && error.status === 409) {
+          // A new confirmation must describe the provider's current policy.
+          setPromptOpen(false);
+          setCapabilities(undefined);
+          refresh();
+        }
+      }
     } finally {
       setPending(false);
     }

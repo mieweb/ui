@@ -12,6 +12,7 @@ import {
 import { CodeLookup } from '../CodeLookup';
 import { Button } from '../Button';
 import { registrationDefinition } from '../EntitySearch/demo/registrationForms';
+import { protectContactPreview } from '../EntitySearch/demo/browserMock';
 
 // Register the @mieweb/ui custom field types (medicationList + allergyList)
 // once, before any story renders, so they appear in the builder palette.
@@ -311,6 +312,7 @@ function AuthorRegistration({ locale }: { locale: string }) {
 /** Edit the same native phone form used in the device directory, then register from it. */
 export const ContactRegistration: BuilderStory = {
   name: 'Author a contact registration form',
+  loaders: [protectContactPreview],
   render: (_args, { globals }) => {
     const locale = String(globals.locale ?? 'en');
     return <AuthorRegistration key={locale} locale={locale} />;

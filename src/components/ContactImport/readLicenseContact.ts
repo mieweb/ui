@@ -55,7 +55,7 @@ export function readLicenseContact(text: string): ContactDraft {
     fields.set(field[1], /^(?:NONE|UNAVL)?$/iu.test(value) ? undefined : value);
   }
   const draft: ContactDraft = {
-    firstName: fields.get('DAC'),
+    firstName: fields.get('DAC') ?? fields.get('DCT'),
     middleName: fields.get('DAD'),
     lastName: fields.get('DCS'),
     nameSuffix: fields.get('DCU'),

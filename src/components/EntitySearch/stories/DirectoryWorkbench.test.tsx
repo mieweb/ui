@@ -16,6 +16,81 @@ import type { EntitySearchPage } from '../entitySearchClient';
 
 afterEach(() => vi.unstubAllGlobals());
 
+it('dismisses a stale Break Glass confirmation after 409 and requires confirmation of the reloaded policy', async () => {
+  const initialPolicy = {
+    discoveryScope: 'myPartitions',
+    mayRevealIdentity: false,
+  };
+  const updatedPolicy = {
+    discoveryScope: 'enterprise',
+    mayRevealIdentity: true,
+  };
+  let capabilityReads = 0;
+  let finishCapabilities!: () => void;
+  const reloading = new Promise<void>((resolve) => {
+    finishCapabilities = resolve;
+  });
+  const requests = vi.fn(async (url: string, init: globalThis.RequestInit) => {
+    if (url.endsWith('/capabilities')) {
+      capabilityReads++;
+      if (capabilityReads > 1) await reloading;
+      return Response.json({
+        supportsNormalReveal: true,
+        sessionPolicy: capabilityReads === 1 ? initialPolicy : updatedPolicy,
+      });
+    }
+    if (url.endsWith('/break-glass-sessions') && init.method === 'POST')
+      return new Response(null, { status: 409 });
+    if (url.endsWith('/search')) return Response.json({ items: [] });
+    throw new Error('Unexpected directory request');
+  });
+  vi.stubGlobal('fetch', requests);
+  render(<DirectoryWorkbench host="connected" initialQuery="Patel" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Break Glass' }));
+  const dialog = within(screen.getByRole('dialog', { name: 'Break Glass' }));
+  fireEvent.change(dialog.getByRole('textbox', { name: 'Reason for access' }), {
+    target: { value: 'Synthetic care coordination' },
+  });
+  fireEvent.click(dialog.getByRole('button', { name: 'Confirm Break Glass' }));
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog', { name: 'Break Glass' })).toBeNull();
+    expect(capabilityReads).toBe(2);
+  });
+  expect(screen.queryByRole('button', { name: 'Break Glass' })).toBeNull();
+  await act(async () => finishCapabilities());
+  fireEvent.click(await screen.findByRole('button', { name: 'Break Glass' }));
+  const freshDialog = within(
+    screen.getByRole('dialog', { name: 'Break Glass' })
+  );
+  expect(
+    freshDialog.getByRole('textbox', { name: 'Reason for access' })
+  ).toHaveValue('');
+  expect(
+    freshDialog.getByRole('button', { name: 'Confirm Break Glass' })
+  ).toBeDisabled();
+  expect(freshDialog.getByText('This enterprise')).toBeVisible();
+  const starts = () =>
+    requests.mock.calls.filter(
+      ([url, init]) =>
+        url.endsWith('/break-glass-sessions') && init.method === 'POST'
+    );
+  expect(starts()).toHaveLength(1);
+  fireEvent.change(
+    freshDialog.getByRole('textbox', { name: 'Reason for access' }),
+    { target: { value: 'New policy confirmation' } }
+  );
+  fireEvent.click(
+    freshDialog.getByRole('button', { name: 'Confirm Break Glass' })
+  );
+  await waitFor(() => expect(starts()).toHaveLength(2));
+  expect(JSON.parse(starts()[1][1].body as string)).toMatchObject({
+    confirmedPolicy: updatedPolicy,
+  });
+  await waitFor(() =>
+    expect(screen.queryByRole('dialog', { name: 'Break Glass' })).toBeNull()
+  );
+});
+
 it('discards an elevated result delivered after the user ended the session', async () => {
   let finishPage: ((page: EntitySearchPage) => void) | undefined;
   const policy = { discoveryScope: 'myPartitions', mayRevealIdentity: false };

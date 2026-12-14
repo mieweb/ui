@@ -13,7 +13,7 @@ export function useTemporaryAccess() {
     // Even a dropped response could have installed the grant on the service.
     ordinary.current.set(
       ref,
-      request.catch(() => undefined)
+      Promise.all([ordinary.current.get(ref), request.catch(() => undefined)])
     );
     return request;
   }, []);

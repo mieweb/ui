@@ -13,6 +13,39 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+it('preserves identifier whitespace in search requests and skips blank-only drafts', async () => {
+  const requests = vi.fn(async (url: string, init: globalThis.RequestInit) => {
+    if (url.endsWith('/capabilities'))
+      return Response.json({
+        sessionPolicy: null,
+        supportsNormalReveal: false,
+      });
+    if (url.endsWith('/search') && init.method === 'POST')
+      return Response.json({ items: [] });
+    throw new Error('Unexpected directory request');
+  });
+  vi.stubGlobal('fetch', requests);
+  render(<EncounterChartForm locale="en" />);
+  const field = screen.getByRole('combobox', { name: 'Chart' });
+  const query = '  MRN 00123  ';
+  fireEvent.change(field, { target: { value: query } });
+  await waitFor(() => {
+    for (const source of ['corporate', 'protected']) {
+      const request = requests.mock.calls.find(([url]) =>
+        url.endsWith(`/${source}/search`)
+      );
+      expect(request).toBeDefined();
+      expect(JSON.parse(request![1].body as string).q).toBe(query);
+    }
+  });
+  const count = requests.mock.calls.length;
+  fireEvent.change(field, { target: { value: '   ' } });
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(requests).toHaveBeenCalledTimes(count);
+});
+
 it('re-reads an expired selection at ordinary access while preserving the committed reference and encounter reason', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   const row = {

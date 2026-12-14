@@ -194,7 +194,7 @@ describe('contact QR suggestions', () => {
   );
 });
 
-function license(fields: string[], extra = '') {
+function license(fields: string[], extra = '', version = '10') {
   const body = 'DL' + fields.join('\n') + '\r';
   const start = extra ? 41 : 31;
   const digits = (number: number) => number.toString().padStart(4, '0');
@@ -207,7 +207,9 @@ function license(fields: string[], extra = '') {
       ? 'ZX' + digits(start + body.length) + digits(privateSubfile.length)
       : '');
   return (
-    '@\n\u001e\rANSI 0000001000' +
+    '@\n\u001e\rANSI 000000' +
+    version +
+    '00' +
     (extra ? '02' : '01') +
     table +
     body +
@@ -228,6 +230,67 @@ describe('license and business card suggestions', () => {
     'DAK94710',
     'DCGUSA',
   ];
+  it.each(['02', '03'])(
+    'reads legacy AAMVA v%s DCT given names and mailing address',
+    (version) => {
+      const scan = qr(
+        license(
+          [
+            'DCSLEGACY',
+            'DCTADA MARIE',
+            'DAG21 Test Street',
+            'DAITest City',
+            'DAJCA',
+            'DAK90000',
+            'DCGUSA',
+          ],
+          '',
+          version
+        )
+      );
+      expect(parseScannedContact('driversLicense', scan)).toEqual({
+        firstName: 'ADA MARIE',
+        lastName: 'LEGACY',
+        addresses: [
+          {
+            street: '21 Test Street',
+            city: 'Test City',
+            state: 'CA',
+            postalCode: '90000',
+            country: 'USA',
+          },
+        ],
+      });
+    }
+  );
+  it.each(['02', '03', '10'])(
+    'preserves DAC priority over DCT in AAMVA v%s',
+    (version) => {
+      expect(
+        parseScannedContact(
+          'driversLicense',
+          qr(
+            license(
+              ['DCSLEGACY', 'DACADA', 'DCTOTHER', 'DADMARIE'],
+              '',
+              version
+            )
+          )
+        )
+      ).toEqual({ firstName: 'ADA', middleName: 'MARIE', lastName: 'LEGACY' });
+    }
+  );
+  it.each(['DAC', 'DACNONE', 'DACUNAVL'])(
+    'uses DCT when the preferred given name is unavailable (%s)',
+    (givenName) => {
+      expect(
+        parseScannedContact(
+          'driversLicense',
+          qr(license(['DCSLEGACY', givenName, 'DCTADA'], '', '02'))
+        )
+      ).toEqual({ firstName: 'ADA', lastName: 'LEGACY' });
+    }
+  );
   it('only maps name and mailing address, preserving other decoded fields separately in review', () => {
     const scan = qr(license(fields, 'ZXAUNMAPPED'));
     expect(parseScannedContact('driversLicense', scan)).toEqual({

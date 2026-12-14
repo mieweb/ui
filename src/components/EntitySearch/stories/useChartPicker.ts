@@ -211,7 +211,7 @@ export function useChartPicker(onChange?: () => void, pendingRowLabel = '…') {
     searching && revocation?.inline?.epoch === epoch.current;
   const remote = useDirectorySearch(
     !searching ? noDirectories : protectedAvailable ? directories : corporate,
-    draft.trim(),
+    draft,
     {
       revision: JSON.stringify([
         revision,

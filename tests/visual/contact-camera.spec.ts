@@ -173,32 +173,51 @@ for (const story of [
   'records-entity-search-device--personal-contacts',
   'records-entity-search-device--device-address-book',
   'records-contact-import--writable-destinations',
+  'composite-forms-esheet-builder--contact-registration',
+  'composite-forms-esheet-builder--docs',
 ]) {
+  const viewMode = story.endsWith('--docs') ? 'docs' : 'story';
+  test(`initial ${story} preview masks contact details`, async ({ page }) => {
+    await page.goto('/iframe.html?id=' + story + '&viewMode=' + viewMode);
+    if (viewMode === 'story') await waitForStoryPlay(page, story);
+    await expect(page.locator('body')).toHaveAttribute(
+      'data-clarity-mask',
+      'true'
+    );
+    await expect(
+      page.locator('script[src^="https://www.clarity.ms/tag/"]')
+    ).toHaveCount(0);
+  });
+
   test(`entering ${story} stops replay in a reused preview document`, async ({
     page,
   }) => {
     await page.goto('/iframe.html?id=actions-button--primary&viewMode=story');
     await waitForStoryPlay(page, 'actions-button--primary');
-    await page.evaluate((storyId) => {
-      const preview = window as Window & {
-        clarity?: (command: string) => void;
-        __STORYBOOK_ADDONS_CHANNEL__?: {
-          emit(
-            event: string,
-            selection: { storyId: string; viewMode: string }
-          ): void;
+    await page.evaluate(
+      ({ storyId, viewMode }) => {
+        const preview = window as Window & {
+          clarity?: (command: string) => void;
+          __STORYBOOK_ADDONS_CHANNEL__?: {
+            emit(
+              event: string,
+              selection: { storyId: string; viewMode: string }
+            ): void;
+          };
         };
-      };
-      // Represent the recorder already running in the unrelated story.
-      preview.clarity = (command) => {
-        document.body.dataset.replayCommand = command;
-      };
-      preview.__STORYBOOK_ADDONS_CHANNEL__!.emit('setCurrentStory', {
-        storyId,
-        viewMode: 'story',
-      });
-    }, story);
-    await waitForStoryPlay(page, story);
+        // Represent the recorder already running in the unrelated story.
+        document.body.dataset.privacyDocument = 'reused';
+        preview.clarity = (command) => {
+          document.body.dataset.replayCommand = command;
+        };
+        preview.__STORYBOOK_ADDONS_CHANNEL__!.emit('setCurrentStory', {
+          storyId,
+          viewMode,
+        });
+      },
+      { storyId: story, viewMode }
+    );
+    if (viewMode === 'story') await waitForStoryPlay(page, story);
     await expect(page.locator('body')).toHaveAttribute(
       'data-clarity-mask',
       'true'
@@ -206,6 +225,10 @@ for (const story of [
     await expect(page.locator('body')).toHaveAttribute(
       'data-replay-command',
       'stop'
+    );
+    await expect(page.locator('body')).toHaveAttribute(
+      'data-privacy-document',
+      'reused'
     );
   });
 }
