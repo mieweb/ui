@@ -28,6 +28,7 @@
  */
 
 @import './effects.css';
+@import '../components/ContactImport/contactImport.css';
 
 /* ── Dark Mode Variant ───────────────────────────────────────────────── */
 @custom-variant dark (&:where(.dark, [data-theme=dark], .dark *, [data-theme=dark] *));

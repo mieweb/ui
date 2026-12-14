@@ -1,4 +1,11 @@
 {
+  "numberingAuthorities": {
+    "enterpriseHealth": {
+      "uuid": "0a0334bb-6b87-4eaf-bd97-e8bb83b67e87",
+      "longName": "Enterprise Health",
+      "shortName": "EH"
+    }
+  },
   "contacts": [
     {
       "realm": "personal",
@@ -529,11 +536,15 @@
         "cacheAllowed": true
       },
       "id": "protected-001",
+      "identifiers": [
+        { "system": "urn:uuid:0a0334bb-6b87-4eaf-bd97-e8bb83b67e87", "type": "MR", "value": "1826648" }
+      ],
       "partitionIds": ["country-us"],
       "photo": "/portraits/protected-001.jpg",
       "name": "Doug Horner",
       "role": "Fictional demo patient",
       "age": 48,
+      "birthDate": "1978-03-14",
       "appointment": "Monday 09:00",
       "complaint": "Back pain",
       "relationship": "appointment"
@@ -560,6 +571,7 @@
       "name": "Avery Reed",
       "role": "Fictional demo patient",
       "age": 34,
+      "birthDate": "1992-05-06",
       "appointment": "Monday 09:30",
       "complaint": "Back pain",
       "relationship": "appointment"
@@ -586,6 +598,7 @@
       "name": "Jordan Ellis",
       "role": "Fictional demo patient",
       "age": 57,
+      "birthDate": "1969-09-17",
       "appointment": "Monday 10:00",
       "complaint": "Follow-up visit",
       "relationship": "encounter"
@@ -612,6 +625,7 @@
       "name": "Morgan Blake",
       "role": "Fictional demo patient",
       "age": 42,
+      "birthDate": "1984-02-29",
       "appointment": "Monday 10:30",
       "complaint": "Shoulder discomfort",
       "relationship": "appointment"
@@ -638,6 +652,7 @@
       "name": "Taylor Brooks",
       "role": "Fictional demo patient",
       "age": 29,
+      "birthDate": "1997-07-11",
       "appointment": "Monday 11:00",
       "complaint": "Headache",
       "relationship": "onCall"
@@ -664,6 +679,7 @@
       "name": "Casey Morgan",
       "role": "Fictional demo patient",
       "age": 63,
+      "birthDate": "1963-01-28",
       "appointment": "Monday 11:30",
       "complaint": "Follow-up visit",
       "relationship": "appointment"
@@ -690,6 +706,7 @@
       "name": "Riley Chen",
       "role": "Fictional demo patient",
       "age": 38,
+      "birthDate": "1988-04-19",
       "appointment": "Tuesday 09:00",
       "complaint": "Back pain",
       "relationship": "appointment"
@@ -716,6 +733,7 @@
       "name": "Quinn Parker",
       "role": "Fictional demo patient",
       "age": 51,
+      "birthDate": "1975-10-03",
       "appointment": "Tuesday 10:00",
       "complaint": "Annual review",
       "relationship": "encounter"
@@ -742,6 +760,7 @@
       "name": "Sage Rivera",
       "role": "Fictional demo patient",
       "age": 46,
+      "birthDate": "1980-06-24",
       "appointment": "Tuesday 11:00",
       "complaint": "Follow-up visit",
       "relationship": "onCall"
@@ -763,11 +782,15 @@
         "cacheAllowed": false
       },
       "id": "protected-010",
+      "identifiers": [
+        { "system": "urn:uuid:0a0334bb-6b87-4eaf-bd97-e8bb83b67e87", "type": "MR", "value": "2764821" }
+      ],
       "partitionIds": ["country-us"],
       "photo": "/portraits/protected-010.jpg",
       "name": "Alex Patel",
       "role": "Fictional demo patient",
       "age": 36,
+      "birthDate": "1990-08-21",
       "complaint": "Restricted clinical context",
       "relationship": null
     },
@@ -793,6 +816,7 @@
       "name": "Drew Wilson",
       "role": "Fictional demo patient",
       "age": 55,
+      "birthDate": "1971-03-30",
       "complaint": "Restricted clinical context",
       "relationship": null
     },
@@ -818,6 +842,7 @@
       "name": "Sam Carter",
       "role": "Fictional demo patient",
       "age": 44,
+      "birthDate": "1982-05-15",
       "complaint": "Restricted clinical context",
       "relationship": null
     }

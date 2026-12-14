@@ -14,7 +14,19 @@
  */
 
 // Core types
-export { type FormDefinition } from '@esheet/core';
+export type { FormDefinition, FormResponse } from '@esheet/core';
+
+// Register a contact from an authored eSheet and return native answers on save.
+export {
+  ContactRegistrationProvider,
+  ContactImportDialog,
+  EntitySearch,
+} from './esheet-fields/ContactRegistrationProvider';
+export type {
+  ContactImportDialogProps,
+  NewContact,
+} from './components/ContactImport';
+export type { EntitySearchProps } from './components/EntitySearch';
 
 // Visit documents and their in-process MCP bridge.
 export * from './components/EncounterVisit';
