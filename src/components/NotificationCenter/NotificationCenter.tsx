@@ -19,6 +19,32 @@ export interface Notification {
   priority?: 'low' | 'normal' | 'high' | 'urgent';
 }
 
+export interface NotificationCenterLabels {
+  title: string;
+  markAllRead: string;
+  clearAll: string;
+  dismiss: string;
+  seeAll: string;
+  unread: string;
+  urgent: string;
+  high: string;
+  loading: string;
+  justNow: string;
+}
+
+const defaultLabels: NotificationCenterLabels = {
+  title: 'Notifications',
+  markAllRead: 'Mark all read',
+  clearAll: 'Clear all',
+  dismiss: 'Dismiss notification',
+  seeAll: 'See all notifications',
+  unread: 'Unread',
+  urgent: 'Urgent',
+  high: 'High',
+  loading: 'Loading notifications',
+  justNow: 'Just now',
+};
+
 export interface NotificationCenterProps {
   /** List of notifications */
   notifications: Notification[];
@@ -38,8 +64,16 @@ export interface NotificationCenterProps {
   maxVisible?: number;
   /** Handler for "See all" click */
   onSeeAll?: () => void;
+  /** Show the link to the full inbox even if this page fits in the panel. */
+  seeAllVisibility?: 'overflow' | 'always';
   /** Empty state message */
   emptyMessage?: string;
+  /** Translated heading, actions, status and accessible names. */
+  labels?: Partial<NotificationCenterLabels>;
+  /** Locale for dates, relative time and counts. */
+  locale?: string;
+  /** Unread total across all pages. Defaults to the number in the supplied list. */
+  unreadCount?: number;
   /** Additional CSS classes */
   className?: string;
 }
@@ -57,23 +91,68 @@ export function NotificationCenter({
   isLoading = false,
   maxVisible,
   onSeeAll,
+  seeAllVisibility = 'overflow',
   emptyMessage = 'No new notifications',
   className = '',
+  labels: overrides,
+  locale,
+  unreadCount: totalUnread,
 }: NotificationCenterProps) {
+  const labels = { ...defaultLabels, ...overrides };
+  const prefix = React.useId();
+  const center = React.useRef<HTMLDivElement>(null);
+  const focused = React.useRef<{
+    button: HTMLButtonElement;
+    index: number;
+  } | null>(null);
+
+  // The host may remove a control immediately or after a server response.
+  // Restore focus only when that removal left it on the document body.
+  React.useLayoutEffect(() => {
+    const previous = focused.current;
+    const root = center.current;
+    if (!previous || !root || previous.button.isConnected) return;
+    focused.current = null;
+    if (root.ownerDocument.activeElement !== root.ownerDocument.body) return;
+    const rows = root.querySelectorAll(
+      '[data-slot="notification-center-item"]'
+    );
+    const row = rows[Math.min(previous.index, rows.length - 1)];
+    const dismiss = previous.button.hasAttribute('data-dismiss')
+      ? row?.querySelector<HTMLButtonElement>('[data-dismiss]')
+      : null;
+    const target =
+      dismiss ??
+      row?.querySelector('button') ??
+      root.querySelector<HTMLButtonElement>(
+        '[data-slot="notification-center-footer"] button'
+      ) ??
+      root.querySelector('button') ??
+      root.querySelector('h2');
+    target?.focus();
+  });
+
+  const relative = React.useMemo(
+    () =>
+      new Intl.RelativeTimeFormat(locale, {
+        numeric: 'always',
+        style: 'short',
+      }),
+    [locale]
+  );
+  const dates = React.useMemo(() => new Intl.DateTimeFormat(locale), [locale]);
   const formatTimestamp = (timestamp: Date | string) => {
     const date =
       typeof timestamp === 'string' ? new Date(timestamp) : timestamp;
-    const now = new Date();
-    const diffMs = now.getTime() - date.getTime();
-    const diffMins = Math.floor(diffMs / 60000);
-    const diffHours = Math.floor(diffMs / 3600000);
-    const diffDays = Math.floor(diffMs / 86400000);
-
-    if (diffMins < 1) return 'Just now';
-    if (diffMins < 60) return `${diffMins}m ago`;
-    if (diffHours < 24) return `${diffHours}h ago`;
-    if (diffDays < 7) return `${diffDays}d ago`;
-    return date.toLocaleDateString();
+    if (!Number.isFinite(date.getTime())) return '';
+    const minutes = Math.floor((Date.now() - date.getTime()) / 60000);
+    if (minutes < 0) return dates.format(date);
+    if (minutes < 1) return labels.justNow;
+    if (minutes < 60) return relative.format(-minutes, 'minute');
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return relative.format(-hours, 'hour');
+    const days = Math.floor(hours / 24);
+    return days < 7 ? relative.format(-days, 'day') : dates.format(date);
   };
 
   const getTypeIcon = (type: Notification['type']) => {
@@ -208,15 +287,23 @@ export function NotificationCenter({
     }
   };
 
-  const unreadCount = notifications.filter((n) => !n.isRead).length;
+  const unreadCount =
+    totalUnread ?? notifications.filter((n) => !n.isRead).length;
   const visibleNotifications = maxVisible
     ? notifications.slice(0, maxVisible)
     : notifications;
-  const hasMore = maxVisible && notifications.length > maxVisible;
+  const showSeeAll =
+    seeAllVisibility === 'always' ||
+    visibleNotifications.length < notifications.length;
 
   if (isLoading) {
     return (
-      <div data-slot="notification-center" className={`space-y-2 ${className}`}>
+      <div
+        role="status"
+        data-slot="notification-center"
+        className={`space-y-2 ${className}`}
+      >
+        <span className="sr-only">{labels.loading}</span>
         {[1, 2, 3].map((i) => (
           <div
             key={i}
@@ -229,29 +316,62 @@ export function NotificationCenter({
 
   return (
     <div
+      ref={center}
       data-slot="notification-center"
+      onFocusCapture={({ target }) => {
+        const button = target.closest('button');
+        if (button) {
+          const row = button.closest<HTMLElement>(
+            '[data-slot="notification-center-item"]'
+          );
+          focused.current = { button, index: Number(row?.dataset.index ?? 0) };
+        }
+      }}
+      onBlurCapture={({ relatedTarget }) => {
+        if (relatedTarget) focused.current = null;
+      }}
       className={`rounded-lg border border-gray-200 bg-white shadow-lg dark:border-gray-700 dark:bg-gray-900 ${className}`}
     >
       {/* Header */}
       <div
         data-slot="notification-center-header"
-        className="flex items-center justify-between border-b border-gray-200 px-4 py-3 dark:border-gray-700"
+        className="border-border flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b px-4 py-3"
       >
-        <div className="flex items-center gap-2">
-          <h2 className="font-semibold text-gray-900 dark:text-white">
-            Notifications
+        <div className="flex min-w-0 items-center gap-2">
+          <h2
+            tabIndex={-1}
+            className="text-foreground min-w-0 font-semibold [overflow-wrap:anywhere]"
+          >
+            {labels.title}
           </h2>
-          {unreadCount > 0 && <Badge variant="default">{unreadCount}</Badge>}
+          <span role="status" aria-atomic="true">
+            {unreadCount > 0 && (
+              <Badge variant="default">
+                <span className="sr-only">{labels.unread} </span>
+                {unreadCount.toLocaleString(locale)}
+              </Badge>
+            )}
+          </span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           {onMarkAllRead && unreadCount > 0 && (
-            <Button variant="ghost" size="sm" onClick={onMarkAllRead}>
-              Mark all read
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={onMarkAllRead}
+            >
+              {labels.markAllRead}
             </Button>
           )}
           {onClearAll && notifications.length > 0 && (
-            <Button variant="ghost" size="sm" onClick={onClearAll}>
-              Clear all
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={onClearAll}
+            >
+              {labels.clearAll}
             </Button>
           )}
         </div>
@@ -261,7 +381,8 @@ export function NotificationCenter({
       {notifications.length === 0 ? (
         <div
           data-slot="notification-center-empty"
-          className="py-12 text-center"
+          role="status"
+          className="px-4 py-12 text-center [overflow-wrap:anywhere]"
         >
           <svg
             aria-hidden="true"
@@ -284,141 +405,149 @@ export function NotificationCenter({
           data-slot="notification-center-list"
           className="max-h-[400px] divide-y divide-gray-100 overflow-y-auto dark:divide-gray-800"
         >
-          {visibleNotifications.map((notification) => (
-            <div
-              key={notification.id}
-              role="button"
-              tabIndex={0}
-              data-slot="notification-center-item"
-              className={`group cursor-pointer px-4 py-3 transition-colors hover:bg-gray-50 dark:hover:bg-gray-800 ${
-                !notification.isRead ? 'bg-blue-50/50 dark:bg-blue-900/10' : ''
-              }`}
-              onClick={() => {
-                if (onNotificationClick) {
-                  onNotificationClick(notification);
-                }
-                if (onMarkRead && !notification.isRead) {
-                  onMarkRead(notification.id);
-                }
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  if (onNotificationClick) {
-                    onNotificationClick(notification);
-                  }
-                  if (onMarkRead && !notification.isRead) {
-                    onMarkRead(notification.id);
-                  }
-                }
-              }}
-            >
-              <div
-                data-slot="notification-center-item-row"
-                className="flex gap-3"
-              >
-                {/* Icon or Avatar */}
-                {notification.senderAvatar || notification.senderName ? (
-                  <Avatar
-                    src={notification.senderAvatar}
-                    name={notification.senderName}
-                    size="sm"
-                  />
-                ) : (
-                  <div
-                    data-slot="notification-center-icon"
-                    className={`flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full ${getTypeColor(notification.type, notification.priority)}`}
-                  >
-                    {getTypeIcon(notification.type)}
-                  </div>
-                )}
+          {visibleNotifications.map((notification, index) => {
+            const titleId = `${prefix}-title-${index}`;
+            const detailsId = `${prefix}-details-${index}`;
+            const timeId = `${prefix}-time-${index}`;
+            const canOpen =
+              onNotificationClick || (onMarkRead && !notification.isRead);
+            const open = () => {
+              onNotificationClick?.(notification);
+              if (!notification.isRead) onMarkRead?.(notification.id);
+            };
 
-                {/* Content */}
+            return (
+              <div
+                key={notification.id}
+                data-slot="notification-center-item"
+                data-index={index}
+                className={`group relative px-4 py-3 transition-colors ${canOpen ? 'hover:bg-muted' : ''} ${!notification.isRead ? 'bg-primary/5' : ''}`}
+              >
                 <div
-                  data-slot="notification-center-content"
-                  className="min-w-0 flex-1"
+                  data-slot="notification-center-item-row"
+                  className="flex gap-3"
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <p
-                      className={`text-sm ${
-                        !notification.isRead
-                          ? 'font-semibold text-gray-900 dark:text-white'
-                          : 'font-medium text-gray-700 dark:text-gray-300'
-                      }`}
+                  {/* Icon or Avatar */}
+                  {notification.senderAvatar || notification.senderName ? (
+                    <Avatar
+                      src={notification.senderAvatar}
+                      name={notification.senderName}
+                      size="sm"
+                    />
+                  ) : (
+                    <div
+                      data-slot="notification-center-icon"
+                      className={`flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full ${getTypeColor(notification.type, notification.priority)}`}
                     >
-                      {notification.title}
+                      {getTypeIcon(notification.type)}
+                    </div>
+                  )}
+
+                  {/* Content */}
+                  <div
+                    data-slot="notification-center-content"
+                    className="min-w-0 flex-1"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <p
+                        id={titleId}
+                        className={`text-foreground min-w-0 flex-1 basis-28 text-sm [overflow-wrap:anywhere] ${notification.isRead ? 'font-medium' : 'font-semibold'}`}
+                      >
+                        {canOpen ? (
+                          <button
+                            type="button"
+                            className="focus-visible:after:ring-ring cursor-pointer text-start after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset"
+                            onClick={open}
+                            aria-describedby={`${detailsId} ${timeId}`}
+                          >
+                            {notification.title}
+                          </button>
+                        ) : (
+                          notification.title
+                        )}
+                      </p>
+                      <div
+                        data-slot="notification-center-badges"
+                        className="flex max-w-full flex-wrap items-center gap-2"
+                      >
+                        {notification.priority === 'urgent' && (
+                          <Badge variant="danger">{labels.urgent}</Badge>
+                        )}
+                        {notification.priority === 'high' && (
+                          <Badge variant="warning">{labels.high}</Badge>
+                        )}
+                        {!notification.isRead && (
+                          <span className="bg-primary mt-1.5 h-2 w-2 shrink-0 rounded-full">
+                            <span className="sr-only">{labels.unread}</span>
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <p
+                      id={detailsId}
+                      className="text-muted-foreground mt-0.5 line-clamp-2 text-sm [overflow-wrap:anywhere] empty:hidden"
+                    >
+                      {notification.message}
                     </p>
                     <div
-                      data-slot="notification-center-badges"
-                      className="flex flex-shrink-0 items-center gap-2"
+                      data-slot="notification-center-meta"
+                      className="mt-1 flex flex-wrap items-center justify-between gap-1"
                     >
-                      {notification.priority === 'urgent' && (
-                        <Badge variant="danger">Urgent</Badge>
-                      )}
-                      {notification.priority === 'high' && (
-                        <Badge variant="warning">High</Badge>
-                      )}
-                      {!notification.isRead && (
-                        <span className="h-2 w-2 rounded-full bg-blue-500" />
-                      )}
-                    </div>
-                  </div>
-                  <p className="text-muted-foreground mt-0.5 line-clamp-2 text-sm">
-                    {notification.message}
-                  </p>
-                  <div
-                    data-slot="notification-center-meta"
-                    className="mt-2 flex items-center justify-between"
-                  >
-                    <span className="text-muted-foreground text-xs">
-                      {formatTimestamp(notification.timestamp)}
-                    </span>
-                    <div className="flex items-center gap-2">
-                      {notification.actionLabel && (
-                        <Button
-                          variant="link"
-                          size="sm"
-                          className="h-auto p-0 text-xs"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (onNotificationClick) {
-                              onNotificationClick(notification);
-                            }
-                          }}
-                        >
-                          {notification.actionLabel}
-                        </Button>
-                      )}
-                      {onDismiss && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-auto p-1 text-xs opacity-0 group-hover:opacity-100 focus:opacity-100"
-                          aria-label="Dismiss notification"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onDismiss(notification.id);
-                          }}
-                        >
-                          ×
-                        </Button>
-                      )}
+                      <span
+                        id={timeId}
+                        className="text-muted-foreground text-xs"
+                      >
+                        {formatTimestamp(notification.timestamp)}
+                      </span>
+                      <div className="relative flex max-w-full items-center gap-2">
+                        {notification.actionLabel && onNotificationClick && (
+                          <Button
+                            type="button"
+                            variant="link"
+                            size="sm"
+                            className="h-auto min-h-8 p-0 text-xs"
+                            onClick={open}
+                          >
+                            {notification.actionLabel}
+                          </Button>
+                        )}
+                        {onDismiss && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="text-muted-foreground h-8 w-8 shrink-0 p-1 text-base"
+                            data-dismiss=""
+                            aria-label={labels.dismiss}
+                            aria-describedby={titleId}
+                            onClick={() => onDismiss(notification.id)}
+                          >
+                            <span aria-hidden="true">×</span>
+                          </Button>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
       {/* Footer */}
-      {hasMore && onSeeAll && (
+      {showSeeAll && onSeeAll && (
         <div
           data-slot="notification-center-footer"
           className="border-t border-gray-200 px-4 py-3 dark:border-gray-700"
         >
-          <Button variant="ghost" className="w-full" onClick={onSeeAll}>
-            See all notifications
+          <Button
+            type="button"
+            variant="ghost"
+            className="w-full"
+            onClick={onSeeAll}
+          >
+            {labels.seeAll}
           </Button>
         </div>
       )}
