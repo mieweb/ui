@@ -78,6 +78,8 @@ export interface AttachmentUploads<R> {
   restore: (uploads: UploadedAttachment<R>[]) => void;
   /** Takes a file off: aborts it while uploading, discards it once uploaded. */
   remove: (id: string) => void;
+  /** Replaces a staged file in place, aborting/discarding the original upload. */
+  replace: (id: string, file: File) => void;
   /** Uploads a failed file again. */
   retry: (id: string) => void;
   /** Resolves once nothing is uploading, with what finished and what failed. */
@@ -313,6 +315,28 @@ export function useAttachmentUploads<R = unknown>({
     [commit, start]
   );
 
+  const replace = React.useCallback(
+    (id: string, file: File) => {
+      const original = itemsRef.current.find((item) => item.id === id);
+      if (!original) return;
+      const fresh = stage<R>(
+        file,
+        uploadRef.current ? { state: 'uploading' } : {}
+      );
+      const next = itemsRef.current.map((item) =>
+        item.id === id ? fresh : item
+      );
+      controllers.current.get(id)?.abort();
+      controllers.current.delete(id);
+      inFlight.current.delete(id);
+      revoke(original);
+      discardResult(original);
+      commit(next);
+      start(fresh);
+    },
+    [commit, discardResult, start]
+  );
+
   const settle = React.useCallback(async () => {
     // Uploads retried while waiting join the wait.
     while (inFlight.current.size > 0) {
@@ -364,12 +388,13 @@ export function useAttachmentUploads<R = unknown>({
       add,
       restore,
       remove,
+      replace,
       retry,
       settle,
       take,
       clear,
     }),
-    [items, current, add, restore, remove, retry, settle, take, clear]
+    [items, current, add, restore, remove, replace, retry, settle, take, clear]
   );
 }
 

@@ -7,6 +7,7 @@ import {
   type ChatComposerAgentOption,
   type ChatComposerMenuItem,
 } from './ChatComposer';
+import { useChatTimelineSwipe } from './useChatTimelineSwipe';
 import type { ProviderModelValue } from '../AI/ComposerModelSelector';
 import {
   HeyOzwellSelector,
@@ -21,6 +22,7 @@ import { CameraIcon, FileTextIcon, GlobeIcon } from '../Icons';
 import { ReferenceChip } from '../ReferenceChip';
 import { sampleTriggers } from '../ReferenceChip/storyData';
 import type { NewMessage } from '../Messaging/types';
+import { MessagesProvider } from '../../utils/messages';
 
 const sampleAgents: ChatComposerAgentOption[] = [
   { id: 'general', label: 'General assistant' },
@@ -120,7 +122,7 @@ const meta = {
       description: {
         component: `### What it's for
 
-**The standardized chat input.** At \`md+\` \`ChatComposer\` renders as a single-row pill — a \`+\` menu (built-in "Attach files" plus host-supplied \`addMenuItems\`), an auto-growing textarea, an optional mic, and a send button that swaps to **stop** while \`isStreaming\`, side by side with the icon actions pinned to the bottom as the input grows. Below the \`md\` breakpoint the input stacks above the icon row. An optional row below the card holds an **agent selector** (\`showAgentSelector\` + \`agents\`) and a **model selector** (\`showModelSelector\` + \`modelSelectorProps\`, an embedded \`ComposerModelSelector\` rendered with \`variant="ghost"\` so it matches the agent selector — override via \`modelSelectorProps.variant\`), and host content at its end (\`selectorsEndSlot\`, e.g. a voice-activation selector), rendered as quiet text on the page background. No large filled buttons: every control is a small ghost icon; the send button fills with the primary color only when there is content to send (or always, with \`canSendWhenEmpty\` — see below).
+**The standardized chat input.** At \`md+\` \`ChatComposer\` renders as a single-row pill: a \`+\` menu (built-in "Attach files" plus host-supplied \`addMenuItems\`), an auto-growing textarea, an optional mic, and a send button that swaps to **stop** while \`isStreaming\`, side by side with the icon actions pinned to the bottom as the input grows. Below the \`md\` breakpoint, the resting composer shows the draft’s first line beside the controls. Focusing the input opens the full draft above the controls. Long drafts scroll inside the input once it reaches its maximum height. Open composer menus keep the controls in place. Use \`layout="stacked"\` to retain two rows at every width. An optional row below the card holds an **agent selector** (\`showAgentSelector\` + \`agents\`) and a **model selector** (\`showModelSelector\` + \`modelSelectorProps\`, an embedded \`ComposerModelSelector\` rendered with \`variant="ghost"\` so it matches the agent selector: override via \`modelSelectorProps.variant\`), and host content at its end (\`selectorsEndSlot\`, e.g. a voice-activation selector), rendered as quiet text on the page background. No large filled buttons: every control is a small ghost icon; the send button fills with the primary color only when there is content to send (or always, with \`canSendWhenEmpty\`, see below).
 
 Sending: on devices with a mouse or trackpad Enter sends and Shift+Enter inserts a newline; on touch devices Return inserts a newline and only the send button sends (\`submitOnEnter\`: \`'desktop'\` default, \`'always'\`, \`'never'\`). Enter never sends while an IME composition (CJK input) is in progress. \`onSend({ content, attachments })\` receives the trimmed text and staged \`File\`s (the \`NewMessage\` shape from the Messaging module, so hosts can migrate mechanically). \`onSend\` may return a promise — the draft clears optimistically and a rejection is reported through \`onError\` with \`reason: 'send-failed'\` (hosts own retry/restore). \`replyTo\` (\`{ id, content, senderName }\`) renders a dismissible preview row at the top of the card, focuses the input, and stamps \`replyToId\` onto the sent message; the host owns the state — clear it in \`onSend\`, and \`onCancelReply\` fires from the row's close button. Attachments arrive from the \`+\` menu picker, paste, drag-and-drop onto the card, or the imperative \`ChatComposerHandle.addFiles()\` (for page-level drop zones); they are validated against \`acceptedFileTypes\` / \`maxFileSize\` / \`maxAttachments\` with failures reported through \`onError(message, { reason, file })\`. \`mentionOptions\` enables the built-in \`@mention\` autocomplete — the shared Messaging mention module (typing \`@\` opens a filtered listbox; arrows navigate, Enter/Tab insert, Escape dismisses). \`readOnly\` replaces the whole composer with a notice (\`readOnlyMessage\`). The value is controlled (\`value\` + \`onValueChange\`) or uncontrolled. The textarea auto-grows up to \`maxHeight\` (default 160px; any CSS length works — prefer small-viewport units such as \`'30svh'\`, since on iOS \`vh\` ignores the on-screen keyboard).
 
@@ -128,13 +130,38 @@ Mobile keyboard: the input uses a 16px font below \`sm\` (no iOS zoom-on-focus),
 
 Host integration escape hatches: \`textareaProps\` spreads extra props onto the underlying textarea — host \`onKeyDown\` / \`onPaste\` / \`onChange\` run **before** the built-in handlers, and calling \`event.preventDefault()\` claims that event (e.g. a custom autocomplete overlay's arrow/Enter navigation — host key handling takes priority over the built-in mention menu and Enter-to-send — or opting out of paste-to-attach). \`ChatComposerHandle.getTextarea()\` returns the textarea element for caret work (\`setSelectionRange\` after inserting into the text). \`canSendWhenEmpty\` keeps send enabled while the composer is empty — for hosts that stage attachments outside the composer; \`onSend\` then receives \`{ content: '', attachments: [] }\` and the host owns any further guarding. \`sendOptions\` (\`{ id, label, icon?, disabled? }[]\`) adds a chevron beside send with other ways to send the draft ("Send later…", "Send without notifying"): choosing one sends exactly like the send button and calls \`onSend(message, { sendOption: id })\` — the host decides what the option means; Enter and the send button still do a plain send, with no second argument. Label the trigger with \`sendOptionsLabel\`.
 
+### Capture attachments
+
+Drag a staged image's corner handle to resize its draft preview while preserving its aspect ratio. Arrow keys resize in steps; Home selects the minimum and End fits the available width. This is preview-only: the original file and sent attachment layout do not change.
+
+Staged images have an **Edit image** pencil action that opens the shared annotation dialog, regardless of whether the message input is plain or rich. Save flattens annotations to PNG and replaces the attachment in place; an existing upload is cancelled/discarded and the edited image uploads normally. Cancel keeps the original. Edited PNGs must still satisfy the host's file-type and size rules. This edits draft attachments, not images in messages already sent. For images embedded at a document caret, use [RichMediaCaptureEditor](?path=/docs/editors-richmediacaptureeditor--docs).
+
+The docked ribbon stays on one row. When its available width cannot fit all actions, **Capture image** and **Attach files** stay inline and the remaining actions move into **More capture actions**. Active recording controls stay inline until stopped, and the undock button remains visible. This responds to the ribbon's width, including narrow desktop panels, rather than a device breakpoint.
+
+The \`+\` menu offers all supported capture actions by default, including in surfaces that embed ChatComposer. Users can choose **Dock capture ribbon** to move them into the card above the input, or undock them back into the menu. Pass \`captureRibbon={{ defaultMode: 'docked' }}\` to start docked, or \`captureRibbon={false}\` to keep **Attach files** and host menu items without built-in capture or docking. Use \`actions\` to choose a subset: \`record-audio\`, \`record-screen\`, \`image\`, \`screenshot\`, \`file\`, and \`document\`. Omitting \`file\` from the subset hides the regular file picker in both placements; paste and drop still follow \`allowAttachments\`.
+
+\`\`\`tsx
+<ChatComposer
+  captureRibbon={{ defaultMode: 'docked', actions: ['image', 'file', 'document'] }}
+  onSend={sendMessage}
+/>
+\`\`\`
+
+Captures stage files under the usual attachment rules and use \`uploadAttachment\` if provided. Audio recording makes a file; keep live dictation on \`micSlot\`. Screen actions need browser display sharing (and screen recording also needs \`MediaRecorder\`); audio recording needs a microphone API and \`MediaRecorder\`. Browser permissions and embedding policy still apply. For sensitive screens, \`confirmScreenCapture\` can decline either screen action before sharing; use a synchronous check if a browser requires transient user activation. For an asynchronous notice, present it before opening the capture flow and let the next capture click open the browser picker.
+
+\`document\` uses the native Capacitor/Cordova scanner when detected, or your \`scanDocument\` adapter producing \`File[]\`; pass \`null\` to hide it. Native plugins and platform permissions are host-owned. The document story mocks the adapter; bundled plugin detection has not been validated on devices. Use [DocumentScanner](?path=/docs/files-documentscanner--docs) for a web workflow that extracts fields, or [RichMediaCaptureEditor](?path=/docs/editors-richmediacaptureeditor--docs) to insert media at a document's caret instead of attaching it to a message.
+
+SuperChat gets the default menu without configuration. To customize it, pass \`composerProps.captureRibbon\` as in the [SuperChat Inbox example](?path=/story/superchat-inbox--with-capture-ribbon). Hosts can keep \`headerSlot\`, \`addMenuItems\`, and \`ref.addFiles()\`. Remove now-duplicated host capture controls to use the built-in ones, or pass \`captureRibbon={false}\` to keep a custom capture workflow. \`allowAttachments={false}\` hides all built-in attachment controls without changing the imperative host path. Capture text is localized through \`MessagesProvider\` (the existing \`attachFilesLabel\` still overrides the file action).
+
 ### Inline references and the rich input
 
-\`triggers\` (one \`ReferenceTrigger\` per kind — \`@\` people, \`#\` tickets; the contract is on [ReferenceChip](?path=/docs/editors-referencechip--docs)) let the writer name records while typing. In the default textarea a pick is inserted as a Markdown link (\`[@Ann Lee](/people/u-ann)\`); with \`editor="rich"\` (**experimental**) the textarea becomes a compact [RichEditor](?path=/docs/editors-richeditor--docs) and a pick is an atomic chip. Either way \`onSend\` gets the Markdown in \`content\` and the records it names in \`references\` (\`referencesIn\` over the sent text).
+\`triggers\` extend the mention picker with records such as \`@\` people and \`#\` tickets. A selection inserts a Markdown link (\`[@Ann Lee](/people/u-ann)\`) in the default textarea or a chip with \`editor="rich"\` (**experimental**). \`onSend\` receives the Markdown and the mentioned records. The \`references\` field contains the record links recognized by the triggers. See the [trigger contract](?path=/docs/editors-referencechip--docs).
 
-\`editor="rich"\` needs RichEditor's setup in the host, as the [RichEditor docs](?path=/docs/editors-richeditor--docs) describe: the \`@kerebron/*\` peers (and the Kerebron patches listed there), \`@mieweb/ui/kerebron.css\` beside \`@mieweb/ui/styles.css\`, and \`@kerebron/wasm\`'s \`assets/\` served at \`/kerebron-wasm\`. Without the CSS the editor is unstyled; without the WASM it does not start. The editor is lazy-loaded, so a composer without \`editor="rich"\` never downloads Kerebron. Not yet in rich mode: \`mentionOptions\`, paste-to-attach and the placeholder.
+\`editor="rich"\` needs RichEditor's setup in the host, as the [RichEditor docs](?path=/docs/editors-richeditor--docs) describe: the \`@kerebron/*\` peers (and the Kerebron patches listed there), \`@mieweb/ui/kerebron.css\` beside \`@mieweb/ui/styles.css\`, and \`@kerebron/wasm\`'s \`assets/\` served at \`/kerebron-wasm\`. Without the CSS the editor is unstyled; without the WASM it does not start. The editor is lazy-loaded, so a composer without \`editor="rich"\` never downloads Kerebron. Not yet in rich mode: \`mentionOptions\` and paste-to-attach.
 
-Choose the **rich composer** for a chat message that is sent and cleared — Enter sends, there is no formatting toolbar, and attachments, send options and the selector rows still apply. Choose **RichEditor** itself for a document that is written and saved — headings, lists, tables, a toolbar, live collaboration.
+In this Storybook, composers that do not set \`editor\` (including the ones inside SuperChat and MessageThread) show the rich input; use the **Chat composer input** toolbar control to compare with the textarea. The package default is still \`'plain'\`. Stories that demonstrate textarea-only behavior (\`mentionOptions\`, plain-text \`triggers\`, the mobile keyboard shell) stay on the textarea.
+
+Choose the **rich composer** for a chat message that is sent and cleared: Enter sends outside list items, and the formatting toolbar stays hidden until the writer picks **Show formatting toolbar** from \`+\`. Enter continues a populated bullet or numbered item; Enter on an empty item exits the list without sending, then another Enter sends according to \`submitOnEnter\`. Shift+Enter starts a plain paragraph outside headings and lists, clearing inline formatting without sending. Attachments, send options and the selector rows still apply. Choose **RichEditor** itself for a document that is written and saved: a toolbar always in view, tables, live collaboration. Its Shift+Enter remains a hard line break within the current formatting.
 
 ### Use it when
 
@@ -180,7 +207,7 @@ const composerRef = useRef<ChatComposerHandle>(null);
 - The mic button is a hook, not a recorder: \`onMicClick\` only fires a callback. For actual audio capture pass \`micSlot={<RecordButton … />}\`. Use \`leadingSlot\` for a host control before the \`+\` menu. Both slots are constrained to a 32px-tall row so they line up with the other controls; taller content (like \`RecordButton\`) overflows and stays vertically centered without inflating the composer. \`selectorsEndSlot\` renders after the model selector in the row below the card and shows that row on its own. Interaction state is yours — disable your own control when the composer is \`disabled\`.
 - Attachments are handed over on send as \`File[]\`, unless the host passes \`uploadAttachment(file, { signal, onProgress })\`: then each file uploads as it's attached, with progress on its tile, cancel on remove, Retry on failure, and Send waits for the rest (see *Upload On Attach*). The lifecycle is exported as \`useAttachmentUploads\`, its announcements as \`UploadAnnouncer\`.
 - i18n: all strings are props with English defaults (\`placeholder\`, \`inputLabel\`, \`addMenuLabel\`, \`attachFilesLabel\`, \`micLabel\`, \`sendLabel\`, \`sendingLabel\`, \`stopLabel\`, \`agentSelectorLabel\`, \`readOnlyMessage\`, \`attachmentLimitLabel\`, \`sendFailedLabel\`, \`mentionListLabel\`, \`dropFilesLabel\`, \`replyingToLabel\`, \`cancelReplyLabel\`); file-validation messages from \`onError\` carry a machine-readable \`context.reason\` so hosts can substitute localized copy. RTL: uses logical properties (\`ms-auto\`, \`pe-*\`, the reply preview's \`border-s-4\` accent) throughout.
-- Accessibility: every icon button has an \`aria-label\`; the \`+\` and agent menus are \`Dropdown\`s (Tab-based item access, Escape/outside-click to close — no arrow-key navigation or typeahead yet) that close on selection; \`addMenuItems\` with \`checked\` render as \`menuitemcheckbox\`, agent options as \`menuitemradio\`; the send button exposes \`aria-busy\` while \`isSending\`; the character counter is \`aria-live="polite"\`. The textarea is labelled via \`inputLabel\`; with \`mentionOptions\` it gains \`aria-autocomplete="list"\` plus \`aria-controls\` / \`aria-activedescendant\` into the mention \`listbox\` (labelled via \`mentionListLabel\`).
+- Accessibility: every icon button has an \`aria-label\`; the \`+\` and agent menus close on selection. With menu captures enabled, open \`+\` with Enter, Space or an arrow key, navigate with Up/Down, and close with Escape. The docked toolbar supports Left/Right in reading order. \`addMenuItems\` with \`checked\` render as \`menuitemcheckbox\`, agent options as \`menuitemradio\`; the send button exposes \`aria-busy\` while \`isSending\`; the character counter is \`aria-live="polite"\`. The textarea is labelled via \`inputLabel\`; with \`mentionOptions\` it gains \`aria-autocomplete="list"\` plus \`aria-controls\` / \`aria-activedescendant\` into the mention \`listbox\` (labelled via \`mentionListLabel\`).
 - Types exported: \`ChatComposerProps\`, \`ChatComposerHandle\`, \`ChatComposerError\`, \`ChatComposerMenuItem\`, \`ChatComposerAgentOption\`, \`MentionOption\` (shared with Messaging); the send payload reuses \`NewMessage\` from the Messaging module. Entry \`@mieweb/ui\`.`,
       },
     },
@@ -195,7 +222,7 @@ const composerRef = useRef<ChatComposerHandle>(null);
         {
           type: 'composes with',
           target: 'editors-referencechip',
-          why: 'triggers take ReferenceChip’s ReferenceTrigger contract; picks become Markdown links (chips in the rich input) and onSend gets them as references, which ReferenceChip then shows in the sent message.',
+          why: 'ChatComposer uses ReferenceTrigger to insert linked mentions and reports them in onSend. ReferenceChip renders each mentioned record as a link.',
         },
         {
           type: 'alternative to',
@@ -223,9 +250,19 @@ const composerRef = useRef<ChatComposerHandle>(null);
           why: 'Put DictationButton in micSlot as the only mic for voice typing; its onText appends to the controlled value and the user still presses Send.',
         },
         {
+          type: 'alternative to',
+          target: 'files-documentscanner',
+          why: 'ChatComposer stages native document scans as message attachments; use DocumentScanner for a web capture, preview and field extraction flow.',
+        },
+        {
+          type: 'alternative to',
+          target: 'editors-richmediacaptureeditor',
+          why: 'Use captureRibbon for message attachments. RichMediaCaptureEditor instead inserts media into a persistent Markdown document.',
+        },
+        {
           type: 'composes with',
-          target: 'chat-chatcomposer-action-ribbon-poc',
-          why: 'Experimental: the Composer Action Ribbon POC puts recordings, screenshots, files and native document scans in one + menu with a dockable Record/Capture ribbon, using addMenuItems, micSlot and ref.addFiles.',
+          target: 'superchat-inbox',
+          why: 'The inbox passes composerProps.captureRibbon through to its ChatComposer and keeps dictation and model choice separate from capture.',
         },
       ],
     },
@@ -244,6 +281,71 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {
   render: () => <ChatComposerDemo onSend={() => {}} onMicClick={() => {}} />,
+};
+
+export const CaptureMenu: Story = {
+  render: (args) => <ChatComposerDemo {...args} />,
+};
+
+export const CaptureDocked: Story = {
+  args: { captureRibbon: { defaultMode: 'docked' } },
+  render: (args) => <ChatComposerDemo {...args} />,
+};
+
+export const CaptureDocument: Story = {
+  args: {
+    captureRibbon: {
+      defaultMode: 'docked',
+      scanDocument: async () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 425;
+        canvas.height = 550;
+        const context = canvas.getContext('2d');
+        if (context) {
+          context.fillStyle = '#fff';
+          context.fillRect(0, 0, canvas.width, canvas.height);
+          context.fillStyle = '#111';
+          context.font = '24px sans-serif';
+          context.fillText('Example scanned document', 30, 60);
+        }
+        const blob = await new Promise<Blob | null>((resolve) =>
+          canvas.toBlob(resolve, 'image/jpeg')
+        );
+        return blob
+          ? [new File([blob], 'scanned-page.jpg', { type: blob.type })]
+          : [];
+      },
+    },
+  },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Mock native scanner: Scan document stages an example page. No plugin or permission is needed in this story.',
+      },
+    },
+  },
+  render: (args) => <ChatComposerDemo {...args} />,
+};
+
+export const CaptureTranslated: Story = {
+  args: {
+    captureRibbon: { defaultMode: 'docked', actions: ['image', 'file'] },
+  },
+  render: (args) => (
+    <MessagesProvider
+      messages={{
+        labels: {
+          'Capture:': 'Medien und Dokumente erfassen:',
+          'Capture image': 'Bild als Nachrichtenanhang erfassen',
+          'Attach files': 'Dateien zur Nachricht hinzufügen',
+          'Undock capture ribbon': 'Aufnahmeleiste vom Nachrichtenfeld lösen',
+        },
+      }}
+    >
+      <ChatComposerDemo {...args} />
+    </MessagesProvider>
+  ),
 };
 
 export const WithSelectors: Story = {
@@ -329,10 +431,12 @@ export const WithMentions: Story = {
     />
   ),
   parameters: {
+    // `mentionOptions` is textarea-only for now.
+    composerEditor: 'plain',
     docs: {
       description: {
         story:
-          'Typing `@` opens the shared Messaging mention autocomplete (arrow keys to navigate, Enter/Tab to insert, Escape to dismiss).',
+          'Type `@` to open the mention picker. Use the arrow keys to navigate, Enter or Tab to insert, and Escape to dismiss. Picking Tom Rivera inserts `@Tom Rivera`. Set an option’s `value` to insert a custom handle.',
       },
     },
   },
@@ -355,7 +459,7 @@ function RichReferencesDemo() {
         >
           <p className="font-mono text-xs break-all">{sent.content}</p>
           <p className="mt-2 flex flex-wrap gap-1">
-            {sent.references?.map((r) => (
+            {sent.mentions?.map((r) => (
               <ReferenceChip
                 key={`${r.kind}:${r.id}`}
                 kind={r.kind}
@@ -387,6 +491,8 @@ export const ReferenceTriggers: Story = {
     />
   ),
   parameters: {
+    // Demonstrates triggers in the textarea, plus textarea-only `mentionOptions`.
+    composerEditor: 'plain',
     docs: {
       description: {
         story:
@@ -407,7 +513,7 @@ export const RichReferences: Story = {
     docs: {
       description: {
         story:
-          'Experimental. `editor="rich"` loads a compact RichEditor (Kerebron) on first use; `triggers` (`@` people, `#` tickets) insert references as atomic chips. Enter sends unless the list is open (then it picks); Shift+Enter is a new line. `onSend` receives the Markdown in `content` and the references in `references`. Not yet in rich mode: `mentionOptions`, paste-to-attach and the placeholder.',
+          'Experimental. `editor="rich"` loads a compact RichEditor (Kerebron) on first use. Type `@` for people or `#` for tickets to insert linked mentions as atomic chips. Enter selects an open suggestion, continues a nonempty bullet or numbered list item, or exits an empty item. In a normal paragraph, Enter sends according to `submitOnEnter`. Shift+Enter starts a plain paragraph outside headings and lists and clears inline formatting. The example shows the records in `message.mentions` alongside the saved Markdown. The `references` field contains the linked subset. Rich mode supports triggers. Static `mentionOptions` and paste-to-attach require the plain textarea.',
       },
     },
   },
@@ -596,10 +702,12 @@ export const SubmitOnEnter: Story = {
 };
 
 function MobileKeyboardShellDemo({ source }: { source: KeyboardInsetSource }) {
+  const timelineSwipe = useChatTimelineSwipe();
   const { keyboardInset, isKeyboardOpen } = useKeyboardInset({ source });
   const native = source === 'native';
   return (
     <div
+      data-mieweb-chat=""
       className="flex flex-col bg-neutral-50 dark:bg-neutral-900"
       style={
         native
@@ -617,6 +725,7 @@ function MobileKeyboardShellDemo({ source }: { source: KeyboardInsetSource }) {
           : `Viewport inset: ${keyboardInset}px`}
       </header>
       <div
+        {...timelineSwipe}
         className="min-h-0 flex-1 overflow-y-auto p-4 text-sm text-neutral-600 dark:text-neutral-300"
         // tabIndex makes this scrollable region keyboard-accessible (axe: scrollable-region-focusable)
         // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
@@ -664,10 +773,13 @@ export const MobileKeyboardShell: StoryObj<typeof MobileKeyboardShellDemo> = {
     layout: 'fullscreen',
     mobilePreview: { mode: 'standalone' },
     githubSourceFooter: false,
+    // Reference wiring for the keyboard inset, verified against the textarea.
+    composerEditor: 'plain',
     docs: {
       description: {
         story:
-          "Reference wiring for mobile hosts. With `source: 'visual-viewport'` (browsers), `useKeyboardInset()` publishes the visible viewport on `<html>`; the shell sizes itself from `--mieweb-visual-viewport-height` and follows iOS panning via `--mieweb-visual-viewport-offset-top`, so on iOS the composer sits directly on the keyboard, and drops the home-indicator padding when a keyboard inset is detected. If the browser already shrinks its layout viewport, the remaining inset can be 0px with the keyboard open; the shell still tracks the visible height. iOS only reports the visual viewport after the keyboard finishes animating, so this path snaps into place. With `source: 'native'` (Cordova/Capacitor with a keyboard plugin and WebView resizing disabled), the shell keeps its full height and only the composer dock pads up by `--mieweb-keyboard-inset`, animating alongside the keyboard; it needs the plugin's `keyboardWillShow` events, so it does nothing in a plain browser. Open this story on a phone (or the iOS Simulator) to try it.",
+          'For a custom chat layout, import `useChatTimelineSwipe` and `ChatComposer` from `@mieweb/ui/components/ChatComposer`. Call the hook once per chat, put `data-mieweb-chat=""` on a container shared by the timeline and composer, and spread the returned handlers onto the scrollable timeline. Without that shared marker, swipe dismissal does nothing. SuperChat (including virtualized timelines), AIChat and MessageThread already wire this automatically; use the hook only when composing your own layout.\n\n' +
+          "Reference wiring for mobile hosts. With `source: 'visual-viewport'` (browsers), `useKeyboardInset()` publishes the visible viewport on `<html>`; the shell sizes itself from `--mieweb-visual-viewport-height` and follows iOS panning via `--mieweb-visual-viewport-offset-top`, so on iOS the composer sits directly on the keyboard, and drops the home-indicator padding when a keyboard inset is detected. If the browser already shrinks its layout viewport, the remaining inset can be 0px with the keyboard open; the shell still tracks the visible height. iOS only reports the visual viewport after the keyboard finishes animating, so this path snaps into place. With `source: 'native'` (Cordova/Capacitor with a keyboard plugin and WebView resizing disabled), the shell keeps its full height and only the composer dock pads up by `--mieweb-keyboard-inset`, animating alongside the keyboard; it needs the plugin's `keyboardWillShow` events, so it does nothing in a plain browser. Focus the composer on a phone, type a draft, then swipe the message history. The same swipe dismisses the keyboard and scrolls the messages. Use the Dismiss keyboard button in the composer for a single-tap alternative.",
       },
     },
   },

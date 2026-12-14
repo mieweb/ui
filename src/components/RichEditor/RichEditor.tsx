@@ -14,10 +14,14 @@ import { CoreEditor, type AssetLoad, type EditorKit } from '@kerebron/editor';
 import { createAssetLoad } from '@kerebron/wasm/web';
 
 import { useIsDarkMode } from '../../hooks/useIsDarkMode';
-import { MentionMenu } from '../Messaging/useMentionAutocomplete';
+import {
+  MentionMenu,
+  type MentionSelectHandler,
+} from '../Messaging/useMentionAutocomplete';
 import type { ReferenceTrigger } from '../ReferenceChip/references';
 import { useEditorReferences } from './editorReferences';
 import { MDY_PROJECTION_META } from './mdyTransaction';
+import { focusDismissalVersion } from './focusRestoration';
 import {
   insertMediaFiles,
   replaceImageSrc,
@@ -59,6 +63,8 @@ export interface RichEditorProps {
   value?: string;
   /** Called with the editor's markdown content whenever it changes. */
   onChange?: (value: string) => void;
+  /** Called synchronously for document edits, before content serialization. */
+  onEdit?: () => void;
   /** Called when editor setup or a Markdown load fails. getContent also rejects. */
   onError?: (error: unknown) => void;
   /** Called after the initial Markdown load completes. */
@@ -132,6 +138,8 @@ export interface RichEditorProps {
    * `search`) are read on every use.
    */
   triggers?: ReferenceTrigger[];
+  /** Confirm an `@` mention before inserting its chip. Return false to cancel. */
+  onMentionSelect?: MentionSelectHandler;
   /**
    * Reshape the stock toolbar before it renders: receives the menu's item
    * groups and returns the groups to render — append custom controls (a
@@ -214,6 +222,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(
     {
       value = '',
       onChange,
+      onEdit,
       onError,
       onReady,
       showPreview = false,
@@ -228,6 +237,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(
       mediaUpload,
       editorKits: additionalEditorKits,
       triggers,
+      onMentionSelect,
       modifyMenu,
       omitExtensions,
       valueType = MARKDOWN_TYPE,
@@ -236,13 +246,18 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(
     ref
   ) {
     const isDark = useIsDarkMode();
-    const references = useEditorReferences(triggers ?? NO_TRIGGERS);
+    const references = useEditorReferences(
+      triggers ?? NO_TRIGGERS,
+      onMentionSelect
+    );
     // Installed once, with the editor, like the other kits.
     const referencesKitRef = useRef(triggers?.length ? references.kit : null);
     const hostRef = useRef<HTMLDivElement>(null);
     const editorInstance = useRef<CoreEditor | null>(null);
     const onChangeRef = useRef(onChange);
     onChangeRef.current = onChange;
+    const onEditRef = useRef(onEdit);
+    onEditRef.current = onEdit;
     const onErrorRef = useRef(onError);
     onErrorRef.current = onError;
     const onReadyRef = useRef(onReady);
@@ -385,18 +400,20 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(
           // host-composed update (macro pick, finding) lands mid-flow and
           // the next keystroke should keep going into the editable.
           const hadFocus = editor.view.hasFocus();
+          const input = editor.view.dom as HTMLElement;
+          const dismissalVersion = focusDismissalVersion(input);
           await editor.loadDocumentText(valueTypeRef.current, value);
           if (editorInstance.current !== editor) return;
           loadedDocRef.current = editor.view.state.doc;
           lastSerializedDoc.current = editor.view.state.doc;
-          if (hadFocus) {
+          if (hadFocus && dismissalVersion === focusDismissalVersion(input)) {
             // The load can take long enough for the writer to move on —
             // only reclaim the caret when no other control has taken it.
-            const active = document.activeElement;
+            const active = input.ownerDocument.activeElement;
             if (
               !active ||
-              active === document.body ||
-              (editor.view.dom as HTMLElement).contains(active)
+              active === input.ownerDocument.body ||
+              input.contains(active)
             ) {
               editor.view.focus();
             }
@@ -472,6 +489,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(
         if (doc === lastSerializedDoc.current) return;
         lastSerializedDoc.current = doc;
         const loadVersion = loadVersionRef.current;
+        onEditRef.current?.();
 
         try {
           const buffer = await editorInstance.current.saveDocument(
@@ -715,8 +733,6 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(
             ]
               .filter(Boolean)
               .join(' ')}
-            aria-label={ariaLabel}
-            aria-labelledby={ariaLabelledBy}
             aria-disabled={disabled || undefined}
             style={{
               isolation: 'isolate',

@@ -80,27 +80,39 @@ interface Nested {
   type?: string;
   text?: string;
   tokens?: Nested[];
+  block?: boolean;
+  inLink?: boolean;
+  inRawBlock?: boolean;
   items?: Nested[];
-  header?: Nested[];
+  header?: Nested[] | boolean;
   rows?: Nested[][];
 }
 
-// The links in `tokens`, in order. Code holds no tokens and images are
-// skipped, so a link quoted in either never counts.
-function* linksIn(tokens: readonly Nested[]): Generator<Tokens.Link> {
+// A link owns its label and destination, and an image owns its alt text.
+// Walk other nested Markdown in source order, keeping separate paragraphs,
+// list items and table cells from joining into a single mention.
+function* contentTokens(tokens: readonly Nested[]): Generator<Nested> {
   for (const token of tokens) {
-    if (token.type === 'image') continue;
-    if (token.type === 'link') {
-      yield token as Tokens.Link;
-      continue;
-    }
-    for (const children of [
-      token.tokens,
-      token.items,
-      token.header,
-      ...(token.rows ?? []),
-    ]) {
-      if (Array.isArray(children)) yield* linksIn(children);
+    if (token.type === 'link' || token.type === 'image') {
+      yield token;
+    } else if (token.tokens || token.items || token.header || token.rows) {
+      for (const children of [
+        token.tokens,
+        token.items,
+        token.header,
+        ...(token.rows ?? []),
+      ]) {
+        if (Array.isArray(children)) yield* contentTokens(children);
+      }
+      if (
+        token.type !== 'strong' &&
+        token.type !== 'em' &&
+        token.type !== 'del'
+      ) {
+        yield { type: 'space' };
+      }
+    } else {
+      yield token;
     }
   }
 }
@@ -190,6 +202,14 @@ function literal(text: string, amp: string): string {
   return unmask(text, amp, same, '\\&');
 }
 
+function inlineTokenText(token: Nested, amp: string): string {
+  return unmask(
+    token.text ?? '',
+    amp,
+    token.type === 'text' ? decodeReferences : same
+  );
+}
+
 function plainText(tokens: readonly Nested[], amp: string): string {
   return tokens
     .map((token) => {
@@ -198,11 +218,84 @@ function plainText(tokens: readonly Nested[], amp: string): string {
       if (token.type === 'br') return ' ';
       if (token.type === 'codespan') return literal(text, amp);
       if (token.tokens) return plainText(token.tokens, amp);
-      return token.type === 'text'
-        ? unmask(text, amp, decodeReferences)
-        : unmask(text, amp, same);
+      return inlineTokenText(token, amp);
     })
     .join('');
+}
+
+/**
+ * Read linked records and the surrounding prose in one Markdown parse. Only
+ * the prose is eligible for matching a bare @name. A link names its record
+ * by destination, even when its label matches another person's name.
+ */
+export function readMentionContent(
+  text: string,
+  triggers: readonly ReferenceTrigger[],
+  candidates: readonly MentionOption[] = []
+): { references: Reference[]; plainText: string } {
+  const seen = new Set<string>();
+  const references: Reference[] = [];
+  const prose: string[] = [];
+  const masked = maskEscapedAmpersands(text);
+  const tokens = new Lexer().lex(masked.text);
+  let inHtmlLinkOrCode = false;
+  for (const token of contentTokens(tokens)) {
+    if (token.type === 'html') {
+      // Marked tracks raw inline <a>/<code> across their sibling tokens.
+      inHtmlLinkOrCode = !!(token.inLink || token.inRawBlock);
+      if (token.block || htmlBreak.test(token.text ?? '')) prose.push('\n');
+      continue;
+    }
+    if (token.type !== 'link' || inHtmlLinkOrCode) {
+      if (
+        !inHtmlLinkOrCode &&
+        (token.type === 'text' || token.type === 'escape')
+      ) {
+        prose.push(inlineTokenText(token, masked.amp));
+      } else {
+        // Code, images, link definitions, and block breaks separate names.
+        prose.push('\n');
+      }
+      continue;
+    }
+    const link = token as Tokens.Link;
+    // Marked resolves backslash escapes in a destination but keeps character
+    // references as written; a Markdown renderer decodes them, so
+    // `/people/u&#45;ann` is the link to `u-ann` here too — and, the escaped
+    // `&` masked above, `/people/u\&#45;ann` stays `u&#45;ann`. An autolink
+    // (`<https://…>`, or a bare URL) is the exception: it resolves neither
+    // escapes nor references, so its destination and label stay as written.
+    const autolink = !link.raw.startsWith('[');
+    const href = autolink
+      ? literal(link.href, masked.amp)
+      : unmask(link.href, masked.amp, decodeReferences);
+    const match = matchReference(href, triggers);
+    // GFM splits an email handle into the @ sigil and a bare mailto link.
+    // Keep the address only for an ordinary option naming that whole handle.
+    if (
+      !match &&
+      href === `mailto:${link.raw}` &&
+      prose.at(-1)?.endsWith('@')
+    ) {
+      const address = link.raw.toLowerCase();
+      if (
+        candidates.some((o) => (o.value ?? o.label).toLowerCase() === address)
+      ) {
+        prose.push(link.raw);
+        continue;
+      }
+    }
+    prose.push('\n');
+    if (!match) continue;
+    const key = `${match.kind}\u0000${match.id}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const label = autolink
+      ? literal(link.text, masked.amp)
+      : plainText(link.tokens as Nested[], masked.amp);
+    references.push({ ...match, label, href });
+  }
+  return { references, plainText: prose.join('') };
 }
 
 /**
@@ -214,30 +307,5 @@ export function referencesIn(
   text: string,
   triggers: readonly ReferenceTrigger[]
 ): Reference[] {
-  const seen = new Set<string>();
-  const found: Reference[] = [];
-  const masked = maskEscapedAmpersands(text);
-  const tokens = new Lexer().lex(masked.text);
-  for (const link of linksIn(tokens as Nested[])) {
-    // Marked resolves backslash escapes in a destination but keeps character
-    // references as written; a Markdown renderer decodes them, so
-    // `/people/u&#45;ann` is the link to `u-ann` here too — and, the escaped
-    // `&` masked above, `/people/u\&#45;ann` stays `u&#45;ann`. An autolink
-    // (`<https://…>`, or a bare URL) is the exception: it resolves neither
-    // escapes nor references, so its destination and label stay as written.
-    const autolink = !link.raw.startsWith('[');
-    const href = autolink
-      ? literal(link.href, masked.amp)
-      : unmask(link.href, masked.amp, decodeReferences);
-    const label = autolink
-      ? literal(link.text, masked.amp)
-      : plainText(link.tokens as Nested[], masked.amp);
-    const match = matchReference(href, triggers);
-    if (!match) continue;
-    const key = `${match.kind}\u0000${match.id}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    found.push({ ...match, label, href });
-  }
-  return found;
+  return readMentionContent(text, triggers).references;
 }

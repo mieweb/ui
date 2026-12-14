@@ -12,6 +12,7 @@
 
 import * as React from 'react';
 import { cn } from '../../utils/cn';
+import { useChatTimelineSwipe } from '../ChatComposer/useChatTimelineSwipe';
 import { ArrowLeft } from 'lucide-react';
 import { Animated, AnimatedPresence } from '../../motion';
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
@@ -45,15 +46,13 @@ import {
 } from '../MediaPlayer/pictureInPicture';
 import { getConversationMediaItems, previewOfAttachments } from './media';
 import { linkifyCaption } from './captionLinks';
-import type { NewMessage } from '../Messaging/types';
-import { matchMentionTokens } from '../Messaging/useMentionAutocomplete';
+import type { MessageMention, NewMessage } from '../Messaging/types';
 import { createMarkdownRenderer } from './render/createMarkdownRenderer';
 import {
   ParticipantAvatar,
   MessageRow,
   MessageFooterContext,
   byTime,
-  detectMentions,
   filesToComposerAttachments,
   acceptTokensFor,
   DEFAULT_ATTACHMENT_LABELS,
@@ -137,11 +136,10 @@ export interface SuperChatProps {
    * Props for the message box (`ChatComposer`), applied over SuperChat's own
    * defaults: e.g. `placeholder`, `leadingSlot` for the host's own buttons
    * beside `+`, `layout: 'stacked'`, `maxFileSize`, `canSendWhenEmpty`, or
-   * `mentionOptions: []` to turn @mentions off. With your own `mentionOptions`,
-   * `onMessageSent`'s `mentions` holds the ids of the options whose token
-   * (`value`, or the first word of `label`) appears in the text; with
-   * `onMentionSearch`, the ids of the options picked from its results that
-   * are still in the text. `onMentionSelect` can confirm a pick first, and
+   * `mentionOptions: []` to omit the built-in participant list. `triggers`
+   * can supply linked people and tickets. The send callback includes every
+   * record in `mentionRecords` and the IDs addressed by `@` in `mentions`.
+   * `onMentionSelect` can confirm a person pick first, and
    * `resolveAttachments` decides what stays staged. `className` is merged.
    */
   composerProps?: SuperChatComposerProps;
@@ -209,8 +207,20 @@ export interface SuperChatProps {
   defaultCopyFormat?: SuperChatCopyFormat;
   /** Additional class name. */
   className?: string;
-  /** Show the conversation header (title + participants). Defaults to `true`. */
+  /**
+   * Show the conversation header (title + participants). Defaults to `true`.
+   * Without it, an `onBack` panel keeps a small-screen bar with just Back.
+   */
   showHeader?: boolean;
+  /**
+   * Host conversation actions (e.g. rename, share, copy link, delete, a files
+   * toggle) at the end of the header, beside the title and before Close. They
+   * also show in the small-screen header, next to Back. Pass focusable
+   * controls with accessible names; hidden with `showHeader={false}`. The
+   * actions keep their width while the title truncates, so keep them to a few
+   * icon buttons and put the rest in a menu.
+   */
+  headerActions?: React.ReactNode;
   /** Composer placeholder override. */
   placeholder?: string;
   /** Allow file attachments in the composer. Defaults to `true` unless read-only. */
@@ -273,7 +283,10 @@ export interface SuperChatProps {
     text: string,
     meta: {
       conversation: SuperChatConversation;
+      /** IDs of the people and agents addressed by ordinary or linked @mentions. */
       mentions: string[];
+      /** All mentions in the sent message, including linked tickets and other records. */
+      mentionRecords: MessageMention[];
       attachments: ComposerAttachment[];
       sendOption?: string;
     }
@@ -454,6 +467,7 @@ export function SuperChat({
   defaultCopyFormat,
   className,
   showHeader = true,
+  headerActions,
   placeholder,
   allowAttachments,
   agents,
@@ -479,6 +493,7 @@ export function SuperChat({
     conversationId: conversation.id,
     view: defaultView,
   });
+  const timelineSwipe = useChatTimelineSwipe();
   // A different uncontrolled conversation begins on its thread immediately,
   // before child effects can start a player from a previous media selection.
   const activeView =
@@ -1162,6 +1177,7 @@ export function SuperChat({
   toolCallGroupRef.current = toolCallGroup;
   const hasToolCallGroup = !!toolCallGroup;
   const hasApprove = !!toolCallGroup?.onApprove;
+  const hasApproveAll = !!toolCallGroup?.onApproveAll;
   const hasDeny = !!toolCallGroup?.onDeny;
   const toolCallGroupLabels = toolCallGroup?.labels;
   const stableToolCallGroup = React.useMemo<
@@ -1174,13 +1190,16 @@ export function SuperChat({
               ? (toolCall, options) =>
                   toolCallGroupRef.current?.onApprove?.(toolCall, options)
               : undefined,
+            onApproveAll: hasApproveAll
+              ? (toolCall) => toolCallGroupRef.current?.onApproveAll?.(toolCall)
+              : undefined,
             onDeny: hasDeny
               ? (toolCall) => toolCallGroupRef.current?.onDeny?.(toolCall)
               : undefined,
             labels: toolCallGroupLabels,
           }
         : undefined,
-    [hasToolCallGroup, hasApprove, hasDeny, toolCallGroupLabels]
+    [hasToolCallGroup, hasApprove, hasApproveAll, hasDeny, toolCallGroupLabels]
   );
 
   // Footer renderer for the rows, through context so memoized rows stay put
@@ -1194,7 +1213,7 @@ export function SuperChat({
   );
 
   // Agents/humans addressable via `@` (exclude the system participant).
-  const mentionOptions = React.useMemo(
+  const participantMentionOptions = React.useMemo(
     () =>
       conversation.participants
         .filter((p) => p.kind !== 'system')
@@ -1207,6 +1226,8 @@ export function SuperChat({
         })),
     [conversation.participants]
   );
+  const mentionOptions =
+    composerProps?.mentionOptions ?? participantMentionOptions;
 
   const composerAccept = React.useMemo(
     () => acceptTokensFor(acceptedFileTypes),
@@ -1216,30 +1237,91 @@ export function SuperChat({
   // Controlled composer draft so a failed send can restore the typed text
   // (ChatComposer clears optimistically and delegates restore to the host).
   const [draft, setDraft] = React.useState('');
+  const [dictationPreview, setDictationPreview] = React.useState('');
+  const dictationPreviewRef = React.useRef(dictationPreview);
+  dictationPreviewRef.current = dictationPreview;
+  const [dictationActive, setDictationActive] = React.useState(false);
+  const dictationTakeRef = React.useRef<{
+    conversationId: string;
+    epoch: number;
+    waitingForBase: boolean;
+    finalText?: string;
+  } | null>(null);
+  const draftRef = React.useRef(draft);
+  draftRef.current = draft;
+  const dictationConversationRef = React.useRef(conversation.id);
+  dictationConversationRef.current = conversation.id;
+  const joinDictation = (base: string, text: string) =>
+    !text ? base : !base || /\s$/.test(base) ? base + text : `${base} ${text}`;
   // Bumped on every user edit (including the optimistic clear that precedes
   // a send), so a stale failed send never overwrites newer typed input.
   const draftEpochRef = React.useRef(0);
+  const pendingComposerEditRef = React.useRef(false);
   const handleDraftChange = React.useCallback((value: string) => {
+    pendingComposerEditRef.current = false;
+    const take = dictationTakeRef.current;
+    if (
+      take?.waitingForBase &&
+      take.conversationId === dictationConversationRef.current &&
+      take.epoch === draftEpochRef.current
+    ) {
+      take.waitingForBase = false;
+      if (take.finalText !== undefined) {
+        const text = take.finalText;
+        setDraft(
+          !value || /\s$/.test(value) ? value + text : `${value} ${text}`
+        );
+        dictationTakeRef.current = null;
+        setDictationPreview('');
+        draftEpochRef.current += 1;
+      } else setDraft(value);
+      return;
+    }
+    dictationTakeRef.current = null;
+    setDictationPreview('');
     draftEpochRef.current += 1;
     setDraft(value);
   }, []);
   const appendDictation = React.useCallback((text: string) => {
+    dictationTakeRef.current = null;
+    setDictationPreview('');
     draftEpochRef.current += 1;
     setDraft((current) =>
       !current || /\s$/.test(current) ? current + text : `${current} ${text}`
     );
   }, []);
   const dictationProps = typeof dictation === 'object' ? dictation : undefined;
+  const dictationAvailable =
+    !!dictation && !readOnly && !composerProps?.readOnly;
+  React.useEffect(() => {
+    if (dictationAvailable) return;
+    dictationTakeRef.current = null;
+    setDictationPreview('');
+    setDictationActive(false);
+  }, [dictationAvailable]);
+  const validDictationTake = () => {
+    const take = dictationTakeRef.current;
+    return (
+      take?.conversationId === dictationConversationRef.current &&
+      take.epoch === draftEpochRef.current
+    );
+  };
+  const visibleDraft =
+    dictationAvailable &&
+    !dictationTakeRef.current?.waitingForBase &&
+    dictationTakeRef.current?.conversationId === conversation.id
+      ? joinDictation(draft, dictationPreview)
+      : draft;
 
   // Reports only real changes, not the initial empty draft.
   const onDraftChangeRef = React.useRef(onDraftChange);
   onDraftChangeRef.current = onDraftChange;
   const reportedDraftRef = React.useRef(draft);
   React.useEffect(() => {
-    if (reportedDraftRef.current === draft) return;
-    reportedDraftRef.current = draft;
-    onDraftChangeRef.current?.(draft);
-  }, [draft]);
+    if (reportedDraftRef.current === visibleDraft) return;
+    reportedDraftRef.current = visibleDraft;
+    onDraftChangeRef.current?.(visibleDraft);
+  }, [visibleDraft]);
 
   // Bridge the shared composer's `NewMessage` (File[] attachments) to
   // SuperChat's host callback (mentions + attachments: each one's File, and
@@ -1262,6 +1344,10 @@ export function SuperChat({
   React.useEffect(() => {
     if (stagedForRef.current === conversation.id) return;
     stagedForRef.current = conversation.id;
+    pendingComposerEditRef.current = false;
+    dictationTakeRef.current = null;
+    setDictationPreview('');
+    setDictationActive(false);
     composerRef.current?.clearStaged();
   }, [conversation.id]);
   // The conversations a send is pending in: SuperChatInbox reuses this panel
@@ -1278,22 +1364,16 @@ export function SuperChat({
       setSendingIn((current) => new Set(current).add(conversationId));
       try {
         const text = message.content;
-        // With `onMentionSearch` the composer reports the options picked from
-        // its results; otherwise a host's own `mentionOptions` decide what
-        // counts as a mention, by the token each one inserts (`[]` turns
-        // mentions off entirely), and by default the participants do.
-        const hostOptions = composerProps?.mentionOptions;
-        const mentions = composerProps?.onMentionSearch
-          ? (message.mentions ?? []).map((option) => option.id)
-          : hostOptions
-            ? matchMentionTokens(
-                text,
-                hostOptions.map((o) => ({
-                  id: o.id,
-                  token: o.value ?? o.label.split(' ')[0],
-                }))
-              )
-            : detectMentions(text, conversation.participants);
+        const mentionRecords = message.mentions ?? [];
+        const recipientKind = composerProps?.triggers?.find(
+          (trigger) => trigger.char === '@'
+        )?.kind;
+        const mentions = mentionRecords
+          .filter(
+            (record) =>
+              record.href === undefined || record.kind === recipientKind
+          )
+          .map((record) => record.id);
         const converted = await filesToComposerAttachments(
           message.attachments ?? [],
           { dataUrls: attachmentDataUrls }
@@ -1313,6 +1393,7 @@ export function SuperChat({
           onMessageSent?.(text, {
             conversation,
             mentions,
+            mentionRecords,
             attachments,
             ...(sendMeta?.sendOption !== undefined
               ? { sendOption: sendMeta.sendOption }
@@ -1353,11 +1434,44 @@ export function SuperChat({
     [
       conversation,
       onMessageSent,
-      composerProps?.mentionOptions,
-      composerProps?.onMentionSearch,
+      composerProps?.triggers,
       readOnly,
       attachmentDataUrls,
     ]
+  );
+
+  const hasHeaderActions = headerActions != null && headerActions !== false;
+  const closeButton = onConversationClosed && (
+    <button
+      type="button"
+      onClick={() => onConversationClosed(conversation)}
+      aria-label="Close conversation"
+      className="rounded-md p-1 text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+    >
+      <CloseIcon />
+    </button>
+  );
+  const backButton = onBack && (
+    <button
+      type="button"
+      onClick={onBack}
+      aria-label="Back to conversations"
+      className="-ms-1 shrink-0 rounded-md p-1 text-neutral-500 hover:bg-neutral-100 sm:hidden dark:text-neutral-300 dark:hover:bg-neutral-800"
+    >
+      <svg
+        viewBox="0 0 24 24"
+        width="20"
+        height="20"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="m15 18-6-6 6-6" />
+      </svg>
+    </button>
   );
 
   return (
@@ -1365,12 +1479,13 @@ export function SuperChat({
     <section
       ref={panelRef}
       onKeyDown={handlePanelKeyDown}
+      data-mieweb-chat=""
       data-slot="superchat"
       role={covering ? 'dialog' : 'group'}
       aria-modal={covering || undefined}
       aria-labelledby={headingId}
       className={cn(
-        'flex min-w-0 flex-1 flex-col bg-white dark:bg-neutral-900',
+        'flex min-h-0 min-w-0 flex-1 flex-col bg-white dark:bg-neutral-900',
         // Mobile first: on a phone, upright or sideways, the overlay media
         // view takes the whole screen above the message box.
         mediaOpen && PHONE_FULLSCREEN,
@@ -1386,29 +1501,8 @@ export function SuperChat({
             mediaOpen && PHONE_HIDDEN
           )}
         >
-          <div className="flex min-w-0 items-center gap-2">
-            {onBack && (
-              <button
-                type="button"
-                onClick={onBack}
-                aria-label="Back to conversations"
-                className="-ms-1 shrink-0 rounded-md p-1 text-neutral-500 hover:bg-neutral-100 sm:hidden dark:text-neutral-300 dark:hover:bg-neutral-800"
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  width="20"
-                  height="20"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="m15 18-6-6 6-6" />
-                </svg>
-              </button>
-            )}
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            {backButton}
             <div className="min-w-0">
               <h2
                 id={headingId}
@@ -1420,7 +1514,12 @@ export function SuperChat({
                 data-slot="superchat-participants"
                 role="group"
                 aria-label="Participants"
-                className="mt-0.5 flex items-center gap-1"
+                className={cn(
+                  'mt-0.5 flex items-center gap-1',
+                  // Only clip when actions share the row's space; without
+                  // them the avatars may use the gap before Close, as before.
+                  hasHeaderActions && 'overflow-hidden'
+                )}
               >
                 {conversation.participants.slice(0, 6).map((p) => (
                   <span key={p.id} role="img" aria-label={p.name}>
@@ -1430,22 +1529,46 @@ export function SuperChat({
               </div>
             </div>
           </div>
-          {onConversationClosed && (
-            <button
-              type="button"
-              onClick={() => onConversationClosed(conversation)}
-              aria-label="Close conversation"
-              className="rounded-md p-1 text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+          {(hasHeaderActions || closeButton) && (
+            // Close keeps the same parent whether or not actions are shown, so
+            // it never remounts (and drops focus) when they load or go away.
+            <div
+              data-slot="superchat-header-end"
+              className="flex shrink-0 items-center gap-1"
             >
-              <CloseIcon />
-            </button>
+              {hasHeaderActions && (
+                // Host actions sit before Close, so the tab order runs
+                // Back → actions → Close on every screen size.
+                <div
+                  data-slot="superchat-header-actions"
+                  className="flex items-center gap-1"
+                >
+                  {headerActions}
+                </div>
+              )}
+              {closeButton}
+            </div>
           )}
         </header>
       ) : (
-        // Keeps the panel's aria-labelledby reference valid without a visible header.
-        <h2 id={headingId} className="sr-only">
-          {conversation.title}
-        </h2>
+        <>
+          {/* Keeps the panel's aria-labelledby reference valid without a visible header. */}
+          <h2 id={headingId} className="sr-only">
+            {conversation.title}
+          </h2>
+          {backButton && (
+            // Without the header a phone still needs a way back to the list.
+            <div
+              data-slot="superchat-back-bar"
+              className={cn(
+                'flex border-b border-neutral-200 px-3 py-1.5 sm:hidden dark:border-neutral-700',
+                mediaOpen && PHONE_HIDDEN
+              )}
+            >
+              {backButton}
+            </div>
+          )}
+        </>
       )}
 
       {(activeView === 'media' || floating) && (
@@ -1548,6 +1671,7 @@ export function SuperChat({
       )}
       {activeView !== 'media' && (
         <div
+          {...timelineSwipe}
           data-slot="superchat-thread-viewport"
           className="relative flex min-h-0 flex-1 flex-col"
         >
@@ -1649,7 +1773,6 @@ export function SuperChat({
             ? 'Read-only conversation'
             : (placeholder ?? 'Type a message… use @ to address an agent')
         }
-        mentionOptions={mentionOptions}
         allowAttachments={!readOnly && (allowAttachments ?? true)}
         acceptedFileTypes={composerAccept}
         maxFileSize={maxFileSize}
@@ -1671,23 +1794,97 @@ export function SuperChat({
             // Keyed by conversation so switching drops any in-flight take.
             <DictationButton
               key={conversation.id}
-              showStatus
-              // Pulse rings overflow the composer row; the caption shows it's live.
-              showPulse={false}
+              showWaveform
+              showPulse
               {...dictationProps}
-              onText={appendDictation}
+              disabled={
+                dictationProps?.disabled ||
+                composerProps?.disabled ||
+                sendingIn.has(conversation.id)
+              }
+              onRecordingStart={() => {
+                setDictationActive(true);
+                dictationTakeRef.current = {
+                  conversationId: conversation.id,
+                  epoch: draftEpochRef.current,
+                  waitingForBase: pendingComposerEditRef.current,
+                };
+                setDictationPreview('');
+                dictationProps?.onRecordingStart?.();
+              }}
+              onPartialText={(text) => {
+                if (!validDictationTake()) return;
+                setDictationPreview(text);
+                dictationProps?.onPartialText?.(text);
+              }}
+              onText={(text) => {
+                if (!validDictationTake()) return;
+                if (dictationTakeRef.current?.waitingForBase) {
+                  dictationTakeRef.current.finalText = text;
+                  return;
+                }
+                draftEpochRef.current += 1;
+                setDraft((current) => joinDictation(current, text));
+                setDictationPreview('');
+              }}
+              onRecordingEnd={() => {
+                if (conversation.id !== dictationConversationRef.current)
+                  return;
+                setDictationActive(false);
+                if (pendingComposerEditRef.current) {
+                  if (
+                    dictationTakeRef.current?.waitingForBase &&
+                    dictationTakeRef.current.finalText === undefined
+                  ) {
+                    dictationTakeRef.current = null;
+                    setDictationPreview('');
+                  }
+                  dictationProps?.onRecordingEnd?.();
+                  return;
+                }
+                dictationTakeRef.current = null;
+                setDictationPreview('');
+                dictationProps?.onRecordingEnd?.();
+              }}
             />
           ) : undefined
         }
         {...composerProps}
+        micBehavior={dictationActive ? 'always' : composerProps?.micBehavior}
+        mentionOptions={mentionOptions}
         // A host may disable a writable composer, never enable a read-only one.
         disabled={readOnly || composerProps?.disabled}
         // Matches the thread's p-4 gutter so the composer card lines up with
         // the messages instead of running flush against the panel edges.
         className={cn('px-4 pb-4', composerProps?.className)}
-        value={draft}
+        value={visibleDraft}
         isSending={sendingIn.has(conversation.id)}
         onValueChange={handleDraftChange}
+        onEdit={() => {
+          // Invalidate without replacing the document while rich serialization is pending.
+          pendingComposerEditRef.current = true;
+          draftEpochRef.current += 1;
+          composerProps?.onEdit?.();
+        }}
+        onSendRequested={() => {
+          // Keep the visible draft stable throughout attachment waits and rich reads.
+          draftEpochRef.current += 1;
+          if (!pendingComposerEditRef.current) {
+            const preview =
+              dictationAvailable &&
+              !dictationTakeRef.current?.waitingForBase &&
+              dictationTakeRef.current?.conversationId ===
+                dictationConversationRef.current
+                ? dictationPreviewRef.current
+                : '';
+            dictationTakeRef.current = null;
+            // Preflight may retain this callback across a serialization render.
+            // Freeze the current base, never the draft captured before the read.
+            setDraft((current) => joinDictation(current, preview));
+            setDictationPreview('');
+          }
+          composerProps?.onSendRequested?.();
+        }}
         onSend={handleComposerSend}
       />
     </section>

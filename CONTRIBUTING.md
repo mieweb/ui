@@ -95,6 +95,40 @@ pnpm build:esheet
 Storybook uses HMR for source and documentation edits. Do not restart it after
 each edit; restart when configuration or dependencies change.
 
+### Validate lockfiles after updating from main
+
+After merging or rebasing onto main, validate the resulting lockfile with the
+pinned pnpm version before committing, even if Git reports no conflicts:
+
+```bash
+pnpm install --frozen-lockfile
+```
+
+Run this in the intended checkout, preferably a clean checkout or isolated
+worktree when checking another PR. Confirm the working directory first. This
+uses the same frozen-lockfile validation as CI; keep that enforcement enabled.
+
+Git merges text, not dependency graphs. An independent dependency bump can add
+a new version record while main replaces an older record with that same version,
+leaving duplicate YAML keys in `packages` or `snapshots`. In
+[PR #865](https://github.com/mieweb/ui/pull/865), this happened when incorporating
+the DOMPurify security upgrade from
+[PR #866](https://github.com/mieweb/ui/pull/866).
+
+For identical duplicate records, retain one complete record per key in each
+mapping. Different version keys are valid and must not be removed merely because
+they belong to the same package. If duplicate records differ, reconcile their
+contents and dependency references rather than discarding one blindly. Preserve
+security overrides and transitive upgrades, inspect the diff for unrelated churn,
+then repeat the frozen install and relevant quality gates. Do not bypass the
+failure with a non-frozen install or regenerate unrelated dependencies just to
+make the merge pass.
+
+A valid main lockfile does not repair malformed lockfiles already committed on
+other PR branches. Inspect and repair each affected branch separately; do not
+assume every open PR is affected. See
+[issue #867](https://github.com/mieweb/ui/issues/867) for the repair checklist.
+
 ## Everyday commands
 
 | Command                           | Purpose                                                                                          |

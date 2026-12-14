@@ -380,7 +380,10 @@ export interface EsheetNarrativeFieldProps extends FieldComponentProps {
 export interface EsheetNarrativeMedia {
   capture: MediaCaptureOptions;
   mediaUpload: MediaUploadOptions;
-  /** Start each field's capture bar hidden; the block (+) menu reveals it. */
+  /**
+   * Whether each field's capture ribbon starts docked; while undocked, the
+   * block (+) menu lists the captures and docks the ribbon.
+   */
   defaultCaptureBarVisible?: boolean;
 }
 
@@ -615,10 +618,10 @@ export function EsheetNarrativeField({
           quote: m('Quote'),
           insertMacro: m('Insert macro'),
           showMacroLibrary: m('Show macro library'),
-          showToolbar: m('Show toolbar'),
-          hideToolbar: m('Hide toolbar'),
-          showCaptureBar: m('Show capture bar'),
-          hideCaptureBar: m('Hide capture bar'),
+          showToolbar: m('Show formatting toolbar'),
+          hideToolbar: m('Hide formatting toolbar'),
+          showCaptureBar: m('Dock capture ribbon'),
+          hideCaptureBar: m('Undock capture ribbon'),
         }}
         sanitizeHtml={sanitize}
         mediaUpload={narrativeUpload}

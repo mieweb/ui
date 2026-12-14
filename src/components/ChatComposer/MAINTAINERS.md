@@ -8,6 +8,22 @@ this composer — run their suites too when changing send/attachment behavior.
 
 ## Staged files live in `useAttachmentUploads`
 
+`onSendRequested` runs after sendability validation, before upload waits and the
+final rich content read. Rich input has a guarded preflight `getContent()` read:
+an empty or over-limit result does not notify the host, and a draft replacement
+during preflight abandons the request without sending or clearing either draft.
+Publish an accepted rich snapshot before notifying the host or rendering an upload
+wait: `getContent()` updates the editor's snapshot without emitting `onChange`.
+Host freeze callbacks must read current state, not a preflight-era draft closure.
+Hosts feeding provisional content should freeze it there so external value changes
+do not invalidate the pending send. `onEdit` runs before rich serialization, allowing
+hosts to suspend provisional updates without reloading an unserialized document.
+SuperChat retains an edit already pending when recording starts as the take's
+base, buffering recognition until serialization arrives. An edit begun during
+recording still invalidates that take.
+Final recognition appends with a functional state update so a base serialized in
+the same React batch is retained.
+
 The composer's staged files are the `useAttachmentUploads` hook's list
 (exported for hosts' own composers). `addFiles` only validates (type, size,
 room) and calls `uploads.add`; everything else is the hook's:
@@ -77,6 +93,21 @@ staging to work. Validation and structured `onError` reporting still apply.
 Don't re-add an `allowAttachments` check inside `addFiles`; gate new
 user-facing entry points at the entry point instead.
 
+## Built-in capture ribbon
+
+Capture actions start in `+` by default; `captureRibbon={false}` keeps the file
+picker and host actions without the ribbon. The menu and dock are two views of the same capture
+actions, using one recording state and the normal file staging path. Moving
+between views must not stop a take. The File action opens the composer's
+accepted-types picker; do not introduce a second general picker.
+
+`clearStaged()` (including a SuperChat conversation switch), disabling the
+composer, removing any selected action, or unmounting invalidates outstanding
+capture results. A native plugin or browser chooser may still return after
+invalidation: ignore that result and release any acquired media tracks.
+Announce the number of files actually staged after attachment validation and
+host rules, not the number supplied by the device.
+
 ## Menus are controlled
 
 The `+` menu and the selector-row menus use controlled `open`/`onOpenChange`
@@ -115,11 +146,12 @@ contract: keyboard priority in the textarea `onKeyDown` is host
 `textareaProps.onKeyDown` (preventDefault claims the event) → mention menu
 navigation → Enter-to-send. Don't reorder.
 
-With `onMentionSearch`, the options picked are kept by id until a send, which
-reports the ones still in the text as whole `@tokens` (`matchMentionTokens`)
-and forgets them all. A host that puts a failed send's text back puts its
-`mentions` back with `restoreMentions` too (SuperChat does, under the same
-guard as the text), or the retry reports none.
+At send, `NewMessage.mentions` includes ordinary mentions still present in
+the text and recognized record links, including people and tickets. A linked
+person is identified by the ID in the URL. With `onMentionSearch`, the
+composer remembers confirmed plain selections by ID until send. SuperChat
+uses `restoreMentions` when restoring a failed draft so those selections can
+be reported again. The restored Markdown supplies the linked mentions.
 
 ## Mobile keyboard behavior
 
@@ -145,6 +177,14 @@ guard as the text), or the retry reports none.
   the keyboard animates) and pad only the composer dock by
   `--mieweb-keyboard-inset`; resizing the whole shell from the visual
   viewport snaps on iOS because it only updates after the animation.
+
+### Reading messages while composing
+
+SuperChat (including its virtualized thread), AIChat and MessageThread dismiss the keyboard on a single-finger vertical pan in the message history. The handlers leave the original touch event uncanceled, so the same gesture scrolls. Starting a drag in the editor, using a slider or making a two-finger gesture leaves the draft focused.
+
+For a custom chat that pairs a timeline with `ChatComposer`, put `data-mieweb-chat=""` on their common container and spread the handlers returned by `useChatTimelineSwipe()` onto the timeline. Each chat responds only for its own focused composer. The [Mobile Keyboard Shell story](./ChatComposer.stories.tsx) demonstrates the composition.
+
+`ChatComposer` identifies its plain input and rich editor with `data-mieweb-chat-input`. A native host may use that marker on the focused editable or an ancestor to choose its accessory-bar policy. Keep field navigation available in ordinary forms. When the shell publishes `data-keyboard-open` through `useKeyboardInset`, a focused composer offers a single-tap, accessible dismissal in its existing action row. Localize the action through `dismissKeyboardLabel`.
 
 ## Drag-and-drop delegates validation
 

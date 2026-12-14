@@ -19,6 +19,7 @@ import { wagglelineBrand } from '../src/brands/waggleline';
 import { webchartBrand } from '../src/brands/webchart';
 import type { BrandConfig } from '../src/brands/types';
 import { CodeLookup } from '../src/components/CodeLookup';
+import { ChatComposerEditorDefault } from '../src/components/ChatComposer/editorDefault';
 import {
   CodeLookupProvider,
   type CodeLookupComponent,
@@ -757,6 +758,21 @@ const withCodeLookup: Decorator = (Story, context) => {
   );
 };
 
+// Every ChatComposer without an explicit `editor` prop (including the ones
+// inside SuperChat and MessageThread) shows the rich input in Storybook. The
+// package still ships `'plain'` as the default. Stories that demonstrate
+// textarea-only behavior set `parameters: { composerEditor: 'plain' }`.
+const withComposerEditor: Decorator = (Story, context) => {
+  const editor =
+    (context.parameters.composerEditor as 'plain' | 'rich' | undefined) ??
+    (context.globals.composerEditor === 'plain' ? 'plain' : 'rich');
+  return (
+    <ChatComposerEditorDefault.Provider value={editor}>
+      <Story />
+    </ChatComposerEditorDefault.Provider>
+  );
+};
+
 // Harvests source-language copy under `root` (plus owned portals) into Loco now and whenever
 // it changes later (async data, interactions). Returns a stop function.
 function startLocoHarvest(
@@ -1047,6 +1063,7 @@ const preview: Preview = {
     device: 'public',
     // Loco is opt-in: stories render untouched until a mode is picked from the toolbar.
     locoMode: 'disable',
+    composerEditor: 'rich',
   },
   // The bar stays one glyph wide but still shows the current value: `title` is
   // the emoji (or a per-item icon) and the wording moves to the dropdown's
@@ -1163,6 +1180,19 @@ const preview: Preview = {
             icon: 'lock',
             title: 'Trusted workstation — cached',
           },
+        ],
+        dynamicTitle: false,
+      },
+    },
+    composerEditor: {
+      name: 'Chat composer input',
+      description:
+        'The ChatComposer `editor` used when a story does not set one. Storybook defaults to rich; the package default is plain.',
+      toolbar: {
+        icon: 'edit',
+        items: [
+          { value: 'rich', title: 'Rich composer input (Kerebron)' },
+          { value: 'plain', title: 'Plain composer input (textarea)' },
         ],
         dynamicTitle: false,
       },
@@ -1319,6 +1349,7 @@ const preview: Preview = {
     withGitHubSource,
     withBrand,
     withCodeLookup,
+    withComposerEditor,
     withMobilePreview,
     withLocoLiveSync,
   ],

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { NodeSpec } from 'prosemirror-model';
+import { Schema, type NodeSpec } from 'prosemirror-model';
+import { EditorState, TextSelection } from 'prosemirror-state';
 
 import { createEditorKits } from './editorKits';
 
@@ -11,17 +12,24 @@ type ExtensionLike = {
 
 /** Mirrors fixShortcodeRoundTrip's walk: the node nests in `requires`. */
 function findShortcode(extensions: unknown[]): ExtensionLike | undefined {
+  return findNamed(extensions, 'shortcode_inline');
+}
+
+function findNamed(
+  extensions: unknown[],
+  name: string
+): ExtensionLike | undefined {
   for (const item of extensions) {
     if (!item || typeof item !== 'object') continue;
     const extension = item as ExtensionLike;
     if (
-      extension.name === 'shortcode_inline' &&
+      extension.name === name &&
       typeof extension.getNodeSpec === 'function'
     ) {
       return extension;
     }
     if (Array.isArray(extension.requires)) {
-      const nested = findShortcode(extension.requires);
+      const nested = findNamed(extension.requires, name);
       if (nested) return nested;
     }
   }
@@ -65,6 +73,52 @@ describe('fixShortcodeRoundTrip', () => {
     span.className = 'kb-shortcode-inline';
     span.textContent = '{{first_name}}';
     expect(rule.getAttrs(span)).toEqual({ content: 'first_name' });
+  });
+});
+
+describe('fixHardBreak', () => {
+  // Stock binds Shift+Enter (macOS only) to `exitCode`, a no-op outside a
+  // code block, so it never broke a line in a paragraph.
+  it('binds Shift+Enter to a line break in a paragraph', async () => {
+    const { kits } = await createEditorKits();
+    const br = findNamed(kits[0].getExtensions(), 'br') as ExtensionLike & {
+      getKeyboardShortcuts: (editor: unknown) => Record<string, string>;
+      getCommandFactories: (
+        editor: unknown,
+        type: unknown
+      ) => Record<string, () => (...args: unknown[]) => boolean>;
+    };
+    expect(br).toBeDefined();
+    expect(br.getKeyboardShortcuts({})['Shift-Enter']).toBe('setHardBreak');
+
+    const schema = new Schema({
+      nodes: {
+        doc: { content: 'paragraph+' },
+        paragraph: { content: 'inline*', toDOM: () => ['p', 0] },
+        text: { group: 'inline' },
+        br: br.getNodeSpec!(),
+      },
+    });
+    const doc = schema.node('doc', null, [
+      schema.node('paragraph', null, [schema.text('ab')]),
+    ]);
+    let state = EditorState.create({
+      doc,
+      selection: TextSelection.create(doc, 2),
+    });
+    const editor = { run: { exitCode: () => false } };
+    const setHardBreak = br
+      .getCommandFactories(editor, schema.nodes.br)
+      .setHardBreak();
+    const handled = setHardBreak.call(
+      undefined,
+      state,
+      (tr: Parameters<typeof state.apply>[0]) => (state = state.apply(tr))
+    );
+
+    expect(handled).toBe(true);
+    expect(state.doc.firstChild!.childCount).toBe(3);
+    expect(state.doc.firstChild!.child(1).type.name).toBe('br');
   });
 });
 

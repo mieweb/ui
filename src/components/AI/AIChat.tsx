@@ -11,6 +11,7 @@
 import * as React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '../../utils/cn';
+import { useChatTimelineSwipe } from '../ChatComposer/useChatTimelineSwipe';
 import type {
   AIMessage,
   AIChatSession,
@@ -391,6 +392,7 @@ export function AIChat({
     notifyComposerMigrationOnce('AIChat');
   }, []);
 
+  const timelineSwipe = useChatTimelineSwipe();
   const messages = React.useMemo(
     () => session?.messages || messagesProp || [],
     [session?.messages, messagesProp]
@@ -672,6 +674,7 @@ export function AIChat({
 
   return (
     <div
+      data-mieweb-chat=""
       data-slot="ai-chat"
       className={cn(chatVariants({ variant, size }), className)}
       style={{ height: height || undefined }}
@@ -747,6 +750,7 @@ export function AIChat({
       >
         <div
           ref={messagesContainerRef}
+          {...timelineSwipe}
           data-slot="ai-chat-messages"
           className="flex-1 overflow-y-auto px-4 py-4"
         >

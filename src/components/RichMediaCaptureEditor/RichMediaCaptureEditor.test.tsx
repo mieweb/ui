@@ -46,7 +46,7 @@ describe('RichMediaCaptureEditor', () => {
       screen.getByRole('button', { name: 'Capture image' })
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: 'Attach file' })
+      screen.getByRole('button', { name: 'Attach files' })
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Capture screen' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Scan document' })).toBeNull();
@@ -59,7 +59,7 @@ describe('RichMediaCaptureEditor', () => {
       expect(
         screen.queryByRole('button', { name: 'Capture image' })
       ).toBeNull();
-      expect(screen.queryByRole('button', { name: 'Attach file' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Attach files' })).toBeNull();
     }
   );
 
@@ -91,6 +91,20 @@ describe('RichMediaCaptureEditor', () => {
         '1 file(s) could not be attached'
       )
     );
+  });
+
+  it('drops files picked after the editor was locked and unlocked', async () => {
+    const { container, rerender } = renderWithTheme(<RichMediaCaptureEditor />);
+    const fileInput =
+      container.querySelectorAll<HTMLInputElement>('input[type="file"]')[1];
+    fireEvent.click(screen.getByRole('button', { name: 'Attach files' }));
+
+    rerender(<RichMediaCaptureEditor disabled />);
+    rerender(<RichMediaCaptureEditor />);
+    fireEvent.change(fileInput, { target: { files: [png()] } });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(insertFiles).not.toHaveBeenCalled();
   });
 
   it('runs a provided document scanner and reports the page count', async () => {
@@ -174,5 +188,40 @@ describe('RichMediaCaptureEditor', () => {
       );
       await waitFor(() => expect(getDisplayMedia).toHaveBeenCalled());
     });
+
+    it.each(['unmounted', 'locked and unlocked'])(
+      'never opens the screen picker once the editor is %s mid-confirmation',
+      async (change) => {
+        let confirm!: (ok: boolean) => void;
+        const confirmScreenCapture = () =>
+          new Promise<boolean>((resolve) => (confirm = resolve));
+        const { rerender, unmount } = renderWithTheme(
+          <RichMediaCaptureEditor confirmScreenCapture={confirmScreenCapture} />
+        );
+        fireEvent.click(
+          await screen.findByRole('button', { name: 'Capture screen' })
+        );
+
+        if (change === 'unmounted') {
+          unmount();
+        } else {
+          rerender(
+            <RichMediaCaptureEditor
+              disabled
+              confirmScreenCapture={confirmScreenCapture}
+            />
+          );
+          rerender(
+            <RichMediaCaptureEditor
+              confirmScreenCapture={confirmScreenCapture}
+            />
+          );
+        }
+        confirm(true);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        expect(getDisplayMedia).not.toHaveBeenCalled();
+      }
+    );
   });
 });

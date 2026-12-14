@@ -242,9 +242,11 @@ export interface Conversation {
 // Event/Callback Types
 // ============================================================================
 
-/**
- * New message to be sent (before ID is assigned).
- */
+/** A mention in a sent message. A linked record also carries its kind and URL. */
+export type MessageMention = MentionOption &
+  Partial<Pick<Reference, 'kind' | 'href'>>;
+
+/** New message to be sent (before ID is assigned). */
 export interface NewMessage {
   /** Text content */
   content: string;
@@ -258,13 +260,12 @@ export interface NewMessage {
   /** Reply-to message ID */
   replyToId?: string;
   /**
-   * Mentions picked from a composer's `onMentionSearch` results that are
-   * still in `content`. Absent when there are none.
+   * People, agents, tickets, and other records mentioned in the sent text.
+   * Linked records carry the stable ID from their URL. Absent when empty.
    */
-  mentions?: MentionOption[];
+  mentions?: MessageMention[];
   /**
-   * The people, tickets, … the text references, read from its links by the
-   * composer's `triggers` (each once). Present only when it has triggers.
+   * The linked subset of `mentions`, provided when the composer has triggers.
    */
   references?: Reference[];
   /** Custom metadata */

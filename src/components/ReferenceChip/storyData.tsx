@@ -1,32 +1,53 @@
 import * as React from 'react';
-import type { ReferenceOption, ReferenceTrigger } from './references';
+import type { Reference, ReferenceTrigger } from './references';
 
-/**
- * Sample people and tickets for the reference stories (ReferenceChip,
- * RichEditor, SuperChat). Not a story file, so Storybook doesn't load it as one.
- */
-export const samplePeople = [
-  { id: 'u-ann', name: 'Ann Lee' },
-  { id: 'u-annmarie', name: 'Ann-Marie Jones' },
-  { id: 'u-raj', name: 'Raj Patel' },
-  { id: 'u-sofia', name: 'Sofía Martínez' },
-];
+const personHref = (id: string) => `/people/${encodeURIComponent(id)}`;
+const ticketHref = (id: string) => `/tickets/${encodeURIComponent(id)}`;
 
-export const sampleTickets = [
-  { id: 't-12', key: 'TH-12', title: 'Fix login on phones', status: 'Open' },
-  {
-    id: 't-15',
-    key: 'TH-15',
-    title: 'Quarterly fire-safety check',
-    status: 'In progress',
+const person = (id: string, name: string) => ({
+  kind: 'person',
+  id,
+  name,
+  label: `@${name}`,
+  href: personHref(id),
+});
+
+const ticket = (id: string, key: string, title: string, status: string) => ({
+  kind: 'ticket',
+  id,
+  key,
+  label: `${key}: ${title}`,
+  meta: status,
+  href: ticketHref(id),
+});
+
+/** The in-memory database shared by the example thread and its pickers. */
+export const sampleReferenceDatabase = {
+  people: {
+    ann: person('u-ann', 'Ann Lee'),
+    annMarie: person('u-annmarie', 'Ann-Marie Jones'),
+    raj: person('u-raj', 'Raj Patel'),
+    sofia: person('u-sofia', 'Sofía Martínez'),
   },
-  {
-    id: 't-21',
-    key: 'TH-21',
-    title: 'Update the catalog page with this year’s paper prices',
-    status: 'Open',
+  tickets: {
+    login: ticket('t-12', 'TH-12', 'Fix login on phones', 'Open'),
+    safety: ticket(
+      't-15',
+      'TH-15',
+      'Quarterly fire-safety check',
+      'In progress'
+    ),
+    catalog: ticket(
+      't-21',
+      'TH-21',
+      'Update the catalog page with this year’s paper prices',
+      'Open'
+    ),
   },
-];
+};
+
+export const sampleReferenceLink = ({ label, href }: Reference) =>
+  `[${label}](${href})`;
 
 const initials = (name: string) =>
   name
@@ -57,16 +78,13 @@ export const sampleTriggers: ReferenceTrigger[] = [
     kind: 'person',
     char: '@',
     label: 'People',
-    search: (query) =>
-      samplePeople
-        .filter((p) => p.name.toLowerCase().includes(query.toLowerCase()))
-        .map<ReferenceOption>((p) => ({
-          kind: 'person',
-          id: p.id,
-          label: `@${p.name}`,
-          icon: <PersonIcon name={p.name} />,
-        })),
-    toHref: (id) => `/people/${encodeURIComponent(id)}`,
+    search: (query) => {
+      const q = query.toLowerCase();
+      return Object.values(sampleReferenceDatabase.people)
+        .filter((p) => p.name.toLowerCase().includes(q))
+        .map((p) => ({ ...p, icon: <PersonIcon name={p.name} /> }));
+    },
+    toHref: personHref,
     fromHref: pathId('/people/'),
   },
   {
@@ -77,19 +95,11 @@ export const sampleTriggers: ReferenceTrigger[] = [
       // Stands in for a server search.
       await new Promise((resolve) => setTimeout(resolve, 150));
       const q = query.toLowerCase();
-      return sampleTickets
-        .filter(
-          (t) =>
-            t.key.toLowerCase().includes(q) || t.title.toLowerCase().includes(q)
-        )
-        .map<ReferenceOption>((t) => ({
-          kind: 'ticket',
-          id: t.id,
-          label: `${t.key}: ${t.title}`,
-          meta: t.status,
-        }));
+      return Object.values(sampleReferenceDatabase.tickets).filter((t) =>
+        t.label.toLowerCase().includes(q)
+      );
     },
-    toHref: (id) => `/tickets/${encodeURIComponent(id)}`,
+    toHref: ticketHref,
     fromHref: pathId('/tickets/'),
   },
 ];
