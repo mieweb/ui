@@ -378,7 +378,7 @@ function BusinessHoursDaysEditor({
             {/* Day Header */}
             <div
               data-slot="business-hours-day-header"
-              className="mb-3 flex items-center justify-between"
+              className="mb-3 flex flex-wrap items-center justify-between gap-y-1"
             >
               <h4
                 data-slot="business-hours-day-name"
@@ -386,7 +386,7 @@ function BusinessHoursDaysEditor({
               >
                 {day}
               </h4>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {hours.length > 0 && (
                   <Dropdown
                     placement="bottom-end"
@@ -447,100 +447,100 @@ function BusinessHoursDaysEditor({
                   <div
                     key={slot.id || slotIndex}
                     data-slot="business-hours-slot-row"
-                    className="flex flex-wrap items-center gap-2 sm:flex-nowrap"
+                    className="flex flex-wrap items-center gap-2"
                   >
-                    {/* Start Time */}
-                    <div
-                      className={
-                        timeEntry === 'text' ? 'w-28 sm:w-32' : 'w-24 sm:w-28'
-                      }
-                    >
-                      {timeEntry === 'text' ? (
-                        <TimeTextInput
-                          value={slot.start}
-                          onChange={(time) =>
-                            handleTimeChange(dayIndex, slotIndex, 'start', time)
-                          }
-                          use24Hour={use24Hour}
-                          disabled={disabled}
-                          label={numbered(
-                            `${short} ${labels.startTime}`,
-                            slotIndex
-                          )}
-                          labels={labels}
-                        />
-                      ) : (
-                        <Input
-                          type="time"
-                          value={slot.start}
-                          onChange={(e) =>
-                            handleTimeChange(
-                              dayIndex,
-                              slotIndex,
-                              'start',
-                              e.target.value
-                            )
-                          }
-                          disabled={disabled}
-                          className="text-sm"
-                          aria-label={numbered(
-                            `${short} ${labels.startTime}`,
-                            slotIndex
-                          )}
-                        />
-                      )}
+                    {/* Keep the range together and leave room for native AM/PM controls. */}
+                    <div className="flex w-full items-center gap-1 sm:w-auto sm:gap-2">
+                      {/* Start Time */}
+                      <div className="min-w-0 flex-1 sm:w-36 sm:flex-none">
+                        {timeEntry === 'text' ? (
+                          <TimeTextInput
+                            value={slot.start}
+                            onChange={(time) =>
+                              handleTimeChange(
+                                dayIndex,
+                                slotIndex,
+                                'start',
+                                time
+                              )
+                            }
+                            use24Hour={use24Hour}
+                            disabled={disabled}
+                            label={numbered(
+                              `${short} ${labels.startTime}`,
+                              slotIndex
+                            )}
+                            labels={labels}
+                          />
+                        ) : (
+                          <Input
+                            type="time"
+                            value={slot.start}
+                            onChange={(e) =>
+                              handleTimeChange(
+                                dayIndex,
+                                slotIndex,
+                                'start',
+                                e.target.value
+                              )
+                            }
+                            disabled={disabled}
+                            className="px-1 text-sm sm:px-3"
+                            aria-label={numbered(
+                              `${short} ${labels.startTime}`,
+                              slotIndex
+                            )}
+                          />
+                        )}
+                      </div>
+
+                      <span
+                        data-slot="business-hours-separator"
+                        className="text-gray-400"
+                      >
+                        –
+                      </span>
+
+                      {/* End Time */}
+                      <div className="min-w-0 flex-1 sm:w-36 sm:flex-none">
+                        {timeEntry === 'text' ? (
+                          <TimeTextInput
+                            value={slot.end}
+                            onChange={(time) =>
+                              handleTimeChange(dayIndex, slotIndex, 'end', time)
+                            }
+                            use24Hour={use24Hour}
+                            disabled={disabled}
+                            label={numbered(
+                              `${short} ${labels.endTime}`,
+                              slotIndex
+                            )}
+                            labels={labels}
+                          />
+                        ) : (
+                          <Input
+                            type="time"
+                            value={slot.end}
+                            onChange={(e) =>
+                              handleTimeChange(
+                                dayIndex,
+                                slotIndex,
+                                'end',
+                                e.target.value
+                              )
+                            }
+                            disabled={disabled}
+                            className="px-1 text-sm sm:px-3"
+                            aria-label={numbered(
+                              `${short} ${labels.endTime}`,
+                              slotIndex
+                            )}
+                          />
+                        )}
+                      </div>
+
+                      {/* Description */}
                     </div>
-
-                    <span
-                      data-slot="business-hours-separator"
-                      className="text-gray-400"
-                    >
-                      –
-                    </span>
-
-                    {/* End Time */}
-                    <div
-                      className={
-                        timeEntry === 'text' ? 'w-28 sm:w-32' : 'w-24 sm:w-28'
-                      }
-                    >
-                      {timeEntry === 'text' ? (
-                        <TimeTextInput
-                          value={slot.end}
-                          onChange={(time) =>
-                            handleTimeChange(dayIndex, slotIndex, 'end', time)
-                          }
-                          use24Hour={use24Hour}
-                          disabled={disabled}
-                          label={numbered(
-                            `${short} ${labels.endTime}`,
-                            slotIndex
-                          )}
-                          labels={labels}
-                        />
-                      ) : (
-                        <Input
-                          type="time"
-                          value={slot.end}
-                          onChange={(e) =>
-                            handleTimeChange(
-                              dayIndex,
-                              slotIndex,
-                              'end',
-                              e.target.value
-                            )
-                          }
-                          disabled={disabled}
-                          className="text-sm"
-                          aria-label={numbered(
-                            `${short} ${labels.endTime}`,
-                            slotIndex
-                          )}
-                        />
-                      )}
-                    </div>
-
-                    {/* Description */}
                     {showDescription && (
                       <div className="min-w-[120px] flex-1">
                         <Input
