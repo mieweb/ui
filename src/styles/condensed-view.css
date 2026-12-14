@@ -6148,15 +6148,11 @@ body.condensed
 
 /* --- ChatComposer --- */
 
-/* Card – tighter radius to match the shorter row */
-body.condensed [data-slot='chat-composer-card'] {
-  border-radius: 0.75rem !important;
-}
+/* Card and reply preview keep the base 8px radius, which already matches the
+ * editors' capture ribbon and the shorter condensed row. */
 
-/* Reply preview – tighter padding, smaller text, radius matches the card */
+/* Reply preview – tighter padding, smaller text */
 body.condensed [data-slot='chat-composer-reply-preview'] {
-  border-start-start-radius: 0.75rem !important;
-  border-start-end-radius: 0.75rem !important;
   padding: 0.25rem 0.5rem !important;
 }
 body.condensed [data-slot='chat-composer-reply-preview'] p {

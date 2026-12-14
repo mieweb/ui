@@ -16,7 +16,7 @@ const meta: Meta<typeof ReferenceChip> = {
 
 **A record named inline in text — a teammate, a ticket, a document — shown as a compact chip.** \`ReferenceChip\` renders an \`<a>\` with the \`Badge\` look: \`label\` is the text, \`href\` where the record lives, \`kind\` lands on \`data-reference-kind\`, \`icon\` leads (an avatar). The same file exports the vocabulary the editors share: **\`ReferenceTrigger\`** (\`kind\`, \`char\`, \`label\`, \`search(query)\`, \`toHref(id)\`, \`fromHref(href)\`) declares one kind of reference — the host supplies, say, \`@\` for people and \`#\` for tickets — **\`ReferenceOption\`** is one suggestion, and **\`referencesIn(markdown, triggers)\`** lists the references a saved text holds (\`{ kind, id, label, href }\`, each once, skipping code and images). A reference is **saved as an ordinary Markdown link** (\`[@Ann Lee](/people/u-ann)\`), so any Markdown viewer still shows a working link.
 
-**Built on \`@mention\`, not beside it.** \`ChatComposer\`'s \`mentionOptions\` (\`useMentionAutocomplete\` + \`MentionMenu\`) is the library's one *type a character → pick from a list*. Triggers extend it — any character, async \`search\`, a link saved instead of \`@word\` text — and use the same list: a \`ReferenceOption\` is a \`MentionOption\` plus its \`kind\`. Keep \`mentionOptions\` for *addressing* a chat participant (SuperChat's \`mentions\`, agent routing); use a trigger to *link to a record*.
+The shared mention picker combines \`mentionOptions\` with the records returned by \`triggers\`. If both sources return the same person ID, a single \`@Ann Lee\` choice inserts her profile link and addresses her. A \`#\` choice can link a ticket in the same message. SuperChat reports the mentioned records and the recipient IDs its host can notify.
 
 ### Use it when
 
@@ -69,7 +69,7 @@ The host owns the records: what a kind means, how candidates are found, and chec
         {
           type: 'composes with',
           target: 'chat-chatcomposer',
-          why: 'ChatComposer `triggers` insert references into a chat message and hand them to onSend as `references`; ReferenceChip shows them in the sent message.',
+          why: 'ChatComposer triggers insert linked mentions. ReferenceChip renders the mentioned records from the send callback.',
         },
         {
           type: 'uses',

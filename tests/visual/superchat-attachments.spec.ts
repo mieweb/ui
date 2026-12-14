@@ -74,6 +74,19 @@ test.describe('SuperChat - attachment groups', () => {
         timeout: 15000,
       });
       const thread = await openSettledThread(page);
+      if (name === 'phone') {
+        // Keep this attachment baseline in its original expanded compose
+        // state. The unfocused mobile composer now rests in a single row.
+        const inputCell = page
+          .locator('[data-slot="chat-composer-grid"] > div')
+          .first();
+        await expect(inputCell).toHaveCSS('grid-column-start', '2');
+        await page
+          .getByRole('textbox', { name: 'Message', exact: true })
+          .focus();
+        await expect(inputCell).toHaveCSS('grid-column-end', 'span 3');
+        await thread.evaluate((log) => log.scrollTo({ top: log.scrollHeight }));
+      }
       // The photo whose source can't be decoded shows its failed state, and
       // it is the only one.
       await expect(page.getByText("Couldn't load")).toHaveCount(1);

@@ -505,6 +505,27 @@ describe('SuperChat', () => {
     ],
   };
 
+  it.each([false, true])(
+    'dismisses the keyboard from the thread (virtualized=%s)',
+    (virtualized) => {
+      render(
+        <SuperChat
+          conversation={conversation}
+          currentParticipantId="u1"
+          virtualized={virtualized}
+        />
+      );
+      const input = screen.getByLabelText('Message');
+      fireEvent.change(input, { target: { value: 'unsent' } });
+      input.focus();
+      const log = screen.getByRole('log', { name: 'Messages' });
+      fireEvent.touchStart(log, { touches: [{ clientX: 20, clientY: 20 }] });
+      fireEvent.touchMove(log, { touches: [{ clientX: 24, clientY: 80 }] });
+      expect(input).not.toHaveFocus();
+      expect(input).toHaveValue('unsent');
+    }
+  );
+
   it('renders participants and markdown messages', () => {
     render(
       <div style={{ height: 400 }}>
@@ -545,10 +566,10 @@ describe('SuperChat', () => {
       />
     );
     const input = screen.getByLabelText('Message');
-    await user.type(input, 'ping @Triage');
+    await user.type(input, 'ping @Triage Agent');
     await user.click(screen.getByLabelText('Send message'));
     expect(onMessageSent).toHaveBeenCalledWith(
-      'ping @Triage',
+      'ping @Triage Agent',
       expect.objectContaining({ mentions: ['a1'] })
     );
   });
@@ -738,6 +759,47 @@ describe('SuperChat', () => {
         })
       )
     );
+  });
+
+  it('discards a pending capture when switching conversations', async () => {
+    let finish!: (files: File[]) => void;
+    const scanDocument = () =>
+      new Promise<File[]>((resolve) => {
+        finish = resolve;
+      });
+    const uploadAttachment = vi.fn(async () => ({ id: 'scan' }));
+    const composerProps = {
+      captureRibbon: {
+        defaultMode: 'docked',
+        actions: ['document'],
+        scanDocument,
+      },
+      uploadAttachment,
+    } as const;
+    const { fireEvent } = await import('@testing-library/react');
+    const { rerender } = render(
+      <SuperChat
+        conversation={conversation}
+        currentParticipantId="u1"
+        composerProps={composerProps}
+      />
+    );
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Scan document' })
+    );
+    rerender(
+      <SuperChat
+        conversation={{ ...conversation, id: 'another' }}
+        currentParticipantId="u1"
+        composerProps={composerProps}
+      />
+    );
+    await act(async () =>
+      finish([new File(['scan'], 'late.jpg', { type: 'image/jpeg' })])
+    );
+    expect(uploadAttachment).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText('Remove late.jpg')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Scan document' })).toBeVisible();
   });
 
   it('restores uploaded attachments without re-uploading when onMessageSent rejects', async () => {
@@ -1151,19 +1213,18 @@ describe('SuperChat', () => {
           composerProps={{
             mentionOptions: [
               { id: 'u2', label: 'Alice Reyes', value: 'reviewer' },
-              { id: 'team', label: 'Everyone' },
+              { id: 'team', label: 'Review Team' },
+              { id: 'lead', label: 'Review Lead' },
             ],
           }}
           onMessageSent={onMessageSent}
         />
       );
-      await user.type(
-        screen.getByLabelText('Message'),
-        'cc @reviewer and @Everyone, not @Triage'
-      );
+      const text = 'cc @reviewer and @Review Team about @Triage Agent';
+      await user.type(screen.getByLabelText('Message'), text);
       await user.click(screen.getByLabelText('Send message'));
       expect(onMessageSent).toHaveBeenCalledWith(
-        'cc @reviewer and @Everyone, not @Triage',
+        text,
         expect.objectContaining({ mentions: ['u2', 'team'] })
       );
     });
@@ -1188,6 +1249,11 @@ describe('SuperChat', () => {
             mentionOptions: [
               { id: 'john', label: 'John', value: 'john' },
               { id: 'johndoe', label: 'John Doe', value: 'john.doe' },
+              {
+                id: 'johnalias',
+                label: 'John Doe (backup)',
+                value: 'john.doe',
+              },
               { id: 'li', label: '李', value: '李' },
               { id: 'liming', label: '李明', value: '李明' },
             ],
@@ -1195,15 +1261,19 @@ describe('SuperChat', () => {
           onMessageSent={onMessageSent}
         />
       );
-      expect(await send('ask @john.doe')).toEqual(['johndoe']);
+      expect(await send('ask @john.doe')).toEqual(['johndoe', 'johnalias']);
       expect(await send('thanks @john.')).toEqual(['john']);
-      expect(await send('@john, @john.doe!')).toEqual(['john', 'johndoe']);
+      expect(await send('@john, @john.doe!')).toEqual([
+        'john',
+        'johndoe',
+        'johnalias',
+      ]);
       expect(await send('问 @李明')).toEqual(['liming']);
       expect(await send('问 @李，好')).toEqual(['li']);
       expect(await send('mail me@john.doe')).toEqual([]);
     });
 
-    it('reports everyone who shares a mention token', async () => {
+    it('addresses the selected participant when two people share a first name', async () => {
       const onMessageSent = vi.fn();
       const { default: userEvent } =
         await import('@testing-library/user-event');
@@ -1222,11 +1292,21 @@ describe('SuperChat', () => {
           onMessageSent={onMessageSent}
         />
       );
-      await user.type(screen.getByLabelText('Message'), 'hi @Alex');
+      const input = screen.getByLabelText('Message');
+      await user.type(input, 'hi @Alex');
+      await user.click(screen.getByRole('option', { name: /Alex Jones/ }));
+      expect(input).toHaveValue('hi @Alex Jones ');
       await user.click(screen.getByLabelText('Send message'));
       expect(onMessageSent).toHaveBeenCalledWith(
+        'hi @Alex Jones',
+        expect.objectContaining({ mentions: ['alex2'] })
+      );
+
+      await user.type(input, 'hi @Alex');
+      await user.click(screen.getByLabelText('Send message'));
+      expect(onMessageSent).toHaveBeenLastCalledWith(
         'hi @Alex',
-        expect.objectContaining({ mentions: ['alex1', 'alex2'] })
+        expect.objectContaining({ mentions: [] })
       );
     });
 
@@ -1283,14 +1363,93 @@ describe('SuperChat', () => {
       await user.click(
         await screen.findByRole('option', { name: /Jordan Guest/ })
       );
-      // The caret moves after the inserted mention on the next frame.
-      await act(() => new Promise((resolve) => requestAnimationFrame(resolve)));
-      await user.type(screen.getByLabelText('Message'), 'and @Triage');
+      await user.type(screen.getByLabelText('Message'), 'and @Triage Agent');
       await user.click(screen.getByLabelText('Send message'));
       expect(onMentionSearch).toHaveBeenCalledWith('jor');
       expect(onMessageSent).toHaveBeenCalledWith(
-        'ask @Jordan and @Triage',
+        'ask @Jordan Guest and @Triage Agent',
         expect.objectContaining({ mentions: ['guest'] })
+      );
+    });
+
+    const peopleTrigger = {
+      kind: 'colleague',
+      char: '@',
+      label: 'People',
+      search: () => [],
+      toHref: (id: string) => `/people/${id}`,
+      fromHref: (href: string) => href.match(/^\/people\/(.+)/)?.[1] ?? null,
+    };
+
+    it('routes linked people by ID and includes tickets in the typed mentions', async () => {
+      const onMessageSent = vi
+        .fn()
+        .mockRejectedValueOnce(new Error('Try again'))
+        .mockResolvedValueOnce(undefined);
+      const triggers = [
+        peopleTrigger,
+        {
+          kind: 'ticket',
+          char: '#',
+          label: 'Tickets',
+          search: () => [],
+          toHref: (id: string) => `/tickets/${id}`,
+          fromHref: (href: string) =>
+            href.match(/^\/tickets\/(.+)/)?.[1] ?? null,
+        },
+      ];
+      render(
+        <SuperChat
+          conversation={conversation}
+          currentParticipantId="u1"
+          composerProps={{ triggers }}
+          onMessageSent={onMessageSent}
+        />
+      );
+
+      const input = screen.getByLabelText('Message');
+      const send = screen.getByLabelText('Send message');
+      // Alice Reyes is also a participant (u1), but this link addresses a
+      // different person with the same display name. Record IDs are per kind.
+      const guest = '[@Alice Reyes](/people/42)';
+      const issue = '[Training for @Alice Reyes](/tickets/42)';
+      const text = `@Triage Agent ask ${guest} and review ${issue}`;
+      fireEvent.change(input, { target: { value: text } });
+      fireEvent.click(send);
+      await waitFor(() => expect(onMessageSent).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(input).toHaveValue(text));
+      const first = onMessageSent.mock.calls[0][1];
+      expect([...first.mentions].sort()).toEqual(['42', 'a1']);
+      expect(first.mentionRecords).toHaveLength(3);
+      expect(first.mentionRecords).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: 'a1', label: 'Triage Agent' }),
+          expect.objectContaining({
+            kind: 'colleague',
+            id: '42',
+            href: '/people/42',
+          }),
+          expect.objectContaining({
+            kind: 'ticket',
+            id: '42',
+            href: '/tickets/42',
+          }),
+        ])
+      );
+
+      // Removing the person from the restored draft leaves a ticket mention
+      // whose title contains a participant name but has no recipient.
+      fireEvent.change(input, { target: { value: issue } });
+      fireEvent.click(send);
+      await waitFor(() => expect(onMessageSent).toHaveBeenCalledTimes(2));
+      expect(onMessageSent).toHaveBeenLastCalledWith(
+        issue,
+        expect.objectContaining({
+          mentions: [],
+          mentionRecords: [
+            expect.objectContaining({ kind: 'ticket', id: '42' }),
+          ],
+        })
       );
     });
 
@@ -1321,13 +1480,70 @@ describe('SuperChat', () => {
       await user.click(screen.getByLabelText('Send message'));
       // The draft comes back after the failure; sending it again still
       // reports the person picked for it.
-      await waitFor(() => expect(input).toHaveValue('ask @Jordan'));
+      await waitFor(() => expect(input).toHaveValue('ask @Jordan Guest'));
       await user.click(screen.getByLabelText('Send message'));
 
       await waitFor(() => expect(onMessageSent).toHaveBeenCalledTimes(2));
       expect(onMessageSent).toHaveBeenLastCalledWith(
-        'ask @Jordan',
+        'ask @Jordan Guest',
         expect.objectContaining({ mentions: ['guest'] })
+      );
+    });
+
+    it('restores a picked handle alongside its link when a send is retried', async () => {
+      const onMessageSent = vi
+        .fn()
+        .mockRejectedValueOnce(new Error('Try again'))
+        .mockResolvedValueOnce(undefined);
+      const jordan = { id: 'guest', label: 'Jordan Guest', value: 'reviewer' };
+      render(
+        <SuperChat
+          conversation={conversation}
+          currentParticipantId="u1"
+          composerProps={{
+            onMentionSearch: async () => [jordan],
+            triggers: [peopleTrigger],
+          }}
+          onMessageSent={onMessageSent}
+        />
+      );
+
+      const input = screen.getByLabelText('Message');
+      const send = screen.getByLabelText('Send message');
+      fireEvent.change(input, { target: { value: 'Ask @jo' } });
+      fireEvent.mouseDown(
+        await screen.findByRole('option', { name: 'Jordan Guest' })
+      );
+      expect(input).toHaveValue('Ask @reviewer ');
+      const draft = 'Ask @reviewer about [@Jordan Guest](/people/guest)';
+      fireEvent.change(input, { target: { value: draft } });
+      fireEvent.click(send);
+      await waitFor(() => expect(onMessageSent).toHaveBeenCalledTimes(1));
+      expect(onMessageSent).toHaveBeenCalledWith(
+        draft,
+        expect.objectContaining({
+          mentions: ['guest'],
+          mentionRecords: [
+            expect.objectContaining({
+              kind: 'colleague',
+              id: 'guest',
+              href: '/people/guest',
+            }),
+          ],
+        })
+      );
+      await waitFor(() => expect(input).toHaveValue(draft));
+      fireEvent.change(input, { target: { value: 'Ask @reviewer' } });
+      fireEvent.click(send);
+      await waitFor(() => expect(onMessageSent).toHaveBeenCalledTimes(2));
+      expect(onMessageSent).toHaveBeenLastCalledWith(
+        'Ask @reviewer',
+        expect.objectContaining({
+          mentions: ['guest'],
+          mentionRecords: [
+            expect.objectContaining({ id: 'guest', value: 'reviewer' }),
+          ],
+        })
       );
     });
   });
@@ -1454,7 +1670,7 @@ describe('SuperChat', () => {
     const menu = screen.getByRole('listbox', { name: 'Mention' });
     expect(menu).toBeInTheDocument();
     await user.click(screen.getByRole('option', { name: /Triage Agent/ }));
-    expect(input.value).toBe('hello @Triage ');
+    expect(input.value).toBe('hello @Triage Agent ');
     expect(screen.queryByRole('listbox')).toBeNull();
   });
 
@@ -2391,6 +2607,31 @@ describe('SuperChat', () => {
       expect(screen.queryByRole('button', { name: 'Deny' })).toBeNull();
     });
 
+    it('forwards onApproveAll so the menu offers all tools for this chat', async () => {
+      const { default: userEvent } =
+        await import('@testing-library/user-event');
+      const user = userEvent.setup();
+      const onApproveAll = vi.fn();
+      render(
+        <SuperChat
+          conversation={withContent([call('t1', 'awaiting-approval')])}
+          currentParticipantId="u1"
+          toolCallGroup={{ onApprove: vi.fn(), onApproveAll }}
+        />
+      );
+      await user.click(
+        screen.getByRole('button', { name: 'More approval options' })
+      );
+      await user.click(
+        await screen.findByRole('menuitem', {
+          name: 'Allow all tools for this chat',
+        })
+      );
+      expect(onApproveAll).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 't1' })
+      );
+    });
+
     it('collapses a finished group once the reply stops streaming', () => {
       const header = () =>
         within(groups()[0] as HTMLElement).getAllByRole('button')[0];
@@ -3073,6 +3314,22 @@ describe('SuperChatConversations', () => {
     expect(screen.getByText('Follow-up')).toBeInTheDocument();
     expect(screen.getByText('unread messages', { exact: false }));
     expect(screen.getByText('2')).toBeInTheDocument();
+  });
+
+  it("keeps the unread badges' screen-reader text inside the scrolling list", () => {
+    // sr-only is position: absolute. An unpositioned list lets it escape to
+    // the page, so a long list makes the whole document taller than the
+    // window. The list must be its containing block.
+    const { container } = render(
+      <SuperChatConversations conversations={conversations} />
+    );
+    const list = container.querySelector(
+      '[data-slot="superchat-conversation-list"]'
+    ) as HTMLElement;
+    expect(list).toHaveClass('relative', 'overflow-y-auto');
+    expect(list).toContainElement(
+      screen.getByText('unread messages', { exact: false })
+    );
   });
 
   it('fires onConversationOpened when a conversation is selected', async () => {
@@ -3932,5 +4189,355 @@ describe('SuperChat composer options', () => {
     );
     expect(screen.getByRole('group', { name: 'Agent chat' })).toBeTruthy();
     expect(document.querySelector('[data-slot="superchat-header"]')).toBeNull();
+  });
+
+  describe('headerActions', () => {
+    const actions = (
+      <>
+        <button type="button">Rename</button>
+        <button type="button">Share</button>
+      </>
+    );
+
+    it('renders host actions in the header, after Back and before Close', () => {
+      render(
+        <SuperChat
+          conversation={convo}
+          currentParticipantId="u1"
+          headerActions={actions}
+          onBack={() => {}}
+          onConversationClosed={() => {}}
+        />
+      );
+      const header = document.querySelector(
+        '[data-slot="superchat-header"]'
+      ) as HTMLElement;
+      const slot = header.querySelector(
+        '[data-slot="superchat-header-actions"]'
+      ) as HTMLElement;
+      expect(
+        within(slot).getByRole('button', { name: 'Rename' })
+      ).toBeInTheDocument();
+      // DOM (and so tab) order: Back → title → host actions → Close.
+      expect(
+        within(header)
+          .getAllByRole('button')
+          .map((b) => b.getAttribute('aria-label') ?? b.textContent)
+      ).toEqual([
+        'Back to conversations',
+        'Rename',
+        'Share',
+        'Close conversation',
+      ]);
+    });
+
+    it('keeps Close focused when actions appear or go away', () => {
+      const { rerender } = render(
+        <SuperChat
+          conversation={convo}
+          currentParticipantId="u1"
+          onConversationClosed={() => {}}
+        />
+      );
+      const close = screen.getByRole('button', { name: 'Close conversation' });
+      close.focus();
+
+      rerender(
+        <SuperChat
+          conversation={convo}
+          currentParticipantId="u1"
+          headerActions={actions}
+          onConversationClosed={() => {}}
+        />
+      );
+      expect(screen.getByRole('button', { name: 'Close conversation' })).toBe(
+        close
+      );
+      expect(close).toHaveFocus();
+
+      rerender(
+        <SuperChat
+          conversation={convo}
+          currentParticipantId="u1"
+          onConversationClosed={() => {}}
+        />
+      );
+      expect(close).toHaveFocus();
+    });
+
+    it('clips the participant row only when actions share the header', () => {
+      const participantsRow = () =>
+        document.querySelector(
+          '[data-slot="superchat-participants"]'
+        ) as HTMLElement;
+      const { rerender } = render(
+        <SuperChat
+          conversation={convo}
+          currentParticipantId="u1"
+          onConversationClosed={() => {}}
+        />
+      );
+      expect(participantsRow()).not.toHaveClass('overflow-hidden');
+
+      rerender(
+        <SuperChat
+          conversation={convo}
+          currentParticipantId="u1"
+          headerActions={actions}
+          onConversationClosed={() => {}}
+        />
+      );
+      expect(participantsRow()).toHaveClass('overflow-hidden');
+    });
+
+    it('omits the slot when not provided or the header is hidden', () => {
+      const { rerender } = render(
+        <SuperChat
+          conversation={convo}
+          currentParticipantId="u1"
+          onConversationClosed={() => {}}
+        />
+      );
+      expect(
+        document.querySelector('[data-slot="superchat-header-actions"]')
+      ).toBeNull();
+      expect(
+        screen.getByRole('button', { name: 'Close conversation' })
+      ).toBeInTheDocument();
+
+      rerender(
+        <SuperChat
+          conversation={convo}
+          currentParticipantId="u1"
+          headerActions={actions}
+          showHeader={false}
+        />
+      );
+      expect(screen.queryByRole('button', { name: 'Rename' })).toBeNull();
+    });
+  });
+});
+
+describe('SuperChatInbox panel props', () => {
+  const conversations: SuperChatConversation[] = [
+    {
+      id: 'c1',
+      title: 'Intake',
+      participants: [
+        { id: 'u1', kind: 'human', name: 'Alice Reyes' },
+        { id: 'a1', kind: 'agent', name: 'Triage Agent' },
+      ],
+      thread: [
+        {
+          id: 'm1',
+          participantId: 'a1',
+          text: 'first conversation',
+          time: '2026-06-07T09:00:00Z',
+        },
+      ],
+    },
+    {
+      id: 'c2',
+      title: 'Follow-up',
+      participants: [{ id: 'u1', kind: 'human', name: 'Alice Reyes' }],
+      thread: [
+        {
+          id: 'm2',
+          participantId: 'u1',
+          text: 'second conversation',
+          time: '2026-06-07T10:00:00Z',
+        },
+      ],
+    },
+  ];
+  const renderInbox = (
+    props: Partial<React.ComponentProps<typeof SuperChatInbox>> = {}
+  ) =>
+    render(
+      <SuperChatInbox
+        conversations={conversations}
+        currentParticipantId="u1"
+        defaultActiveConversationId="c1"
+        {...props}
+      />
+    );
+  const panel = () =>
+    document.querySelector('section[data-slot="superchat"]') as HTMLElement;
+
+  it('forwards showHeader', () => {
+    renderInbox({ showHeader: false });
+    expect(document.querySelector('[data-slot="superchat-header"]')).toBeNull();
+    expect(screen.getByRole('group', { name: 'Intake' })).toBeInTheDocument();
+  });
+
+  it('keeps a small-screen Back control when the header is hidden', () => {
+    renderInbox({ showHeader: false });
+    const list = document.querySelector(
+      '[data-slot="superchat-conversations"]'
+    ) as HTMLElement;
+    fireEvent.click(screen.getByRole('button', { name: /Follow-up/ }));
+    expect(list).toHaveClass('hidden');
+    expect(panel()).not.toHaveClass('hidden');
+
+    fireEvent.click(
+      within(panel()).getByRole('button', { name: 'Back to conversations' })
+    );
+    expect(list).not.toHaveClass('hidden');
+    expect(panel()).toHaveClass('hidden');
+  });
+
+  it('forwards headerActions, shown beside Back in the panel header', () => {
+    renderInbox({
+      headerActions: <button type="button">Share conversation</button>,
+    });
+    const header = within(panel()).getByRole('banner');
+    expect(
+      within(header).getByRole('button', { name: 'Share conversation' })
+    ).toBeInTheDocument();
+    expect(
+      within(header).getByRole('button', { name: 'Back to conversations' })
+    ).toBeInTheDocument();
+  });
+
+  it('forwards placeholder', () => {
+    renderInbox({ placeholder: 'Ask the team' });
+    expect(screen.getByLabelText('Message')).toHaveAttribute(
+      'placeholder',
+      'Ask the team'
+    );
+  });
+
+  it('forwards allowAttachments', () => {
+    const { unmount } = renderInbox();
+    expect(
+      screen.getByRole('button', { name: 'Add to message' })
+    ).toBeInTheDocument();
+    unmount();
+    renderInbox({ allowAttachments: false });
+    expect(screen.queryByRole('button', { name: 'Add to message' })).toBeNull();
+  });
+
+  it('forwards the agent selector props', async () => {
+    const onAgentChange = vi.fn();
+    renderInbox({
+      agents: [
+        { id: 'a1', label: 'Triage Agent' },
+        { id: 'a2', label: 'Scribe' },
+      ],
+      selectedAgent: 'a1',
+      onAgentChange,
+      agentSelectorLabel: 'Pick agent',
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Pick agent: Triage Agent' })
+    );
+    fireEvent.click(
+      await screen.findByRole('menuitemradio', { name: /Scribe/ })
+    );
+    expect(onAgentChange).toHaveBeenCalledWith('a2');
+  });
+
+  it('forwards modelSelectorProps and composerSelectorsEndSlot', () => {
+    renderInbox({
+      modelSelectorProps: {
+        models: [{ provider: 'openai', model: 'gpt-5.2', label: 'gpt-5.2' }],
+        value: { provider: 'openai', model: 'gpt-5.2' },
+        onChange: vi.fn(),
+      },
+      composerSelectorsEndSlot: <span>Voice: on</span>,
+    });
+    expect(screen.getByRole('button', { name: /gpt-5\.2/ })).toBeTruthy();
+    expect(screen.getByText('Voice: on')).toBeInTheDocument();
+  });
+
+  it('forwards isStreaming, onStop and stopLabel', () => {
+    const onStop = vi.fn();
+    renderInbox({ isStreaming: true, onStop, stopLabel: 'Halt' });
+    fireEvent.click(screen.getByRole('button', { name: 'Halt' }));
+    expect(onStop).toHaveBeenCalledTimes(1);
+  });
+
+  it('forwards dictation', () => {
+    const { unmount } = renderInbox();
+    expect(
+      screen.queryByRole('button', { name: 'Start dictation' })
+    ).toBeNull();
+    unmount();
+    renderInbox({ dictation: { transcribe: async () => '' } });
+    expect(
+      screen.getByRole('button', { name: 'Start dictation' })
+    ).toBeInTheDocument();
+  });
+
+  describe('controlled activeConversationId', () => {
+    it('shows the empty panel, not another thread, for an unknown id', () => {
+      renderInbox({
+        defaultActiveConversationId: undefined,
+        activeConversationId: 'not-loaded',
+      });
+      expect(screen.getByText('No conversation selected')).toBeInTheDocument();
+      // No thread at all (the list still previews both conversations).
+      expect(screen.queryByRole('log', { name: 'Messages' })).toBeNull();
+      expect(screen.getAllByText('first conversation')).toHaveLength(1);
+      // No list row claims to be the open conversation.
+      expect(
+        document.querySelectorAll(
+          '[data-slot="superchat-conversations"] [aria-current]'
+        )
+      ).toHaveLength(0);
+    });
+
+    it('opens the conversation once the host loads it', () => {
+      const { rerender } = render(
+        <SuperChatInbox
+          conversations={conversations}
+          currentParticipantId="u1"
+          activeConversationId="c3"
+        />
+      );
+      expect(screen.queryByRole('log', { name: 'Messages' })).toBeNull();
+      rerender(
+        <SuperChatInbox
+          conversations={[
+            ...conversations,
+            {
+              id: 'c3',
+              title: 'Deep link',
+              participants: [{ id: 'u1', kind: 'human', name: 'Alice Reyes' }],
+              thread: [
+                {
+                  id: 'm3',
+                  participantId: 'u1',
+                  text: 'third conversation',
+                  time: '2026-06-07T11:00:00Z',
+                },
+              ],
+            },
+          ]}
+          currentParticipantId="u1"
+          activeConversationId="c3"
+        />
+      );
+      expect(
+        within(screen.getByRole('log', { name: 'Messages' })).getByText(
+          'third conversation'
+        )
+      ).toBeInTheDocument();
+      expect(screen.queryByText('No conversation selected')).toBeNull();
+    });
+
+    it('still falls back to the first conversation when uncontrolled', () => {
+      renderInbox({ defaultActiveConversationId: 'not-loaded' });
+      expect(
+        within(screen.getByRole('log', { name: 'Messages' })).getByText(
+          'first conversation'
+        )
+      ).toBeInTheDocument();
+      expect(
+        document.querySelectorAll(
+          '[data-slot="superchat-conversations"] [aria-current]'
+        )
+      ).toHaveLength(1);
+    });
   });
 });

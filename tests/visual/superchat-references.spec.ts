@@ -21,8 +21,9 @@ async function openThread(page: Page, name: string, globals: string) {
   await expectDocumentDirection(page, name === '-rtl' ? 'rtl' : 'ltr');
   const thread = page.getByRole('log', { name: 'Messages' });
   await expect(thread).toBeVisible({ timeout: 15000 });
-  // Five claimed links become chips; "the wiki" stays an ordinary link.
-  await expect(thread.locator("[data-slot='reference-chip']")).toHaveCount(5);
+  // Each sample person and ticket appears as a chip; "the wiki" is an ordinary link.
+  await expect(thread.locator("[data-reference-kind='person']")).toHaveCount(4);
+  await expect(thread.locator("[data-reference-kind='ticket']")).toHaveCount(3);
   await expect(
     thread.getByRole('link', { name: 'the wiki' })
   ).not.toHaveAttribute('data-slot', 'reference-chip');
@@ -34,6 +35,70 @@ const chip = (page: Page, label: string) =>
   page.locator("[data-slot='reference-chip']", { hasText: label });
 
 test.describe('Visual Regression Tests - SuperChat references', () => {
+  test('sends each linked mention once and addresses both people', async ({
+    page,
+  }) => {
+    await gotoStory(page, STORY);
+    const input = page.getByRole('textbox', { name: 'Message', exact: true });
+    await input.fill('Please review @');
+    const people = page.getByRole('listbox', { name: 'People' });
+    const names = ['Ann Lee', 'Ann-Marie Jones', 'Raj Patel', 'Sofía Martínez'];
+    await expect(people.getByRole('option')).toHaveCount(names.length);
+    for (const name of names) {
+      await expect(
+        people.getByRole('option', { name: `@${name}`, exact: true })
+      ).toBeVisible();
+    }
+    await people.getByRole('option', { name: /Ann Lee/ }).click();
+    const personDraft = 'Please review [@Ann Lee](/people/u-ann) ';
+    await expect(input).toHaveValue(personDraft);
+
+    await input.pressSequentially('with @Mart');
+    await people.getByRole('option', { name: '@Sofía Martínez' }).click();
+    const peopleDraft = `${personDraft}with [@Sofía Martínez](/people/u-sofia) `;
+    await expect(input).toHaveValue(peopleDraft);
+
+    await input.pressSequentially('#');
+    const tickets = page.getByRole('listbox', { name: 'Tickets' });
+    const keys = ['TH-12', 'TH-15', 'TH-21'];
+    await expect(tickets.getByRole('option')).toHaveCount(keys.length);
+    for (const key of keys) {
+      await expect(
+        tickets.getByRole('option', { name: new RegExp(key) })
+      ).toBeVisible();
+    }
+    await input.pressSequentially('login');
+    const ticketLabel = 'TH-12: Fix login on phones';
+    await expect(tickets.getByRole('option')).toHaveCount(1);
+    await expect(tickets.getByRole('option', { name: /TH-12/ })).toBeVisible();
+    await input.press('Enter');
+    await expect(input).toHaveValue(
+      `${peopleDraft}[${ticketLabel}](/tickets/t-12) `
+    );
+
+    await page
+      .getByRole('button', { name: 'Send message', exact: true })
+      .click();
+    const sent = page
+      .getByRole('log', { name: 'Messages' })
+      .getByRole('article')
+      .filter({ hasText: 'Please review' });
+    const personChip = sent.getByRole('link', { name: '@Ann Lee' });
+    await expect(personChip).toHaveAttribute('data-reference-kind', 'person');
+    await expect(personChip).toHaveAttribute('href', '/people/u-ann');
+    await expect(
+      sent.getByRole('link', { name: '@Sofía Martínez' })
+    ).toHaveAttribute('href', '/people/u-sofia');
+    const ticketChip = sent.getByRole('link', { name: ticketLabel });
+    await expect(ticketChip).toHaveAttribute('data-reference-kind', 'ticket');
+    await expect(ticketChip).toHaveAttribute('href', '/tickets/t-12');
+    await expect(
+      sent.locator('[data-slot="superchat-message-label"]')
+    ).toHaveText(
+      /Mentions\s+@Ann Lee, @Sofía Martínez, TH-12: Fix login on phones\s*Recipients\s+Ann Lee, Sofía Martínez$/
+    );
+  });
+
   for (const [name, globals] of variants) {
     test(`SuperChat - References${name}`, async ({ page }) => {
       await openThread(page, name, globals);

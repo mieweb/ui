@@ -6,12 +6,18 @@
  * every `…/TextAreaRichKerebron` import), so this suite dodges the alias with
  * a Vite query suffix, as the variables suite does. RichEditor itself is
  * mocked (no Kerebron/WASM under jsdom) — the point here is the wiring:
- * default-off renders the unchanged field, opt-in docks the ribbon and
- * funnels captures through `RichEditorHandle.insertFiles`.
+ * default-off renders the unchanged field, opt-in attaches the ribbon inside
+ * the field and funnels captures through `RichEditorHandle.insertFiles`.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as React from 'react';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { renderWithTheme } from '../../test/test-utils';
 import type { RichEditorHandle, InsertFilesResult } from '../RichEditor';
 import type { TextAreaRichKerebronProps } from './TextAreaRichKerebron';
@@ -49,6 +55,45 @@ const { TextAreaRichKerebron } = kerebronModule;
 
 const png = () => new File(['x'], 'photo.png', { type: 'image/png' });
 const noop = () => {};
+
+class TestRecorder {
+  state: 'inactive' | 'recording' = 'inactive';
+  mimeType = '';
+  ondataavailable?: (event: { data: Blob }) => void;
+  onstop?: () => void;
+
+  start() {
+    this.state = 'recording';
+  }
+
+  stop() {
+    this.state = 'inactive';
+    queueMicrotask(() => {
+      this.ondataavailable?.({ data: new Blob(['recording']) });
+      this.onstop?.();
+    });
+  }
+}
+
+// Defined on the jsdom navigator itself: replacing the whole object would
+// drop the userAgent/platform getters the editor reads.
+function mockMedia() {
+  const stop = vi.fn();
+  const stream = { getTracks: () => [{ stop }], getVideoTracks: () => [] };
+  const getUserMedia = vi.fn(async () => stream);
+  const getDisplayMedia = vi.fn(async () => stream);
+  vi.stubGlobal('MediaRecorder', TestRecorder);
+  Object.defineProperty(navigator, 'mediaDevices', {
+    configurable: true,
+    value: { getUserMedia, getDisplayMedia },
+  });
+  return { stop, getDisplayMedia };
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  Reflect.deleteProperty(navigator, 'mediaDevices');
+});
 
 describe('TextAreaRichKerebron mediaCapture', () => {
   beforeEach(() => {
@@ -119,11 +164,11 @@ describe('TextAreaRichKerebron mediaCapture', () => {
       expect(
         screen.queryByRole('button', { name: 'Capture image' })
       ).toBeNull();
-      expect(screen.queryByRole('button', { name: 'Attach file' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Attach files' })).toBeNull();
     }
   );
 
-  it('toggles the capture bar from the block menu', async () => {
+  it('docks and undocks the ribbon from the block menu', async () => {
     const { container } = renderWithTheme(
       <TextAreaRichKerebron value="" onChange={noop} mediaCapture />
     );
@@ -133,21 +178,166 @@ describe('TextAreaRichKerebron mediaCapture', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Block menu' }));
     fireEvent.click(
-      await screen.findByRole('menuitem', { name: 'Hide capture bar' })
+      await screen.findByRole('menuitem', { name: 'Undock capture ribbon' })
     );
     expect(ribbon()).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Block menu' }));
     fireEvent.click(
-      await screen.findByRole('menuitem', { name: 'Show capture bar' })
+      await screen.findByRole('menuitem', { name: 'Dock capture ribbon' })
     );
     expect(ribbon()).toBeInTheDocument();
   });
 
-  it('offers no capture-bar toggle when mediaCapture is off', async () => {
+  it('lists the captures in the block menu only while the ribbon is undocked', async () => {
+    const page = png();
+    renderWithTheme(
+      <TextAreaRichKerebron
+        value=""
+        onChange={noop}
+        mediaCapture={{ scanDocument: async () => [page] }}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Block menu' }));
+    await screen.findByRole('menuitem', { name: 'Undock capture ribbon' });
+    expect(
+      screen.queryByRole('menuitem', { name: 'Scan document' })
+    ).toBeNull();
+    fireEvent.click(
+      screen.getByRole('menuitem', { name: 'Undock capture ribbon' })
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Block menu' }));
+    for (const name of ['Capture image', 'Attach files']) {
+      expect(await screen.findByRole('menuitem', { name })).toBeInTheDocument();
+    }
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Scan document' }));
+
+    await waitFor(() => expect(insertFiles).toHaveBeenCalledWith([page]));
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent('Scanned 1 page(s)')
+    );
+  });
+
+  it('offers no capture-ribbon toggle when mediaCapture is off', async () => {
     renderWithTheme(<TextAreaRichKerebron value="" onChange={noop} />);
     fireEvent.click(screen.getByRole('button', { name: 'Block menu' }));
-    await screen.findByRole('menuitem', { name: 'Show toolbar' });
-    expect(screen.queryByRole('menuitem', { name: /capture bar/i })).toBeNull();
+    await screen.findByRole('menuitem', { name: 'Show formatting toolbar' });
+    expect(
+      screen.queryByRole('menuitem', { name: /capture ribbon/i })
+    ).toBeNull();
+  });
+
+  it('attaches the ribbon inside the field, and its pin undocks it', async () => {
+    const { container } = renderWithTheme(
+      <TextAreaRichKerebron value="" onChange={noop} mediaCapture />
+    );
+    const field = container.querySelector('[data-slot="textarea-rich"]')!;
+    expect(field.firstElementChild).toHaveAttribute(
+      'data-slot',
+      'capture-ribbon'
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Undock capture ribbon' })
+    );
+    expect(container.querySelector('[data-slot="capture-ribbon"]')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Block menu' }));
+    expect(
+      await screen.findByRole('menuitem', { name: 'Dock capture ribbon' })
+    ).toBeInTheDocument();
+  });
+
+  it('starts without a divider when only the Capture group is offered', () => {
+    renderWithTheme(
+      <TextAreaRichKerebron value="" onChange={noop} mediaCapture />
+    );
+    const ribbon = screen.getByRole('toolbar', { name: 'Record and capture' });
+    const groups = within(ribbon).getAllByRole('group');
+    expect(groups.map((g) => g.getAttribute('aria-label'))).toEqual([
+      'Capture',
+    ]);
+    expect(groups[0].className).not.toContain('border-s');
+  });
+
+  it('moves between ribbon buttons with arrow keys, Home, and End', () => {
+    renderWithTheme(
+      <TextAreaRichKerebron value="" onChange={noop} mediaCapture />
+    );
+    const ribbon = screen.getByRole('toolbar', { name: 'Record and capture' });
+    const buttons = within(ribbon).getAllByRole('button');
+    act(() => buttons[0].focus());
+
+    fireEvent.keyDown(buttons[0], { key: 'ArrowRight' });
+    expect(buttons[1]).toHaveFocus();
+    fireEvent.keyDown(buttons[1], { key: 'End' });
+    expect(buttons.at(-1)).toHaveFocus();
+    fireEvent.keyDown(buttons.at(-1)!, { key: 'ArrowRight' });
+    expect(buttons[0]).toHaveFocus();
+    fireEvent.keyDown(buttons[0], { key: 'ArrowLeft' });
+    expect(buttons.at(-1)).toHaveFocus();
+    fireEvent.keyDown(buttons.at(-1)!, { key: 'Home' });
+    expect(buttons[0]).toHaveFocus();
+  });
+
+  it('records the screen into the document; audio is not offered', async () => {
+    const { getDisplayMedia } = mockMedia();
+    renderWithTheme(
+      <TextAreaRichKerebron value="" onChange={noop} mediaCapture />
+    );
+    expect(screen.queryByRole('button', { name: 'Record audio' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Record screen' }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: /Stop screen recording/ })
+    );
+
+    await waitFor(() => expect(insertFiles).toHaveBeenCalledTimes(1));
+    const [[clip]] = insertFiles.mock.calls[0];
+    expect(clip.type).toBe('video/webm');
+    expect(getDisplayMedia).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent('Attached')
+    );
+  });
+
+  it('keeps a screen recording running when the ribbon is undocked; the block menu stops it', async () => {
+    const { stop } = mockMedia();
+    renderWithTheme(
+      <TextAreaRichKerebron value="" onChange={noop} mediaCapture />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Record screen' }));
+    await screen.findByRole('button', { name: /Stop screen recording/ });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Undock capture ribbon' })
+    );
+    expect(stop).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Block menu' }));
+    fireEvent.click(
+      await screen.findByRole('menuitem', { name: /Stop screen recording/ })
+    );
+
+    await waitFor(() => expect(insertFiles).toHaveBeenCalledTimes(1));
+    expect(stop).toHaveBeenCalled();
+  });
+
+  it('discards a screen recording when the field locks', async () => {
+    const { stop } = mockMedia();
+    const { rerender } = renderWithTheme(
+      <TextAreaRichKerebron value="" onChange={noop} mediaCapture />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Record screen' }));
+    await screen.findByRole('button', { name: /Stop screen recording/ });
+
+    rerender(
+      <TextAreaRichKerebron value="" onChange={noop} mediaCapture disabled />
+    );
+
+    await waitFor(() => expect(stop).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(insertFiles).not.toHaveBeenCalled();
   });
 });

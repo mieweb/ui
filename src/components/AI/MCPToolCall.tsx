@@ -535,7 +535,7 @@ function ToolResultDisplay({
           <p className="text-sm text-red-700 dark:text-red-300">
             {typeof result.data === 'string'
               ? String(result.data)
-              : 'An error occurred'}
+              : result.summary || 'Tool call failed without an error message'}
           </p>
         </div>
       )}

@@ -1,3 +1,4 @@
+import './mobile-build-age';
 import React from 'react';
 import {
   addons,

@@ -9,7 +9,7 @@ export interface TextAreaRichProps extends Omit<
   /**
    * Initial toolbar visibility when `toolbar` is uncontrolled. TextAreaRich
    * is chromeless, so this defaults to `'hidden'`; the block gutter menu's
-   * "Show toolbar" reveals it on demand.
+   * toolbar toggle reveals it on demand.
    */
   defaultToolbar?: 'visible' | 'hidden';
 }

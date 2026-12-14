@@ -339,6 +339,19 @@ const directoryStoryFiles: Record<string, string> = {
 const directoryStory = directoryStoryFiles[process.env.ENTITY_SEARCH_STORYBOOK ?? ''];
 
 const config: StorybookConfig = {
+  managerHead: (head) => {
+    let commit = process.env.CF_PAGES_COMMIT_SHA || process.env.GITHUB_SHA;
+    if (!commit) {
+      try {
+        commit = execSync('git rev-parse HEAD', { cwd: workspaceRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+      } catch {
+        // Source archives may have no Git metadata.
+      }
+    }
+    const timestamp = `<meta name="storybook-built-at" content="${new Date().toISOString()}" />`;
+    return head + timestamp + (commit && /^[a-f0-9]{40}$/i.test(commit)
+      ? `<meta name="storybook-build-commit" content="${commit}" />` : '');
+  },
   stories: directoryStory ? [directoryStory] : [
     '../src/**/*.mdx',
     '../src/**/*.stories.@(js|jsx|mjs|ts|tsx)',

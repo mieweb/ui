@@ -5,7 +5,7 @@ import type { Node as PMNode } from 'prosemirror-model';
 import type { EditorView } from 'prosemirror-view';
 import { Extension, type CoreEditor, type EditorKit } from '@kerebron/editor';
 import { MenuItem } from '@kerebron/extension-menu';
-import { Plus } from 'lucide-react';
+import { Pin, PinOff, Plus, Type } from 'lucide-react';
 
 import { cn } from '../../utils/cn';
 import { useMessages } from '../../utils/messages';
@@ -38,6 +38,7 @@ import type { TextAreaRichProps } from './TextAreaRich';
 import { getSpeechRecognition, type SpeechRecognitionLike } from './speech';
 import {
   CaptureDock,
+  type CaptureAction,
   type MediaCaptureOptions,
 } from '../RichMediaCaptureEditor';
 
@@ -208,21 +209,24 @@ export interface TextAreaRichKerebronProps extends TextAreaRichProps {
    */
   omitExtensions?: readonly string[];
   /**
-   * Docks the capture ribbon (Capture image, Capture screen, Attach file,
-   * Scan document) above the field; captures land in the document through
+   * Attaches the capture ribbon (Record screen, Capture image, Capture
+   * screen, Attach files, Scan document) inside the top of the field, with a
+   * pin that undocks it; captures land in the document through
    * the editor's media pipeline, so set `mediaUpload.uploadHandler` or every
    * image embeds as a base64 `data:` URL. Pass `true` for the defaults or a
    * {@link MediaCaptureOptions} object. Default **off**: when absent the
-   * field renders exactly as before. The block (`+`) menu gains a "Hide/Show
-   * capture bar" toggle so users can reclaim the space. Treat as mount-time
+   * field renders exactly as before. The block (`+`) menu gains an
+   * "Undock/Dock capture ribbon" toggle so users can reclaim the space;
+   * while undocked, the menu lists the capture actions instead, as
+   * ChatComposer's `+` menu does. Treat as mount-time
    * static: toggling between off and on swaps the field's root element,
    * remounting the editor (selection and undo history reset). Kerebron
    * surface only — same contract as `RichMediaCaptureEditor` (mieweb/ui#734).
    */
   mediaCapture?: boolean | MediaCaptureOptions;
   /**
-   * Whether the capture bar starts visible when `mediaCapture` is enabled;
-   * the block (`+`) menu toggle reveals or hides it either way. Mount-time
+   * Whether the capture ribbon starts docked when `mediaCapture` is enabled;
+   * the block (`+`) menu docks or undocks it either way. Mount-time
    * static, like `mediaCapture` itself. Default `true`.
    */
   defaultCaptureBarVisible?: boolean;
@@ -1234,10 +1238,14 @@ const TextAreaRichKerebron = React.forwardRef<
       return () => observer.disconnect();
     }, [ready, toolbarVisible]);
 
-    // The field itself — built unconditionally so a `mediaCapture`-less
-    // render returns this exact tree, byte-for-byte what it was before the
-    // opt-in existed (mieweb/ui#734).
-    const field = (
+    // The field itself. A `mediaCapture`-less render calls this without a
+    // ribbon and returns this exact tree, byte-for-byte what it was before
+    // the opt-in existed (mieweb/ui#734). `menuCaptures` are the capture
+    // actions the block menu lists while the ribbon is undocked.
+    const renderField = (
+      ribbon?: React.ReactNode,
+      menuCaptures: CaptureAction[] = []
+    ) => (
       <div
         ref={wrapperRef}
         data-slot="textarea-rich"
@@ -1283,6 +1291,7 @@ const TextAreaRichKerebron = React.forwardRef<
             : undefined
         }
       >
+        {ribbon}
         <div className="relative flex min-h-0 flex-1 flex-col">
           <div
             ref={gutterWrapperRef}
@@ -1395,7 +1404,46 @@ const TextAreaRichKerebron = React.forwardRef<
                       <DropdownSeparator />
                     </>
                   )}
+                  {/* Same order and labels as ChatComposer's `+` menu:
+                      captures (while undocked), the dock toggle, then the
+                      formatting toolbar toggle. */}
+                  {menuCaptures.map((action) => (
+                    <DropdownItem
+                      key={`capture:${action.id}`}
+                      icon={action.icon}
+                      onClick={() => {
+                        setBlockMenuOpen(false);
+                        focusEditor();
+                        action.run();
+                      }}
+                    >
+                      {action.label}
+                    </DropdownItem>
+                  ))}
+                  {!!mediaCapture && (
+                    <DropdownItem
+                      icon={
+                        captureBarVisible ? (
+                          <PinOff className="h-4 w-4" aria-hidden="true" />
+                        ) : (
+                          <Pin className="h-4 w-4" aria-hidden="true" />
+                        )
+                      }
+                      onClick={() => {
+                        setBlockMenuOpen(false);
+                        setCaptureBarVisible((visible) => !visible);
+                        focusEditor();
+                      }}
+                    >
+                      {captureBarVisible
+                        ? (blockMenuLabels?.hideCaptureBar ??
+                          'Undock capture ribbon')
+                        : (blockMenuLabels?.showCaptureBar ??
+                          'Dock capture ribbon')}
+                    </DropdownItem>
+                  )}
                   <DropdownItem
+                    icon={<Type className="h-4 w-4" aria-hidden="true" />}
                     onClick={() => {
                       setBlockMenuOpen(false);
                       setToolbarVisibility(
@@ -1405,24 +1453,11 @@ const TextAreaRichKerebron = React.forwardRef<
                     }}
                   >
                     {toolbarVisible
-                      ? (blockMenuLabels?.hideToolbar ?? 'Hide toolbar')
-                      : (blockMenuLabels?.showToolbar ?? 'Show toolbar')}
+                      ? (blockMenuLabels?.hideToolbar ??
+                        'Hide formatting toolbar')
+                      : (blockMenuLabels?.showToolbar ??
+                        'Show formatting toolbar')}
                   </DropdownItem>
-                  {!!mediaCapture && (
-                    <DropdownItem
-                      onClick={() => {
-                        setBlockMenuOpen(false);
-                        setCaptureBarVisible((visible) => !visible);
-                        focusEditor();
-                      }}
-                    >
-                      {captureBarVisible
-                        ? (blockMenuLabels?.hideCaptureBar ??
-                          'Hide capture bar')
-                        : (blockMenuLabels?.showCaptureBar ??
-                          'Show capture bar')}
-                    </DropdownItem>
-                  )}
                 </Dropdown>
               </div>
             )}
@@ -1573,11 +1608,11 @@ const TextAreaRichKerebron = React.forwardRef<
       </div>
     );
 
-    if (!mediaCapture) return field;
+    if (!mediaCapture) return renderField();
     const captureOptions = mediaCapture === true ? {} : mediaCapture;
     return (
       <CaptureDock
-        locked={inert || !captureBarVisible}
+        locked={inert}
         insertFiles={(files) => editorHandleRef.current?.insertFiles?.(files)}
         replaceImage={(src, file, occurrence) =>
           editorHandleRef.current?.replaceImage?.(src, file, occurrence)
@@ -1588,8 +1623,16 @@ const TextAreaRichKerebron = React.forwardRef<
         scanDocument={captureOptions.scanDocument}
         extraCaptures={captureOptions.extraCaptures}
         confirmScreenCapture={captureOptions.confirmScreenCapture}
+        // Attached inside the field's border, like ChatComposer's ribbon.
+        ribbonClassName="mx-0 mb-0 rounded-t-lg border-0 border-b"
+        onUndock={() => {
+          setCaptureBarVisible(false);
+          focusEditor();
+        }}
       >
-        {field}
+        {(ribbon, captures) =>
+          captureBarVisible ? renderField(ribbon) : renderField(null, captures)
+        }
       </CaptureDock>
     );
   }

@@ -9,17 +9,29 @@ import {
 } from '@testing-library/react';
 import { SuperChat } from './SuperChat';
 import type { SuperChatConversation } from './types';
+import type { DictationButtonProps } from '../DictationButton';
 
 const mounts = { count: 0 };
 
 // Stand-in for the recorder: one click delivers a transcript (no mic in jsdom).
 vi.mock('../DictationButton', () => ({
-  DictationButton: ({ onText }: { onText: (text: string) => void }) => {
+  DictationButton: ({
+    onText,
+    onRecordingStart,
+    onRecordingEnd,
+  }: DictationButtonProps) => {
     React.useEffect(() => {
       mounts.count += 1;
     }, []);
     return (
-      <button type="button" onClick={() => onText('dictated words')}>
+      <button
+        type="button"
+        onClick={() => {
+          onRecordingStart?.();
+          onText('dictated words');
+          onRecordingEnd?.();
+        }}
+      >
         Start dictation
       </button>
     );

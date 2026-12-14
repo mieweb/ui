@@ -5,6 +5,7 @@ import { renderWithTheme } from '../../test/test-utils';
 import { RichEditor, type RichEditorHandle } from './RichEditor';
 import { CodeEditor } from './CodeEditor';
 import { MDY_PROJECTION_META } from './mdyTransaction';
+import { dismissEditorFocus } from './focusRestoration';
 
 // The Kerebron editor loads tree-sitter WASM grammars at runtime, which isn't
 // available under jsdom. Mock the editor so these stay fast, deterministic
@@ -168,6 +169,32 @@ describe('RichEditor', () => {
     const { container } = renderWithTheme(<RichEditor />);
     expect(container.querySelector('.kb-component')).not.toBeNull();
     await waitFor(() => expect(coreEditorCreate).toHaveBeenCalled());
+  });
+
+  it('notifies edits synchronously before delayed serialization, but not selection changes', async () => {
+    const onEdit = vi.fn();
+    const onChange = vi.fn();
+    const onReady = vi.fn();
+    renderWithTheme(
+      <RichEditor onEdit={onEdit} onChange={onChange} onReady={onReady} />
+    );
+    await waitFor(() => expect(onReady).toHaveBeenCalled());
+    await transactionHandler()();
+    expect(onEdit).not.toHaveBeenCalled();
+    let resolve!: (buffer: Uint8Array) => void;
+    editorMock.saveDocument.mockImplementationOnce(
+      () =>
+        new Promise((r) => {
+          resolve = r;
+        })
+    );
+    docMock.current = { id: 'edited' };
+    const pending = transactionHandler()();
+    expect(onEdit).toHaveBeenCalledTimes(1);
+    expect(onChange).not.toHaveBeenCalled();
+    resolve(new globalThis.TextEncoder().encode('Edited'));
+    await pending;
+    expect(onChange).toHaveBeenCalledWith('Edited');
   });
 
   it('destroys the editor on unmount', async () => {
@@ -572,6 +599,45 @@ describe('RichEditor', () => {
     expect(editorMock.saveDocument).toHaveBeenCalledTimes(2);
   });
 
+  it.each(['ordinary reload', 'dismissed reload', 'another control'])(
+    'respects focus ownership after a pending %s',
+    async (scenario) => {
+      const ref = createRef<RichEditorHandle>();
+      const { rerender, container } = renderWithTheme(
+        <RichEditor ref={ref} value="# one" />
+      );
+      await ref.current!.getContent();
+      const input = editorMock.view.dom;
+      input.tabIndex = 0;
+      container.appendChild(input);
+      input.focus();
+      const hasFocus = vi
+        .spyOn(editorMock.view, 'hasFocus')
+        .mockReturnValue(true);
+      editorMock.view.focus.mockClear();
+      let finishLoad!: () => void;
+      editorMock.loadDocumentText.mockReturnValueOnce(
+        new Promise<void>((resolve) => {
+          finishLoad = resolve;
+        })
+      );
+      rerender(<RichEditor ref={ref} value="# two" />);
+      await waitFor(() => expect(finishLoad).toBeDefined());
+      if (scenario === 'dismissed reload') dismissEditorFocus(input);
+      else input.blur();
+      const other = document.createElement('button');
+      container.appendChild(other);
+      if (scenario === 'another control') other.focus();
+      finishLoad();
+      await ref.current!.getContent();
+      expect(editorMock.view.focus).toHaveBeenCalledTimes(
+        scenario === 'ordinary reload' ? 1 : 0
+      );
+      hasFocus.mockRestore();
+      input.remove();
+    }
+  );
+
   it('reloads when value changes, without echoing the load back', async () => {
     const onChange = vi.fn();
     const { rerender } = renderWithTheme(
@@ -792,7 +858,11 @@ describe('RichEditor', () => {
     await waitFor(() => expect(coreEditorCreate).toHaveBeenCalled());
     const host = container.querySelector('#note-body');
     expect(host).toHaveAttribute('aria-disabled', 'true');
-    expect(host).toHaveAttribute('aria-labelledby', 'note-label');
+    expect(host).not.toHaveAttribute('aria-labelledby');
+    expect(lastSurfaceAttributes()).toMatchObject({
+      role: 'textbox',
+      'aria-labelledby': 'note-label',
+    });
     expect(
       (coreEditorCreate.mock.calls[0][0] as { readOnly?: boolean }).readOnly
     ).toBe(true);
@@ -839,16 +909,25 @@ describe('RichEditor', () => {
       // kerebron.css rule is scoped to. Dropping it leaves headings/lists
       // rendering as plain text (mieweb/ui#796), so the class must survive
       // both the initial labelling pass and later read-state updates.
-      const { rerender } = renderWithTheme(<RichEditor {...props} />);
+      const { container, rerender } = renderWithTheme(
+        <RichEditor {...props} />
+      );
+      const host = container.querySelector('.kb-component');
+      // Naming a roleless wrapper is invalid, even before setup completes.
+      expect(host).not.toHaveAttribute('aria-label');
+      expect(host).not.toHaveAttribute('aria-labelledby');
       await waitFor(() => expect(coreEditorCreate).toHaveBeenCalled());
       expect(lastSurfaceAttributes()).toMatchObject({
         class: 'kb-editor',
+        role: 'textbox',
         ...props,
       });
 
       setProps.mockClear();
       rerender(<RichEditor {...props} readOnly />);
       await waitFor(() => expect(setProps).toHaveBeenCalled());
+      expect(host).not.toHaveAttribute('aria-label');
+      expect(host).not.toHaveAttribute('aria-labelledby');
       expect(lastSurfaceAttributes()).toMatchObject({
         class: 'kb-editor',
         'aria-readonly': 'true',
