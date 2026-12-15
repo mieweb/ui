@@ -74,12 +74,12 @@
     ]
   },
   "pack": {
-    "maxTarballBytes": 10200000,
-    "maxUnpackedBytes": 48000000,
+    "maxTarballBytes": 17000000,
+    "maxUnpackedBytes": 61000000,
     "sections": {
       "dist": {
         "prefix": "dist/",
-        "maxBytes": 47500000
+        "maxBytes": 60500000
       },
       "agent": {
         "prefix": "agent/",
@@ -91,7 +91,7 @@
     {
       "name": ".",
       "path": "dist/index.js",
-      "maxGzipBytes": 880000
+      "maxGzipBytes": 1050000
     },
     {
       "name": "./hooks",

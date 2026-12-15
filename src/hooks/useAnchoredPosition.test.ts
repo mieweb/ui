@@ -205,6 +205,142 @@ describe('useAnchoredPosition', () => {
     expect(result.current.style.maxHeight).toBe(300);
   });
 
+  it('keeps a 300px picker inside a panning software-keyboard viewport on resize and scroll', () => {
+    const viewport = Object.assign(new globalThis.EventTarget(), {
+      height: 714,
+      width: 390,
+      offsetLeft: 0,
+      offsetTop: 0,
+    });
+    vi.stubGlobal('visualViewport', viewport);
+    let nextFrame: globalThis.FrameRequestCallback = () => {};
+    vi.stubGlobal(
+      'requestAnimationFrame',
+      (callback: globalThis.FrameRequestCallback) => {
+        nextFrame = callback;
+        return 1;
+      }
+    );
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+    const { result } = setup({
+      options: { useVisualViewport: true, maxHeight: 300 },
+      anchorRect: { top: 137, left: 16, width: 320, height: 44 },
+      floatingSize: { width: 320, height: 500 },
+    });
+    expect(result.current.style.maxHeight).toBe(300);
+    act(() => {
+      viewport.height = 412;
+      viewport.dispatchEvent(new Event('resize'));
+      nextFrame(0);
+    });
+    expect(result.current.style).toMatchObject({ top: 185, maxHeight: 219 });
+    act(() => {
+      viewport.offsetTop = 50;
+      viewport.offsetLeft = 40;
+      viewport.dispatchEvent(new Event('scroll'));
+      nextFrame(0);
+    });
+    expect(result.current.style).toMatchObject({
+      left: 48,
+      top: 185,
+      maxHeight: 269,
+    });
+  });
+
+  it('keeps a short, upward-opening picker against its anchor while the keyboard pans', () => {
+    vi.stubGlobal(
+      'visualViewport',
+      Object.assign(new globalThis.EventTarget(), {
+        height: 412,
+        width: 390,
+        offsetTop: 36,
+        offsetLeft: 0,
+      })
+    );
+    const { result } = setup({
+      options: { useVisualViewport: true, maxHeight: 300 },
+      anchorRect: { left: 16, top: 373, width: 358, height: 46 },
+      floatingSize: { width: 358, height: 86 },
+    });
+    expect(result.current.actualSide).toBe('top');
+    expect(result.current.style).toMatchObject({
+      top: 283,
+    });
+    expect(result.current.style.bottom).toBeUndefined();
+  });
+
+  it('converts Safari client rectangles to fixed coordinates when its keyboard pans the screen', () => {
+    const viewport = Object.assign(new globalThis.EventTarget(), {
+      height: 412,
+      width: 402,
+      offsetTop: 302,
+      offsetLeft: 0,
+    });
+    vi.stubGlobal('visualViewport', viewport);
+    vi.stubGlobal('innerHeight', 412);
+    const measure = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        return makeRect({
+          top: this.dataset.slot === 'floating-viewport-origin' ? -302 : 0,
+          left: 0,
+          width: 0,
+          height: 0,
+        });
+      });
+    try {
+      const { result, anchor } = setup({
+        options: { useVisualViewport: true, maxHeight: 300 },
+        anchorRect: { left: 16, top: 356, width: 370, height: 46 },
+        floatingSize: { width: 370, height: 99 },
+      });
+      expect(result.current.actualSide).toBe('top');
+      const popup = result.current.style;
+      expect(popup.transform).toBeUndefined();
+      expect(Number(popup.top) + 99 - 302).toBe(352); // Bottom edge is 4px above the input.
+      anchor.getBoundingClientRect = () =>
+        makeRect({ left: 16, top: 80, width: 370, height: 46 });
+      act(() => result.current.update());
+      expect(result.current.actualSide).toBe('bottom');
+      expect(Number(result.current.style.top) - 302).toBe(130);
+    } finally {
+      measure.mockRestore();
+    }
+  });
+
+  it('remeasures when the host docks the same-size anchor on the next keyboard frame', () => {
+    const viewport = Object.assign(new globalThis.EventTarget(), {
+      height: 780,
+      width: 402,
+      offsetTop: 0,
+      offsetLeft: 0,
+    });
+    vi.stubGlobal('visualViewport', viewport);
+    const frames: globalThis.FrameRequestCallback[] = [];
+    vi.stubGlobal(
+      'requestAnimationFrame',
+      (callback: globalThis.FrameRequestCallback) => frames.push(callback)
+    );
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+    const { result, anchor } = setup({
+      options: { useVisualViewport: true, maxHeight: 300 },
+      anchorRect: { left: 16, top: 150, width: 370, height: 46 },
+      floatingSize: { width: 370, height: 99 },
+    });
+    act(() => {
+      viewport.height = 412;
+      viewport.dispatchEvent(new Event('resize'));
+      frames.shift()!(0);
+    });
+    expect(result.current.style.top).toBe(200);
+    anchor.getBoundingClientRect = () =>
+      makeRect({ left: 16, top: 356, width: 370, height: 46 });
+    act(() => frames.shift()!(1));
+    expect(result.current.actualSide).toBe('top');
+    expect(result.current.style.top).toBe(253);
+    expect(frames).toHaveLength(0);
+  });
+
   it('clamps the height to the viewport even without maxHeight', () => {
     const { result } = setup({
       anchorRect: { top: 700, left: 200, width: 150, height: 40 },

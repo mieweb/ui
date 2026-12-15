@@ -1,1 +1,5 @@
-export { Autocomplete, type AutocompleteProps } from './Autocomplete';
+export {
+  Autocomplete,
+  type AutocompleteItemAction,
+  type AutocompleteProps,
+} from './Autocomplete';

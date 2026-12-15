@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'esbuild';
 import { defineConfig } from 'tsup';
 import { entries } from './tsup.entries.mjs';
+import { prepareDeclarationEntries } from './scripts/build-dts.mjs';
 
 const shimDir = join(dirname(fileURLToPath(import.meta.url)), 'build-shims');
 
@@ -76,8 +77,8 @@ function pickEntries(names: string[]): Record<string, string> {
   );
 }
 
-export default defineConfig({
-  entry: dtsBatch ? pickEntries(dtsBatch) : entries,
+export default defineConfig(() => ({
+  entry: dtsBatch ? prepareDeclarationEntries(pickEntries(dtsBatch)) : entries,
   format: ['esm', 'cjs'],
   target: 'es2022',
   // Inline @mieweb/datavis's types (it's a bundled submodule, not an installed
@@ -130,4 +131,4 @@ export default defineConfig({
   esbuildOptions(options) {
     options.jsx = 'automatic';
   },
-});
+}));
