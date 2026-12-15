@@ -3,6 +3,13 @@ import type { Duplex } from 'node:stream';
 import { expect, test as base, type FrameLocator } from '@playwright/test';
 import { gotoStory } from './helpers';
 
+// Only forward an HTTP origin-form path, never a caller-selected destination.
+function isPreviewPath(path: string | undefined): path is string {
+  return (
+    !!path?.startsWith('/') && !path.startsWith('//') && !path.includes('\\')
+  );
+}
+
 async function waitForPreviewStory(preview: FrameLocator, storyId: string) {
   await expect
     .poll(() =>
@@ -26,31 +33,36 @@ const test = base.extend<{
   previewServer: { origin: string; missingWorker: boolean };
 }>({
   previewServer: async ({ baseURL }, use) => {
+    if (!baseURL) throw new Error('Missing Storybook base URL');
+    const storybook = new URL(baseURL);
     const preview = { origin: '', missingWorker: false };
     const sockets = new Set<Duplex>();
     // Use a real HTTP redirect: Playwright routes cannot intercept requests
     // handled by the root model-cache worker or service-worker script loading.
     const server = createServer((incoming, outgoing) => {
-      const target = new URL(incoming.url!, baseURL);
-      if (target.pathname === '/iframe.html') {
-        outgoing.writeHead(308, { location: `/iframe${target.search}` });
+      const path = incoming.url;
+      if (!isPreviewPath(path)) {
+        outgoing.writeHead(400).end();
+        return;
+      }
+      const [pathname] = path.split('?', 1);
+      const search = path.slice(pathname.length);
+      if (pathname === '/iframe.html') {
+        outgoing.writeHead(308, { location: `/iframe${search}` });
         outgoing.end();
         return;
       }
-      if (
-        preview.missingWorker &&
-        target.pathname === '/mockServiceWorker.js'
-      ) {
+      if (preview.missingWorker && pathname === '/mockServiceWorker.js') {
         outgoing.writeHead(404);
         outgoing.end('Missing worker');
         return;
       }
-      if (target.pathname === '/iframe') target.pathname = '/iframe.html';
       const forwarded = request(
-        target,
+        storybook,
         {
+          path: pathname === '/iframe' ? `/iframe.html${search}` : path,
           method: incoming.method,
-          headers: { ...incoming.headers, host: target.host },
+          headers: { ...incoming.headers, host: storybook.host },
         },
         (response) => {
           outgoing.writeHead(response.statusCode!, response.headers);
@@ -64,9 +76,14 @@ const test = base.extend<{
       incoming.pipe(forwarded);
     });
     server.on('upgrade', (incoming, socket, head) => {
-      const target = new URL(incoming.url!, baseURL);
-      const forwarded = request(target, {
-        headers: { ...incoming.headers, host: target.host },
+      const path = incoming.url;
+      if (!isPreviewPath(path)) {
+        socket.destroy();
+        return;
+      }
+      const forwarded = request(storybook, {
+        path,
+        headers: { ...incoming.headers, host: storybook.host },
       });
       sockets.add(socket);
       forwarded.on('upgrade', (response, upstream, upstreamHead) => {
