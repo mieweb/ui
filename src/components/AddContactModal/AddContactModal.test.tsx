@@ -110,3 +110,87 @@ it('allows correction of a bad email without losing other contact details', () =
     })
   );
 });
+
+it('allows a county and focuses incomplete custom fields before saving the edited address', () => {
+  const onSave = vi.fn();
+  renderWithTheme(
+    <AddContactModal
+      open
+      onOpenChange={vi.fn()}
+      onSave={onSave}
+      showCounty
+      maxCustomFields={1}
+      contact={{
+        firstName: 'Dana',
+        lastName: 'Example',
+        email: 'dana@example.test',
+        address: { county: 'Maricopa', city: 'Mesa' },
+        customFields: [{ name: '', value: '  ' }],
+      }}
+      labels={{
+        county: 'Condado',
+        fieldNameRequired: 'Escribe el nombre del campo',
+      }}
+    />
+  );
+  const county = screen.getByLabelText('Condado');
+  expect(county).toHaveValue('Maricopa');
+  fireEvent.change(county, { target: { value: 'Pima' } });
+  expect(screen.getByRole('button', { name: 'Add Field' })).toBeDisabled();
+  const submit = screen.getByRole('button', { name: 'Save Contact' });
+  fireEvent.click(submit);
+  expect(onSave).not.toHaveBeenCalled();
+  const name = screen.getByLabelText('Field name');
+  expect(name).toHaveFocus();
+  expect(name).toHaveAccessibleDescription('Escribe el nombre del campo');
+  fireEvent.change(name, { target: { value: 'Desk' } });
+  fireEvent.click(submit);
+  const value = screen.getByLabelText('Value');
+  expect(value).toHaveFocus();
+  fireEvent.change(value, { target: { value: 'North' } });
+  fireEvent.click(submit);
+  expect(onSave).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      address: { county: 'Pima', city: 'Mesa' },
+      customFields: [{ name: 'Desk', value: 'North' }],
+    })
+  );
+});
+
+it('announces a failed save and clears row validation when an incomplete row is removed', () => {
+  const onSave = vi.fn();
+  renderWithTheme(
+    <AddContactModal
+      open
+      onOpenChange={vi.fn()}
+      onSave={onSave}
+      saveError="Try again after reloading."
+      contact={{
+        firstName: 'Mika',
+        lastName: 'Example',
+        email: 'mika@example.test',
+        customFields: [
+          { name: '', value: '' },
+          { name: 'Floor', value: '2' },
+        ],
+      }}
+    />
+  );
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'Try again after reloading.'
+  );
+  expect(screen.queryByLabelText('County')).toBeNull();
+  const submit = screen.getByRole('button', { name: 'Save Contact' });
+  fireEvent.click(submit);
+  expect(onSave).not.toHaveBeenCalled();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Remove custom field 1' })
+  );
+  expect(screen.queryByText('Field name is required')).toBeNull();
+  fireEvent.click(submit);
+  expect(onSave).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      customFields: [{ name: 'Floor', value: '2' }],
+    })
+  );
+});

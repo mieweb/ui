@@ -131,6 +131,7 @@ export const EditMode: Story = {
   render: (args) => <InteractiveWrapper {...args} />,
   args: {
     title: 'Edit Contact',
+    showCounty: true,
     contact: {
       id: '123',
       firstName: 'Jane',
@@ -146,6 +147,7 @@ export const EditMode: Story = {
         city: 'Fort Wayne',
         state: 'IN',
         postalCode: '46802',
+        county: 'Allen',
       },
       customFields: [
         { name: 'Extension', value: '1234' },
@@ -202,6 +204,8 @@ export const ProviderContact: Story = {
   render: (args) => <InteractiveWrapper {...args} />,
   args: {
     title: 'Provider Contact',
+    showCounty: true,
+    maxCustomFields: 50,
   },
 };
 

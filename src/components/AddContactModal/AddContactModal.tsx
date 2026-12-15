@@ -45,11 +45,14 @@ const defaultLabels = {
   city: 'City',
   state: 'State',
   postalCode: 'ZIP',
+  county: 'County',
   country: 'Country',
   customFields: 'Custom Fields',
   addField: 'Add Field',
   fieldName: 'Field name',
   fieldValue: 'Value',
+  fieldNameRequired: 'Field name is required',
+  fieldValueRequired: 'Field value is required',
   removeField: 'Remove custom field',
   noFields:
     'No custom fields added. Select “Add Field” to add custom information.',
@@ -68,6 +71,7 @@ export interface ContactAddress {
   city?: string;
   state?: string;
   postalCode?: string;
+  county?: string;
   country?: string;
 }
 
@@ -109,6 +113,12 @@ export interface AddContactModalProps {
   className?: string;
   /** Whether to show address fields */
   showAddress?: boolean;
+  /** Include county for addresses that use this administrative area. */
+  showCounty?: boolean;
+  /** Stop adding rows at the consuming application's limit. */
+  maxCustomFields?: number;
+  /** Localized feedback from an unsuccessful save. Keep the draft open. */
+  saveError?: string;
   /** Whether to show custom fields */
   showCustomFields?: boolean;
   /** Whether to show phone field */
@@ -156,12 +166,26 @@ export function AddContactModal({
   labels,
   className,
   showAddress = true,
+  showCounty = false,
+  maxCustomFields,
+  saveError,
   showCustomFields = true,
   showPhone = true,
 }: AddContactModalProps) {
   const text = { ...defaultLabels, ...labels };
   const [formData, setFormData] = useState<ContactFormData>(defaultContact);
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  // Wait for validation messages to take up space before scrolling. Otherwise
+  // the last row can sit behind the footer on a phone-sized screen.
+  const firstInvalid = React.useRef<HTMLElement | null>(null);
+  React.useLayoutEffect(() => {
+    const field = firstInvalid.current;
+    if (!field) return;
+    firstInvalid.current = null;
+    field.focus({ preventScroll: true });
+    field.scrollIntoView?.({ block: 'center', inline: 'nearest' });
+  }, [errors]);
 
   // Reset form when contact changes or modal opens
   useEffect(() => {
@@ -190,11 +214,20 @@ export function AddContactModal({
     }));
   };
 
+  const clearFieldErrors = (prefix: string) => {
+    setErrors((prev) =>
+      Object.fromEntries(
+        Object.entries(prev).filter(([key]) => !key.startsWith(prefix))
+      )
+    );
+  };
+
   const handleCustomFieldChange = (
     index: number,
     field: 'name' | 'value',
     value: string
   ) => {
+    clearFieldErrors(`custom-${index}-${field}`);
     setFormData((prev) => {
       const customFields = [...(prev.customFields || [])];
       customFields[index] = { ...customFields[index], [field]: value };
@@ -210,6 +243,7 @@ export function AddContactModal({
   };
 
   const handleRemoveCustomField = (index: number) => {
+    clearFieldErrors('custom-');
     setFormData((prev) => ({
       ...prev,
       customFields: (prev.customFields || []).filter((_, i) => i !== index),
@@ -231,11 +265,20 @@ export function AddContactModal({
       newErrors.email = text.emailInvalid;
     }
 
+    if (showCustomFields) {
+      formData.customFields?.forEach((field, index) => {
+        if (!field.name.trim())
+          newErrors[`custom-${index}-name`] = text.fieldNameRequired;
+        if (!field.value.trim())
+          newErrors[`custom-${index}-value`] = text.fieldValueRequired;
+      });
+    }
+
     setErrors(newErrors);
     const first = Object.keys(newErrors)[0];
     if (!first) return true;
     const input = form.elements.namedItem(first);
-    if (input instanceof HTMLElement) input.focus();
+    if (input instanceof HTMLElement) firstInvalid.current = input;
     return false;
   };
 
@@ -250,6 +293,7 @@ export function AddContactModal({
     <Modal
       open={open}
       onOpenChange={onOpenChange}
+      size={showAddress ? 'xl' : 'md'}
       closeOnEscape={!isSaving}
       closeOnOverlayClick={!isSaving}
     >
@@ -358,6 +402,7 @@ export function AddContactModal({
                   'city',
                   'state',
                   'postalCode',
+                  ...(showCounty ? ['county' as const] : []),
                   'country',
                 ] as const
               ).map((key) => (
@@ -386,7 +431,11 @@ export function AddContactModal({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  disabled={isSaving}
+                  disabled={
+                    isSaving ||
+                    (maxCustomFields !== undefined &&
+                      (formData.customFields?.length ?? 0) >= maxCustomFields)
+                  }
                   onClick={handleAddCustomField}
                 >
                   <PlusIcon className="me-1 h-4 w-4" />
@@ -397,6 +446,8 @@ export function AddContactModal({
               {(formData.customFields || []).map((field, index) => (
                 <div key={index} className="flex items-end gap-2">
                   <Input
+                    name={`custom-${index}-name`}
+                    error={errors[`custom-${index}-name`]}
                     value={field.name}
                     onChange={(e) =>
                       handleCustomFieldChange(index, 'name', e.target.value)
@@ -406,6 +457,8 @@ export function AddContactModal({
                     className="flex-1"
                   />
                   <Input
+                    name={`custom-${index}-value`}
+                    error={errors[`custom-${index}-value`]}
                     value={field.value}
                     onChange={(e) =>
                       handleCustomFieldChange(index, 'value', e.target.value)
@@ -436,6 +489,11 @@ export function AddContactModal({
           )}
         </ModalBody>
 
+        {saveError && (
+          <p className="text-destructive px-6 pb-2 text-sm" role="alert">
+            {saveError}
+          </p>
+        )}
         <ModalFooter>
           <Button
             type="button"
