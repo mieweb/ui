@@ -117,3 +117,31 @@ export const AllPending: Story = {
     ],
   },
 };
+
+/** An authenticated clinic directory. The signed-in user and read-only
+ * rows have no action menu. Resize the canvas to test compact rows. */
+export const TeamDirectory: Story = {
+  args: {
+    users: mockUsers.map((user, i) => ({
+      ...user,
+      canEditRole: i === 1,
+      canRemove: i === 1,
+    })),
+    currentUserId: 'user-1',
+    showLastActive: false,
+    onEditRole: () => {},
+    onRemove: () => {},
+    onResendInvite: undefined,
+    renderUserName: (user) =>
+      user.status === 'active' ? (
+        <a
+          className="text-foreground rounded-sm underline underline-offset-2 focus-visible:ring-2"
+          href={'#profile-' + user.id}
+        >
+          {user.name}
+        </a>
+      ) : (
+        user.name
+      ),
+  },
+};

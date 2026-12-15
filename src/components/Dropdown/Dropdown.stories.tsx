@@ -485,3 +485,18 @@ export const Motion: Story = {
     },
   },
 };
+
+/** Use the arrow keys to open at either end. Escape returns to the button. */
+export const KeyboardActions: Story = {
+  render: () => (
+    <div className="flex items-start gap-2 pb-40">
+      <Dropdown focusOnOpen trigger={<Button>Team actions</Button>}>
+        <DropdownItem>Edit role</DropdownItem>
+        <DropdownItem disabled>Resend invitation</DropdownItem>
+        <DropdownSeparator />
+        <DropdownItem variant="danger">Remove</DropdownItem>
+      </Dropdown>
+      <Button variant="outline">Invite a colleague</Button>
+    </div>
+  ),
+};
