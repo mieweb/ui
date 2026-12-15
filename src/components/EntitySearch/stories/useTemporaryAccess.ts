@@ -28,7 +28,10 @@ export function useTemporaryAccess() {
     if (inFlight.current) return inFlight.current;
     const session = sessionRef.current;
     const grants = Array.from(ordinary.current);
-    if (!session && !grants.length) return Promise.resolve();
+    if (!session && !grants.length) {
+      setStatus('ready');
+      return Promise.resolve();
+    }
     setStatus('closing');
     const task = (async () => {
       try {

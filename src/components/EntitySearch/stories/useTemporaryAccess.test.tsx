@@ -101,6 +101,37 @@ it.each([false, true])(
   }
 );
 
+it('recovers on Retry when explicit remask removed the last grant before duplicate closure failed', async () => {
+  const explicit = deferred();
+  vi.mocked(clients.protected.reveal).mockResolvedValue(masked);
+  vi.mocked(clients.protected.remask)
+    .mockImplementationOnce(async () => {
+      await explicit.promise;
+      return masked;
+    })
+    .mockRejectedValueOnce(new Error('Duplicate revocation failed'));
+  const { result } = renderHook(useTemporaryAccess);
+  await result.current.reveal(masked.ref);
+  const remasking = result.current.remask(masked.ref);
+  let closing!: Promise<void>;
+  act(() => {
+    closing = result.current.close();
+  });
+  await act(async () => {
+    explicit.resolve();
+    await remasking;
+    await closing;
+  });
+  expect(result.current.status).toBe('failed');
+  expect(clients.protected.remask).toHaveBeenCalledTimes(2);
+  await act(async () => {
+    await result.current.close();
+  });
+  expect(result.current.status).toBe('ready');
+  expect(clients.protected.remask).toHaveBeenCalledTimes(2);
+  expect(clients.protected.endSession).not.toHaveBeenCalled();
+});
+
 it('waits for every same-ref reveal before an explicit remask', async () => {
   const first = deferred();
   vi.mocked(clients.protected.reveal)
