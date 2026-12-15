@@ -9,25 +9,38 @@ import ts from 'typescript';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
 test('default declarations work without eSheet and retain native registration types', () => {
+  // Unlike application tests, declaration builds need the native peer artifacts.
+  execFileSync(process.execPath, [join(root, 'scripts/build-esheet.mjs')], {
+    cwd: root,
+    stdio: 'inherit',
+  });
   const scratch = mkdtempSync(join(root, '.packaging-esheet-'));
   try {
     const outDir = join(scratch, 'dist');
-    const build = (entries) =>
-      execFileSync(
-        process.execPath,
-        [
-          '--max-old-space-size=8192',
-          join(root, 'node_modules/tsup/dist/cli-default.js'),
-          '--silent',
-          '--out-dir',
-          outDir,
-        ],
-        {
-          cwd: root,
-          env: { ...process.env, MIEWEB_DTS_ENTRIES: entries },
-          stdio: 'pipe',
-        }
-      );
+    const build = (entries) => {
+      try {
+        execFileSync(
+          process.execPath,
+          [
+            '--max-old-space-size=8192',
+            join(root, 'node_modules/tsup/dist/cli-default.js'),
+            '--silent',
+            '--out-dir',
+            outDir,
+          ],
+          {
+            cwd: root,
+            env: { ...process.env, MIEWEB_DTS_ENTRIES: entries },
+            stdio: 'pipe',
+          }
+        );
+      } catch (error) {
+        throw new Error(
+          `Declaration build failed for ${entries}:\n${error.stdout ?? ''}\n${error.stderr ?? ''}`,
+          { cause: error }
+        );
+      }
+    };
     build('components/ContactImport/index');
     build('index');
     build(

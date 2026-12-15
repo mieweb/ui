@@ -45,6 +45,22 @@ The browser checks the camera when Add opens. Manual entry is always visible. A 
 
 The Storybook defaults to this browser path. To test a fixed payload without a camera, choose **Sample captures** under **Contact capture** in Controls. The named permission-denial example exercises recovery with a simulated adapter. Contact storage in the examples is in memory.
 
+### Published size budgets
+
+The package includes about 11.6 MiB of same-origin OCR assets: English and Arabic
+models, the worker, and both WASM CPU builds. They are static distribution files,
+not an initial-page download. Barcode recognition and the OCR client are loaded
+on demand, but Weighbridge's single-output bundle measurement also includes
+dynamic imports. Do not externalize these dependencies just to hide their size.
+
+PR #853 measured a 15.63 MiB tarball, 56.39 MiB unpacked package, 55.89 MiB
+distribution, and 988.4 KiB root gzip bundle in CI. The corresponding budgets in
+the root Weighbridge configuration are 17,000,000, 61,000,000, 60,500,000 and
+1,050,000 bytes. These explicitly accept offline capture and both languages with
+modest headroom. Keep the existing hooks, utilities, preset and agent budgets.
+Re-run Weighbridge after changing capture dependencies or assets; do not remove
+a language or CPU fallback solely to pass the package-size gate.
+
 ### Native capture bridge
 
 Supply `adapter` to use a platform scanner, for example VisionKit on iOS. Report per-format support from the platform scanner, camera authorization and availability. Publish again after a settings change, permission request, or a return to the foreground. The component uses capabilities independent of the operating system name.
