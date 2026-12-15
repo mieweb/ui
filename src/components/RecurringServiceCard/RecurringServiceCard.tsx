@@ -1,6 +1,16 @@
 'use client';
 
 import * as React from 'react';
+import {
+  CalendarPlus,
+  Check,
+  CircleAlert,
+  CircleX,
+  Info,
+  Trash2,
+  TriangleAlert,
+  X,
+} from 'lucide-react';
 import { cn } from '../../utils';
 import { Button } from '../Button';
 import { Checkbox } from '../Checkbox';
@@ -160,20 +170,7 @@ export function RecurringServiceCard({
       border: 'border-success/30',
       icon: (
         <span className="bg-success text-success-foreground flex h-5 w-5 shrink-0 items-center justify-center rounded-full">
-          <svg
-            aria-hidden="true"
-            className="h-3 w-3"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth={3}
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M5 13l4 4L19 7"
-            />
-          </svg>
+          <Check aria-hidden="true" className="h-3 w-3" />
         </span>
       ),
       showNote: false,
@@ -182,20 +179,7 @@ export function RecurringServiceCard({
       border: 'border-primary/30',
       icon: (
         <span className="bg-primary-800 text-primary-foreground flex h-5 w-5 shrink-0 items-center justify-center rounded-full">
-          <svg
-            aria-hidden="true"
-            className="h-3 w-3"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth={2}
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-            />
-          </svg>
+          <Info aria-hidden="true" className="h-3 w-3" />
         </span>
       ),
       showNote: false,
@@ -204,15 +188,7 @@ export function RecurringServiceCard({
       border: 'border-warning/30',
       icon: (
         <span className="bg-warning text-warning-foreground flex h-5 w-5 shrink-0 items-center justify-center rounded-full">
-          <svg
-            aria-hidden="true"
-            className="h-3 w-3"
-            fill="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <circle cx="12" cy="12" r="10" fill="currentColor" />
-            <circle cx="12" cy="12" r="4" className="fill-warning" />
-          </svg>
+          <CircleAlert aria-hidden="true" className="h-3 w-3" />
         </span>
       ),
       showNote: true,
@@ -221,20 +197,7 @@ export function RecurringServiceCard({
       border: 'border-destructive/30',
       icon: (
         <span className="bg-destructive text-destructive-foreground flex h-5 w-5 shrink-0 items-center justify-center rounded-full">
-          <svg
-            aria-hidden="true"
-            className="h-3 w-3"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth={3}
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M6 18L18 6M6 6l12 12"
-            />
-          </svg>
+          <X aria-hidden="true" className="h-3 w-3" />
         </span>
       ),
       showNote: true,
@@ -280,7 +243,7 @@ export function RecurringServiceCard({
         {onEdit && !service.readOnly && !isDisabled && (
           <button
             type="button"
-            className="absolute inset-0 z-0 cursor-pointer"
+            className="focus-visible:ring-ring absolute inset-0 z-0 cursor-pointer rounded-xl focus-visible:ring-2"
             aria-label={`${edit} ${service.serviceName}`}
             onClick={() => onEdit(service)}
             tabIndex={0}
@@ -341,13 +304,13 @@ export function RecurringServiceCard({
         {/* State-based note */}
         {effectiveState === 'warning' && (
           <div className="bg-warning/10 text-warning-800 dark:text-warning-200 rounded-md px-3 py-2 text-xs">
-            <i className="fas fa-exclamation-triangle me-1" />
+            <TriangleAlert aria-hidden="true" className="me-1 inline size-4" />
             {consentNote}
           </div>
         )}
         {effectiveState === 'error' && (
           <div className="bg-destructive/10 text-destructive-800 dark:text-destructive-200 rounded-md px-3 py-2 text-xs">
-            <i className="fas fa-times-circle me-1" />
+            <CircleX aria-hidden="true" className="me-1 inline size-4" />
             {consentNote}
           </div>
         )}
@@ -361,22 +324,9 @@ export function RecurringServiceCard({
               e.stopPropagation();
               onDelete?.(service);
             }}
-            className="text-muted-foreground hover:text-destructive relative z-10 mx-auto flex items-center gap-1 text-xs transition-colors"
+            className="text-muted-foreground hover:text-destructive-800 dark:hover:text-destructive-200 focus-visible:ring-ring relative z-10 mx-auto flex min-h-11 items-center gap-2 rounded-md px-3 text-sm transition-colors focus-visible:ring-2"
           >
-            <svg
-              aria-hidden="true"
-              className="h-3 w-3"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              strokeWidth={2}
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-              />
-            </svg>
+            <Trash2 aria-hidden="true" className="h-4 w-4" />
             {deleteLabel}
           </button>
         )}
@@ -407,11 +357,11 @@ export function RecurringServiceAddCard({
       onClick={onClick}
       data-slot="recurring-service-add"
       className={cn(
-        'text-muted-foreground hover:border-primary hover:bg-primary/5 hover:text-primary border-border bg-muted/50 flex min-h-[200px] w-full flex-col items-center justify-center rounded-xl border-2 border-dashed p-4 transition-colors',
+        'text-muted-foreground hover:border-primary hover:bg-primary/5 hover:text-foreground border-border bg-muted/50 focus-visible:ring-ring flex min-h-14 w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed p-4 transition-colors focus-visible:ring-2 md:min-h-[200px] md:flex-col',
         className
       )}
     >
-      <i className="fas fa-calendar-plus mb-2 text-2xl" />
+      <CalendarPlus aria-hidden="true" className="size-5 shrink-0 md:size-6" />
       <span>{label}</span>
     </button>
   );
