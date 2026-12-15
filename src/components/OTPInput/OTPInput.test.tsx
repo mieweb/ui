@@ -59,6 +59,68 @@ describe('OTPInput', () => {
     }
   );
 
+  it('accepts a complete code from browser autofill and submits it once', () => {
+    const onComplete = vi.fn();
+    renderWithTheme(<Harness onComplete={onComplete} />);
+    const digits = screen.getAllByRole('textbox');
+    expect(digits[0]).toHaveAttribute('maxlength', '6');
+    fireEvent.change(digits[0], { target: { value: '019873' } });
+    expect(
+      digits.map((cell) => (cell as HTMLInputElement).value).join('')
+    ).toBe('019873');
+    expect(digits[5]).toHaveFocus();
+    expect(onComplete).toHaveBeenCalledExactlyOnceWith('019873');
+  });
+
+  it('corrects the first digit without discarding the rest after the caret moves', () => {
+    const onComplete = vi.fn();
+    renderWithTheme(<Harness initial="056712" onComplete={onComplete} />);
+    const digits = screen.getAllByRole('textbox');
+    fireEvent.input(digits[0], {
+      target: { value: '90' },
+      inputType: 'insertText',
+      data: '9',
+    });
+    expect(digits[0]).toHaveValue('9');
+    expect(digits[1]).toHaveValue('5');
+    expect(digits[1]).toHaveFocus();
+    expect(onComplete).toHaveBeenCalledExactlyOnceWith('956712');
+  });
+
+  it('redirects a later empty cell to the first unfilled position', async () => {
+    const user = userEvent.setup();
+    renderWithTheme(<Harness initial="01" />);
+    const digits = screen.getAllByRole('textbox');
+    await user.click(digits[5]);
+    expect(digits[2]).toHaveFocus();
+    await user.keyboard('3');
+    expect(digits[2]).toHaveValue('3');
+    expect(digits[3]).toHaveFocus();
+    expect(digits[5]).toHaveValue('');
+  });
+
+  it('retains a partial value when filtered autofill has no matching digits', () => {
+    renderWithTheme(<Harness initial="01" />);
+    const digits = screen.getAllByRole('textbox');
+    fireEvent.change(digits[0], { target: { value: 'xxx' } });
+    expect(digits[0]).toHaveValue('0');
+    expect(digits[1]).toHaveValue('1');
+  });
+
+  it('permits localized names for each cell', () => {
+    renderWithTheme(
+      <OTPInput
+        label="Código"
+        value=""
+        onChange={vi.fn()}
+        cellLabel={(position, count) => 'Dígito ' + position + ' de ' + count}
+      />
+    );
+    expect(
+      screen.getByRole('textbox', { name: 'Dígito 2 de 6' })
+    ).toBeInTheDocument();
+  });
+
   it('renders one cell per length', () => {
     renderWithTheme(<Harness length={4} />);
     expect(screen.getAllByRole('textbox')).toHaveLength(4);

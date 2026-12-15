@@ -340,7 +340,9 @@ export function AddressForm({
             onChange({
               ...value,
               ...Object.fromEntries(
-                Object.entries(selected).filter(([, v]) => Boolean(v))
+                Object.entries(selected).filter(
+                  ([, field]) => field !== undefined
+                )
               ),
             }),
           disabled,

@@ -12,7 +12,7 @@ const meta: Meta<typeof PhoneNumber> = {
     docs: {
       description: {
         component:
-          'Display a phone number that is automatically formatted and hyperlinked via `tel:` so it opens the device dialer on tap. Accepts raw strings or structured `{ number, type, extension }` entries.',
+          'Display a phone number that is automatically formatted and hyperlinked via `tel:` so it opens the device dialer on tap. Invalid numbers stay plain text. Use labels to localize call and extension text. Accepts raw strings or structured `{ number, type, extension }` entries.',
       },
     },
   },

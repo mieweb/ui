@@ -54,6 +54,8 @@ export interface OTPInputProps extends VariantProps<typeof otpCellVariants> {
   hasError?: boolean;
   /** Accessible name for the group when no visible label is provided */
   'aria-label'?: string;
+  /** Accessible cell name. Position is one-based. */
+  cellLabel?: (position: number, length: number) => string;
   /** id used to wire up label/error relationships */
   id?: string;
   /** Base name for the underlying inputs */
@@ -103,6 +105,7 @@ const OTPInput = React.forwardRef<HTMLInputElement, OTPInputProps>(
       pattern = /\d/,
       inputMode = 'numeric',
       autoComplete = 'one-time-code',
+      cellLabel = (position, count) => `Digit ${position} of ${count}`,
       className,
       'aria-label': ariaLabel,
     },
@@ -146,28 +149,53 @@ const OTPInput = React.forwardRef<HTMLInputElement, OTPInputProps>(
       }
     };
 
-    const handleChange = (index: number, raw: string) => {
-      const char = raw.slice(-1);
-      if (
-        char &&
-        !new RegExp(pattern.source, pattern.flags.replace(/[gy]/g, '')).test(
-          char
-        )
-      )
+    const allowed = new RegExp(
+      pattern.source,
+      pattern.flags.replace(/[gy]/g, '')
+    );
+    const fillCode = (input: string) => {
+      const code = input
+        .split('')
+        .filter((char) => allowed.test(char))
+        .join('')
+        .slice(0, length);
+      if (!code) return;
+      commit(code);
+      focusCell(code.length);
+    };
+
+    const handleChange = (
+      index: number,
+      event: React.ChangeEvent<HTMLInputElement>
+    ) => {
+      const raw = event.currentTarget.value;
+      const { nativeEvent } = event;
+      const inserted = 'data' in nativeEvent ? nativeEvent.data : null;
+      // The first cell has room for browser autofill. Typing one character
+      // next to a digit after moving the caret still edits only that cell.
+      const char =
+        raw.length > 1 && typeof inserted === 'string' && inserted.length === 1
+          ? inserted
+          : raw;
+      if (char.length > 1) {
+        if (index === 0) fillCode(char);
         return;
-      const arr = value.split('');
-      while (arr.length < length) arr.push('');
-      arr[index] = char;
-      commit(arr.join('').slice(0, length));
-      if (char) focusCell(index + 1);
+      }
+      if (char && !allowed.test(char)) return;
+      // The controlled value is contiguous. Never create or advance over a gap.
+      const position = Math.min(index, value.length);
+      const next = value.split('');
+      next[position] = char;
+      commit(next.join(''));
+      if (char) focusCell(position + 1);
     };
 
     const handleKeyDown = (
-      index: number,
+      cell: number,
       event: React.KeyboardEvent<HTMLInputElement>
     ) => {
+      const index = Math.min(cell, value.length);
       const arr = value.split('');
-      while (arr.length < length) arr.push('');
 
       switch (event.key) {
         case 'Backspace': {
@@ -195,7 +223,7 @@ const OTPInput = React.forwardRef<HTMLInputElement, OTPInputProps>(
         }
         case 'ArrowRight': {
           event.preventDefault();
-          focusCell(index + 1);
+          focusCell(Math.min(index + 1, value.length));
           break;
         }
         default:
@@ -205,17 +233,7 @@ const OTPInput = React.forwardRef<HTMLInputElement, OTPInputProps>(
 
     const handlePaste = (event: React.ClipboardEvent<HTMLInputElement>) => {
       event.preventDefault();
-      const text = event.clipboardData.getData('text');
-      const filtered = text
-        .split('')
-        .filter((c) =>
-          new RegExp(pattern.source, pattern.flags.replace(/[gy]/g, '')).test(c)
-        )
-        .join('')
-        .slice(0, length);
-      if (!filtered) return;
-      commit(filtered);
-      focusCell(Math.min(filtered.length, length - 1));
+      fillCode(event.clipboardData.getData('text'));
     };
 
     return (
@@ -255,11 +273,16 @@ const OTPInput = React.forwardRef<HTMLInputElement, OTPInputProps>(
               disabled={disabled}
               name={name ? `${name}-${index + 1}` : undefined}
               value={char}
-              maxLength={1}
-              aria-label={`Digit ${index + 1} of ${length}`}
+              maxLength={index === 0 ? length : 1}
+              aria-label={cellLabel(index + 1, length)}
+              tabIndex={index > value.length ? -1 : undefined}
+              onClick={(event) => {
+                if (index > value.length) focusCell(value.length);
+                else event.currentTarget.select();
+              }}
               aria-invalid={isError || undefined}
               aria-describedby={error ? errorId : undefined}
-              onChange={(event) => handleChange(index, event.target.value)}
+              onChange={(event) => handleChange(index, event)}
               onKeyDown={(event) => handleKeyDown(index, event)}
               onPaste={handlePaste}
               onFocus={(event) => event.currentTarget.select()}

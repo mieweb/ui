@@ -3,6 +3,7 @@ import { Phone as PhoneIcon } from 'lucide-react';
 import * as React from 'react';
 
 import { cn } from '../../utils/cn';
+import { formatPhoneNumber as formatNanp } from '../../utils/phone';
 
 // =============================================================================
 // Types
@@ -45,23 +46,10 @@ export function formatPhoneNumber(value: string | null | undefined): string {
   const trimmed = String(value).trim();
   if (!trimmed) return '';
 
-  // Preserve E.164-style international numbers that aren't NANP.
-  if (trimmed.startsWith('+')) {
-    const digits = trimmed.replace(/\D/g, '');
-    // NANP international: +1XXXXXXXXXX
-    if (digits.length === 11 && digits.startsWith('1')) {
-      return `+1 (${digits.slice(1, 4)}) ${digits.slice(4, 7)}-${digits.slice(7)}`;
-    }
-    return trimmed;
-  }
-
   const digits = trimmed.replace(/\D/g, '');
-  if (digits.length === 10) {
-    return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
-  }
-  if (digits.length === 11 && digits.startsWith('1')) {
-    return `(${digits.slice(1, 4)}) ${digits.slice(4, 7)}-${digits.slice(7)}`;
-  }
+  if (digits.length === 11 && digits.startsWith('1')) return formatNanp(digits);
+  if (trimmed.startsWith('+')) return trimmed;
+  if (digits.length === 10) return formatNanp(digits);
   if (digits.length === 7) {
     return `${digits.slice(0, 3)}-${digits.slice(3)}`;
   }
@@ -76,11 +64,14 @@ export function formatPhoneNumber(value: string | null | undefined): string {
  */
 export function toTelHref(value: string, extension?: string): string {
   const normalized = stripNonDigits(value);
-  // Default to +1 for 10-digit US numbers so dialers handle them correctly.
+  // Local NANP values need the country code. Preserve international numbers.
   const dialNumber = /^\d{10}$/.test(normalized)
     ? `+1${normalized}`
-    : normalized;
-  const ext = extension ? `;ext=${extension.replace(/\D/g, '')}` : '';
+    : /^1\d{10}$/.test(normalized)
+      ? `+${normalized}`
+      : normalized;
+  const digits = extension?.replace(/\D/g, '');
+  const ext = digits ? `;ext=${digits}` : '';
   return `tel:${dialNumber}${ext}`;
 }
 
@@ -156,6 +147,13 @@ export interface PhoneNumberProps
    * Fallback content shown when `value` is empty. Defaults to `—`.
    */
   fallback?: React.ReactNode;
+  /** Localize the call action, extension and fallback announcement. */
+  labels?: {
+    call?: string;
+    extension?: string;
+    shortExtension?: string;
+    unavailable?: string;
+  };
   /**
    * Stop click events from bubbling (useful inside clickable rows/cards
    * so tapping the phone doesn't also trigger row navigation).
@@ -194,6 +192,7 @@ export function PhoneNumber({
   icon,
   clickable = true,
   fallback = '—',
+  labels,
   stopPropagation = true,
   size,
   tone,
@@ -212,12 +211,18 @@ export function PhoneNumber({
   }, [value]);
 
   if (!entry) {
+    const announcement =
+      labels?.unavailable ?? (fallback === '—' ? 'No phone number' : undefined);
     return (
-      <span
-        className={cn('text-muted-foreground text-xs italic', className)}
-        aria-label="No phone number"
-      >
-        {fallback}
+      <span className={cn('text-muted-foreground text-xs italic', className)}>
+        {announcement ? (
+          <>
+            <span aria-hidden="true">{fallback}</span>
+            <span className="sr-only">{announcement}</span>
+          </>
+        ) : (
+          fallback
+        )}
       </span>
     );
   }
@@ -236,8 +241,12 @@ export function PhoneNumber({
     <>
       {iconEl}
       <span className="truncate">
-        {formatted}
-        {ext ? <span className="ms-1">ext. {ext}</span> : null}
+        <bdi dir="ltr">{formatted}</bdi>
+        {ext ? (
+          <span className="ms-1">
+            {labels?.shortExtension ?? 'ext.'} {ext}
+          </span>
+        ) : null}
         {derivedLabel ? (
           <span className="ms-1 text-xs">({derivedLabel})</span>
         ) : null}
@@ -245,17 +254,17 @@ export function PhoneNumber({
     </>
   );
 
-  // Accessible label for screen readers — always unformatted + context
+  // Include the visible number and its context in the accessible name.
   const ariaLabel = [
-    'Call',
+    labels?.call ?? 'Call',
     formatted || entry.number,
-    ext ? `extension ${ext}` : null,
+    ext ? `${labels?.extension ?? 'extension'} ${ext}` : null,
     derivedLabel ? `(${derivedLabel})` : null,
   ]
     .filter(Boolean)
     .join(' ');
 
-  if (!clickable) {
+  if (!clickable || !/\d/.test(entry.number)) {
     return (
       <span
         className={cn(

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { useState } from 'react';
+import { type ComponentProps, useState } from 'react';
 
 import { OTPInput } from './OTPInput';
 
@@ -12,7 +12,7 @@ const meta: Meta<typeof OTPInput> = {
     docs: {
       description: {
         component:
-          "### What it's for\n\nA labeled group of one-character inputs for a fixed-length verification code.\n\n### Use it when\n\nAuthentication asks for a short code that users may type or paste.\n\n### Don't use it when\n\nUse Input for passwords, free text or variable-length identifiers.\n\n### Example\n\nKeep the code in parent state with value and onChange; submit from onComplete and pass the server validation error back.\n\n### Limitations\n\nKeyboard navigation and paste filtering are built in. Supply a label and translated error text. The component does not verify a code, rate-limit attempts or implement authentication.",
+          "### What it's for\n\nA labeled group of one-character inputs for a fixed-length verification code.\n\n### Use it when\n\nAuthentication asks for a short code that users may type or paste.\n\n### Don't use it when\n\nUse Input for passwords, free text or variable-length identifiers.\n\n### Example\n\nKeep the code in parent state with value and onChange; submit from onComplete and pass the server validation error back.\n\n### Limitations\n\nThe first field accepts autofill. Use cellLabel to localize positions. Empty positions follow the last entered character. Keyboard navigation and paste filtering are built in. Supply a label and translated error text. The component does not verify a code, rate-limit attempts or implement authentication.",
       },
     },
     layout: 'centered',
@@ -29,7 +29,7 @@ const meta: Meta<typeof OTPInput> = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-function ControlledOTP(args: React.ComponentProps<typeof OTPInput>) {
+function ControlledOTP(args: ComponentProps<typeof OTPInput>) {
   const [value, setValue] = useState(args.value ?? '');
   return <OTPInput {...args} value={value} onChange={setValue} />;
 }
