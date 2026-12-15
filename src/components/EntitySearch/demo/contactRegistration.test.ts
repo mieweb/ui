@@ -79,9 +79,10 @@ it('allocates only a requested North Clinic MRN and rejects supplied values in t
   });
 });
 
-it('retries an interrupted save with its original key and starts a fresh key after closing', async () => {
+it('recovers a committed registration after cancellation and resets only after confirmed save', async () => {
   const client = createClinicRegistrationClient();
-  const signal = new AbortController().signal;
+  const cancelled = new AbortController();
+  let signal = cancelled.signal;
   const interceptedFetch = globalThis.fetch;
   const keys: string[] = [];
   const spy = vi
@@ -94,14 +95,19 @@ it('retries an interrupted save with its original key and starts a fresh key aft
         ...init,
         signal: undefined,
       });
-      if (keys.length === 1)
+      if (keys.length === 1) {
+        cancelled.abort();
         throw new Error('Connection lost after assigning the number');
+      }
       return receipt;
     });
   try {
     await expect(client.save(contact, signal)).rejects.toThrow(
       'Connection lost'
     );
+    expect(cancelled.signal.aborted).toBe(true);
+    // Reopening the editor creates a fresh signal, not a new registration key.
+    signal = new AbortController().signal;
     expect(await client.save(contact, signal)).toMatchObject({
       identifiers: [{ value: '000001' }],
     });

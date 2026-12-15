@@ -92,7 +92,7 @@ export function clinicRegistrationHandler() {
   });
 }
 
-/** Retry the same submission with the same key until Save succeeds or the editor closes. */
+/** Retain the retry key across cancellation until the host accepts a confirmed save. */
 export function createClinicRegistrationClient() {
   let pending: { body: string; key: string } | undefined;
   return {

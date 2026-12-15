@@ -311,6 +311,7 @@ export function DirectoryWorkbench({
       ...records.filter((item) => !sameRecord(item, record)),
       record,
     ]);
+    if (receipt) registrationClient.reset();
     if (device && permission !== 'full') {
       setSavedOutsideAccess(true);
       return;
@@ -416,7 +417,6 @@ export function DirectoryWorkbench({
         contactImport={{
           ...contactImport,
           registrationTemplate: template,
-          onClose: registrationClient.reset,
         }}
         labels={{
           search: copy.search,
