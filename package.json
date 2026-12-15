@@ -466,7 +466,7 @@
     "@mieweb/templit": "0.2.0",
     "@swc/helpers": "^0.5.19",
     "@tanstack/react-virtual": "^3.14.2",
-    "@zxing/library": "^0.23.0",
+    "@zxing/library": "^0.21.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "datavis-ace": "4.1.0",

@@ -168,10 +168,9 @@ export function DirectoryWorkbench({
     return available.filter((id) => id === source);
   }, [connected, foreground, host, source, bookmarks, closeStatus]);
   const invalidSelector = React.useCallback(() => {
-    // A foreign or revoked selector is already unusable. Retry at ordinary access.
-    sessionRef.current = undefined;
+    // Withdraw the projection, but retain the handle until closure succeeds.
     expire();
-  }, [sessionRef, expire]);
+  }, [expire]);
   const remote = useDirectorySearch(remotes, query, {
     bookmarks: source === 'saved' ? bookmarks : undefined,
     sessionId: session?.id,

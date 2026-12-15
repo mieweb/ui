@@ -158,9 +158,10 @@ export function useChartPicker(onChange?: () => void, pendingRowLabel = '…') {
   }, [protectedAvailable, capabilityRevision]);
   const policy = protectedAvailable ? capabilities?.sessionPolicy : undefined;
   const invalidSelector = useCallback(() => {
-    sessionRef.current = undefined;
+    // A record-level denial does not prove the session is revoked. Keep its
+    // handle until close succeeds, including when closure needs a retry.
     end();
-  }, [sessionRef, end]);
+  }, [end]);
   const revokeOrdinary = useCallback(
     async (target: Revocation) => {
       setRevocation(target);

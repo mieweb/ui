@@ -238,6 +238,26 @@ it('uses the same local reference after creating and searching for an organizati
   expect(read).not.toHaveBeenCalled();
 });
 
+it('retains a session after a record denial until failed closure is retried', async () => {
+  const { result, select, start, endSession } = await setup();
+  await select();
+  await start();
+  endSession.mockRejectedValueOnce(new Error('Offline'));
+  vi.spyOn(clients.protected, 'reveal').mockRejectedValue(
+    new EntitySearchRequestError(403)
+  );
+  vi.spyOn(clients.protected, 'remask').mockResolvedValue(masked);
+  await act(async () => result.current.reveal());
+  await waitFor(() => expect(endSession).toHaveBeenCalledWith('s_picker'));
+  await waitFor(() => expect(result.current.accessError).toBe(true));
+  expect(result.current.session).toBeUndefined();
+  expect(result.current.detail).toBeUndefined();
+  act(() => result.current.retryAccess());
+  await waitFor(() => expect(endSession).toHaveBeenCalledTimes(2));
+  expect(endSession.mock.calls).toEqual([['s_picker'], ['s_picker']]);
+  await waitFor(() => expect(result.current.accessError).toBe(false));
+});
+
 it('reports a permission denial without exposing any identity fields', async () => {
   const { result, select } = await setup();
   await select();

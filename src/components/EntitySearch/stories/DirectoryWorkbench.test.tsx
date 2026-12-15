@@ -12,69 +12,87 @@ import { DirectoryWorkbench } from './DirectoryWorkbench';
 import * as examples from '../demo/registrationForms';
 // Load the optional eSheet package before timed DOM interactions.
 import '../../ContactImport/ContactRegistrationFields';
-import type { EntitySearchPage } from '../entitySearchClient';
+import { sessionHeader, type EntitySearchPage } from '../entitySearchClient';
 
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
-it('retains a late background session when revocation fails and retries closure', async () => {
-  const policy = { discoveryScope: 'myPartitions', mayRevealIdentity: false };
-  let finish!: () => void;
-  const started = new Promise<void>((resolve) => {
-    finish = resolve;
-  });
-  let deletes = 0;
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (url: string, init: globalThis.RequestInit) => {
-      if (url.endsWith('/capabilities'))
-        return Response.json({
-          supportsNormalReveal: true,
-          sessionPolicy: policy,
-        });
-      if (url.endsWith('/break-glass-sessions') && init.method === 'POST') {
-        await started;
-        return Response.json({
-          id: 'late-session',
-          sessionPolicy: policy,
-          expiresAt: new Date(Date.now() + 60000).toISOString(),
-        });
+it.each(['background', 'search denial'])(
+  'retains a session after %s when revocation fails and retries closure',
+  async (reason) => {
+    const policy = { discoveryScope: 'myPartitions', mayRevealIdentity: false };
+    let finish!: () => void;
+    const started = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    let deletes = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init: globalThis.RequestInit) => {
+        if (url.endsWith('/capabilities'))
+          return Response.json({
+            supportsNormalReveal: true,
+            sessionPolicy: policy,
+          });
+        if (url.endsWith('/break-glass-sessions') && init.method === 'POST') {
+          await started;
+          return Response.json({
+            id: 'late-session',
+            sessionPolicy: policy,
+            expiresAt: new Date(Date.now() + 60000).toISOString(),
+          });
+        }
+        if (
+          url.endsWith('/break-glass-sessions/late-session') &&
+          init.method === 'DELETE'
+        ) {
+          deletes++;
+          return new Response(null, { status: deletes === 1 ? 500 : 204 });
+        }
+        if (url.endsWith('/search'))
+          return new Response(JSON.stringify({ items: [] }), {
+            status:
+              reason === 'search denial' &&
+              new globalThis.Headers(init.headers).has(sessionHeader)
+                ? 403
+                : 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        throw new Error('Unexpected request');
+      })
+    );
+    render(<DirectoryWorkbench host="connected" initialQuery="Patel" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Break Glass' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Break Glass' }));
+    fireEvent.change(
+      dialog.getByRole('textbox', { name: 'Reason for access' }),
+      {
+        target: { value: 'Synthetic care coordination' },
       }
-      if (
-        url.endsWith('/break-glass-sessions/late-session') &&
-        init.method === 'DELETE'
-      ) {
-        deletes++;
-        return new Response(null, { status: deletes === 1 ? 500 : 204 });
-      }
-      if (url.endsWith('/search')) return Response.json({ items: [] });
-      throw new Error('Unexpected request');
-    })
-  );
-  render(<DirectoryWorkbench host="connected" initialQuery="Patel" />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Break Glass' }));
-  const dialog = within(screen.getByRole('dialog', { name: 'Break Glass' }));
-  fireEvent.change(dialog.getByRole('textbox', { name: 'Reason for access' }), {
-    target: { value: 'Synthetic care coordination' },
-  });
-  fireEvent.click(dialog.getByRole('button', { name: 'Confirm Break Glass' }));
-  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
-  fireEvent(document, new Event('visibilitychange'));
-  await act(async () => finish());
-  await waitFor(() => expect(deletes).toBe(1));
-  expect(
-    await screen.findByText('The directory could not complete this action.')
-  ).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-  await waitFor(() => expect(deletes).toBe(2));
-  await waitFor(() =>
+    );
+    fireEvent.click(
+      dialog.getByRole('button', { name: 'Confirm Break Glass' })
+    );
+    if (reason === 'background') {
+      vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      fireEvent(document, new Event('visibilitychange'));
+    }
+    await act(async () => finish());
+    await waitFor(() => expect(deletes).toBe(1));
     expect(
-      screen.queryByText('The directory could not complete this action.')
-    ).toBeNull()
-  );
-});
+      await screen.findByText('The directory could not complete this action.')
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(deletes).toBe(2));
+    await waitFor(() =>
+      expect(
+        screen.queryByText('The directory could not complete this action.')
+      ).toBeNull()
+    );
+  }
+);
 
 it('dismisses a stale Break Glass confirmation after 409 and requires confirmation of the reloaded policy', async () => {
   const initialPolicy = {
