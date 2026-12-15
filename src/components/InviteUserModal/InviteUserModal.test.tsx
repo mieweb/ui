@@ -79,3 +79,32 @@ it('announces failure, omits hidden values and blocks another submit while pendi
   fireEvent.submit(form);
   expect(submit).toHaveBeenCalledOnce();
 });
+
+it('requires the additional controls to be valid for both keyboard and button submission', () => {
+  const submit = vi.fn();
+  const renderInvite = (canSubmit: boolean) => (
+    <InviteUserModal
+      {...props}
+      defaultRoleId="read"
+      onSubmit={submit}
+      canSubmit={canSubmit}
+    >
+      <fieldset>
+        <legend>Locations</legend>
+      </fieldset>
+    </InviteUserModal>
+  );
+  const view = renderWithTheme(renderInvite(false));
+  const form = enterEmail();
+  const send = screen.getByRole('button', { name: 'Send Invitation' });
+  expect(form).toContainElement(
+    screen.getByRole('group', { name: 'Locations' })
+  );
+  expect(send).toBeDisabled();
+  fireEvent.submit(form);
+  expect(submit).not.toHaveBeenCalled();
+  view.rerender(renderInvite(true));
+  expect(send).toBeEnabled();
+  fireEvent.click(send);
+  expect(submit).toHaveBeenCalledOnce();
+});

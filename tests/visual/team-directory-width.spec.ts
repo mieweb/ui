@@ -113,3 +113,23 @@ test('invitation dates do not squeeze initials or move actions beyond the direct
     await roster.evaluate((node) => node.scrollWidth - node.clientWidth)
   ).toBe(0);
 });
+
+test('an invitation can require review of additional access fields', async ({
+  page,
+}) => {
+  await gotoStory(
+    page,
+    'users-integrations-inviteusermodal--with-access-confirmation'
+  );
+  const dialog = page.getByRole('dialog', { name: 'Invite User' });
+  const send = dialog.getByRole('button', { name: 'Send Invitation' });
+  await dialog
+    .getByRole('textbox', { name: /Email Address/ })
+    .fill('jordan@example.test');
+  await expect(send).toBeDisabled();
+  const confirmation = dialog.getByRole('checkbox', { name: /reviewed/ });
+  await confirmation.check();
+  await expect(send).toBeEnabled();
+  await confirmation.uncheck();
+  await expect(send).toBeDisabled();
+});

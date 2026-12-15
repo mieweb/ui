@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { Checkbox } from '../Checkbox/Checkbox';
 import type { Meta, StoryObj } from '@storybook/react';
 import { InviteUserModal } from './InviteUserModal';
 
@@ -137,5 +139,22 @@ export const EmailAndRole: Story = {
     showNameFields: false,
     messageMaxLength: 1500,
     roles: sampleRoles.slice(1),
+  },
+};
+
+/** A caller can require confirmation after a user chooses a role. */
+export const WithAccessConfirmation: Story = {
+  args: { showNameFields: false, defaultRoleId: 'viewer' },
+  render: function ConfirmInvite(args) {
+    const [confirmed, setConfirmed] = useState(false);
+    return (
+      <InviteUserModal {...args} canSubmit={confirmed}>
+        <Checkbox
+          label="I reviewed this person's access"
+          checked={confirmed}
+          onChange={(event) => setConfirmed(event.target.checked)}
+        />
+      </InviteUserModal>
+    );
   },
 };

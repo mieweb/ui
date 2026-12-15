@@ -56,6 +56,10 @@ export interface InviteUserModalProps {
   showNameFields?: boolean;
   messageMaxLength?: number;
   labels?: Partial<typeof defaultLabels>;
+  /** Extra controls, rendered after the role picker in the form. */
+  children?: React.ReactNode;
+  /** Whether the caller's extra fields are valid. Defaults to true. */
+  canSubmit?: boolean;
   /** Default role ID */
   defaultRoleId?: string;
   /** Whether submission is in progress */
@@ -79,6 +83,8 @@ export function InviteUserModal({
   onSubmit,
   roles,
   labels,
+  children,
+  canSubmit = true,
   messageMaxLength,
   showNameFields = true,
   defaultRoleId,
@@ -108,7 +114,8 @@ export function InviteUserModal({
   }, [open, defaultRoleId]);
 
   const selectedRole = roles.find((role) => role.id && role.id === roleId);
-  const isValid = !!email.trim() && !!selectedRole && !isSubmitting;
+  const isValid =
+    !!email.trim() && !!selectedRole && !isSubmitting && canSubmit;
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!isValid || !onSubmit) return;
@@ -268,6 +275,8 @@ export function InviteUserModal({
             }))}
             helperText={selectedRole?.description}
           />
+
+          {children}
 
           {/* Personal Message */}
           <div data-slot="invite-user-message">
