@@ -130,6 +130,28 @@ describe('Textarea (rich compat)', () => {
     expect(mirror).toHaveAttribute('hidden');
   });
 
+  it('redirects focus and blur when a host instruments the inherited methods', () => {
+    const prototype = HTMLTextAreaElement.prototype;
+    const original = Object.getOwnPropertyDescriptor(prototype, 'blur');
+    const inherited = prototype.blur;
+    Object.defineProperty(prototype, 'blur', {
+      configurable: true,
+      get: () => inherited,
+    });
+    try {
+      const ref = React.createRef<HTMLTextAreaElement>();
+      renderWithTheme(<Textarea ref={ref} label="Notes" />);
+      const editor = screen.getByRole('textbox', { name: 'Notes' });
+      ref.current?.focus();
+      expect(editor).toHaveFocus();
+      ref.current?.blur();
+      expect(editor).not.toHaveFocus();
+    } finally {
+      if (original) Object.defineProperty(prototype, 'blur', original);
+      else Reflect.deleteProperty(prototype, 'blur');
+    }
+  });
+
   it('exposes the plain value and editor focus through the forwarded ref', () => {
     const ref = React.createRef<HTMLTextAreaElement>();
     renderWithTheme(

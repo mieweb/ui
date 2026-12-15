@@ -1,0 +1,104 @@
+id: phone-registration
+title: Phone contact registration
+pages:
+  - id: register
+    fields:
+      - id: routing
+        fieldType: section
+        title: Save to
+        _sourceData: { contact: { part: routing } }
+      - id: name
+        fieldType: section
+        title: Contact details
+        _sourceData: { contact: { part: name } }
+        fields:
+          - id: contact-name
+            fieldType: text
+            question: Name
+            inputType: string
+            _sourceData: { contact: { part: displayName } }
+          - id: name-parts
+            fieldType: section
+            title: Name details
+            sectionCollapse: collapsed
+            _sourceData: { contact: { part: nameParts } }
+            fields:
+              - id: name-prefix
+                fieldType: text
+                question: Name prefix
+                inputType: string
+                _sourceData: { contact: { part: namePrefix } }
+              - id: first-name
+                fieldType: text
+                question: First name
+                inputType: string
+                _sourceData: { contact: { part: firstName } }
+              - id: middle-name
+                fieldType: text
+                question: Middle name
+                inputType: string
+                _sourceData: { contact: { part: middleName } }
+              - id: last-name
+                fieldType: text
+                question: Last name
+                inputType: string
+                _sourceData: { contact: { part: lastName } }
+              - id: name-suffix
+                fieldType: text
+                question: Name suffix
+                inputType: string
+                _sourceData: { contact: { part: nameSuffix } }
+      - id: identifiers
+        fieldType: section
+        title: Identifiers
+        _sourceData: { contact: { part: identifiers } }
+      - id: phones
+        fieldType: section
+        title: Phone numbers
+        _sourceData: { contact: { part: phones } }
+        fields:
+          - id: mobile
+            fieldType: text
+            question: Mobile
+            inputType: tel
+            required: true
+            _sourceData: { contact: { types: [cell] } }
+          - id: work-mobile
+            fieldType: text
+            question: Work mobile
+            inputType: tel
+            _sourceData: { contact: { types: [work, cell] } }
+      - id: emails
+        fieldType: section
+        title: Email addresses
+        sectionCollapse: collapsed
+        _sourceData: { contact: { part: emails } }
+      - id: addresses
+        fieldType: section
+        title: Postal addresses
+        _sourceData: { contact: { part: addresses } }
+      - id: employment
+        fieldType: section
+        title: Company and job title
+        sectionCollapse: collapsed
+        _sourceData: { contact: { part: employment } }
+        fields:
+          - id: company
+            fieldType: text
+            question: Company
+            inputType: string
+            _sourceData: { contact: { part: company } }
+          - id: job-title
+            fieldType: text
+            question: Job title
+            inputType: string
+            _sourceData: { contact: { part: jobTitle } }
+      - id: notes
+        fieldType: section
+        title: Notes
+        _sourceData: { contact: { part: notes } }
+        fields:
+          - id: scan-notes
+            fieldType: longtext
+            question: Notes
+            _sourceData: { contact: { part: notes } }
