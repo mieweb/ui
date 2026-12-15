@@ -11,6 +11,9 @@ const contract = parse(
 const ajv = new Ajv2020({ strict: false, validateFormats: false });
 ajv.addSchema({ $id: 'directory', components: contract.components });
 const validate = ajv.compile({ $ref: 'directory#/components/schemas/View' });
+const validateDetail = ajv.compile({
+  $ref: 'directory#/components/schemas/Detail',
+});
 const masked = {
   ref: 'synthetic',
   source: 'protected',
@@ -35,5 +38,35 @@ it.each([
     expect(validate({ ...masked, state: 'visible', [field]: value })).toBe(
       true
     );
+  }
+);
+
+it('accepts a masked detail with permitted context and age', () => {
+  expect(
+    validateDetail({ ...masked, canReveal: true, appointment: 'Monday 09:00' })
+  ).toBe(true);
+});
+
+it.each([
+  ['phone', '+12025550123'],
+  ['email', 'private@example.test'],
+  [
+    'identifiers',
+    [
+      {
+        system: 'urn:synthetic:mrn',
+        value: '12345',
+        type: {
+          coding: [{ system: 'urn:synthetic:identifier-types', code: 'MR' }],
+        },
+      },
+    ],
+  ],
+])(
+  'rejects %s on masked details but permits it on visible details',
+  (field, value) => {
+    const detail = { ...masked, canReveal: false, [field]: value };
+    expect(validateDetail(detail)).toBe(false);
+    expect(validateDetail({ ...detail, state: 'visible' })).toBe(true);
   }
 );

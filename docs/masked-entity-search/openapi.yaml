@@ -455,7 +455,12 @@ components:
       allOf:
         - $ref: '#/components/schemas/View'
         - if: { properties: { state: { const: masked } } }
-          then: { not: { required: [identifiers] } }
+          then:
+            not:
+              anyOf:
+                - { required: [identifiers] }
+                - { required: [phone] }
+                - { required: [email] }
       type: object
       required: [canReveal]
       unevaluatedProperties: false
