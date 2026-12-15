@@ -4,7 +4,8 @@ import { renderWithTheme } from '../../test/test-utils';
 import { ProviderMap } from './ProviderMap';
 
 const mock = vi.hoisted(() => ({
-  events: {} as Record<string, () => void>,
+  events: {} as Record<string, (event?: object) => void>,
+  create: vi.fn(),
   addControl: vi.fn(),
   setStyle: vi.fn(),
   remove: vi.fn(),
@@ -13,6 +14,9 @@ const mock = vi.hoisted(() => ({
 vi.mock('mapbox-gl', () => ({
   default: {
     Map: class {
+      constructor(options: object) {
+        mock.create(options);
+      }
       addControl = mock.addControl;
       setStyle = mock.setStyle;
       remove = mock.remove;
@@ -77,12 +81,104 @@ describe('ProviderMap', () => {
     expect(popup.textContent).toContain(props.providerName);
     act(() => mock.events.load());
     fireEvent.click(screen.getByRole('button', { name: 'Satellite view' }));
+    expect(mock.setStyle).toHaveBeenCalledOnce();
     expect(mock.setStyle).toHaveBeenLastCalledWith(
       'mapbox://styles/mapbox/satellite-streets-v12'
     );
     view.unmount();
     expect(mock.remove).toHaveBeenCalledOnce();
   });
+  it('reuses the same map for fresh coordinate objects but moves to another clinic', async () => {
+    const renderMap = (latitude: number) => (
+      <ProviderMap
+        {...props}
+        coordinates={{ latitude, longitude: -85 }}
+        mapboxToken="public-test-token"
+      />
+    );
+    const view = renderWithTheme(renderMap(41));
+    await waitFor(() => expect(mock.events.load).toBeTypeOf('function'));
+    act(() => mock.events.load());
+    fireEvent.click(screen.getByRole('button', { name: 'Satellite view' }));
+    view.rerender(renderMap(41));
+    expect(mock.remove).not.toHaveBeenCalled();
+    expect(mock.create).toHaveBeenCalledOnce();
+    expect(screen.getByRole('button', { name: 'Map view' })).toBeVisible();
+    view.rerender(renderMap(42));
+    await waitFor(() => expect(mock.create).toHaveBeenCalledTimes(2));
+    expect(mock.remove).toHaveBeenCalledOnce();
+    expect(mock.create).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        center: [-85, 42],
+        accessToken: 'public-test-token',
+      })
+    );
+  });
+
+  it('retains controls through a source or tile error and ignores late callbacks', async () => {
+    const view = renderWithTheme(
+      <ProviderMap {...props} mapboxToken="public-test-token" />
+    );
+    await waitFor(() => expect(mock.events.load).toBeTypeOf('function'));
+    act(() => mock.events.error({ sourceId: 'roads' }));
+    act(() => mock.events.load());
+    act(() => mock.events.error({ tile: {} }));
+    expect(
+      screen.getByRole('button', { name: 'Satellite view' })
+    ).toBeVisible();
+    expect(mock.remove).not.toHaveBeenCalled();
+    view.unmount();
+    act(() => mock.events.error());
+    expect(mock.remove).toHaveBeenCalledOnce();
+  });
+
+  it('uses the caller’s labels before loading, when toggling and after a failure', async () => {
+    const labels = {
+      title: (name: string, address: string) => name + ' en ' + address,
+      loading: 'Cargando el mapa',
+      unavailable: 'Mapa no disponible',
+      satelliteView: 'Vista satelital',
+      mapView: 'Vista del mapa',
+      directions: 'Cómo llegar',
+    };
+    const view = renderWithTheme(<ProviderMap {...props} labels={labels} />);
+    expect(
+      screen.getByTitle(labels.title(props.providerName, props.address))
+    ).toBeVisible();
+    expect(screen.getByRole('link', { name: labels.directions })).toBeVisible();
+    view.rerender(
+      <ProviderMap {...props} labels={labels} mapboxToken="public-test-token" />
+    );
+    expect(screen.getByRole('status', { name: labels.loading })).toBeVisible();
+    await waitFor(() => expect(mock.events.load).toBeTypeOf('function'));
+    act(() => mock.events.load());
+    fireEvent.click(screen.getByRole('button', { name: labels.satelliteView }));
+    expect(screen.getByRole('button', { name: labels.mapView })).toBeVisible();
+    expect(screen.getByRole('link', { name: labels.directions })).toBeVisible();
+    act(() => mock.events.error());
+    expect(screen.getByRole('alert')).toHaveTextContent(labels.unavailable);
+    expect(screen.getByRole('link', { name: labels.directions })).toBeVisible();
+    act(() => mock.events.error());
+    view.unmount();
+    expect(mock.remove).toHaveBeenCalledOnce();
+  });
+
+  it('lets a new configuration recover after a fatal load failure', async () => {
+    const view = renderWithTheme(<ProviderMap {...props} mapboxToken="old" />);
+    await waitFor(() => expect(mock.events.error).toBeTypeOf('function'));
+    const firstError = mock.events.error;
+    act(() => firstError());
+    expect(screen.getByRole('alert')).toBeVisible();
+    view.rerender(<ProviderMap {...props} mapboxToken="new" />);
+    await waitFor(() => expect(mock.create).toHaveBeenCalledTimes(2));
+    act(() => mock.events.load());
+    act(() => firstError());
+    expect(
+      screen.getByRole('button', { name: 'Satellite view' })
+    ).toBeVisible();
+    expect(mock.remove).toHaveBeenCalledOnce();
+  });
+
   it('exposes a fallback after an asynchronous provider error', async () => {
     renderWithTheme(<ProviderMap {...props} mapboxToken="public-test-token" />);
     await waitFor(() => expect(mock.events.error).toBeTypeOf('function'));

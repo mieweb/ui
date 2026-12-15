@@ -1,6 +1,6 @@
 # ProviderMap maintenance
 
-Use the dedicated `@mieweb/ui/components/ProviderMap` entry. Keep the Mapbox loader out of the package root, as with the other optional map integrations.
+Use the dedicated `@mieweb/ui/components/ProviderMap` entry. Keep the Mapbox loader out of the package root, as with the other optional map integrations. A bundler that resolves dynamic imports at build time needs `mapbox-gl` installed when consuming this entry.
 
 Consumer configuration and token guidance belong in `ProviderMap.stories.tsx`. Mapbox GL is an optional peer; importing the component must not require it at module evaluation time.
 
@@ -8,7 +8,7 @@ Consumer configuration and token guidance belong in `ProviderMap.stories.tsx`. M
 
 With no token, the component renders an OpenStreetMap iframe. With a token, its effect first tries a dynamic npm import, then `window.mapboxgl`, then the pinned CDN script. Mapbox CSS is injected once when absent. Review the CDN version and the minimal local interfaces together when upgrading Mapbox.
 
-The effect owns one map instance. A cancellation flag prevents late module/script loads from creating a map after cleanup. Cleanup removes the map; asynchronous provider errors also remove it and clear the ref. The error and interactive roots have different React keys: otherwise React can reuse a Mapbox-mutated DOM container and retain a stale canvas inside the error message. Keep loading/error state reset when configuration changes.
+The effect owns one map instance. Compare coordinates by value. Keep the token on the instance so other maps can use their own credentials. A cancellation flag prevents late module/script loads from creating a map after cleanup. Cleanup removes the map and clears the ref. A failed tile or source can recover in place. A fatal load error disposes the map once. Separate React keys keep a stale canvas out of the error message. Keep loading/error state reset when configuration changes.
 
 Shared injected stylesheet/script elements remain available to other instances. They are not a per-instance resource to remove during ordinary unmount. Do not expose browser globals at module scope. The inline map-style toggle updates the existing map rather than reconstructing it.
 

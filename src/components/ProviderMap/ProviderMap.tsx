@@ -29,6 +29,15 @@ export interface ProviderMapProps {
   height?: string;
   /** Directions URL */
   directionsUrl?: string;
+  /** Text for built-in map controls, the embedded map and fallback states. */
+  labels?: {
+    title?: (providerName: string, address: string) => string;
+    loading?: string;
+    unavailable?: string;
+    mapView?: string;
+    satelliteView?: string;
+    directions?: string;
+  };
   className?: string;
 }
 
@@ -36,9 +45,14 @@ export interface ProviderMapProps {
 // Provider Map Component
 // =============================================================================
 
+const mapStyles = {
+  streets: 'mapbox://styles/mapbox/streets-v12',
+  satellite: 'mapbox://styles/mapbox/satellite-streets-v12',
+};
+
 /**
  * Interactive map showing provider location.
- * Uses Mapbox GL JS for interactive maps, falls back to static image if no token provided.
+ * Uses Mapbox GL JS with a token and an embedded OpenStreetMap map without one.
  */
 export function ProviderMap({
   coordinates,
@@ -51,24 +65,37 @@ export function ProviderMap({
   showZoomControls = true,
   height,
   directionsUrl,
+  labels,
   className,
 }: ProviderMapProps) {
+  const { latitude, longitude } = coordinates;
   const mapContainerRef = React.useRef<HTMLDivElement>(null);
-  const mapRef = React.useRef<unknown>(null);
+  const mapRef = React.useRef<MapboxMap | null>(null);
   const [mapLoaded, setMapLoaded] = React.useState(false);
-  const [mapStyle, setMapStyle] = React.useState<'streets' | 'satellite'>(
-    'streets'
-  );
-  const [error, setError] = React.useState<string | null>(null);
+  const [mapStyle, setMapStyle] =
+    React.useState<keyof typeof mapStyles>('streets');
+  const [error, setError] = React.useState(false);
 
   // Load Mapbox GL JS dynamically
   React.useEffect(() => {
     let cancelled = false;
     setMapLoaded(false);
-    setError(null);
+    setError(false);
     if (!mapboxToken) {
       return;
     }
+
+    const dispose = () => {
+      cancelled = true;
+      const map = mapRef.current;
+      mapRef.current = null;
+      map?.remove();
+    };
+    const fail = () => {
+      if (cancelled) return;
+      dispose();
+      setError(true);
+    };
 
     const loadMapbox = async () => {
       try {
@@ -125,18 +152,16 @@ export function ProviderMap({
         }
 
         if (cancelled) return;
-        mapboxgl.accessToken = mapboxToken;
 
         if (mapContainerRef.current && !mapRef.current) {
           const map = new mapboxgl.Map({
             container: mapContainerRef.current,
-            style:
-              mapStyle === 'streets'
-                ? 'mapbox://styles/mapbox/streets-v12'
-                : 'mapbox://styles/mapbox/satellite-streets-v12',
-            center: [coordinates.longitude, coordinates.latitude],
+            accessToken: mapboxToken,
+            style: mapStyles[mapStyle],
+            center: [longitude, latitude],
             zoom,
           });
+          mapRef.current = map;
 
           // Provider data must stay text, never executable popup markup.
           const popup = document.createElement('div');
@@ -149,7 +174,7 @@ export function ProviderMap({
           );
           // Add marker
           new mapboxgl.Marker({ color: '#0ea5e9' })
-            .setLngLat([coordinates.longitude, coordinates.latitude])
+            .setLngLat([longitude, latitude])
             .setPopup(new mapboxgl.Popup({ offset: 25 }).setDOMContent(popup))
             .addTo(map);
 
@@ -176,36 +201,33 @@ export function ProviderMap({
           map.on('load', () => {
             if (!cancelled) setMapLoaded(true);
           });
-          map.on('error', () => {
-            if (!cancelled) {
-              map.remove();
-              if (mapRef.current === map) mapRef.current = null;
-              setError('Failed to load map');
-            }
+          map.on('error', (event) => {
+            // Mapbox also reports individual tile failures on the map. A
+            // source can recover without losing zoom or navigation controls.
+            if (
+              event?.sourceId ||
+              event?.source ||
+              event?.tile ||
+              event?.dataType === 'source'
+            )
+              return;
+            fail();
           });
-
-          mapRef.current = map;
         }
-      } catch (err) {
-        console.error('Failed to load map:', err);
-        if (!cancelled) setError('Failed to load map');
+      } catch {
+        // Provider errors can include a request URL and its access token.
+        fail();
       }
     };
 
     loadMapbox();
-
-    return () => {
-      cancelled = true;
-      if (mapRef.current) {
-        (mapRef.current as { remove: () => void }).remove();
-        mapRef.current = null;
-      }
-    };
-    // mapStyle is applied by the effect below without re-creating the map.
+    return dispose;
+    // The toggle changes the existing map's style without rebuilding the map.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     mapboxToken,
-    coordinates,
+    latitude,
+    longitude,
     zoom,
     providerName,
     address,
@@ -213,17 +235,11 @@ export function ProviderMap({
     showFullscreen,
   ]);
 
-  // Update map style when toggled
-  React.useEffect(() => {
-    if (mapRef.current && mapLoaded) {
-      const map = mapRef.current as { setStyle: (style: string) => void };
-      map.setStyle(
-        mapStyle === 'streets'
-          ? 'mapbox://styles/mapbox/streets-v12'
-          : 'mapbox://styles/mapbox/satellite-streets-v12'
-      );
-    }
-  }, [mapStyle, mapLoaded]);
+  function toggleStyle() {
+    const next = mapStyle === 'streets' ? 'satellite' : 'streets';
+    mapRef.current?.setStyle(mapStyles[next]);
+    setMapStyle(next);
+  }
 
   // Fallback to static map if no token
   if (!mapboxToken) {
@@ -240,6 +256,7 @@ export function ProviderMap({
           providerName={providerName}
           address={address}
           directionsUrl={directionsUrl}
+          labels={labels}
         />
       </div>
     );
@@ -259,7 +276,7 @@ export function ProviderMap({
           role="alert"
           className="text-center text-gray-700 dark:text-gray-200"
         >
-          <p>Map unavailable</p>
+          <p>{labels?.unavailable ?? 'Map unavailable'}</p>
           {directionsUrl && (
             <a
               href={directionsUrl}
@@ -267,7 +284,8 @@ export function ProviderMap({
               rel="noopener noreferrer"
               className="text-primary-900 hover:text-primary-950 dark:text-primary-200 dark:hover:text-primary-100 mt-2 inline-block"
             >
-              Get Directions →
+              {labels?.directions ?? 'Get Directions'}{' '}
+              <span aria-hidden="true">→</span>
             </a>
           )}
         </div>
@@ -291,12 +309,12 @@ export function ProviderMap({
       {showSatelliteToggle && mapLoaded && (
         <button
           type="button"
-          onClick={() =>
-            setMapStyle((s) => (s === 'streets' ? 'satellite' : 'streets'))
-          }
+          onClick={toggleStyle}
           className="absolute end-2 top-2 z-10 rounded bg-white px-2 py-1 text-xs font-medium text-gray-700 shadow hover:bg-gray-50 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
         >
-          {mapStyle === 'streets' ? 'Satellite view' : 'Map view'}
+          {mapStyle === 'streets'
+            ? (labels?.satelliteView ?? 'Satellite view')
+            : (labels?.mapView ?? 'Map view')}
         </button>
       )}
 
@@ -308,7 +326,7 @@ export function ProviderMap({
           rel="noopener noreferrer"
           className="bg-primary-800 hover:bg-primary-900 absolute start-2 top-2 z-10 rounded px-3 py-1.5 text-xs font-medium text-white shadow"
         >
-          GET DIRECTIONS
+          {labels?.directions ?? 'GET DIRECTIONS'}
         </a>
       )}
 
@@ -316,7 +334,7 @@ export function ProviderMap({
       {!mapLoaded && (
         <div
           role="status"
-          aria-label="Loading map"
+          aria-label={labels?.loading ?? 'Loading map'}
           className="absolute inset-0 flex items-center justify-center bg-gray-100 dark:bg-gray-800"
         >
           <div className="border-primary-600 h-8 w-8 animate-spin rounded-full border-2 border-t-transparent" />
@@ -330,18 +348,17 @@ export function ProviderMap({
 // Static Map Fallback
 // =============================================================================
 
-interface StaticMapFallbackProps {
-  coordinates: MapCoordinates;
-  providerName: string;
-  address: string;
-  directionsUrl?: string;
-}
+type StaticMapFallbackProps = Pick<
+  ProviderMapProps,
+  'coordinates' | 'providerName' | 'address' | 'directionsUrl' | 'labels'
+>;
 
 function StaticMapFallback({
   coordinates,
   providerName,
   address,
   directionsUrl,
+  labels,
 }: StaticMapFallbackProps) {
   // Use OpenStreetMap static tiles as fallback
   const staticMapUrl = `https://www.openstreetmap.org/export/embed.html?bbox=${coordinates.longitude - 0.01}%2C${coordinates.latitude - 0.01}%2C${coordinates.longitude + 0.01}%2C${coordinates.latitude + 0.01}&layer=mapnik&marker=${coordinates.latitude}%2C${coordinates.longitude}`;
@@ -349,7 +366,10 @@ function StaticMapFallback({
   return (
     <div className="relative h-full w-full">
       <iframe
-        title={`Map showing ${providerName}, ${address}`}
+        title={
+          labels?.title?.(providerName, address) ??
+          `Map showing ${providerName}, ${address}`
+        }
         src={staticMapUrl}
         className="h-full w-full border-0"
         loading="lazy"
@@ -362,7 +382,7 @@ function StaticMapFallback({
           rel="noopener noreferrer"
           className="bg-primary-800 hover:bg-primary-900 absolute start-2 top-2 z-10 rounded px-3 py-1.5 text-xs font-medium text-white shadow"
         >
-          GET DIRECTIONS
+          {labels?.directions ?? 'GET DIRECTIONS'}
         </a>
       )}
     </div>
@@ -374,8 +394,8 @@ function StaticMapFallback({
 // =============================================================================
 
 interface MapboxGLTypes {
-  accessToken: string;
   Map: new (options: {
+    accessToken: string;
     container: HTMLElement;
     style: string;
     center: [number, number];
@@ -394,7 +414,15 @@ interface MapboxGLTypes {
 
 interface MapboxMap {
   addControl: (control: unknown, position?: string) => void;
-  on: (event: string, callback: () => void) => void;
+  on: (
+    event: string,
+    callback: (event?: {
+      source?: unknown;
+      sourceId?: string;
+      tile?: unknown;
+      dataType?: string;
+    }) => void
+  ) => void;
   setStyle: (style: string) => void;
   remove: () => void;
 }

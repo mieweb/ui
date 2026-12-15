@@ -35,11 +35,11 @@ Use NearbyProviderCard to compare clinics in a list. Always provide the address 
 
 ### Example
 
-The page supplies coordinates and a directionsUrl. Add a public, origin-restricted mapboxToken for interactive controls; omit it to show the OpenStreetMap fallback.
+The page supplies coordinates and a directionsUrl. Add a public, origin-restricted mapboxToken for interactive controls. Omit it to show the OpenStreetMap fallback. Use labels for translated directions, layer buttons, loading, failures and the frame title. The Spanish example shows both the translated link and the clinic address in the frame title.
 
 ### Limitations
 
-Mapbox and OpenStreetMap require network access. Set your own public token in the Interactive story controls; no token is stored in this catalog. Loading and provider errors have fallback states. Zoom/fullscreen controls belong to Mapbox; geolocation requires browser permission. The address is exposed in the fallback frame title.`,
+Import the component from @mieweb/ui/components/ProviderMap and install mapbox-gl if your bundler resolves the optional import at build time. Both map providers receive the clinic coordinates. Only mount the map when the portal allows that third-party request. Keep patient and order details out of map URLs. Interactive uses a placeholder token. Geolocation requires browser permission.`,
       },
     },
   },
@@ -62,6 +62,18 @@ Mapbox and OpenStreetMap require network access. Set your own public token in th
 export default meta;
 type Story = StoryObj<typeof ProviderMap>;
 export const Default: Story = {};
+export const Spanish: Story = {
+  args: {
+    labels: {
+      title: (name, address) => `Mapa de ${name} en ${address}`,
+      directions: 'Cómo llegar',
+      satelliteView: 'Vista satelital',
+      mapView: 'Vista del mapa',
+      loading: 'Cargando el mapa',
+      unavailable: 'Mapa no disponible',
+    },
+  },
+};
 export const Interactive: Story = {
   args: { mapboxToken: 'pk.replace-with-your-public-token' },
 };

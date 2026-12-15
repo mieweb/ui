@@ -37,3 +37,21 @@ for (const viewport of [{ name: 'desktop', width: 1440, height: 1000 }, { name: 
     }
   });
 }
+
+test('read the clinic address and directions in Spanish on a phone', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route('https://www.openstreetmap.org/**', (route) =>
+    route.fulfill({ contentType: 'text/html', body: 'Mapa de prueba' })
+  );
+  await page.goto('/iframe.html?id=providers-providermap--spanish&viewMode=story');
+  const map = page.getByTitle(/Mapa de Midwest Occupational Health en 101 Main Street/);
+  await expect(map).toBeVisible();
+  await expect(map).toHaveAttribute('referrerpolicy', 'no-referrer');
+  const directions = page.getByRole('link', { name: 'Cómo llegar' });
+  await expect(directions).toBeInViewport();
+  await expect(directions).toHaveAttribute('rel', /noreferrer/);
+  await directions.focus();
+  await expect(directions).toBeFocused();
+});
