@@ -339,7 +339,7 @@ styling (`[data-slot="…"]`), querying in tests, or discussing the UI.
 | **Participant**      | [`Participant`](types.ts)              | An actor: `kind` is `human` \| `agent` \| `system`; carries `name`, optional `color`, `avatar`, `role`, `status`.                                               |
 | **Conversation**     | [`SuperChatConversation`](types.ts)    | `participants` + an ordered `thread`, plus `title`, `unread`, `lastActivity`.                                                                                   |
 | **Thread**           | `SuperChatMessage[]`                   | Append-only list, **ordered by `time`**; concurrent agent replies interleave.                                                                                   |
-| **Message**          | [`SuperChatMessage`](types.ts)         | A thread item: `participantId`, `text` and/or rich `content` blocks, `time`, `status`, optional `editedAt`/`ref`/`mentions`/`media`/`files`/`label`/`progress`. |
+| **Message**          | [`SuperChatMessage`](types.ts)         | A thread item: `participantId`, `text` and/or rich `content` blocks, `time`, `status`, optional `editedAt`/`revisions`/`reconfirmation`/`ref`/`mentions`/`media`/`files`/`label`/`progress`. |
 | **Media attachment** | [`SuperChatMediaAttachment`](types.ts) | A picture, clip or recording on a message (`MediaFeedMedia` plus an `id`, `title`, `caption`); shown as a tile and in the media view.                           |
 | **File attachment**  | [`SuperChatFileAttachment`](types.ts)  | A document on a message: `id`, `name`, `url`, optional `size`; listed under the message, opened in a new tab.                                                   |
 | **Reference**        | [`SuperChatRef`](types.ts)             | A linked entity (`doc`/`rx`/`appt`) rendered as a chip.                                                                                                         |
@@ -407,6 +407,8 @@ there.
 | `className`                   | `string`                                                                  | —                   | Extra classes on the root.                                                                                                                                                                                                                                          |
 | `onMessageSent`               | `(text, { conversation, mentions, mentionRecords }) => void`              | —                   | Fired on send. `mentionRecords` lists all mentioned records. `mentions` lists the addressed person and agent IDs.                                                                                                                                                   |
 | `onMessageEdited`             | `(messageId, text, { conversation, removedMedia, removedFiles }) => void` | —                   | Enables the inline "Edit" affordance on the local user's own messages; fired when an edit is saved.                                                                                                                                                                 |
+| `onMessageReconfirmed`        | `(messageId, { conversation, replyVersion, edits }) => void \| Promise<void>`           | —                   | Lets reply authors reconfirm after reviewing earlier edits. See [Editing messages](#editing-messages).                                                                                                                                                              |
+| `messageLabels`               | `Partial<SuperChatMessageLabels>`                                         | English             | Localize scheduled messages, revision history, review controls and dates (`formatRevisionTime`).                                                                                                                                                                    |
 | `onConversationOpened`        | `(conversation) => void`                                                  | —                   | Fired when a conversation is selected.                                                                                                                                                                                                                              |
 | `onConversationClosed`        | `(conversation) => void`                                                  | —                   | Shows a close button when provided.                                                                                                                                                                                                                                 |
 | `onNewConversation`           | `() => void`                                                              | —                   | Shows a "+" button in the list when provided.                                                                                                                                                                                                                       |
@@ -472,6 +474,8 @@ Renders exactly one conversation.
 | `dictation`                | `boolean \| Omit<DictationButtonProps, 'onText'>`                          | —                                    | Show a dictation (voice typing) button in the composer; the transcript is appended to the draft, never sent. `true` uses on-device Whisper; pass `{ transcribe }` for a server provider.                                                                                                                                                                                                                                                                                                                                                                           |
 | `onMessageSent`            | `(text, { conversation, mentions, mentionRecords }) => void`               | —                                    | Fired on send. `mentionRecords` lists all mentioned records. `mentions` lists the addressed person and agent IDs.                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `onMessageEdited`          | `(messageId, text, { conversation, removedMedia, removedFiles }) => void`  | —                                    | Enables the inline "Edit" affordance on the local user's own messages; fired when an edit is saved.                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `onMessageReconfirmed`     | `(messageId, { conversation, replyVersion, edits }) => void \| Promise<void>`            | —                                    | Lets reply authors reconfirm after reviewing earlier edits. See [Editing messages](#editing-messages).                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `messageLabels`            | `Partial<SuperChatMessageLabels>`                                          | English                              | Localize scheduled messages, revision history, review controls and dates (`formatRevisionTime`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `onConversationClosed`     | `(conversation) => void`                                                   | —                                    | Shows a close button when provided.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `onReferenceClick`         | `(ref) => void`                                                            | —                                    | Fired when a reference chip is activated.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `view`                     | `'thread' \| 'media'`                                                      | —                                    | Controlled view: the message thread, or the conversation's media.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -553,8 +557,8 @@ editing is opt-in: provide `onMessageEdited` and the local user's own plain-text
 messages (matched by `currentParticipantId`) offer **Edit message** from the
 ⋯ menu beside the message (editable messages also offer Copy, so the two
 collapse into that menu — see [Copying messages](#copying-messages)). Saving
-calls back with the message id and new text;
-apply it to your state and stamp `editedAt` to surface the "(edited)" indicator.
+calls back with the message id and new text. Use `applyMessageEdit` to save
+the previous text in `revisions` and keep the original send time.
 The editor also lists the message's attachments, each with a **Remove** button.
 A removed one leaves the tiles while editing and Cancel brings it back; on save
 the callback's `removedMedia` / `removedFiles` are the ids the author took off,
@@ -566,30 +570,71 @@ A message's `label` (Markdown, such as its team or plan) shows small under it.
 It isn't part of the text, so editing, copying and the conversation list's
 preview leave it out.
 
+### Revision history and reply confirmation
+
+If someone replies “yes” to a trip to the store and the question changes to
+getting a cheeseburger, the thread should still show what “yes” answered.
+Open **(edited)** for the original, earlier versions and current text with
+local dates and times. **Review changes** compares the wording in effect
+when the reply was sent with the wording now. Try both participants in
+[Revision history](https://ui.mieweb.org/?path=/story/superchat-superchat-panel--revision-history).
+
+SuperChat outlines replies sent after the original message and before its edit.
+**Sent before an edit** signals a possible change in meaning. The thread has
+no explicit reply targets, so this applies to all sent messages in that interval.
+An author can choose **Reconfirm reply** after reviewing the changes.
+Everyone sees the confirmation time. Another edit reopens the review.
+
+This example keeps the thread in React state.
+
 ```tsx
+import { SuperChat, applyMessageEdit } from '@mieweb/ui/components/SuperChat';
+
 <SuperChat
   conversation={conversation}
   currentParticipantId="u1"
-  onMessageEdited={(messageId, text) =>
+  onMessageEdited={(id, text, meta) => {
+    const time = new Date().toISOString();
     setConversation((prev) => ({
       ...prev,
       thread: prev.thread.map((m) =>
-        m.id === messageId
-          ? { ...m, text, editedAt: new Date().toISOString() }
-          : m
+        m.id === id ? applyMessageEdit(m, text, time, meta) : m
       ),
-    }))
-  }
+    }));
+  }}
+  onMessageReconfirmed={(id, { replyVersion, edits }) => {
+    const time = new Date().toISOString();
+    setConversation((prev) => ({
+      ...prev,
+      thread: prev.thread.map((m) =>
+        m.id === id ? { ...m, reconfirmation: { replyVersion, edits, time } } : m
+      ),
+    }));
+  }}
 />
 ```
 
-Notes:
+For a shared conversation, persist the following data in your application
+and return the updated thread to every reader.
 
-- Only self-authored, non-streaming **text** messages are editable;
-  messages with rich `content` blocks, references, and system notices are not.
-- Editing is disabled when `readOnly` is set or `onMessageEdited` is omitted.
-- In the editor, **Enter** adds a newline, **Ctrl/Cmd+Enter** or the **Save**
-  button saves, and **Escape** cancels.
+- Keep `time` as the send time. Assign a distinct, increasing `editedAt`
+  per message using a server timestamp (ISO 8601 or `Date`, millisecond
+  precision). Store previous `{ text, time }` versions oldest first, with
+  the time each became current. History shows plain source text. Removed
+  attachments stay removed. Older records with only `editedAt` show that
+  the original is unavailable.
+- Check the reply author's identity and the reviewed versions on the server.
+  Save `replyVersion` (the reply's edit or send time) and the supplied
+  `edits` array of `{ messageId, editedAt }` with the confirmation time. Reject the promise if the save fails. The warning
+  remains until the host supplies a matching confirmation.
+- Give the panel all relevant earlier messages in `thread`. Windowed
+  rendering uses the entire supplied thread. An edit outside a page of
+  loaded messages cannot be inferred from that page alone.
+- `readOnly` allows inspection and disables both actions. Omitting
+  `onMessageReconfirmed` disables reconfirmation. Omitting `onMessageEdited`
+  disables editing. The editor accepts the author's own text or attachments
+  after streaming finishes. **Enter** adds a line, **Ctrl/Cmd+Enter** or
+  **Save** saves, and **Escape** cancels.
 
 ---
 

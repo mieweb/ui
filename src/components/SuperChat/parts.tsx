@@ -10,9 +10,11 @@ import * as React from 'react';
 import { cva } from 'class-variance-authority';
 import {
   Check as CheckIcon,
+  CircleCheck,
   Clipboard as ClipboardIcon,
   Clock as ClockIcon,
   Ellipsis as EllipsisIcon,
+  History,
   Loader2,
   Pencil as PencilIcon,
   X as XIcon,
@@ -30,6 +32,8 @@ import { ChatBubble, AITypingIndicator, ThinkingBlock } from '../AI/AIMessage';
 import type { MCPToolCall } from '../AI/types';
 import { SparklesIcon } from '../AI/icons';
 import { MessageFiles } from './MessageFiles';
+import { messageSource } from './messageSource';
+import { RevisionTime, type RevisionView } from './RevisionDialog';
 import {
   MessageGallery,
   MessageMedia,
@@ -47,6 +51,7 @@ import type {
   SuperChatMessage,
   SuperChatAttachmentLabels,
   SuperChatMessageEdits,
+  SuperChatMessageLabels,
   SuperChatRef,
   SuperChatRenderMessageMedia,
   SuperChatRenderMessageFooter,
@@ -888,8 +893,9 @@ interface MessageRowProps {
   mediaErrorLabel?: string;
   /** Localized preview retry text (falls back to the player default). */
   mediaRetryLabel?: string;
-  /** Prefix of the scheduled indicator, before its time. */
-  scheduledLabel?: string;
+  messageLabels: Required<SuperChatMessageLabels>;
+  onShowRevisions: (view: RevisionView) => void;
+  replyStatus?: 'tentative' | 'reconfirmed';
   /** The host's card for an attachment, in place of the built-in one. */
   renderMessageMedia?: SuperChatRenderMessageMedia;
   /** The box an attachment card fits in, a CSS length (SuperChat's `mediaMaxSize`). */
@@ -919,12 +925,17 @@ export const DEFAULT_ATTACHMENT_LABELS: SuperChatAttachmentLabels = {
     ],
 };
 
+const tentativeOutline =
+  'border-2 border-dashed border-amber-600 dark:border-amber-400';
+
 /** One attachment tile beside a message: the bubble's cap and corners. */
 function AttachmentTile({
+  tentative,
   failed,
   sending,
   children,
 }: {
+  tentative: boolean;
   failed: boolean;
   /** Still uploading: its pictures dimmed until it's sent (not its text,
    * which has to stay readable). */
@@ -936,6 +947,7 @@ function AttachmentTile({
       data-slot="superchat-message-attachment"
       className={cn(
         'max-w-[85%] min-w-0 overflow-hidden rounded-2xl',
+        tentative && tentativeOutline,
         failed && 'border border-red-300 dark:border-red-700',
         sending && '[&_img]:opacity-60 [&_video]:opacity-60'
       )}
@@ -970,7 +982,9 @@ export const MessageRow = React.memo(function MessageRow({
   attachmentLabels = DEFAULT_ATTACHMENT_LABELS,
   mediaErrorLabel,
   mediaRetryLabel,
-  scheduledLabel = 'Scheduled',
+  messageLabels,
+  onShowRevisions,
+  replyStatus,
   renderMessageMedia,
   mediaMaxSize = '18rem',
   toolCallGroup,
@@ -1089,24 +1103,7 @@ export const MessageRow = React.memo(function MessageRow({
       (message.text === undefined && (hasMedia || hasFiles))) &&
     !message.content?.length;
 
-  // The Markdown source for copying: prefer the raw `text`, otherwise assemble
-  // it from the message's text/code content blocks. Reasoning (`thinking`)
-  // is not part of the answer, so it is never copied.
-  const markdownSource =
-    typeof message.text === 'string' && message.text
-      ? message.text
-      : (message.content
-          ?.map((block) => {
-            if (block.type === 'code' && block.text) {
-              return `\`\`\`${block.language ?? ''}\n${block.text}\n\`\`\``;
-            }
-            if (block.type === 'text' && block.text) {
-              return block.text;
-            }
-            return '';
-          })
-          .filter(Boolean)
-          .join('\n\n') ?? '');
+  const markdownSource = messageSource(message);
 
   // A copy affordance appears on every message that has a body (not while it
   // is being edited).
@@ -1183,8 +1180,13 @@ export const MessageRow = React.memo(function MessageRow({
   const role = participant?.kind === 'human' ? 'user' : 'assistant';
   const accentTextColor = accessibleAccentTextColor(accent);
   const authorName = participant?.name ?? 'Unknown';
+  const tentative = replyStatus === 'tentative' && !isEditing;
+  const showDate = message.editedAt || replyStatus;
+  const sentTime = showDate
+    ? messageLabels.formatRevisionTime(message.time)
+    : formatTime(message.time);
   const scheduled = message.scheduledFor
-    ? `${scheduledLabel} · ${formatDateTime(message.scheduledFor)}`
+    ? `${messageLabels.scheduled} · ${formatDateTime(message.scheduledFor)}`
     : null;
 
   const startEdit = () => {
@@ -1349,7 +1351,7 @@ export const MessageRow = React.memo(function MessageRow({
     <div
       data-slot="superchat-message"
       role="article"
-      aria-label={`${authorName}, ${formatTime(message.time)}${scheduled ? `, ${scheduled}` : ''}`}
+      aria-label={`${authorName}, ${sentTime}${scheduled ? `, ${scheduled}` : ''}`}
       className={cn(
         'group flex gap-2',
         isSelf ? 'flex-row-reverse' : 'flex-row'
@@ -1373,7 +1375,10 @@ export const MessageRow = React.memo(function MessageRow({
       >
         <div
           data-slot="superchat-message-meta"
-          className="flex items-baseline gap-2"
+          className={cn(
+            'flex flex-wrap items-baseline gap-x-2 gap-y-1',
+            isSelf && 'justify-end'
+          )}
         >
           {/* Each in its own direction: "9:05 AM" must not read "AM 9:05" in
               an RTL page, nor a Latin name take the page's. */}
@@ -1394,17 +1399,35 @@ export const MessageRow = React.memo(function MessageRow({
           )}
           <span
             dir="auto"
-            className="text-[10px] text-neutral-500 dark:text-neutral-400"
+            className={
+              showDate
+                ? 'text-muted-foreground text-xs'
+                : 'text-[10px] text-neutral-500 dark:text-neutral-400'
+            }
           >
-            {formatTime(message.time)}
+            {sentTime}
           </span>
           {message.editedAt && (
-            <span
-              data-slot="superchat-edited-indicator"
-              className="text-[10px] text-neutral-500 dark:text-neutral-400"
-              title={`Edited ${formatTime(message.editedAt)}`}
-            >
-              (edited)
+            <span className="text-muted-foreground inline-flex flex-wrap items-baseline gap-1 text-xs">
+              <button
+                type="button"
+                data-slot="superchat-edited-indicator"
+                className="text-primary-800 dark:text-primary-200 focus-visible:ring-ring inline-flex min-h-6 items-center gap-1 rounded text-xs underline underline-offset-2 focus-visible:ring-2"
+                aria-haspopup="dialog"
+                aria-label={messageLabels.revisionHistory}
+                title={messageLabels.revisionHistory}
+                onClick={(event) =>
+                  onShowRevisions({
+                    trigger: event.currentTarget,
+                    messageId: message.id,
+                    mode: 'history',
+                  })
+                }
+              >
+                <History size={12} aria-hidden="true" />
+                {messageLabels.edited}
+              </button>
+              <RevisionTime time={message.editedAt} labels={messageLabels} />
             </span>
           )}
           {scheduled && (
@@ -1437,7 +1460,12 @@ export const MessageRow = React.memo(function MessageRow({
               // Keep the filled bubble while editing: the editor's controls are
               // styled against it, and the pending outline has no fill.
               pending={!!message.scheduledFor && !isEditing}
-              className="text-sm has-[[data-slot=superchat-nitro-table]]:w-full has-[[data-slot=superchat-nitro-table]]:max-w-full"
+              className={cn(
+                'text-sm has-[[data-slot=superchat-nitro-table]]:w-full has-[[data-slot=superchat-nitro-table]]:max-w-full',
+                tentative && tentativeOutline,
+                tentative &&
+                  'text-foreground bg-transparent dark:bg-transparent'
+              )}
             >
               {isEditing ? (
                 <div
@@ -1612,6 +1640,7 @@ export const MessageRow = React.memo(function MessageRow({
                 return entry === gallery[0] ? (
                   <AttachmentTile
                     key="gallery"
+                    tentative={tentative && !showBubble}
                     failed={failed}
                     sending={sending}
                   >
@@ -1630,6 +1659,7 @@ export const MessageRow = React.memo(function MessageRow({
                 <AttachmentTile
                   // Namespaced: a host's attachment id can be "gallery" too.
                   key={`media:${attachment.id}`}
+                  tentative={tentative && !showBubble}
                   failed={failed}
                   sending={sending}
                 >
@@ -1651,7 +1681,11 @@ export const MessageRow = React.memo(function MessageRow({
               );
             })}
             {shownFiles.length > 0 && (
-              <AttachmentTile failed={failed} sending={sending}>
+              <AttachmentTile
+                tentative={tentative && !showBubble}
+                failed={failed}
+                sending={sending}
+              >
                 <MessageFiles files={shownFiles} maxSize={mediaMaxSize} />
               </AttachmentTile>
             )}
@@ -1676,6 +1710,48 @@ export const MessageRow = React.memo(function MessageRow({
                 )}
               </p>
             )}
+          </div>
+        )}
+        {replyStatus && !isEditing && (
+          <div
+            data-slot="superchat-reply-status"
+            data-status={replyStatus}
+            className={cn(
+              'flex flex-wrap items-center gap-x-2 gap-y-1 text-xs',
+              isSelf && 'justify-end'
+            )}
+          >
+            {tentative ? (
+              <span className="inline-flex items-center gap-1 text-amber-800 dark:text-amber-200">
+                <History size={14} aria-hidden="true" />
+                {messageLabels.sentBeforeEdit}
+              </span>
+            ) : (
+              <span className="text-muted-foreground inline-flex flex-wrap items-center gap-1">
+                <CircleCheck size={14} aria-hidden="true" />
+                <span>{messageLabels.reconfirmed}</span>
+                {message.reconfirmation && (
+                  <RevisionTime
+                    time={message.reconfirmation.time}
+                    labels={messageLabels}
+                  />
+                )}
+              </span>
+            )}
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              className="text-primary-800 dark:text-primary-200 focus-visible:ring-ring min-h-6 rounded font-medium underline underline-offset-2 focus-visible:ring-2"
+              onClick={(event) =>
+                onShowRevisions({
+                  trigger: event.currentTarget,
+                  messageId: message.id,
+                  mode: 'review',
+                })
+              }
+            >
+              {messageLabels.reviewChanges}
+            </button>
           </div>
         )}
         {/* What the host says about the message (its team, a plan), small

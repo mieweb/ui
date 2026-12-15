@@ -448,6 +448,14 @@ export const miewebUISafelist = [
   'grid-cols-[22px_minmax(0,1fr)]',
   // ChatComposer row, SuperChatInbox resizable sidebar, AIMessage user-bubble links
   'grid-cols-[minmax(0,auto)_minmax(0,1fr)_auto]',
+  // SuperChat revision history and replies awaiting review.
+  'border-amber-600',
+  'dark:border-amber-400',
+  'gap-x-2',
+  'gap-y-1',
+  'min-h-6',
+  '[overflow-wrap:anywhere]',
+  'space-y-5',
   'sm:w-[var(--superchat-sidebar-width)]',
   '[&_a:not([data-slot=reference-chip])]:text-current',
   '[&_a:not([data-slot=reference-chip]):hover]:text-current',

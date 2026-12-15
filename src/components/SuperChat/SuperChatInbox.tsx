@@ -207,6 +207,8 @@ export interface SuperChatInboxProps extends SuperChatPanelPassthroughProps {
   /** Fired when the local user saves an edit to one of their own messages. */
   /** See {@link SuperChatProps.onMessageEdited}: the new text, and attachments taken off. */
   onMessageEdited?: SuperChatProps['onMessageEdited'];
+  /** Save the author's confirmation of a reply after earlier edits. */
+  onMessageReconfirmed?: SuperChatProps['onMessageReconfirmed'];
   onConversationOpened?: (conversation: SuperChatConversation) => void;
   onConversationClosed?: (conversation: SuperChatConversation) => void;
   onNewConversation?: () => void;
@@ -279,6 +281,7 @@ export function SuperChatInbox({
   dictation,
   onMessageSent,
   onMessageEdited,
+  onMessageReconfirmed,
   onConversationOpened,
   onConversationClosed,
   onNewConversation,
@@ -461,6 +464,7 @@ export function SuperChatInbox({
           dictation={dictation}
           onMessageSent={onMessageSent}
           onMessageEdited={onMessageEdited}
+          onMessageReconfirmed={onMessageReconfirmed}
           onConversationClosed={onConversationClosed}
           onReferenceClick={onReferenceClick}
           onBack={showSidebar ? () => setMobileView('list') : undefined}

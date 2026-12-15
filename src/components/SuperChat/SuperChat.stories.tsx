@@ -1,6 +1,8 @@
 import * as React from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { SuperChat } from './index';
+import { RotateCcw } from 'lucide-react';
+import { DateTime } from 'luxon';
+import { SuperChat, applyMessageEdit } from './index';
 import {
   createCodePlugin,
   createMathPlugin,
@@ -19,12 +21,18 @@ import {
   sampleReferenceLink,
   sampleTriggers,
 } from '../ReferenceChip/storyData';
-import type { SuperChatConversation } from './index';
-import { conversation, richConversation, registry } from './storyData';
-import { markdownShowcaseConversation } from './storyData';
+import type { SuperChatConversation, SuperChatMessage } from './index';
+import {
+  conversation,
+  markdownShowcaseConversation,
+  participants,
+  richConversation,
+  registry,
+} from './storyData';
 import { fullHeightChat } from '../../../.storybook/full-height';
 import { MotionProvider } from '../../motion/MotionProvider';
 import { Button } from '../Button';
+import { ButtonGroup } from '../ButtonGroup';
 import 'katex/dist/katex.min.css';
 
 // ============================================================================
@@ -102,7 +110,8 @@ const meta: Meta<typeof SuperChat> = {
     },
     readOnly: {
       control: 'boolean',
-      description: 'Disable the composer.',
+      description:
+        'Disable composing, editing and reconfirming. Readers can still inspect revisions.',
       table: { category: 'Behavior' },
     },
     trustedContent: {
@@ -141,10 +150,22 @@ const meta: Meta<typeof SuperChat> = {
         "Fired with `(text, { conversation, mentions, attachments })` on send. Return a promise to keep the send button busy (`isSending`, per conversation) until it settles; if it rejects, the text and files go back into the composer and `onComposerError` hears `'send-failed'`.",
       table: { category: 'Callbacks' },
     },
+    messageLabels: {
+      control: false,
+      description:
+        'Localized wording for scheduled messages, revision history and reply reconfirmation.',
+      table: { category: 'Rendering' },
+    },
+    onMessageReconfirmed: {
+      control: false,
+      description:
+        'Lets authors reconfirm their own replies after an edit. Save the reviewed versions from `(messageId, { conversation, replyVersion, edits })` with the confirmation time in `message.reconfirmation`.',
+      table: { category: 'Callbacks' },
+    },
     onMessageEdited: {
       control: false,
       description:
-        'Enables Edit on your own text messages. Fired with `(messageId, text, { conversation, removedMedia, removedFiles })`: the new text and the ids of the attachments the author removed in the editor.',
+        'Enables Edit on your own text messages. Fired with `(messageId, text, { conversation, removedMedia, removedFiles })`: the new text and the ids of the attachments the author removed in the editor. Use `applyMessageEdit` to keep the previous text and its timestamp.',
       table: { category: 'Callbacks' },
     },
     onConversationClosed: { control: false, table: { category: 'Callbacks' } },
@@ -160,6 +181,8 @@ const meta: Meta<typeof SuperChat> = {
 **The single-conversation panel of SuperChat: header (title, participant face-pile, optional back/close), a \`role="log"\` thread ordered by \`time\`, and a mention-aware composer — rendering exactly one \`conversation\` the host owns.** \`SuperChat\` takes \`conversation: SuperChatConversation\` (\`participants: Participant[]\` with \`kind\` \`human\` | \`agent\` | \`system\`, \`color\`, \`avatar\`; \`thread: SuperChatMessage[]\` with \`participantId\`, \`text\` and/or \`content\` blocks, \`time\`, \`status\`, \`editedAt\`, \`scheduledFor\` (a pending, dashed bubble with a "Scheduled · {time}" indicator — prefix via \`messageLabels\`), \`ref\`), \`currentParticipantId\` (drives alignment and compose identity), \`renderPlugins?: SuperChatRenderPlugin[]\` (composed by \`createMarkdownRenderer\` into one \`renderTextContent\`: GFM Markdown + \`rehype-sanitize\` by default), \`renderTextContent\` (replace the renderer entirely), \`trustedContent\` (skip sanitisation), \`readOnly\`, \`order\` \`asc\` | \`desc\`, \`virtualized\` (windowed rows via \`@tanstack/react-virtual\`), \`acceptedFileTypes: AttachmentKind[]\`, \`linkBuilder(ref)\`, and callbacks \`onMessageSent(text, { conversation, mentions, attachments, sendOption })\` (\`sendOption\`: the id of the \`composerProps.sendOptions\` entry the user sent with), \`onMessageEdited(messageId, text, { conversation, removedMedia, removedFiles })\` (enables inline Edit on your own text messages; the editor can also take attachments off), \`onConversationClosed\`, \`onReferenceClick\`, \`onBack\`. A message's \`media\` (pictures, clips, recordings) and \`files\` (documents) follow its text as tiles on the author's side, each fitting \`mediaMaxSize\` (\`renderMessageMedia\` draws your own card); opening one switches to the media view (\`view\`, \`defaultView\`, \`onViewChange\`, \`mediaFeedProps\`, \`mediaLabels\`). See the Inbox [Attachment groups](?path=/story/superchat-inbox--attachment-groups), [Attachments sending](?path=/story/superchat-inbox--attachments-sending) and [Editing attachments](?path=/story/superchat-inbox--editing-attachments) stories. Each message is an \`article\` with a Copy menu (rich + Markdown / Markdown / plain), speaker colour accent via \`ChatBubble\`, and \`MCPToolCallDisplay\` for tool blocks. Also exported from the same entry: \`SuperChatConversations\`, \`SuperChatInbox\`, \`createMarkdownRenderer\`, \`MarkdownLink\` (the default link, for a plugin that overrides \`a\` for only some links), \`TextRenderContext\` / \`useTextRenderContext\`; rich plugins live in \`@mieweb/ui/components/SuperChat/plugins\` — among them \`createReferencesPlugin({ triggers })\`, which draws links to people and tickets as \`ReferenceChip\`s (see the **References** story).
 
 **Conversation actions** (rename, share, copy link, delete, a files toggle) go in \`headerActions\`, at the end of the header before Close and beside Back on small screens; \`composerProps.headerSlot\` is for content above the message box instead. Use the standalone panel when your own layout or navigation hosts it; in \`SuperChatInbox\` the same prop keeps the built-in selection and mobile Back. Either way you supply accessible controls and implement what they do. See the Inbox [Header actions](?path=/story/superchat-inbox--header-actions) story.
+
+**Edited questions can change what a reply appears to mean.** In [Revision history](?path=/story/superchat-superchat-panel--revision-history), open **Edited** to inspect earlier wording and **Review changes** to compare it with what the author of a reply saw. The host saves each previous text in \`revisions\` and each reply's reviewed versions and confirmation time in \`reconfirmation\`. Only pass history the reader is allowed to see.
 
 ### Use it when
 
@@ -178,7 +201,7 @@ const meta: Meta<typeof SuperChat> = {
 ### Example
 
 \`\`\`tsx
-import { SuperChat } from '@mieweb/ui/components/SuperChat';
+import { SuperChat, applyMessageEdit } from '@mieweb/ui/components/SuperChat';
 import { createCodePlugin, createMathPlugin } from '@mieweb/ui/components/SuperChat/plugins';
 import 'katex/dist/katex.min.css';
 
@@ -198,8 +221,16 @@ const append = (m: SuperChatMessage) =>
       append({ id: crypto.randomUUID(), participantId: me.id, text, time: new Date().toISOString() });
       mentions.forEach((agentId) => agents.ask(agentId, conversation.id, text)); // host routes to its backend
     }}
-    onMessageEdited={(id, text) =>
-      setConversation((c) => ({ ...c, thread: c.thread.map((m) => m.id === id ? { ...m, text, editedAt: new Date().toISOString() } : m) }))}
+    onMessageEdited={(id, text, meta) => {
+      const time = new Date().toISOString();
+      setConversation((c) => ({ ...c, thread: c.thread.map((m) =>
+        m.id === id ? applyMessageEdit(m, text, time, meta) : m) }));
+    }}
+    onMessageReconfirmed={(id, { replyVersion, edits }) => {
+      const time = new Date().toISOString();
+      setConversation((c) => ({ ...c, thread: c.thread.map((m) =>
+        m.id === id ? { ...m, reconfirmation: { replyVersion, edits, time } } : m) }));
+    }}
   />
 </div>
 \`\`\`
@@ -211,7 +242,7 @@ const append = (m: SuperChatMessage) =>
 - Copy uses \`navigator.clipboard.write\` (secure context; plain-text fallback). Attachments reach the host as base64 \`dataUrl\`s plus the picked \`file\`. To upload, set \`attachmentDataUrls={false}\` (no base64 read; \`dataUrl\` is empty), upload \`attachment.file\` and put the hosted URL in the message, and raise \`maxFileSize\` (25 MB by default; a function sets it per file) — see the README's [Attaching files](https://github.com/mieweb/ui/blob/main/src/components/SuperChat/README.md#attaching-files). \`attachmentCache\` (IndexedDB) is opt-in.
 - **Overlay media view** (\`mediaFeedProps.layout: 'overlay'\`): on a screen under 40rem wide, or under 30rem tall and sideways, the whole panel is \`position: fixed\` over the screen, inside the safe areas (\`--mieweb-safe-area-top/right/bottom/left\` override \`env()\` for native shells): the header hides, the media fills the space and the message box stays at the bottom. There it is a \`role="dialog"\` with \`aria-modal\`, labelled by the conversation title; Tab stays inside, and Escape goes back unless another dialog or menu is open. The media view is dark in every theme (\`data-theme="dark"\`), so host actions should use library components or theme tokens. Inside a transformed ancestor (a Motion sheet) \`fixed\` can't cover the screen; render SuperChat outside it. In both layouts, a clip floating in picture in picture keeps the media view mounted but hidden after Back, until its window closes. For the layouts themselves (\`stacked\` cards or \`overlay\` edge to edge) and their controls, see [MediaFeed](?path=/docs/media-mediafeed--docs). For a thread card of your own, with \`launchId\` returning focus on Back, see the Inbox [Host media card](?path=/story/superchat-inbox--host-media-card) story.
 - **Layout.** Fills its flex parent (\`h-full\`); you must give it a bounded height. Non-virtualised threads render every row (rows are \`React.memo\`; keep message objects referentially stable). \`order="desc"\` anchors to the top.
-- i18n: "Messages", "Participants", "Send message", "Copy message", "Edit message", "(edited)" and time via \`toLocaleTimeString\` are English/locale-default. RTL: alignment is flex-based, the speaker accent is a logical \`borderInlineStart\`, and the Copy control follows the author's side via flex order and logical Dropdown placements — all flip with \`dir\`.
+- i18n: Use \`messageLabels\` to translate revision controls and \`messageLabels.formatRevisionTime\` to format their dates and times. "Messages", "Participants", "Send message", "Copy message" and "Edit message" are English. RTL: alignment is flex-based, the speaker accent is a logical \`borderInlineStart\`, and the Copy control follows the author's side via flex order and logical Dropdown placements — all flip with \`dir\`.
 - Peers: \`react-markdown\`, \`remark-gfm\`, \`rehype-sanitize\` (core); \`rehype-highlight\`, \`remark-math\` + \`rehype-katex\` + \`katex\`, \`mermaid\`, \`@mieweb/datavis\` per plugin — all optional in \`package.json\`. Not in the main barrel: import from \`@mieweb/ui/components/SuperChat\`.
 
 ### Motion
@@ -286,7 +317,17 @@ function InteractivePanel(
   const { initial, sentMessageLabel, ...rest } = props;
   const [convo, setConvo] = React.useState(initial);
 
-  const appendMessage = (message: SuperChatConversation['thread'][number]) => {
+  const updateMessage = (
+    id: string,
+    update: (message: SuperChatMessage) => SuperChatMessage
+  ) => {
+    setConvo((prev) => ({
+      ...prev,
+      thread: prev.thread.map((m) => (m.id === id ? update(m) : m)),
+    }));
+  };
+
+  const appendMessage = (message: SuperChatMessage) => {
     setConvo((prev) => ({
       ...prev,
       thread: [...prev.thread, message],
@@ -297,15 +338,18 @@ function InteractivePanel(
   return (
     <SuperChat
       {...rest}
+      // Switching speakers keeps the conversation but discards private drafts.
+      key={rest.currentParticipantId}
       conversation={convo}
-      onMessageEdited={(messageId, text) => {
-        setConvo((prev) => ({
-          ...prev,
-          thread: prev.thread.map((m) =>
-            m.id === messageId
-              ? { ...m, text, editedAt: new Date().toISOString() }
-              : m
-          ),
+      onMessageEdited={(id, text, meta) => {
+        const time = DateTime.now().toJSDate();
+        updateMessage(id, (m) => applyMessageEdit(m, text, time, meta));
+      }}
+      onMessageReconfirmed={(id, { replyVersion, edits }) => {
+        const time = DateTime.now().toJSDate();
+        updateMessage(id, (m) => ({
+          ...m,
+          reconfirmation: { replyVersion, edits, time },
         }));
       }}
       onMessageSent={(text, meta) => {
@@ -471,6 +515,95 @@ export const Playground: Story = {
   ),
 };
 
+// Use yesterday in the viewer's timezone so live edits always follow the
+// example and all three original events fall within the same local minute.
+const questionTime = DateTime.local()
+  .minus({ days: 1 })
+  .set({ hour: 13, minute: 13, second: 4, millisecond: 0 });
+const plans: SuperChatConversation = {
+  id: 'plans',
+  title: 'Afternoon plans',
+  participants: [participants.me, participants.nurse],
+  thread: [
+    applyMessageEdit(
+      {
+        id: 'question',
+        participantId: participants.me.id,
+        text: 'You wanna go to the store?',
+        time: questionTime.toJSDate(),
+      },
+      'You want to get a cheeseburger?',
+      questionTime.set({ second: 42 }).toJSDate()
+    ),
+    {
+      id: 'reply',
+      participantId: participants.nurse.id,
+      text: 'yes',
+      time: questionTime.set({ second: 19 }).toJSDate(),
+    },
+  ],
+};
+
+function RevisionHistoryDemo(args: React.ComponentProps<typeof SuperChat>) {
+  const [viewer, setViewer] = React.useState(participants.nurse.id);
+  const [reset, setReset] = React.useState(0);
+  return (
+    <div className="border-border mx-auto flex max-w-3xl min-w-0 flex-1 flex-col border-x">
+      <div className="border-border flex flex-wrap items-center justify-between gap-2 border-b p-3">
+        <div className="flex items-center gap-2">
+          <span className="text-muted-foreground text-sm">View as</span>
+          <ButtonGroup role="group" aria-label="View as" className="gap-1">
+            {[
+              { id: participants.me.id, name: 'Alice' },
+              { id: participants.nurse.id, name: 'Sam' },
+            ].map(({ id, name }) => (
+              <Button
+                key={id}
+                size="sm"
+                variant={viewer === id ? 'primary' : 'ghost'}
+                aria-pressed={viewer === id}
+                onClick={() => setViewer(id)}
+              >
+                {name}
+              </Button>
+            ))}
+          </ButtonGroup>
+        </div>
+        <Button
+          size="sm"
+          variant="ghost"
+          leftIcon={<RotateCcw size={14} aria-hidden="true" />}
+          onClick={() => {
+            setViewer(participants.nurse.id);
+            setReset((n) => n + 1);
+          }}
+        >
+          Reset
+        </Button>
+      </div>
+      <InteractivePanel
+        {...args}
+        key={reset}
+        initial={plans}
+        currentParticipantId={viewer}
+      />
+    </div>
+  );
+}
+
+export const RevisionHistory: Story = {
+  argTypes: { currentParticipantId: { control: false } },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Sam answered “yes” to a trip to the store. Alice then changed her question to ask about a cheeseburger. Open **Edited** to see the times. As Sam, choose **Review changes** and **Reconfirm reply**. Switch to Alice to see the confirmation, then edit the question again. The reply needs a fresh review. **Reset** restores the example.',
+      },
+    },
+  },
+  render: (args) => <RevisionHistoryDemo {...args} />,
+};
+
 /** Rich formatting with the same people and ticket pickers as Playground. */
 export const RichComposer: Story = {
   ...Playground,
@@ -625,7 +758,7 @@ export const Motion: Story = {
   },
 };
 
-// The only plugin-less example. Math (`$$ … $$`, `$x$`) and the ```genui``` block
+// A plugin-less example. Math (`$$ … $$`, `$x$`) and the ```genui``` block
 // in the sample thread intentionally render as raw text here — see the note.
 export const ScheduledMessages: Story = {
   parameters: {
@@ -659,7 +792,7 @@ export const ScheduledMessages: Story = {
   ),
 };
 
-// The only plugin-less example. Math (`$$ … $$`, `$x$`) and the ```genui``` block
+// A plugin-less example. Math (`$$ … $$`, `$x$`) and the ```genui``` block
 // in the sample thread intentionally render as raw text here — see the note.
 export const CoreNoPlugins: Story = {
   parameters: {

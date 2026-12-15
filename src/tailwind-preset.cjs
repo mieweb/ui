@@ -1016,6 +1016,16 @@ module.exports = {
     // (md: overrides) above, plus the card surface
     // ChatComposer row, SuperChatInbox resizable sidebar, AIMessage user-bubble links
     'grid-cols-[minmax(0,auto)_minmax(0,1fr)_auto]',
+    // SuperChat revision history and replies awaiting review.
+    'border-amber-600',
+    'dark:border-amber-400',
+    'gap-x-2',
+    'gap-y-1',
+    'min-h-6',
+    '[overflow-wrap:anywhere]',
+    'dark:text-amber-200',
+    'space-y-5',
+    'pt-4',
     'sm:w-[var(--superchat-sidebar-width)]',
     '[&_a:not([data-slot=reference-chip])]:text-current',
     '[&_a:not([data-slot=reference-chip]):hover]:text-current',
