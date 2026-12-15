@@ -7,9 +7,12 @@ unredirected path or use the origin's root scope: the preview must be controlled
 without replacing application workers such as the Ozwell model cache. The
 loader retires only obsolete registrations for its own distinct worker URL,
 checks preview control, and reports a startup error after ten seconds instead
-of leaving Storybook loading indefinitely. A failed startup stays failed until
-reload to avoid competing workers in the shared document. This loader belongs
-to demo stories, not the published component's runtime.
+of leaving Storybook loading indefinitely. When the browser does not expose
+service workers (for example on a plain HTTP LAN origin), MSW intercepts
+fetch/XHR instead; the loader waits for that fallback before mounting the story.
+A failed startup stays failed until reload to avoid competing workers in the
+shared document. This loader belongs to demo stories, not the published
+component's runtime.
 
 Hosts supply an ordered list of currently permitted views, a controlled query and a selection callback. Hosts can offer a source selector and access actions in the directory or chart field. Use the directory for browsing and the picker for selecting an entity in a form. Both preserve the host’s ordering and use the source and opaque reference together to identify a row. A source may match the user’s query against a surname while returning only a masked label.
 

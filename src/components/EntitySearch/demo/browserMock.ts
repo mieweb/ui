@@ -26,7 +26,10 @@ async function startDirectoryWorker() {
   const instance = worker;
   let phase = 'reading service-worker registrations';
   const startup = async () => {
-    const registrations = await navigator.serviceWorker.getRegistrations();
+    // MSW intercepts fetch/XHR directly when service workers are unavailable.
+    const serviceWorkers =
+      scope.protocol === 'file:' ? undefined : navigator.serviceWorker;
+    const registrations = (await serviceWorkers?.getRegistrations()) ?? [];
     for (const registration of registrations) {
       const directoryWorker = [
         registration.active,
@@ -41,7 +44,9 @@ async function startDirectoryWorker() {
       }
     }
     controller.signal.throwIfAborted();
-    phase = 'waiting for MSW registration, activation and handshake';
+    phase = serviceWorkers
+      ? 'waiting for MSW registration, activation and handshake'
+      : 'waiting for MSW browser fallback startup';
     await instance.start({
       serviceWorker: { url, options: { scope: scope.href } },
       onUnhandledRequest: 'bypass',
@@ -50,13 +55,13 @@ async function startDirectoryWorker() {
     if (controller.signal.aborted) instance.stop();
     controller.signal.throwIfAborted();
     // An activated registration alone does not prove this preview is controlled.
-    if (navigator.serviceWorker.controller?.scriptURL !== url) {
+    if (serviceWorkers && serviceWorkers.controller?.scriptURL !== url) {
       phase = 'waiting for the directory worker to control the preview';
       await new Promise<void>((resolve, reject) => {
         const check = () => {
-          if (navigator.serviceWorker.controller?.scriptURL === url) resolve();
+          if (serviceWorkers.controller?.scriptURL === url) resolve();
         };
-        navigator.serviceWorker.addEventListener('controllerchange', check, {
+        serviceWorkers.addEventListener('controllerchange', check, {
           signal: controller.signal,
         });
         controller.signal.addEventListener(

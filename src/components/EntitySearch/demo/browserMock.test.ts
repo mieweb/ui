@@ -104,6 +104,22 @@ it('shares startup and waits for preview control before installing handlers', as
   expect(mocks.resetHandlers).toHaveBeenCalledTimes(2);
 });
 
+it('waits for MSW fallback startup when the service-worker API is absent', async () => {
+  vi.stubGlobal('navigator', {});
+  let finish!: () => void;
+  mocks.start.mockReturnValue(
+    new Promise<void>((resolve) => (finish = resolve))
+  );
+  const { directoryMockLoader } = await import('./browserMock');
+  const ready = directoryMockLoader()();
+  await vi.waitFor(() => expect(mocks.start).toHaveBeenCalledOnce());
+  expect(mocks.resetHandlers).not.toHaveBeenCalled();
+  finish();
+  await ready;
+  expect(mocks.resetHandlers).toHaveBeenCalledOnce();
+  expect(serviceWorkers.getRegistrations).not.toHaveBeenCalled();
+});
+
 it('reports registration failures and retains the failure until reload', async () => {
   const cause = new Error('Registration denied');
   mocks.start.mockRejectedValue(cause);
