@@ -26,7 +26,14 @@ export function directoryMockLoader(
       worker = setupWorker();
       ready = worker.start({
         serviceWorker: {
-          url: new URL('mockServiceWorker.js', document.baseURI).href,
+          // A distinct URL avoids reusing older root-scoped MSW registrations.
+          url: new URL(
+            'mockServiceWorker.js?directory-preview',
+            document.baseURI
+          ).href,
+          // Only the preview document uses the simulated directory. Never replace
+          // the application's root worker (for example, the model asset cache).
+          options: { scope: new URL('iframe.html', document.baseURI).href },
         },
         onUnhandledRequest: 'bypass',
         quiet: true,
