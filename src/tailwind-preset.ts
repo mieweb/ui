@@ -39,6 +39,49 @@
  * @deprecated For Tailwind CSS 4 users — use the `@source` directive instead.
  */
 export const miewebUISafelist = [
+  // Portal components and interactive button states.
+  'bg-warning-300',
+  'text-neutral-950',
+  'hover:bg-warning-400',
+  'active:bg-warning-500',
+  'active:translate-y-0',
+  'active:shadow-glow',
+  'active:scale-[0.98]',
+  '[overflow-wrap:anywhere]',
+  'max-w-[calc(100vw-2rem)]',
+  'focus:z-[100]',
+  'bg-emerald-500',
+  'dark:bg-neutral-600',
+  'from-primary-50',
+  'via-white',
+  'to-primary-100/40',
+  'dark:from-primary-950',
+  'dark:via-neutral-900',
+  'dark:to-primary-900/20',
+  'border-primary-200/60',
+  'dark:border-primary-800/60',
+  'bg-primary-200/40',
+  'dark:bg-primary-700/20',
+  'bg-primary-300/30',
+  'dark:bg-primary-500/10',
+  'from-primary-800',
+  'to-primary-950',
+  'shadow-primary-500/20',
+  'dark:data-[state=checked]:bg-primary-800',
+  'h-9',
+  'h-12',
+  'w-12',
+  'h-40',
+  'w-40',
+  'h-56',
+  'w-56',
+  '-top-16',
+  '-bottom-20',
+  'blur-3xl',
+  'md:max-w-[220px]',
+  'lg:max-w-[280px]',
+  'xl:grid-cols-4',
+  'xl:grid-cols-5',
   'xl:grid-cols-6',
   'active:scale-[0.97]',
   '-end-16',
@@ -2192,7 +2235,29 @@ export const miewebUIPreset: MiewebUIPreset = {
         xl: 'var(--mieweb-radius-xl, 1rem)',
       },
       // Tailwind 3 cannot apply alpha modifiers to hex-valued CSS variables.
+      borderColor: {
+        'primary-200/60':
+          'color-mix(in srgb, var(--mieweb-primary-200, #80d5f0) 60%, transparent)',
+        'primary-800/60':
+          'color-mix(in srgb, var(--mieweb-primary-800, #0f749c) 60%, transparent)',
+      },
+      gradientColorStops: {
+        'primary-100/40':
+          'color-mix(in srgb, var(--mieweb-primary-100, #b3e6f6) 40%, transparent)',
+        'primary-900/20':
+          'color-mix(in srgb, var(--mieweb-primary-900, #086285) 20%, transparent)',
+      },
+      boxShadowColor: {
+        'primary-500/20':
+          'color-mix(in srgb, var(--mieweb-primary-500, #27aae1) 20%, transparent)',
+      },
       backgroundColor: {
+        'primary-200/40':
+          'color-mix(in srgb, var(--mieweb-primary-200, #80d5f0) 40%, transparent)',
+        'primary-300/30':
+          'color-mix(in srgb, var(--mieweb-primary-300, #4dc4ea) 30%, transparent)',
+        'primary-700/20':
+          'color-mix(in srgb, var(--mieweb-primary-700, #1786b3) 20%, transparent)',
         'primary-500/10':
           'color-mix(in srgb, var(--mieweb-primary-500, #27aae1) 10%, transparent)',
         'primary-800/10':

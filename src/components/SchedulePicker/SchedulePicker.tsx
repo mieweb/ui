@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { Calendar, ChevronLeft, ChevronRight } from 'lucide-react';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { cn } from '../../utils/cn';
 
 // ============================================================================
@@ -33,18 +34,20 @@ export interface DateButtonProps
     VariantProps<typeof dateButtonVariants> {
   /** The date to display */
   date: Date;
+  locale?: string;
 }
 
 /**
  * A button for selecting a date in the schedule picker.
  */
 const DateButton = React.forwardRef<HTMLButtonElement, DateButtonProps>(
-  ({ className, date, selected, ...props }, ref) => {
+  ({ className, date, selected, locale = 'en-US', ...props }, ref) => {
     return (
       <button
         ref={ref}
         type="button"
         data-slot="schedule-date-btn"
+        aria-pressed={Boolean(selected)}
         className={cn(dateButtonVariants({ selected }), className)}
         {...props}
       >
@@ -52,7 +55,7 @@ const DateButton = React.forwardRef<HTMLButtonElement, DateButtonProps>(
           data-slot="schedule-date-weekday"
           className="text-muted-foreground text-xs"
         >
-          {date.toLocaleDateString('en-US', { weekday: 'short' })}
+          {date.toLocaleDateString(locale, { weekday: 'short' })}
         </div>
         <div
           data-slot="schedule-date-day"
@@ -64,7 +67,10 @@ const DateButton = React.forwardRef<HTMLButtonElement, DateButtonProps>(
           data-slot="schedule-date-month"
           className="text-muted-foreground text-xs"
         >
-          {date.toLocaleDateString('en-US', { month: 'short' })}
+          {date.toLocaleDateString(locale, {
+            calendar: 'gregory',
+            month: 'short',
+          })}
         </div>
       </button>
     );
@@ -115,6 +121,7 @@ const TimeButton = React.forwardRef<HTMLButtonElement, TimeButtonProps>(
         ref={ref}
         type="button"
         data-slot="schedule-time-btn"
+        aria-pressed={Boolean(selected)}
         className={cn(timeButtonVariants({ selected }), className)}
         {...props}
       >
@@ -175,6 +182,7 @@ const RadioOption = React.forwardRef<HTMLDivElement, RadioOptionProps>(
         className={cn(radioOptionVariants({ selected }), className)}
         onClick={onClick}
         role="button"
+        aria-pressed={Boolean(selected)}
         tabIndex={0}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
@@ -230,22 +238,12 @@ RadioOption.displayName = 'RadioOption';
 // Mini Calendar (popover) — lets DatePicker pick dates beyond the strip
 // ============================================================================
 
-const CALENDAR_MONTHS = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
-
-const CALENDAR_WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+interface CalendarOptions {
+  /** BCP 47 locale for Gregorian dates. Defaults to US English. */
+  locale?: string;
+  /** Accessible names for the calendar and its navigation. */
+  calendarLabels?: { choose?: string; previous?: string; next?: string };
+}
 
 /** Strip the time component so date-only comparisons are stable. */
 function startOfDay(date: Date): Date {
@@ -254,7 +252,7 @@ function startOfDay(date: Date): Date {
   return d;
 }
 
-interface MiniCalendarProps {
+interface MiniCalendarProps extends CalendarOptions {
   /** Currently selected date (highlighted), if any. */
   selectedDate?: Date | null;
   /** Called with the picked date when the user selects a day. */
@@ -277,6 +275,8 @@ function MiniCalendar({
   minDate,
   maxDate,
   defaultMonth,
+  locale = 'en-US',
+  calendarLabels,
 }: MiniCalendarProps) {
   const initial = selectedDate ?? defaultMonth ?? new Date();
   const [viewMonth, setViewMonth] = React.useState(initial.getMonth());
@@ -288,6 +288,12 @@ function MiniCalendar({
   const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
   const firstWeekday = new Date(viewYear, viewMonth, 1).getDay();
   const today = startOfDay(new Date());
+  const heading = new Intl.DateTimeFormat(locale, {
+    calendar: 'gregory',
+    month: 'long',
+    year: 'numeric',
+  });
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short' });
 
   const cells: Array<number | null> = [];
   for (let i = 0; i < firstWeekday; i += 1) cells.push(null);
@@ -337,7 +343,7 @@ function MiniCalendar({
     <div
       data-slot="schedule-calendar"
       role="dialog"
-      aria-label="Choose a date"
+      aria-label={calendarLabels?.choose ?? 'Choose a date'}
       className="border-border bg-background w-72 rounded-lg border p-3 shadow-lg"
     >
       <div className="mb-3 flex items-center justify-between">
@@ -345,19 +351,19 @@ function MiniCalendar({
           type="button"
           onClick={goToPrevMonth}
           disabled={prevDisabled}
-          aria-label="Previous month"
+          aria-label={calendarLabels?.previous ?? 'Previous month'}
           className="hover:bg-muted rounded-md p-1 transition-colors disabled:cursor-not-allowed disabled:opacity-40"
         >
           <ChevronLeft className="h-4 w-4" />
         </button>
         <div className="text-sm font-medium text-neutral-900 dark:text-white">
-          {CALENDAR_MONTHS[viewMonth]} {viewYear}
+          {heading.format(new Date(viewYear, viewMonth, 1))}
         </div>
         <button
           type="button"
           onClick={goToNextMonth}
           disabled={nextDisabled}
-          aria-label="Next month"
+          aria-label={calendarLabels?.next ?? 'Next month'}
           className="hover:bg-muted rounded-md p-1 transition-colors disabled:cursor-not-allowed disabled:opacity-40"
         >
           <ChevronRight className="h-4 w-4" />
@@ -365,12 +371,13 @@ function MiniCalendar({
       </div>
 
       <div className="mb-1 grid grid-cols-7 gap-1">
-        {CALENDAR_WEEKDAYS.map((weekday) => (
+        {/* Match Date.getDay() and the Sunday-first grid. */}
+        {Array.from({ length: 7 }, (_, index) => (
           <div
-            key={weekday}
+            key={index}
             className="text-muted-foreground py-1 text-center text-xs font-medium"
           >
-            {weekday}
+            {weekday.format(new Date(2023, 0, index + 1))}
           </div>
         ))}
       </div>
@@ -415,7 +422,8 @@ function MiniCalendar({
 // Date Picker Component
 // ============================================================================
 
-export interface DatePickerProps extends React.HTMLAttributes<HTMLDivElement> {
+export interface DatePickerProps
+  extends React.HTMLAttributes<HTMLDivElement>, CalendarOptions {
   /** Array of available dates to display */
   dates: Date[];
   /** Currently selected date */
@@ -455,6 +463,8 @@ const DatePicker = React.forwardRef<HTMLDivElement, DatePickerProps>(
       minDate,
       maxDate,
       customDateLabel = 'More dates',
+      locale,
+      calendarLabels,
       ...props
     },
     ref
@@ -463,7 +473,13 @@ const DatePicker = React.forwardRef<HTMLDivElement, DatePickerProps>(
     const popoverRef = React.useRef<HTMLDivElement>(null);
     const triggerRef = React.useRef<HTMLButtonElement>(null);
 
-    // Close the calendar popover on outside click or Escape.
+    function closeCalendar() {
+      setIsCalendarOpen(false);
+      triggerRef.current?.focus();
+    }
+    useEscapeKey(closeCalendar, isCalendarOpen, popoverRef);
+
+    // An outside click moves focus to its own target.
     React.useEffect(() => {
       if (!isCalendarOpen) return;
       function handlePointer(event: MouseEvent) {
@@ -475,18 +491,8 @@ const DatePicker = React.forwardRef<HTMLDivElement, DatePickerProps>(
           setIsCalendarOpen(false);
         }
       }
-      function handleKey(event: KeyboardEvent) {
-        if (event.key === 'Escape') {
-          setIsCalendarOpen(false);
-          triggerRef.current?.focus();
-        }
-      }
       document.addEventListener('mousedown', handlePointer);
-      document.addEventListener('keydown', handleKey);
-      return () => {
-        document.removeEventListener('mousedown', handlePointer);
-        document.removeEventListener('keydown', handleKey);
-      };
+      return () => document.removeEventListener('mousedown', handlePointer);
     }, [isCalendarOpen]);
 
     // Surface an out-of-range custom selection in the strip (chronologically)
@@ -507,21 +513,24 @@ const DatePicker = React.forwardRef<HTMLDivElement, DatePickerProps>(
         className={cn('relative', className)}
         {...props}
       >
-        <label
+        <span
           data-slot="schedule-date-label"
           className="mb-2 block text-sm font-medium text-neutral-700 dark:text-neutral-300"
         >
           {label}
-        </label>
+        </span>
         {/* Negative margin + padding allows focus ring to render without clipping */}
         <div
           data-slot="schedule-date-list"
+          role="group"
+          aria-label={label}
           className="-m-1 flex gap-2 overflow-x-auto p-1"
         >
           {renderedDates.map((date) => (
             <DateButton
               key={date.toDateString()}
               date={date}
+              locale={locale}
               selected={selectedDate?.toDateString() === date.toDateString()}
               onClick={(e) => {
                 e.stopPropagation();
@@ -563,13 +572,15 @@ const DatePicker = React.forwardRef<HTMLDivElement, DatePickerProps>(
             className="absolute end-0 top-full z-50 mt-2"
           >
             <MiniCalendar
+              locale={locale}
+              calendarLabels={calendarLabels}
               selectedDate={selectedDate ?? null}
               minDate={minDate}
               maxDate={maxDate}
               defaultMonth={selectedDate ?? new Date()}
               onSelect={(date) => {
+                closeCalendar();
                 onDateSelect?.(date);
-                setIsCalendarOpen(false);
               }}
             />
           </div>
@@ -621,15 +632,17 @@ const TimePicker = React.forwardRef<HTMLDivElement, TimePickerProps>(
         className={className}
         {...props}
       >
-        <label
+        <span
           data-slot="schedule-time-label"
           className="mb-2 block text-sm font-medium text-neutral-700 dark:text-neutral-300"
         >
           {label}
-        </label>
+        </span>
         {/* Negative margin + padding allows focus ring to render without clipping */}
         <div
           data-slot="schedule-time-grid"
+          role="group"
+          aria-label={label}
           className={cn(
             '-m-1 grid gap-2 p-1',
             columns === 4 ? 'grid-cols-4' : 'grid-cols-4 sm:grid-cols-6'
@@ -658,7 +671,8 @@ TimePicker.displayName = 'TimePicker';
 // Schedule Picker Component (Composite)
 // ============================================================================
 
-export interface SchedulePickerProps extends React.HTMLAttributes<HTMLDivElement> {
+export interface SchedulePickerProps
+  extends React.HTMLAttributes<HTMLDivElement>, CalendarOptions {
   /** Array of available dates to display */
   dates: Date[];
   /** Array of available time strings */
@@ -725,6 +739,8 @@ const SchedulePicker = React.forwardRef<HTMLDivElement, SchedulePickerProps>(
       minDate,
       maxDate,
       customDateLabel,
+      locale,
+      calendarLabels,
       ...props
     },
     ref
@@ -745,6 +761,8 @@ const SchedulePicker = React.forwardRef<HTMLDivElement, SchedulePickerProps>(
           minDate={minDate}
           maxDate={maxDate}
           customDateLabel={customDateLabel}
+          locale={locale}
+          calendarLabels={calendarLabels}
         />
         {showTimePicker && selectedDate && (
           <TimePicker

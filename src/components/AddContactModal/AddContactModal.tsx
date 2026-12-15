@@ -261,7 +261,7 @@ export function AddContactModal({
     }
     if (!formData.email.trim()) {
       newErrors.email = text.emailRequired;
-    } else if (!hasEmailShape(formData.email)) {
+    } else if (!hasEmailShape(formData.email.trim())) {
       newErrors.email = text.emailInvalid;
     }
 
@@ -285,7 +285,7 @@ export function AddContactModal({
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!isSaving && validate(e.currentTarget)) {
-      onSave(formData);
+      onSave({ ...formData, email: formData.email.trim() });
     }
   };
 
@@ -298,7 +298,7 @@ export function AddContactModal({
       closeOnOverlayClick={!isSaving}
     >
       <ModalHeader>
-        <ModalTitle>{title ?? (contact ? text.edit : text.add)}</ModalTitle>
+        <ModalTitle>{title ?? (contact?.id ? text.edit : text.add)}</ModalTitle>
       </ModalHeader>
 
       <form

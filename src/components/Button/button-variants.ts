@@ -53,6 +53,11 @@ export const buttonVariants = cva(
           'dark:hover:bg-primary-950 dark:hover:text-primary-200',
           'dark:active:bg-primary-900 dark:active:text-primary-100',
         ],
+        warning: [
+          'bg-warning-300 text-neutral-950',
+          'hover:bg-warning-400',
+          'active:bg-warning-500',
+        ],
         danger: [
           'bg-red-600 text-white',
           'hover:bg-red-700',

@@ -108,13 +108,12 @@ export const bluehiveBrand: BrandConfig = {
   },
 
   gradients: {
-    // Primary action gradient — tuned darker (600 → 800) so bold white text
-    // stays legible across the whole sweep.
-    brand: 'linear-gradient(135deg, #1f98ca 0%, #0f749c 100%)',
-    // Vibrant hero gradient (500 → 700) — the signature BlueHive look.
-    brandStrong: 'linear-gradient(135deg, #27aae1 0%, #1786b3 100%)',
+    // Both endpoints (800 → 900) support white labels at normal text sizes.
+    brand: 'linear-gradient(135deg, #0f749c 0%, #086285 100%)',
+    // Portal panels use 900 → 950 behind white text and translucent highlights.
+    brandStrong: 'linear-gradient(135deg, #086285 0%, #00506e 100%)',
     // Deepened for dark mode so it doesn't glare against a dark page.
-    brandStrongDark: 'linear-gradient(135deg, #1786b3 0%, #00506e 100%)',
+    brandStrongDark: 'linear-gradient(135deg, #00506e 0%, #00384d 100%)',
   },
 };
 

@@ -194,3 +194,24 @@ it('announces a failed save and clears row validation when an incomplete row is 
     })
   );
 });
+
+it('adds a prefilled new contact with a trimmed email address', () => {
+  const onSave = vi.fn();
+  renderWithTheme(
+    <AddContactModal
+      open
+      onOpenChange={vi.fn()}
+      onSave={onSave}
+      contact={{
+        firstName: 'Ada',
+        lastName: 'Example',
+        email: '  ada@example.test  ',
+      }}
+    />
+  );
+  expect(screen.getByRole('dialog')).toHaveAccessibleName('Add Contact');
+  fireEvent.click(screen.getByRole('button', { name: 'Save Contact' }));
+  expect(onSave).toHaveBeenCalledWith(
+    expect.objectContaining({ email: 'ada@example.test' })
+  );
+});

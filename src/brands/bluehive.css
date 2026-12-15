@@ -83,11 +83,11 @@
   --mieweb-primary-rgb: 39 170 225;
 
   /* Brand Gradients */
-  --mieweb-gradient-brand: linear-gradient(135deg, #1f98ca 0%, #0f749c 100%);
+  --mieweb-gradient-brand: linear-gradient(135deg, #0f749c 0%, #086285 100%);
   --mieweb-gradient-brand-strong: linear-gradient(
     135deg,
-    #27aae1 0%,
-    #1786b3 100%
+    #086285 0%,
+    #00506e 100%
   );
 
   /* Elevation & Glow Shadows */
@@ -123,8 +123,8 @@
   /* Deepen the hero gradient & strengthen ambient shadow for dark surfaces */
   --mieweb-gradient-brand-strong: linear-gradient(
     135deg,
-    #1786b3 0%,
-    #00506e 100%
+    #00506e 0%,
+    #00384d 100%
   );
   --mieweb-shadow-elevated: 0 10px 40px -4px rgb(0 0 0 / 0.5);
   --mieweb-shadow-elevated-hover: 0 18px 50px -6px rgb(0 0 0 / 0.6);

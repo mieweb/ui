@@ -39,3 +39,38 @@ it('announces the current action while preventing duplicate confirmation', () =>
   fireEvent.click(pending);
   expect(onConfirm).not.toHaveBeenCalled();
 });
+
+it('links independent warning notes to their own translated errors', () => {
+  const onConfirm = vi.fn();
+  const prompt = (title: string) => (
+    <ConfirmDialog
+      title={title}
+      variant="warning"
+      open
+      onOpenChange={vi.fn()}
+      onConfirm={onConfirm}
+      messageField={{
+        label: title,
+        required: true,
+        minLength: 3,
+        requiredError: 'Falta el motivo',
+        minLengthError: (n) => 'Mínimo ' + n,
+      }}
+    />
+  );
+  const first = renderWithTheme(prompt('Nota'));
+  const note = screen.getByRole('textbox');
+  const button = screen.getByRole('button', { name: 'Confirm' });
+  expect(button).toHaveAttribute('data-variant', 'warning');
+  fireEvent.click(button);
+  expect(note).toHaveAccessibleDescription(/Falta el motivo/);
+  fireEvent.change(note, { target: { value: 'xy' } });
+  fireEvent.click(button);
+  expect(note).toHaveAccessibleDescription(/Mínimo 3/);
+  expect(onConfirm).not.toHaveBeenCalled();
+  first.unmount();
+  renderWithTheme(prompt('Motivo'));
+  const other = screen.getByRole('textbox');
+  expect(other.id).toBeTruthy();
+  expect(other.id).not.toBe(note.id);
+});

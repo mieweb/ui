@@ -66,3 +66,66 @@ for (const direction of ['ltr', 'rtl'] as const) {
     }
   );
 }
+
+test('fill a sign-in code from the keyboard or a single autofill event', async ({
+  page,
+}) => {
+  await gotoStory(page, 'components-forms-inputs-otpinput--default');
+  const digit = (position: number) =>
+    page.getByRole('textbox', { name: 'Digit ' + position + ' of 6' });
+  await digit(5).click();
+  await expect(digit(1)).toBeFocused();
+  await page.keyboard.type('01');
+  await expect(digit(3)).toBeFocused();
+  await digit(1).fill('056712');
+  await expect(digit(6)).toBeFocused();
+  for (const [index, char] of [...'056712'].entries())
+    await expect(digit(index + 1)).toHaveValue(char);
+  await digit(1).click();
+  await page.keyboard.press('Home');
+  await page.keyboard.type('9');
+  await expect(digit(2)).toBeFocused();
+  for (const [index, char] of [...'956712'].entries())
+    await expect(digit(index + 1)).toHaveValue(char);
+  await digit(6).click();
+  await page.keyboard.press('Tab');
+  await expect(digit(6)).not.toBeFocused();
+});
+test('choose a later appointment day and return focus to the Spanish date picker', async ({
+  page,
+}) => {
+  await gotoStory(page, 'date-time-schedulepicker--spanish-calendar');
+  const trigger = page.getByRole('button', { name: 'Más fechas' });
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  const calendar = page.getByRole('dialog', { name: 'Elige la fecha' });
+  await calendar.getByRole('button', { name: 'Mes siguiente' }).click();
+  await calendar
+    .getByRole('button', { name: '14', exact: true })
+    .press('Enter');
+  await expect(calendar).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(calendar).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(calendar).toBeHidden();
+  await expect(trigger).toBeFocused();
+});
+
+test('a warning confirmation explains missing and too-short reasons in the selected language', async ({
+  page,
+}) => {
+  await gotoStory(page, 'components-confirmdialog--warning-with-reason');
+  await page.getByRole('button', { name: 'Open dialog' }).click();
+  const confirm = page.getByRole('button', { name: 'Cambiar', exact: true });
+  const note = page.getByRole('textbox', { name: /Motivo/ });
+  await confirm.click();
+  await expect(note).toHaveAccessibleDescription(/Escribe un motivo/);
+  await note.fill('xy');
+  await confirm.click();
+  await expect(note).toHaveAccessibleDescription(/al menos 3/);
+  await note.fill('Cambio de horario');
+  await confirm.click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.getByText(/Cambio de horario/)).toBeVisible();
+});

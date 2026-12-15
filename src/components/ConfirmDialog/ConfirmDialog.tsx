@@ -23,6 +23,10 @@ export interface ConfirmDialogMessageFieldOptions {
   helperText?: string;
   /** Whether a message is required to confirm. Default false. */
   required?: boolean;
+  /** Localized message when a required response is blank. */
+  requiredError?: string;
+  /** Localized message for a response shorter than the minimum length. */
+  minLengthError?: (minimum: number) => string;
   /** Minimum character length if provided (enforced on submit). */
   minLength?: number;
   /** Maximum character length. Defaults to 1500. */
@@ -154,7 +158,7 @@ export function ConfirmDialog({
     if (fieldOpts) {
       const trimmed = message.trim();
       if (fieldOpts.required && trimmed.length === 0) {
-        setValidationError('A message is required.');
+        setValidationError(fieldOpts.requiredError ?? 'A message is required.');
         return;
       }
       if (
@@ -163,7 +167,8 @@ export function ConfirmDialog({
         trimmed.length < fieldOpts.minLength
       ) {
         setValidationError(
-          `Message must be at least ${fieldOpts.minLength} characters.`
+          fieldOpts.minLengthError?.(fieldOpts.minLength) ??
+            `Message must be at least ${fieldOpts.minLength} characters.`
         );
         return;
       }
@@ -174,8 +179,8 @@ export function ConfirmDialog({
     await onConfirm(messageToSend);
   }, [fieldOpts, isSubmitting, message, onConfirm]);
 
-  const confirmVariant: 'danger' | 'primary' =
-    variant === 'danger' ? 'danger' : 'primary';
+  const confirmVariant =
+    variant === 'danger' || variant === 'warning' ? variant : 'primary';
 
   const resolvedSize = size ?? (fieldOpts ? 'md' : 'sm');
   const maxLength = fieldOpts?.maxLength ?? 1500;
@@ -204,11 +209,19 @@ export function ConfirmDialog({
 
         {fieldOpts && (
           <TextAreaPlain
-            id="confirm-dialog-message"
-            label={fieldOpts.label ?? 'Personal Message (optional)'}
+            label={
+              fieldOpts.label ??
+              (fieldOpts.required
+                ? 'Personal Message'
+                : 'Personal Message (optional)')
+            }
+            error={validationError ?? undefined}
             rows={rows}
             value={message}
-            onChange={(e) => setMessage(e.target.value)}
+            onChange={(e) => {
+              setValidationError(null);
+              setMessage(e.target.value);
+            }}
             placeholder={fieldOpts.placeholder}
             maxLength={maxLength}
             showCount
@@ -218,12 +231,12 @@ export function ConfirmDialog({
           />
         )}
 
-        {(errorMessage || validationError) && (
+        {errorMessage && !validationError && (
           <div
             role="alert"
             className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-600 dark:border-red-800 dark:bg-red-900/20 dark:text-red-400"
           >
-            {validationError ?? errorMessage}
+            {errorMessage}
           </div>
         )}
       </ModalBody>

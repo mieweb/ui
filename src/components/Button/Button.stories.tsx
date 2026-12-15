@@ -127,7 +127,7 @@ const meta: Meta<typeof Button> = {
       description: {
         component: `### What it's for
 
-The one clickable control for actions: six intents (\`primary\`, \`secondary\`, \`outline\`, \`ghost\`, \`danger\`, \`link\`), five sizes (\`sm\`, \`md\`, \`lg\`, \`icon\`, and \`icon-sm\` for dense toolbars and list rows), \`leftIcon\` / \`rightIcon\` slots and an \`isLoading\` state that swaps in a spinner and \`loadingText\`. It is a real \`<button>\` with \`forwardRef\`, so every native attribute (\`type\`, \`disabled\`, \`aria-*\`) passes through.
+The one clickable control for actions: eight intents (\`primary\`, \`brand\`, \`warning\`, \`secondary\`, \`outline\`, \`ghost\`, \`danger\`, \`link\`), five sizes (\`sm\`, \`md\`, \`lg\`, \`icon\`, and \`icon-sm\` for dense toolbars and list rows), \`leftIcon\` / \`rightIcon\` slots and an \`isLoading\` state that swaps in a spinner and \`loadingText\`. It is a real \`<button>\` with \`forwardRef\`, so every native attribute (\`type\`, \`disabled\`, \`aria-*\`) passes through.
 
 **Icon placement:** prefer the \`leftIcon\` / \`rightIcon\` props — they render outside the truncating label, never shrink, and inherit the button's \`gap\`. Icons inside \`children\` are also supported (the label keeps SVGs inline so they never wrap onto their own line), but they truncate together with the text; use the props when the icon must stay visible.
 
@@ -198,6 +198,7 @@ The one clickable control for actions: six intents (\`primary\`, \`secondary\`, 
         'secondary',
         'ghost',
         'outline',
+        'warning',
         'danger',
         'link',
       ],
@@ -284,6 +285,13 @@ export const Outline: Story = {
   args: {
     children: 'Outline Button',
     variant: 'outline',
+  },
+};
+
+export const Warning: Story = {
+  args: {
+    children: 'Review changes',
+    variant: 'warning',
   },
 };
 

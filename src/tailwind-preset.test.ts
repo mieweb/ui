@@ -9,6 +9,28 @@ describe.each([
   ['TypeScript', miewebUIPreset],
   ['CommonJS', commonjs],
 ] as const)('%s Tailwind 3 preset', (_, preset) => {
+  it('keeps responsive portal, focus and button utilities available without scanning dependencies', () => {
+    expect(preset.safelist).toEqual(
+      expect.arrayContaining([
+        'focus:z-[100]',
+        '[overflow-wrap:anywhere]',
+        'bg-emerald-500',
+        'xl:grid-cols-4',
+        'xl:grid-cols-5',
+        'xl:grid-cols-6',
+        'bg-warning-300',
+        'active:shadow-glow',
+        'active:translate-y-0',
+        'bg-primary-200/40',
+        'dark:bg-primary-700/20',
+        'dark:via-neutral-900',
+        'from-primary-800',
+        'to-primary-950',
+        'shadow-primary-500/20',
+        'dark:data-[state=checked]:bg-primary-800',
+      ])
+    );
+  });
   it('supplies a translucent background for the tonal primary badge', () => {
     expect(preset.safelist).toContain('bg-primary-500/10');
     expect(preset.theme.extend.backgroundColor).toMatchObject({

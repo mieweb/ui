@@ -58,6 +58,7 @@ function SchedulePickerWithState(
   }
 ) {
   const { dateCount = 14, times = sampleTimes, ...rest } = props;
+  const spanish = rest.locale === 'es';
   const [selectedDate, setSelectedDate] = React.useState<Date | null>(null);
   const [selectedTime, setSelectedTime] = React.useState<string | null>(null);
 
@@ -76,15 +77,17 @@ function SchedulePickerWithState(
       />
       <div className="mt-4 rounded-lg border border-neutral-200 p-4 dark:border-neutral-700">
         <p className="text-muted-foreground text-sm">
-          Selected:{' '}
+          {spanish ? 'Selección: ' : 'Selected: '}
           {selectedDate
-            ? selectedDate.toLocaleDateString('en-US', {
+            ? selectedDate.toLocaleDateString(rest.locale ?? 'en-US', {
                 weekday: 'long',
                 month: 'long',
                 day: 'numeric',
               })
-            : 'No date selected'}
-          {selectedTime && ` at ${selectedTime}`}
+            : spanish
+              ? 'Ninguna fecha seleccionada'
+              : 'No date selected'}
+          {selectedTime && (spanish ? ' a las ' : ' at ') + selectedTime}
         </p>
       </div>
     </div>
@@ -149,9 +152,9 @@ const slots = useMemo(() => (date ? availability.get(date.toDateString()) ?? [] 
 
 ### Limitations
 
-- Accessibility: \`DateButton\` / \`TimeButton\` are \`<button type="button">\`s whose **selected state is visual only** — no \`aria-pressed\`, no \`role="radiogroup"\`/\`radio\`, no \`aria-selected\`; the \`dateLabel\` / \`timeLabel\` \`<label>\`s have no \`htmlFor\` and are not associated with the groups. Keyboard is Tab through every button (no arrow keys, no roving focus); Enter/Space activate natively. \`RadioOption\` is a \`<div role="button" tabIndex={0}>\` handling Enter/Space — it does not expose radio semantics or \`aria-checked\` despite the name.
+- Accessibility: date and time buttons belong to named groups. The active date, time and option expose their pressed state. Tab through the choices and press Enter or Space to select. Escape closes the calendar and returns focus to its trigger.
 - State: fully controlled; nothing is stored or submitted (\`no name\`). Date equality uses \`toDateString()\`, so two \`Date\`s on the same local calendar day match regardless of time.
-- i18n / time zones: date buttons print weekday and month with \`toLocaleDateString('en-US', …)\` (English abbreviations); \`times\` are whatever strings you pass — no parsing, formatting or zone conversion happens here. Defaults \`"Select Date"\` / \`"Select Time"\` are English.
+- Localization: pass \`locale\` for date and month names, \`calendarLabels\` for navigation and \`dateLabel\`, \`timeLabel\` and \`customDateLabel\` for visible prompts. Defaults use US English. Supply time strings in the intended language and time zone. The picker displays them as provided.
 - Layout/RTL: the date strip scrolls horizontally (\`overflow-x-auto\`, no scroll buttons); no physical \`left/right\` offsets. Time grid is 4 columns below \`sm\` even when \`timeColumns={6}\`.
 - Theming: hard-coded \`border-neutral-200/700\`, \`text-neutral-900 dark:text-white\`; selected uses \`border-primary-500 bg-primary-50 dark:bg-primary-900/20\`; \`RadioOption\` indicator \`bg-primary-800\`. Only dependency is \`class-variance-authority\`.`,
       },
@@ -234,6 +237,22 @@ export const CustomLabels: Story = {
     ...Default.args,
     dateLabel: 'Choose your preferred date',
     timeLabel: 'Choose your preferred time',
+  },
+};
+
+export const SpanishCalendar: Story = {
+  args: {
+    ...Default.args,
+    dateLabel: 'Fecha',
+    timeLabel: 'Hora',
+    allowCustomDate: true,
+    locale: 'es',
+    customDateLabel: 'Más fechas',
+    calendarLabels: {
+      choose: 'Elige la fecha',
+      previous: 'Mes anterior',
+      next: 'Mes siguiente',
+    },
   },
 };
 

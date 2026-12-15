@@ -119,3 +119,21 @@ export const InfoOnly: Story = {
     submittingLabel: 'Publishing…',
   },
 };
+
+export const WarningWithReason: Story = {
+  render: (args) => <Harness {...args} />,
+  args: {
+    variant: 'warning',
+    title: '¿Cambiar la cita?',
+    confirmLabel: 'Cambiar',
+    submittingLabel: 'Cambiando…',
+    cancelLabel: 'Cancelar',
+    messageField: {
+      label: 'Motivo',
+      required: true,
+      minLength: 3,
+      requiredError: 'Escribe un motivo.',
+      minLengthError: (minimum) => `Escribe al menos ${minimum} caracteres.`,
+    },
+  },
+};
