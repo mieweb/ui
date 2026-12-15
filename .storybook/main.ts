@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { execSync } from 'node:child_process';
+import { execFileSync, execSync } from 'node:child_process';
 
 import type { StorybookConfig } from '@storybook/react-vite';
 import { loadEnv, type Plugin } from 'vite';
@@ -9,6 +9,11 @@ import remarkGfm from 'remark-gfm';
 
 const storybookDir = path.dirname(fileURLToPath(import.meta.url));
 const workspaceRoot = path.resolve(storybookDir, '..');
+// Use the same scanner assets here as a host serving the published package.
+execFileSync(process.execPath, [
+  path.join(workspaceRoot, 'scripts/copy-contact-ocr.mjs'),
+  path.join(storybookDir, 'public/contact-ocr'),
+]);
 const monorepoRoot = path.resolve(workspaceRoot, '../..');
 const rootNodeModulesDir = path.join(workspaceRoot, 'node_modules');
 // pnpm exposes transitive (non-hoisted) dependencies under
@@ -327,8 +332,27 @@ function locoDevProxyPlugin(): Plugin {
   };
 }
 
+const directoryStoryFiles: Record<string, string> = {
+  ehr: '../src/components/EntitySearch/EntitySearch.stories.tsx',
+  device: '../src/components/EntitySearch/EntitySearch.device.stories.tsx',
+};
+const directoryStory = directoryStoryFiles[process.env.ENTITY_SEARCH_STORYBOOK ?? ''];
+
 const config: StorybookConfig = {
-  stories: [
+  managerHead: (head) => {
+    let commit = process.env.CF_PAGES_COMMIT_SHA || process.env.GITHUB_SHA;
+    if (!commit) {
+      try {
+        commit = execSync('git rev-parse HEAD', { cwd: workspaceRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+      } catch {
+        // Source archives may have no Git metadata.
+      }
+    }
+    const timestamp = `<meta name="storybook-built-at" content="${new Date().toISOString()}" />`;
+    return head + timestamp + (commit && /^[a-f0-9]{40}$/i.test(commit)
+      ? `<meta name="storybook-build-commit" content="${commit}" />` : '');
+  },
+  stories: directoryStory ? [directoryStory] : [
     '../src/**/*.mdx',
     '../src/**/*.stories.@(js|jsx|mjs|ts|tsx)',
     '../packages/datavis/stories/**/*.stories.@(js|jsx|mjs|ts|tsx)',
@@ -408,6 +432,7 @@ const config: StorybookConfig = {
     // Define __YCHART_VERSION__ global for ychart
     config.define = {
       ...config.define,
+      'import.meta.env.STORYBOOK_HAS_REGISTRATION_BUILDER': !directoryStory,
       __LOCO_LIVE_SYNC__: JSON.stringify(locoLiveSync),
       __YCHART_VERSION__: JSON.stringify(
         (() => {

@@ -496,6 +496,9 @@ export const Playground: Story = {
     state: { table: { disable: true } },
   },
   parameters: {
+    // The play test types into the composer, which is reliable only in the
+    // textarea.
+    composerEditor: 'plain',
     docs: {
       description: {
         story:

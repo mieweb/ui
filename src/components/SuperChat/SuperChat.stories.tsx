@@ -15,7 +15,8 @@ import {
 } from './plugins';
 import {
   PersonIcon,
-  samplePeople,
+  sampleReferenceDatabase,
+  sampleReferenceLink,
   sampleTriggers,
 } from '../ReferenceChip/storyData';
 import type { SuperChatConversation } from './index';
@@ -158,6 +159,8 @@ const meta: Meta<typeof SuperChat> = {
 
 **The single-conversation panel of SuperChat: header (title, participant face-pile, optional back/close), a \`role="log"\` thread ordered by \`time\`, and a mention-aware composer — rendering exactly one \`conversation\` the host owns.** \`SuperChat\` takes \`conversation: SuperChatConversation\` (\`participants: Participant[]\` with \`kind\` \`human\` | \`agent\` | \`system\`, \`color\`, \`avatar\`; \`thread: SuperChatMessage[]\` with \`participantId\`, \`text\` and/or \`content\` blocks, \`time\`, \`status\`, \`editedAt\`, \`scheduledFor\` (a pending, dashed bubble with a "Scheduled · {time}" indicator — prefix via \`messageLabels\`), \`ref\`), \`currentParticipantId\` (drives alignment and compose identity), \`renderPlugins?: SuperChatRenderPlugin[]\` (composed by \`createMarkdownRenderer\` into one \`renderTextContent\`: GFM Markdown + \`rehype-sanitize\` by default), \`renderTextContent\` (replace the renderer entirely), \`trustedContent\` (skip sanitisation), \`readOnly\`, \`order\` \`asc\` | \`desc\`, \`virtualized\` (windowed rows via \`@tanstack/react-virtual\`), \`acceptedFileTypes: AttachmentKind[]\`, \`linkBuilder(ref)\`, and callbacks \`onMessageSent(text, { conversation, mentions, attachments, sendOption })\` (\`sendOption\`: the id of the \`composerProps.sendOptions\` entry the user sent with), \`onMessageEdited(messageId, text, { conversation, removedMedia, removedFiles })\` (enables inline Edit on your own text messages; the editor can also take attachments off), \`onConversationClosed\`, \`onReferenceClick\`, \`onBack\`. A message's \`media\` (pictures, clips, recordings) and \`files\` (documents) follow its text as tiles on the author's side, each fitting \`mediaMaxSize\` (\`renderMessageMedia\` draws your own card); opening one switches to the media view (\`view\`, \`defaultView\`, \`onViewChange\`, \`mediaFeedProps\`, \`mediaLabels\`). See the Inbox [Attachment groups](?path=/story/superchat-inbox--attachment-groups), [Attachments sending](?path=/story/superchat-inbox--attachments-sending) and [Editing attachments](?path=/story/superchat-inbox--editing-attachments) stories. Each message is an \`article\` with a Copy menu (rich + Markdown / Markdown / plain), speaker colour accent via \`ChatBubble\`, and \`MCPToolCallDisplay\` for tool blocks. Also exported from the same entry: \`SuperChatConversations\`, \`SuperChatInbox\`, \`createMarkdownRenderer\`, \`MarkdownLink\` (the default link, for a plugin that overrides \`a\` for only some links), \`TextRenderContext\` / \`useTextRenderContext\`; rich plugins live in \`@mieweb/ui/components/SuperChat/plugins\` — among them \`createReferencesPlugin({ triggers })\`, which draws links to people and tickets as \`ReferenceChip\`s (see the **References** story).
 
+**Conversation actions** (rename, share, copy link, delete, a files toggle) go in \`headerActions\`, at the end of the header before Close and beside Back on small screens; \`composerProps.headerSlot\` is for content above the message box instead. Use the standalone panel when your own layout or navigation hosts it; in \`SuperChatInbox\` the same prop keeps the built-in selection and mobile Back. Either way you supply accessible controls and implement what they do. See the Inbox [Header actions](?path=/story/superchat-inbox--header-actions) story.
+
 ### Use it when
 
 - You already know which conversation to show (a patient's thread on their chart, a case page) or you build your own list/panel layout — pair with \`SuperChatConversations\`.
@@ -270,12 +273,17 @@ type Story = StoryObj<typeof SuperChat>;
 // shows the expected host wiring: append the sent message to the conversation's
 // thread, and simulate a reply from any @-mentioned agent.
 
+type SentMessageMeta = Parameters<
+  NonNullable<React.ComponentProps<typeof SuperChat>['onMessageSent']>
+>[1];
+
 function InteractivePanel(
   props: Omit<React.ComponentProps<typeof SuperChat>, 'conversation'> & {
     initial: SuperChatConversation;
+    sentMessageLabel?: (meta: SentMessageMeta) => string | undefined;
   }
 ) {
-  const { initial, ...rest } = props;
+  const { initial, sentMessageLabel, ...rest } = props;
   const [convo, setConvo] = React.useState(initial);
 
   const appendMessage = (message: SuperChatConversation['thread'][number]) => {
@@ -329,6 +337,8 @@ function InteractivePanel(
           id: `m-${Date.now()}`,
           participantId: props.currentParticipantId ?? 'u1',
           text: body,
+          mentions: meta.mentions,
+          label: sentMessageLabel?.(meta),
           time: new Date().toISOString(),
           // The ScheduledMessages story's "Send later…" holds it for an hour.
           ...(meta.sendOption === 'later'
@@ -426,6 +436,9 @@ const longConversation = makeLongConversation(300, 'long');
 // ============================================================================
 
 export const Playground: Story = {
+  parameters: {
+    composerEditor: 'rich',
+  },
   args: {
     currentParticipantId: 'u1',
     readOnly: false,
@@ -435,7 +448,15 @@ export const Playground: Story = {
     <InteractivePanel
       {...args}
       initial={richConversation}
+      composerProps={{
+        ...args.composerProps,
+        triggers: args.composerProps?.triggers ?? playgroundTriggers,
+      }}
       renderPlugins={[
+        createReferencesPlugin({
+          triggers: playgroundTriggers,
+          icon: playgroundPersonIcon,
+        }),
         createCodePlugin(),
         createMathPlugin(),
         createGenUIPlugin(registry),
@@ -448,6 +469,21 @@ export const Playground: Story = {
       linkBuilder={(ref) => `#/${ref.refType}/${ref.refId}`}
     />
   ),
+};
+
+/** Rich formatting with the same people and ticket pickers as Playground. */
+export const RichComposer: Story = {
+  ...Playground,
+  parameters: {
+    ...Playground.parameters,
+    composerEditor: 'rich',
+    docs: {
+      description: {
+        story:
+          'Rich-text composing with Markdown shortcuts, the formatting toolbar, and the same @ people and # ticket autocomplete as Playground. Selected references remain linked chips after sending.',
+      },
+    },
+  },
 };
 
 // Reverse (newest-first, social-feed style) ordering. Same conversation and
@@ -688,43 +724,103 @@ export const MarkdownShowcase: Story = {
 // References (people and tickets named in a message)
 // ============================================================================
 
+const { people, tickets } = sampleReferenceDatabase;
 const referencesConversation: SuperChatConversation = {
   id: 'references',
   title: 'Daily plan',
   unread: 0,
   participants: [
-    { id: 'u1', kind: 'human', name: 'Ann Lee', color: '#0e7490' },
-    { id: 'u2', kind: 'human', name: 'Raj Patel', color: '#9333ea' },
+    {
+      id: people.ann.id,
+      kind: 'human',
+      name: people.ann.name,
+      color: '#0e7490',
+    },
+    {
+      id: people.raj.id,
+      kind: 'human',
+      name: people.raj.name,
+      color: '#9333ea',
+    },
   ],
   thread: [
     {
       id: 'r1',
-      participantId: 'u2',
+      participantId: people.raj.id,
       text: [
         'Today I’ll take:',
         '',
-        '- [ ] [TH-12: Fix login on phones](/tickets/t-12)',
-        '- [ ] [TH-15: Quarterly fire-safety check](/tickets/t-15)',
+        `- [ ] ${sampleReferenceLink(tickets.login)}`,
+        `- [ ] ${sampleReferenceLink(tickets.safety)}`,
         '',
-        '[@Ann Lee](/people/u-ann) can you review TH-12 after lunch? Notes are in [the wiki](https://example.com/wiki).',
+        `${sampleReferenceLink(people.ann)} can you review ${tickets.login.key} after lunch? ${sampleReferenceLink(people.annMarie)} put the notes in [the wiki](https://example.com/wiki).`,
       ].join('\n'),
       time: '2026-06-07T09:01:00Z',
     },
     {
       id: 'r2',
-      participantId: 'u1',
-      text: 'Sure — I’ll pair with [@Sofía Martínez](/people/u-sofia) on [TH-21: Update the catalog page with this year’s paper prices](/tickets/t-21) first.',
+      participantId: people.ann.id,
+      text: `Sure, ${sampleReferenceLink(people.raj)}. I’ll pair with ${sampleReferenceLink(people.sofia)} on ${sampleReferenceLink(tickets.catalog)} first.`,
       time: '2026-06-07T09:03:00Z',
     },
   ],
 };
 
 const personIcon = (reference: { kind: string; id: string }) => {
-  const person = samplePeople.find((p) => p.id === reference.id);
+  const person = Object.values(people).find((p) => p.id === reference.id);
   return reference.kind === 'person' && person ? (
     <PersonIcon name={person.name} />
   ) : null;
 };
+
+// Conversation participants and directory people share one linked-reference path.
+// Otherwise built-in participant picks become plain mentions, not ReferenceChips.
+const playgroundTriggers = sampleTriggers.map((trigger) =>
+  trigger.char !== '@'
+    ? trigger
+    : {
+        ...trigger,
+        search: async (query: string) => {
+          const directory = await trigger.search(query);
+          const participants = richConversation.participants
+            .filter(
+              (participant) =>
+                participant.kind !== 'system' &&
+                participant.name.toLowerCase().includes(query.toLowerCase())
+            )
+            .map((participant) => ({
+              id: participant.id,
+              kind: trigger.kind,
+              label: `@${participant.name}`,
+              icon: <PersonIcon name={participant.name} />,
+              href: trigger.toHref(participant.id),
+            }));
+          return [...participants, ...directory];
+        },
+      }
+);
+
+const playgroundPersonIcon = (reference: { kind: string; id: string }) => {
+  const participant = richConversation.participants.find(
+    (person) => person.id === reference.id
+  );
+  return reference.kind === 'person' && participant ? (
+    <PersonIcon name={participant.name} />
+  ) : (
+    personIcon(reference)
+  );
+};
+
+function mentionSummary({ mentions, mentionRecords }: SentMessageMeta) {
+  if (!mentionRecords.length) return;
+  const recipients = mentions.map(
+    (id) => Object.values(people).find((person) => person.id === id)?.name ?? id
+  );
+  return [
+    `**Mentions** ${mentionRecords.map((record) => record.label).join(', ')}`,
+    `**Recipients** ${recipients.join(', ') || 'None'}`,
+  ].join('  \n');
+}
 
 /**
  * `createReferencesPlugin` draws the links a trigger claims as chips — the
@@ -736,18 +832,11 @@ export const References: Story = {
     docs: {
       description: {
         story: [
-          'Messages name people and tickets as plain Markdown links;',
-          '`createReferencesPlugin({ triggers, onOpen, icon })` draws each link a',
-          'trigger claims as a [`ReferenceChip`](?path=/docs/editors-referencechip--docs).',
-          '“the wiki” is an ordinary link and stays one. Without the plugin the same',
-          'text shows working links. The plugin belongs in `renderPlugins`; to show a',
-          'reference outside a message, render `ReferenceChip` directly.',
+          'Type `@` to mention a person by name or `#` to mention a ticket by key or title.',
+          'People in the conversation and the sample directory share one picker. Selecting Ann Lee addresses her and links her profile.',
           '',
-          'This only draws sent messages; the message box picks references through',
-          'the existing `@mention` list, extended with triggers (ChatComposer',
-          '`triggers`), so the composer here still types plain text. `@mention`',
-          '(`mentionOptions`) keeps addressing participants (`mentions`); a',
-          'reference links to a record.',
+          'After sending, the message shows the records reported in `meta.mentionRecords` and the recipients identified by `meta.mentions`.',
+          'The composer and `createReferencesPlugin` share the same triggers to save and render each linked mention as a [`ReferenceChip`](?path=/docs/editors-referencechip--docs).',
         ].join('\n'),
       },
     },
@@ -755,7 +844,12 @@ export const References: Story = {
   render: () => (
     <InteractivePanel
       initial={referencesConversation}
-      currentParticipantId="u1"
+      currentParticipantId={people.ann.id}
+      sentMessageLabel={mentionSummary}
+      composerProps={{
+        placeholder: 'Type @ for people or # for tickets…',
+        triggers: sampleTriggers,
+      }}
       renderPlugins={[
         createReferencesPlugin({
           triggers: sampleTriggers,
@@ -1109,17 +1203,116 @@ const mockTranscribe = (_audio: Blob, signal: AbortSignal) =>
     });
   });
 
+function RealDictationPanel(args: React.ComponentProps<typeof SuperChat>) {
+  const [modelStatus, setModelStatus] = React.useState('');
+  const [dictationError, setDictationError] = React.useState('');
+  React.useEffect(() => {
+    let disposed = false;
+    let unsubscribe: (() => void) | undefined;
+    void import('../AI/whisperTranscribe')
+      .then((model) => {
+        if (disposed) return;
+        const update = () => {
+          const load = model.getDictationLoad();
+          setModelStatus(
+            load.active
+              ? `Loading speech recognition model: ${Math.round(load.progress * 100)}%. First use can take several minutes.`
+              : load.done
+                ? 'Speech recognition model ready.'
+                : 'Speech recognition model has not loaded yet.'
+          );
+        };
+        unsubscribe = model.subscribeDictationLoad(update);
+        update();
+        model.warmWhisper();
+      })
+      .catch((error: unknown) => {
+        if (!disposed)
+          setDictationError(
+            error instanceof Error ? error.message : String(error)
+          );
+      });
+    return () => {
+      disposed = true;
+      unsubscribe?.();
+    };
+  }, []);
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <p role="status" className="text-muted-foreground mb-3 text-sm">
+        {modelStatus}
+      </p>
+      {dictationError && (
+        <p role="alert" className="text-destructive mb-3 text-sm">
+          Dictation error: {dictationError}
+        </p>
+      )}
+      <InteractivePanel
+        {...args}
+        className="min-h-0"
+        initial={conversation}
+        dictation={{
+          onRecordingStart: () => setDictationError(''),
+          onPartialText: () => setDictationError(''),
+          onError: (error) =>
+            setDictationError(`${error.name}: ${error.message}`),
+        }}
+      />
+    </div>
+  );
+}
+
 export const Dictation: Story = {
   args: {
     currentParticipantId: 'u1',
-    dictation: { transcribe: mockTranscribe },
+    dictation: true,
   },
-  render: (args) => <InteractivePanel {...args} initial={conversation} />,
+  render: (args) => <RealDictationPanel {...args} />,
   parameters: {
     docs: {
       description: {
         story:
-          'Voice typing in the composer. Click the mic, speak, then click again: the transcript is appended to the draft for review and is never sent automatically. Escape discards the take. This story uses a mock `transcribe`; in an app pass a server provider (e.g. an OpenAI-compatible `/v1/audio/transcriptions` call). `dictation={true}` instead uses on-device, English-only Whisper with a large first-use model download. The browser asks for microphone permission; inside an iframe the host must also grant `allow="microphone"`. Denied permission and failures show a status message and leave the draft intact. See [DictationButton](?path=/docs/media-dictationbutton--docs).',
+          'Real microphone dictation using on-device Whisper, not simulated text. This story starts loading the model when opened; wait for the ready status for the lowest startup latency. Click the mic and speak: provisional words appear while each audio window is decoded, rather than waiting for the entire decode. Whisper is window-based, not instantaneous speech recognition; loading and inference speed depend on your device. Click again to finalize the transcript for review; nothing is sent automatically. Escape discards the take. The first use downloads a large speech model and can take time; live previews require AudioContext. Speech audio stays in the browser. Recognition is English-only. Microphone permission is required, and embedded hosts must grant allow="microphone". Use a regular supported browser if the integrated preview cannot decode microphone audio. For a custom service pass both `transcribe` and `transcribePartial`; a final-only provider stays final-only. See [DictationButton](?path=/docs/media-dictationbutton--docs), [RecordButton: Recording Animations](?path=/story/media-recordbutton--recording-animations), and the separately labeled [Simulated Dictation](?path=/story/superchat-superchat-panel--simulated-dictation) for a deterministic animation demo.',
+      },
+    },
+  },
+};
+
+export const SimulatedDictation: Story = {
+  name: 'Simulated Dictation (fixed text)',
+  args: {
+    currentParticipantId: 'u1',
+    dictation: {
+      transcribe: mockTranscribe,
+      transcribePartial: async (samples, sampleRate, signal) => {
+        if (signal.aborted) return '';
+        const words = 'Please summarize my last visit.'.split(' ');
+        return words
+          .slice(
+            0,
+            Math.max(
+              1,
+              Math.min(words.length, Math.floor(samples.length / sampleRate))
+            )
+          )
+          .join(' ');
+      },
+    },
+  },
+  render: (args) => (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <p role="note" className="text-muted-foreground mb-3 text-sm">
+        Simulation only: this example displays fixed text, not what you say. Use
+        the Dictation story for real speech recognition.
+      </p>
+      <InteractivePanel {...args} className="min-h-0" initial={conversation} />
+    </div>
+  ),
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Voice typing with the standard pulse-and-waveform recording control. Click the mic: provisional words progressively appear in the composer, replacing the current take’s preview. Click again to reconcile the final transcript for review; nothing is sent automatically. Escape discards the take and restores the original draft. Typing or sending while a take is pending prevents late results from overwriting your edit. This story uses deterministic mock `transcribe` and `transcribePartial` providers, not actual speech recognition. In an app pass both providers for live server transcription; a final-only `transcribe` remains supported without loading Whisper for previews. `dictation={true}` uses on-device, English-only Whisper for live and final transcription, with a large first-use model download. Live previews require AudioContext and may lag on slower devices; final transcription still works when live capture is unavailable. The browser asks for microphone permission; inside an iframe the host must also grant `allow="microphone"`. See [DictationButton](?path=/docs/media-dictationbutton--docs) and [RecordButton: Recording Animations](?path=/story/media-recordbutton--recording-animations).',
       },
     },
   },

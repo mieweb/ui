@@ -32,6 +32,8 @@ const meta: Meta<typeof DocumentScanner> = {
 
 ### Don't use it when
 
+- To scan a contact QR, business card or license locally and review the suggested contact fields before saving, use [ContactImport](?path=/docs/records-contact-import--docs).
+
 - You just need to **attach files** to a record without validation, preview or a server round-trip — \`FileManager\`, or \`DropzoneOverlay\` for a drag target over existing content.
 - The upload result is stored as-is (no extraction step): \`onScan\` must still return something for \`onResult\`; use the plain upload components instead.
 - You need multi-page capture with reordering, cropping or client-side OCR — none are built in.
@@ -96,8 +98,8 @@ Throwing from \`onScan\` shows its \`message\` in the error state with **Try aga
         },
         {
           type: 'alternative to',
-          target: 'chat-chatcomposer-action-ribbon-poc',
-          why: 'Use DocumentScanner to turn one document into fields on the web; the experimental Composer Action Ribbon POC instead opens the native iOS/Android document camera (Cordova/Capacitor plugin) and attaches the pages to a chat message.',
+          target: 'chat-chatcomposer',
+          why: 'Use DocumentScanner to turn one document into fields on the web. ChatComposer’s captureRibbon instead opens the native document camera when available and attaches the pages to a message.',
         },
       ],
     },

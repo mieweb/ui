@@ -9,6 +9,7 @@ export {
   useDictation,
   type DictationStatus,
   type DictationTranscribe,
+  type DictationTranscribePartial,
   type UseDictationOptions,
   type UseDictationResult,
 } from './useDictation';

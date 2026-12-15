@@ -117,6 +117,7 @@ function mockNativePlayback() {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 describe('getConversationMediaItems', () => {
@@ -1863,6 +1864,7 @@ describe('SuperChat media view', () => {
       expect(onMessageSent).toHaveBeenCalledWith('Reply @Bea', {
         conversation: second,
         mentions: ['bea'],
+        mentionRecords: [expect.objectContaining({ id: 'bea', label: 'Bea' })],
         attachments: [],
       })
     );
@@ -2056,6 +2058,9 @@ describe('SuperChat media view', () => {
     });
 
     it('pins a virtualized own send to the newest message when returning from media', () => {
+      // virtual-core leaves its scroll-reset debounce pending on unmount.
+      // Flush it in this test, before jsdom tears down its window.
+      vi.useFakeTimers();
       mockThreadLayout();
       const { container, rerender } = render(
         <SuperChat
@@ -2095,6 +2100,9 @@ describe('SuperChat media view', () => {
       expect(
         container.querySelector('[data-slot="superchat-turn"]')
       ).toBeNull();
+      act(() => {
+        vi.runOnlyPendingTimers();
+      });
     });
 
     it('reveals an incoming stream on return and keeps its reading hold', () => {

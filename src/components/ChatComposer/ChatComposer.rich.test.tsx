@@ -9,6 +9,8 @@ import * as React from 'react';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { renderWithTheme } from '../../test/test-utils';
 import { ChatComposer, type ChatComposerHandle } from './ChatComposer';
+import { ChatComposerEditorDefault } from './editorDefault';
+import { focusDismissalVersion } from '../RichEditor/focusRestoration';
 import type {
   RichEditorHandle,
   RichEditorProps,
@@ -25,12 +27,15 @@ const editor = vi.hoisted(() => ({
 
 vi.mock('../RichEditor/RichEditor', async () => {
   const React = await import('react');
+  const { Schema } = await import('prosemirror-model');
+  const { EditorState } = await import('prosemirror-state');
   const RichEditor = React.forwardRef<RichEditorHandle, RichEditorProps>(
     function RichEditor(props, ref) {
       editor.props = props as Record<string, unknown>;
       // Ready a tick after mount, as the real editor is after its setup;
       // until then `focus()` does nothing, as the real one does.
       const ready = React.useRef(false);
+      const inputRef = React.useRef<HTMLDivElement>(null);
       const onReady = React.useRef(props.onReady);
       onReady.current = props.onReady;
       React.useEffect(() => {
@@ -38,7 +43,19 @@ vi.mock('../RichEditor/RichEditor', async () => {
         void Promise.resolve().then(() => {
           if (!live) return;
           ready.current = true;
-          onReady.current?.(null as never);
+          const schema = new Schema({
+            nodes: {
+              doc: { content: 'paragraph+' },
+              paragraph: { content: 'text*', group: 'block' },
+              text: { group: 'inline' },
+            },
+          });
+          onReady.current?.({
+            view: {
+              dom: inputRef.current,
+              state: EditorState.create({ schema }),
+            },
+          } as never);
         });
         return () => {
           live = false;
@@ -57,7 +74,9 @@ vi.mock('../RichEditor/RichEditor', async () => {
           if (ready.current) editor.focus();
         },
       }));
-      return <div role="textbox" aria-label={props['aria-label']} />;
+      return (
+        <div ref={inputRef} role="textbox" aria-label={props['aria-label']} />
+      );
     }
   );
   return { RichEditor };
@@ -105,9 +124,64 @@ describe('ChatComposer rich input', () => {
     renderWithTheme(<ChatComposer ref={ref} editor="rich" onSend={vi.fn()} />);
     ref.current!.focus();
     expect(editor.focus).not.toHaveBeenCalled();
-    await screen.findByRole('textbox', { name: /message input/i });
+    const input = await screen.findByRole('textbox', {
+      name: /message input/i,
+    });
+    expect(input.closest('[data-mieweb-chat-input]')).toBeInTheDocument();
     await waitFor(() => expect(editor.focus).toHaveBeenCalledTimes(1));
   });
+
+  it('does not notify the host when an empty rich send is rejected', async () => {
+    const onSendRequested = vi.fn();
+    const { input, onSend } = await renderRich({ onSendRequested });
+    await act(async () => fireEvent.keyDown(input, { key: 'Enter' }));
+    expect(onSendRequested).not.toHaveBeenCalled();
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it('does not send a replaced draft when rich preflight is delayed', async () => {
+    const onSendRequested = vi.fn();
+    const { input, onSend, rerender } = await renderRich({
+      value: 'original',
+      onSendRequested,
+    });
+    editor.draft = 'original';
+    let release!: () => void;
+    editor.reading = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    rerender(
+      <ChatComposer
+        editor="rich"
+        value="replacement"
+        onSend={onSend}
+        onSendRequested={onSendRequested}
+      />
+    );
+    await act(async () => release());
+    expect(onSendRequested).not.toHaveBeenCalled();
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it.each(['click', 'touchEnd'] as const)(
+    'invalidates rich focus restoration on %s dismissal',
+    async (activation) => {
+      const { input, onSend } = await renderRich();
+      input.contentEditable = 'true';
+      input.setAttribute('contenteditable', 'true');
+      input.tabIndex = 0;
+      input.focus();
+      expect(input).toHaveFocus();
+      const version = focusDismissalVersion(input);
+      fireEvent[activation](
+        screen.getByRole('button', { name: 'Dismiss keyboard' })
+      );
+      expect(input).not.toHaveFocus();
+      expect(focusDismissalVersion(input)).toBe(version + 1);
+      expect(onSend).not.toHaveBeenCalled();
+    }
+  );
 
   it.each([
     [
@@ -132,6 +206,7 @@ describe('ChatComposer rich input', () => {
       await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
       expect(onSend.mock.calls[0][0]).toMatchObject({
         content: 'Ask [@Ann](/people/u-ann)',
+        mentions: [{ kind: 'person', id: 'u-ann', href: '/people/u-ann' }],
         references: [{ kind: 'person', id: 'u-ann', label: '@Ann' }],
       });
       // The sent draft is cleared from the editor, not left behind.
@@ -290,6 +365,117 @@ describe('ChatComposer rich input', () => {
     expect(onSend.mock.calls[0][0]).toMatchObject({ content: 'hello' });
   });
 
+  it('shows and hides the formatting toolbar from the + menu', async () => {
+    const { container } = await renderRich();
+    const field = container.querySelector<HTMLElement>(
+      '[data-slot="chat-composer-rich-input"]'
+    )!;
+    const toolbar = container.querySelector<HTMLElement>(
+      '[data-slot="chat-composer-rich-toolbar"]'
+    )!;
+    const addButton = container.querySelector<HTMLElement>(
+      '[data-slot="chat-composer-add-button"]'
+    )!;
+    // Kerebron mounts its toolbar and overflow popup inside the editor.
+    const menu = document.createElement('div');
+    menu.className = 'kb-custom-menu';
+    const overflow = document.createElement('div');
+    overflow.className = 'kb-custom-menu__overflow-menu';
+    field.append(menu, overflow);
+    expect(toolbar).not.toBeVisible();
+
+    fireEvent.click(addButton);
+    fireEvent.click(
+      await screen.findByRole('menuitem', { name: 'Show formatting toolbar' })
+    );
+    // Moved up to its own row; the input stays where it was.
+    expect(toolbar).toBeVisible();
+    expect(menu.parentElement).toBe(toolbar);
+    expect(overflow.parentElement).toBe(toolbar);
+    await waitFor(() => expect(editor.focus).toHaveBeenCalled());
+
+    fireEvent.click(addButton);
+    fireEvent.click(
+      await screen.findByRole('menuitem', { name: 'Hide formatting toolbar' })
+    );
+    expect(toolbar).not.toBeVisible();
+  });
+
+  it('moves the formatting toolbar in when the editor mounts it after it was shown', async () => {
+    const { container } = await renderRich();
+    const field = container.querySelector<HTMLElement>(
+      '[data-slot="chat-composer-rich-input"]'
+    )!;
+    const toolbar = container.querySelector<HTMLElement>(
+      '[data-slot="chat-composer-rich-toolbar"]'
+    )!;
+    fireEvent.click(
+      container.querySelector<HTMLElement>(
+        '[data-slot="chat-composer-add-button"]'
+      )!
+    );
+    fireEvent.click(
+      await screen.findByRole('menuitem', { name: 'Show formatting toolbar' })
+    );
+    expect(toolbar).toBeVisible();
+
+    // Kerebron's setup finishes only now.
+    const menu = document.createElement('div');
+    menu.className = 'kb-custom-menu';
+    field.append(menu);
+
+    await waitFor(() => expect(menu.parentElement).toBe(toolbar));
+  });
+
+  it.each([
+    ['read-only access', { readOnly: true }, { readOnly: false }],
+    [
+      'attachment support',
+      { allowAttachments: false },
+      { allowAttachments: true },
+    ],
+  ])(
+    'relocates the shown toolbar after changing %s',
+    async (_, changed, restored) => {
+      const onSend = vi.fn();
+      const { container, rerender } = await renderRich({ onSend });
+      const fieldSelector = '[data-slot="chat-composer-rich-input"]';
+      const toolbarSelector = '[data-slot="chat-composer-rich-toolbar"]';
+      const originalField =
+        container.querySelector<HTMLElement>(fieldSelector)!;
+      const originalMenu = document.createElement('div');
+      originalMenu.className = 'kb-custom-menu';
+      originalField.append(originalMenu);
+      fireEvent.click(screen.getByRole('button', { name: 'Add to message' }));
+      fireEvent.click(
+        await screen.findByRole('menuitem', { name: 'Show formatting toolbar' })
+      );
+      expect(originalMenu.parentElement).toBe(
+        container.querySelector(toolbarSelector)
+      );
+
+      for (const props of [changed, restored]) {
+        rerender(<ChatComposer editor="rich" onSend={onSend} {...props} />);
+        if ('readOnly' in props && props.readOnly) continue;
+        const field = await screen.findByRole('textbox', {
+          name: /message input/i,
+        });
+        expect(field.closest(fieldSelector)).not.toBe(originalField);
+        const menu = document.createElement('div');
+        menu.className = 'kb-custom-menu';
+        const overflow = document.createElement('div');
+        overflow.className = 'kb-custom-menu__overflow-menu';
+        field.closest(fieldSelector)!.append(menu, overflow);
+        const toolbar = container.querySelector<HTMLElement>(toolbarSelector)!;
+        expect(toolbar).toBeVisible();
+        await waitFor(() => {
+          expect(menu.parentElement).toBe(toolbar);
+          expect(overflow.parentElement).toBe(toolbar);
+        });
+      }
+    }
+  );
+
   describe('attachments changed while the draft is read', () => {
     function holdRead() {
       let release = () => {};
@@ -417,5 +603,52 @@ describe('ChatComposer rich input', () => {
     editor.focus.mockClear();
     fireEvent.click(screen.getByRole('button', { name: 'Retry clip.mp4' }));
     expect(editor.focus).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the placeholder over an empty editor, hidden from assistive tech', async () => {
+    const { container, rerender } = await renderRich({
+      placeholder: 'Say hi',
+      value: '',
+      onValueChange: vi.fn(),
+    });
+    const overlay = () =>
+      container.querySelector('[data-slot="chat-composer-rich-placeholder"]');
+    expect(overlay()).toHaveTextContent('Say hi');
+    expect(overlay()).toHaveAttribute('aria-hidden', 'true');
+    rerender(
+      <ChatComposer
+        editor="rich"
+        onSend={vi.fn()}
+        placeholder="Say hi"
+        value="Hello"
+        onValueChange={vi.fn()}
+      />
+    );
+    expect(overlay()).toBeNull();
+  });
+});
+
+describe('ChatComposer editor default', () => {
+  const richInput = (container: HTMLElement) =>
+    container.querySelector('[data-slot="chat-composer-rich-input"]');
+
+  it('is plain without a provider', () => {
+    const { container } = renderWithTheme(<ChatComposer onSend={vi.fn()} />);
+    expect(richInput(container)).toBeNull();
+  });
+
+  it('follows the Storybook provider, and an explicit editor prop wins', () => {
+    const { container, rerender } = renderWithTheme(
+      <ChatComposerEditorDefault.Provider value="rich">
+        <ChatComposer onSend={vi.fn()} />
+      </ChatComposerEditorDefault.Provider>
+    );
+    expect(richInput(container)).toBeInTheDocument();
+    rerender(
+      <ChatComposerEditorDefault.Provider value="rich">
+        <ChatComposer editor="plain" onSend={vi.fn()} />
+      </ChatComposerEditorDefault.Provider>
+    );
+    expect(richInput(container)).toBeNull();
   });
 });

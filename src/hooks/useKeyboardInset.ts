@@ -23,7 +23,7 @@ export const KEYBOARD_SOURCE_ATTRIBUTE = 'data-keyboard-source';
 export type KeyboardInsetSource = 'visual-viewport' | 'native';
 
 export interface KeyboardInsetState {
-  /** Pixels of the layout viewport covered by the on-screen keyboard. */
+  /** Pixels below the visual viewport still covered after any keyboard-induced pan. */
   keyboardInset: number;
   /** Whether an on-screen keyboard currently covers part of the page. */
   isKeyboardOpen: boolean;
@@ -67,10 +67,10 @@ const CLOSED: KeyboardInsetState = { keyboardInset: 0, isKeyboardOpen: false };
  * measures what is actually visible and publishes it on `<html>` so an app
  * shell can follow the visible area instead:
  *
- * - `--mieweb-keyboard-inset` — keyboard height in px (0 when closed)
+ * - `--mieweb-keyboard-inset` — remaining covered height in px after panning
  * - `--mieweb-visual-viewport-height` — visible height in px
  * - `--mieweb-visual-viewport-offset-top` — how far iOS panned the page
- * - `data-keyboard-open` — present while the keyboard is open
+ * - `data-keyboard-open` — present while the keyboard is open, even if the remaining inset is zero
  *
  * On browsers that already resize the layout for the keyboard (Chrome on
  * Android with `interactive-widget=resizes-content`) the inset stays 0 and
@@ -126,12 +126,15 @@ export function useKeyboardInset(
     if (!enabled || typeof window === 'undefined') return;
     const root = document.documentElement;
 
-    const publish = (keyboardInset: number) => {
-      const isKeyboardOpen = keyboardInset > 0;
+    const publish = (
+      keyboardInset: number,
+      isKeyboardOpen = keyboardInset > 0
+    ) => {
       root.style.setProperty(KEYBOARD_INSET_VAR, `${keyboardInset}px`);
       root.toggleAttribute(KEYBOARD_OPEN_ATTRIBUTE, isKeyboardOpen);
       setState((previous) =>
-        previous.keyboardInset === keyboardInset
+        previous.keyboardInset === keyboardInset &&
+        previous.isKeyboardOpen === isKeyboardOpen
           ? previous
           : { keyboardInset, isKeyboardOpen }
       );
@@ -178,14 +181,15 @@ export function useKeyboardInset(
       frame = 0;
       // Pinch-zoom shrinks the visual viewport too; that is not a keyboard.
       const zoomed = Math.abs(viewport.scale - 1) > 0.01;
-      const keyboardInset = zoomed
+      const keyboardHeight = zoomed
         ? 0
-        : Math.max(
-            0,
-            Math.round(
-              window.innerHeight - viewport.height - viewport.offsetTop
-            )
-          );
+        : Math.max(0, window.innerHeight - viewport.height);
+      // Panning can reveal the bottom of the page while the keyboard still
+      // occupies the same portion of the screen.
+      const keyboardInset = Math.max(
+        0,
+        Math.round(keyboardHeight - Math.max(0, viewport.offsetTop))
+      );
 
       root.style.setProperty(
         VISUAL_VIEWPORT_HEIGHT_VAR,
@@ -195,7 +199,7 @@ export function useKeyboardInset(
         VISUAL_VIEWPORT_OFFSET_TOP_VAR,
         `${zoomed ? 0 : Math.round(viewport.offsetTop)}px`
       );
-      publish(keyboardInset);
+      publish(keyboardInset, Math.round(keyboardHeight) > 0);
     };
 
     // Coalesce the resize + scroll bursts iOS fires while the keyboard

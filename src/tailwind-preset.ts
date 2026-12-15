@@ -39,6 +39,38 @@
  * @deprecated For Tailwind CSS 4 users — use the `@source` directive instead.
  */
 export const miewebUISafelist = [
+  // EntitySearch: source picker, row metadata and mobile action placement.
+  'basis-full',
+  'flex-col-reverse',
+  'focus-within:border-ring',
+  'focus:ring-0',
+  'last:border-b-0',
+  'ring-2',
+  'max-h-[38dvh]',
+  'max-h-[45dvh]',
+  'max-sm:bg-transparent',
+  'max-sm:border-0',
+  'max-sm:focus:ring-0',
+  'max-sm:px-2',
+  'max-sm:rounded-none',
+  'max-sm:mb-1',
+  'max-sm:self-end',
+  'min-w-11',
+  'order-last',
+  'peer-checked:bg-primary-800',
+  'peer-checked:border-primary-800',
+  'peer-checked:text-white',
+  'shadow-md',
+  'sm:hidden',
+  'items-baseline',
+  'dark:text-warning-100',
+  'motion-safe:animate-spin',
+  'pe-9',
+  'flex-[1_1_8rem]',
+  'flex-[2_1_12rem]',
+  'max-sm:min-h-[min(32rem,75dvh,var(--mieweb-visual-viewport-height,100dvh))]',
+  'max-w-[40%]',
+  'size-4',
   // ToolCallDisplay: labeled inputs and structured result fields.
   'grid-cols-[minmax(0,auto)_minmax(0,1fr)]',
   // MCPToolCallGroup: joined "Allow once" split button.
@@ -158,6 +190,8 @@ export const miewebUISafelist = [
   'dark:divide-neutral-700',
   'hover:bg-neutral-200/60',
   'dark:hover:bg-neutral-700/60',
+  // SuperChat's phone-only Back, in the header or the header-less bar.
+  'sm:hidden',
   // SuperChat's overlay media view: full screen on a phone, upright or
   // sideways, inside the safe areas and the visible viewport; Back over
   // the clip's corner.
@@ -433,6 +467,29 @@ export const miewebUISafelist = [
   'w-[22px]',
   'text-[11px]',
   'leading-[1.35]',
+  // ChatComposer rich placeholder matches the editor's first-line height.
+  'leading-[1.6]',
+  // Resizable staged image previews in ChatComposer.
+  'max-h-[min(16rem,35dvh)]',
+  'cursor-nwse-resize',
+  'cursor-nesw-resize',
+  'rtl:cursor-nwse-resize',
+  'rtl:cursor-nesw-resize',
+  'self-center',
+  'md:self-center',
+  'md:py-1',
+  'md:p-1',
+  // Unfocused mobile ChatComposer uses the desktop grid placement.
+  'max-md:!h-auto',
+  'max-md:overflow-clip',
+  'overflow-clip',
+  'md:overflow-auto',
+  'max-md:[&_.ProseMirror]:h-[1lh]',
+  'max-md:[&_.ProseMirror]:!overflow-visible',
+  'col-span-1',
+  'col-start-2',
+  'self-end',
+  'ps-0.5',
   'py-[7px]',
   '[&_[data-slot="ai-chat"]]:min-h-0',
   '[&_[data-slot="ai-chat-messages"]]:min-h-0',
@@ -818,6 +875,7 @@ export const miewebUISafelist = [
   'ms-auto',
   '-end-1',
   '-end-1.5',
+  '-start-1.5',
   '-top-1.5',
   'start-0',
   'end-0',
@@ -1510,6 +1568,7 @@ export const miewebUISafelist = [
   'rounded-2xl',
   'dark:bg-[#1c1c1e]',
   'dark:border-[#2e2e30]',
+  '[[data-keyboard-open]_[data-slot=chat-composer]:focus-within_&]:inline-flex',
   // ChatComposer mobile keyboard: 16px input below sm (no iOS zoom) and
   // tap-to-focus card cursor (text-base is safelisted above)
   'sm:text-sm',
@@ -1519,6 +1578,9 @@ export const miewebUISafelist = [
   'mx-4',
   '-mb-px',
   'rounded-t-xl',
+  'rounded-t-2xl',
+  'mx-0',
+  'mb-0',
   'bg-neutral-50',
   'min-w-7',
   'bg-red-100',

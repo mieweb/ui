@@ -30,6 +30,19 @@ beforeEach(() => {
 });
 
 describe('DictationButton', () => {
+  it('forwards live transcription and lifecycle callbacks only to the hook', () => {
+    const options = {
+      onPartialText: vi.fn(),
+      onRecordingStart: vi.fn(),
+      onRecordingEnd: vi.fn(),
+      transcribePartial: vi.fn(async () => 'preview'),
+    };
+    render(<DictationButton onText={vi.fn()} {...options} />);
+    expect(vi.mocked(useDictation)).toHaveBeenLastCalledWith(
+      expect.objectContaining(options)
+    );
+    expect(screen.getByRole('button')).not.toHaveAttribute('transcribepartial');
+  });
   it('passes getStream to the hook, not to the <button>', () => {
     const getStream = () => null;
     render(<DictationButton onText={vi.fn()} getStream={getStream} />);
@@ -92,6 +105,23 @@ describe('DictationButton', () => {
     expect(hook.cancel).not.toHaveBeenCalled();
   });
 
+  it('cancels before a rich editor consumes Escape', () => {
+    setStatus('recording');
+    render(
+      <>
+        <div
+          contentEditable
+          role="textbox"
+          tabIndex={0}
+          onKeyDown={(e) => e.preventDefault()}
+        />
+        <DictationButton onText={vi.fn()} />
+      </>
+    );
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
+    expect(hook.cancel).toHaveBeenCalledTimes(1);
+  });
+
   it('stops listening for Escape once recording ends or it unmounts', () => {
     setStatus('recording');
     const { rerender, unmount } = render(<DictationButton onText={vi.fn()} />);
@@ -139,6 +169,7 @@ describe('DictationButton', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'Microphone access is blocked.'
     );
+    expect(screen.getByRole('status')).not.toHaveClass('sr-only');
   });
 
   it('uses localized labels', () => {

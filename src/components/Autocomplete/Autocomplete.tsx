@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { createPortal } from 'react-dom';
+import { AutocompleteGridRow } from './AutocompleteGridRow';
 import { type VariantProps } from 'class-variance-authority';
 import { cn } from '../../utils/cn';
 import { useClickOutside } from '../../hooks/useClickOutside';
@@ -10,6 +11,15 @@ import {
   RequiredMark,
   type RequiredMarkVariant,
 } from '../Input';
+
+/** An independent command for one suggestion. Its label is visible and translatable. */
+export interface AutocompleteItemAction {
+  label: string;
+  ariaLabel?: string;
+  icon?: React.ReactNode;
+  disabled?: boolean;
+  onClick: () => void;
+}
 
 export interface AutocompleteProps<T> extends Pick<
   VariantProps<typeof inputVariants>,
@@ -23,6 +33,8 @@ export interface AutocompleteProps<T> extends Pick<
   getItemKey: (item: T) => string;
   /** Renders the visible content of a result row. */
   renderItem: (item: T) => React.ReactNode;
+  /** Render an interactive grid popup. Return undefined for suggestions with no secondary action. */
+  getItemAction?: (item: T) => AutocompleteItemAction | undefined;
   /**
    * Predicate used to filter `items` by the current query. When omitted, all
    * `items` are shown as-is (the caller is responsible for filtering).
@@ -49,6 +61,17 @@ export interface AutocompleteProps<T> extends Pick<
   minQueryLength?: number;
   /** Clear the query after a selection. Defaults to true. */
   clearOnSelect?: boolean;
+  /** Close an open popup on Enter even when no option is highlighted. */
+  dismissOnEnter?: boolean;
+  /** Anchor suggestions to a larger enclosing field with integrated controls. */
+  popupAnchorRef?: React.RefObject<HTMLDivElement | null>;
+  /** Keep suggestions within the visible portion of a host with fixed controls. */
+  popupBoundaryRef?: React.RefObject<HTMLElement | null>;
+  /** Accessible name for the results listbox. */
+  listLabel?: string;
+  /** Language and direction for the input wrapper and its portaled popup. */
+  lang?: string;
+  dir?: React.HTMLAttributes<HTMLDivElement>['dir'];
   /** Disable the input. */
   disabled?: boolean;
   /** Label for the input. */
@@ -91,8 +114,8 @@ export interface AutocompleteProps<T> extends Pick<
 }
 
 type Row<T> =
-  | { kind: 'item'; item: T; key: string }
-  | { kind: 'create'; key: string };
+  | { kind: 'item'; item: T; key: string; action?: AutocompleteItemAction }
+  | { kind: 'create'; key: string; action?: undefined };
 
 /**
  * A data-agnostic, presentational combobox. It renders a search input with a
@@ -116,6 +139,7 @@ function Autocomplete<T>({
   onSelect,
   getItemKey,
   renderItem,
+  getItemAction,
   filter,
   value: controlledValue,
   defaultValue = '',
@@ -126,6 +150,12 @@ function Autocomplete<T>({
   onCreate,
   minQueryLength = 1,
   clearOnSelect = true,
+  dismissOnEnter = false,
+  listLabel,
+  popupAnchorRef,
+  popupBoundaryRef,
+  lang,
+  dir,
   disabled,
   label,
   labelVariant = 'stacked',
@@ -144,12 +174,17 @@ function Autocomplete<T>({
   const query = isControlled ? controlledValue : uncontrolledValue;
 
   const [open, setOpen] = React.useState(false);
-  const [activeIndex, setActiveIndex] = React.useState(-1);
+  const [active, setActive] = React.useState<{
+    key: string;
+    action: boolean;
+  } | null>(null);
+  const grid = !!getItemAction;
 
   const containerRef = React.useRef<HTMLDivElement>(null);
   const listId = React.useId();
   const generatedInputId = React.useId();
-  const inputId = inputProps?.id ?? generatedInputId;
+  const { onKeyDown, onFocus, onBlur, ...nativeProps } = inputProps ?? {};
+  const inputId = nativeProps.id ?? generatedInputId;
 
   const isFloating = labelVariant === 'floating' && !!label;
   const requiredMark = required && <RequiredMark variant={requiredVariant} />;
@@ -167,24 +202,37 @@ function Autocomplete<T>({
     const itemRows: Row<T>[] = filteredItems.map((item) => ({
       kind: 'item',
       item,
-      key: getItemKey(item),
+      key: `item-${getItemKey(item)}`,
+      action: getItemAction?.(item),
     }));
     if (showCreate) {
       itemRows.push({ kind: 'create', key: '__create__' });
     }
     return itemRows;
-  }, [filteredItems, showCreate, getItemKey]);
+  }, [filteredItems, showCreate, getItemKey, getItemAction]);
 
+  const activeIndex = rows.findIndex(
+    (row) => row.key === active?.key && (!active.action || row.action)
+  );
+  const activeRow = rows[activeIndex];
   const hasContent =
     rows.length > 0 || (meetsMinLength && emptyMessage != null);
-  const isOpen = open && meetsMinLength && hasContent;
+  const isOpen = !disabled && open && meetsMinLength && hasContent;
+  const listOpen = isOpen && rows.length > 0;
 
   // Portal + fixed positioning so the listbox escapes overflow-hidden
   // ancestors (cards, dialogs, scroll containers, …).
   const { anchorRef, floatingRef, style } = useAnchoredPosition<
     HTMLDivElement,
     HTMLDivElement
-  >({ open: isOpen, matchWidth: true, maxHeight: 300 });
+  >({
+    open: isOpen,
+    anchorRef: popupAnchorRef,
+    matchWidth: true,
+    maxHeight: 300,
+    useVisualViewport: true,
+    boundaryRef: popupBoundaryRef,
+  });
 
   const outsideRefs = React.useMemo(
     () => [containerRef, floatingRef],
@@ -201,8 +249,8 @@ function Autocomplete<T>({
   );
 
   React.useEffect(() => {
-    if (!isOpen) setActiveIndex(-1);
-  }, [isOpen]);
+    if (!isOpen || activeIndex < 0) setActive(null);
+  }, [isOpen, activeIndex]);
 
   const commitRow = (row: Row<T>) => {
     if (row.kind === 'item') {
@@ -211,52 +259,115 @@ function Autocomplete<T>({
       onCreate?.(query);
     }
     setOpen(false);
-    setActiveIndex(-1);
+    setActive(null);
     if (clearOnSelect) setQuery('');
+  };
+
+  const invokeAction = (row: Row<T>) => {
+    if (!row.action || row.action.disabled) return;
+    setActive({ key: row.key, action: true });
+    containerRef.current
+      ?.querySelector<HTMLInputElement>('[role="combobox"]')
+      ?.focus({ preventScroll: true });
+    row.action.onClick();
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setQuery(e.target.value);
     setOpen(true);
-    setActiveIndex(-1);
+    setActive(null);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'ArrowDown') {
+    onKeyDown?.(e);
+    if (e.defaultPrevented || e.nativeEvent.isComposing) return;
+    if (grid && (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey)) {
+      setActive(null);
+      return;
+    }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (!meetsMinLength || !hasContent) return;
       e.preventDefault();
-      if (!isOpen) {
-        setOpen(true);
-        return;
+      setOpen(true);
+      if (!rows.length) return;
+      const next =
+        e.key === 'ArrowDown'
+          ? (activeIndex + 1) % rows.length
+          : activeIndex <= 0
+            ? rows.length - 1
+            : activeIndex - 1;
+      setActive({
+        key: rows[next].key,
+        action: !!(active?.action && rows[next].action),
+      });
+    } else if (
+      grid &&
+      isOpen &&
+      activeRow &&
+      (e.key === 'ArrowRight' || e.key === 'ArrowLeft')
+    ) {
+      e.preventDefault();
+      const rtl =
+        dir === 'rtl' ||
+        (dir !== 'ltr' &&
+          window.getComputedStyle(containerRef.current ?? e.currentTarget)
+            .direction === 'rtl');
+      const forward = e.key === (rtl ? 'ArrowLeft' : 'ArrowRight');
+      if (
+        (forward && !active?.action && activeRow.action) ||
+        (!forward && active?.action)
+      ) {
+        setActive({ key: activeRow.key, action: forward });
+      } else {
+        const next =
+          rows[(activeIndex + (forward ? 1 : rows.length - 1)) % rows.length];
+        setActive({ key: next.key, action: !forward && !!next.action });
       }
-      setActiveIndex((i) => (rows.length === 0 ? -1 : (i + 1) % rows.length));
-    } else if (e.key === 'ArrowUp') {
+    } else if (grid && (e.key === 'Home' || e.key === 'End')) {
+      setActive(null);
+    } else if (grid && isOpen && active?.action && activeRow && e.key === ' ') {
       e.preventDefault();
-      if (!isOpen) return;
-      setActiveIndex((i) =>
-        rows.length === 0 ? -1 : (i - 1 + rows.length) % rows.length
-      );
-    } else if (e.key === 'Enter') {
-      if (isOpen && activeIndex >= 0 && activeIndex < rows.length) {
+      invokeAction(activeRow);
+    } else if (e.key === 'Enter' && isOpen) {
+      if (activeIndex >= 0) {
         e.preventDefault();
-        commitRow(rows[activeIndex]);
+        if (active?.action) invokeAction(activeRow);
+        else commitRow(activeRow);
+      } else if (dismissOnEnter) {
+        e.preventDefault();
+        setOpen(false);
       }
-    } else if (e.key === 'Escape') {
+    } else if (e.key === 'Escape' && isOpen) {
+      e.preventDefault();
+      e.stopPropagation();
       setOpen(false);
-      setActiveIndex(-1);
+    } else if (e.key === 'Tab') {
+      setOpen(false);
     }
   };
 
+  const optionId = (key: string) =>
+    `${listId}-opt-${grid ? encodeURIComponent(key) : key}`;
   const activeId =
-    isOpen && activeIndex >= 0 && activeIndex < rows.length
-      ? `${listId}-opt-${rows[activeIndex].key}`
+    isOpen && activeRow
+      ? optionId(activeRow.key) +
+        (grid ? (active?.action ? '-action' : '-value') : '')
       : undefined;
+
+  React.useEffect(() => {
+    if (activeId) {
+      document.getElementById(activeId)?.scrollIntoView?.({ block: 'nearest' });
+    }
+  }, [activeId, activeRow?.action?.label]);
 
   return (
     <div
       ref={(node) => {
         containerRef.current = node;
-        anchorRef.current = node;
+        if (!popupAnchorRef) anchorRef.current = node;
       }}
+      lang={lang}
+      dir={dir}
       data-slot="autocomplete"
       className={cn('relative', className)}
     >
@@ -275,9 +386,10 @@ function Autocomplete<T>({
         id={inputId}
         type="text"
         role="combobox"
-        aria-expanded={isOpen}
-        aria-controls={listId}
+        aria-expanded={listOpen}
+        aria-controls={listOpen ? listId : undefined}
         aria-autocomplete="list"
+        aria-haspopup={grid ? 'grid' : undefined}
         aria-activedescendant={activeId}
         aria-label={ariaLabel}
         autoComplete="off"
@@ -290,7 +402,13 @@ function Autocomplete<T>({
         disabled={disabled}
         onChange={handleChange}
         onKeyDown={handleKeyDown}
-        onFocus={() => {
+        onBlur={(event) => {
+          if (!grid || !floatingRef.current?.contains(event.relatedTarget))
+            setOpen(false);
+          onBlur?.(event);
+        }}
+        onFocus={(event) => {
+          onFocus?.(event);
           if (meetsMinLength) setOpen(true);
         }}
         className={cn(
@@ -300,7 +418,7 @@ function Autocomplete<T>({
           }),
           inputClassName
         )}
-        {...inputProps}
+        {...nativeProps}
         required={required}
       />
       {isFloating && (
@@ -320,7 +438,13 @@ function Autocomplete<T>({
             ref={floatingRef}
             style={style}
             id={listId}
-            role="listbox"
+            role={listOpen ? (grid ? 'grid' : 'listbox') : undefined}
+            aria-colcount={listOpen && grid ? 2 : undefined}
+            aria-label={
+              listOpen ? (listLabel ?? ariaLabel ?? label) : undefined
+            }
+            dir={dir}
+            lang={lang}
             data-slot="autocomplete-list"
             className={cn(
               'border-border overflow-auto rounded-md border',
@@ -338,20 +462,45 @@ function Autocomplete<T>({
                 )
               : rows.map((row, index) => {
                   const isActive = index === activeIndex;
-                  const optionId = `${listId}-opt-${row.key}`;
+                  const id = optionId(row.key);
+                  const content =
+                    row.kind === 'create'
+                      ? createLabel!(query)
+                      : renderItem(row.item);
+                  if (grid) {
+                    return (
+                      <AutocompleteGridRow
+                        key={row.key}
+                        id={id}
+                        active={isActive}
+                        actionActive={isActive && !!active?.action}
+                        action={row.action}
+                        onHighlight={(action) =>
+                          setActive({ key: row.key, action })
+                        }
+                        onSelect={() => commitRow(row)}
+                        onAction={() => invokeAction(row)}
+                      >
+                        {content}
+                      </AutocompleteGridRow>
+                    );
+                  }
                   return (
                     <button
                       key={row.key}
-                      id={optionId}
+                      id={id}
                       type="button"
                       role="option"
+                      tabIndex={-1}
                       aria-selected={isActive}
                       data-slot={
                         row.kind === 'create'
                           ? 'autocomplete-create'
                           : 'autocomplete-option'
                       }
-                      onMouseEnter={() => setActiveIndex(index)}
+                      onMouseEnter={() =>
+                        setActive({ key: row.key, action: false })
+                      }
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => commitRow(row)}
                       className={cn(
@@ -365,9 +514,7 @@ function Autocomplete<T>({
                           'text-primary-800 flex items-center gap-2 font-medium'
                       )}
                     >
-                      {row.kind === 'create'
-                        ? createLabel!(query)
-                        : renderItem(row.item)}
+                      {content}
                     </button>
                   );
                 })}

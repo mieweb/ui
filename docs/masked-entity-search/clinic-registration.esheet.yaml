@@ -1,0 +1,125 @@
+id: clinic-registration
+title: North Clinic registration
+pages:
+  - id: register
+    fields:
+      - id: routing
+        fieldType: section
+        title: Save to
+        _sourceData: { contact: { part: routing } }
+      - id: name
+        fieldType: section
+        title: Contact details
+        _sourceData: { contact: { part: name } }
+        fields:
+          - id: contact-name
+            fieldType: text
+            question: Name
+            inputType: string
+            _sourceData: { contact: { part: displayName } }
+          - id: name-parts
+            fieldType: section
+            title: Name details
+            sectionCollapse: collapsed
+            _sourceData: { contact: { part: nameParts } }
+            fields:
+              - id: name-prefix
+                fieldType: text
+                question: Name prefix
+                inputType: string
+                _sourceData: { contact: { part: namePrefix } }
+              - id: first-name
+                fieldType: text
+                question: First name
+                inputType: string
+                _sourceData: { contact: { part: firstName } }
+              - id: middle-name
+                fieldType: text
+                question: Middle name
+                inputType: string
+                _sourceData: { contact: { part: middleName } }
+              - id: last-name
+                fieldType: text
+                question: Last name
+                inputType: string
+                _sourceData: { contact: { part: lastName } }
+              - id: name-suffix
+                fieldType: text
+                question: Name suffix
+                inputType: string
+                _sourceData: { contact: { part: nameSuffix } }
+      - id: identifiers
+        fieldType: section
+        title: Identifiers
+        _sourceData: { contact: { part: identifiers } }
+        fields:
+          - id: clinic-record-number
+            fieldType: text
+            question: Medical record number
+            inputType: string
+            readOnly: true
+            _sourceData:
+              contact:
+                system: https://north.example.org/identifiers/mrn
+                assignment: server
+          - id: employee-number
+            fieldType: text
+            question: Employee number
+            inputType: string
+            _sourceData:
+              contact:
+                system: https://north.example.org/identifiers/employee
+                assignment: manual
+      - id: phones
+        fieldType: section
+        title: Phone numbers
+        _sourceData: { contact: { part: phones } }
+      - id: emails
+        fieldType: section
+        title: Email addresses
+        sectionCollapse: expanded
+        _sourceData: { contact: { part: emails } }
+        fields:
+          - id: work-email
+            fieldType: text
+            question: Work email
+            inputType: email
+            _sourceData: { contact: { types: [work] } }
+          - id: home-email
+            fieldType: text
+            question: Home email
+            inputType: email
+            _sourceData: { contact: { types: [home] } }
+      - id: urls
+        fieldType: section
+        title: Websites
+        _sourceData: { contact: { part: urls } }
+      - id: addresses
+        fieldType: section
+        title: Postal addresses
+        _sourceData: { contact: { part: addresses } }
+      - id: employment
+        fieldType: section
+        title: Company and job title
+        sectionCollapse: collapsed
+        _sourceData: { contact: { part: employment } }
+        fields:
+          - id: company
+            fieldType: text
+            question: Company
+            inputType: string
+            _sourceData: { contact: { part: company } }
+          - id: job-title
+            fieldType: text
+            question: Job title
+            inputType: string
+            _sourceData: { contact: { part: jobTitle } }
+      - id: notes
+        fieldType: section
+        title: Notes
+        _sourceData: { contact: { part: notes } }
+        fields:
+          - id: scan-notes
+            fieldType: longtext
+            question: Notes
+            _sourceData: { contact: { part: notes } }
