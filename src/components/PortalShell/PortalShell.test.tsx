@@ -4,6 +4,89 @@ import { renderWithTheme } from '../../test/test-utils';
 import { PortalShell } from './PortalShell';
 
 describe('PortalShell nested navigation', () => {
+  it('hides empty navigation trees and permits localized skip text', () => {
+    renderWithTheme(
+      <PortalShell
+        brand="Example"
+        skipLinkLabel="Ir al contenido"
+        navGroups={[
+          {
+            label: 'Private',
+            items: [
+              {
+                key: 'a',
+                label: 'Admin',
+                href: '/admin',
+                children: [
+                  {
+                    key: 'tools',
+                    label: 'Tools',
+                    href: '/tools',
+                    children: [
+                      {
+                        key: 'hidden',
+                        label: 'Hidden',
+                        href: '/hidden',
+                        hidden: true,
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ]}
+      >
+        <h1>Welcome</h1>
+      </PortalShell>
+    );
+    expect(screen.queryByText('Private')).toBeNull();
+    fireEvent.click(screen.getByRole('link', { name: 'Ir al contenido' }));
+    expect(screen.getByRole('main')).toHaveFocus();
+  });
+
+  it('reveals a newly active nested destination without replacing its button', () => {
+    const shell = (current: string) => (
+      <PortalShell
+        brand="Example"
+        isItemActive={(item) => item.key === current}
+        navGroups={[
+          {
+            label: 'Team',
+            items: ['People', 'Billing'].map((label) => ({
+              label,
+              key: label,
+              href: '/' + label,
+              children: [
+                {
+                  key: label + '-list',
+                  label: label + ' list',
+                  href: '/' + label + '/list',
+                },
+              ],
+            })),
+          },
+        ]}
+      >
+        <h1>Page</h1>
+      </PortalShell>
+    );
+    const view = renderWithTheme(shell('People-list'));
+    const billing = screen.getByRole('button', { name: 'Billing' });
+    expect(billing).toHaveAttribute('aria-expanded', 'false');
+    billing.focus();
+    view.rerender(shell('Billing-list'));
+    expect(billing).toHaveFocus();
+    expect(billing).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('link', { name: 'Billing list' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    );
+    fireEvent.click(billing);
+    view.rerender(shell('Billing-list'));
+    expect(billing).toHaveAttribute('aria-expanded', 'false');
+  });
+
   it('renders active descendants and toggles their group without closing the parent', () => {
     renderWithTheme(
       <PortalShell

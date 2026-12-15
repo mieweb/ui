@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 
 import { renderWithTheme } from '../../test/test-utils';
@@ -11,6 +11,36 @@ import {
 
 const active = { id: 'one', firstName: 'Alex', lastName: 'Example' };
 const removed = { id: 'two', firstName: 'Taylor', lastName: 'Example' };
+
+it.each([true, false])(
+  'blocks hidden preliminary status when it was initially available (%s)',
+  (initiallyVisible) => {
+    const ref = React.createRef<ResultsEntryFormRef>();
+    const onSubmit = vi.fn();
+    const form = (visible: boolean) => (
+      <ResultsEntryForm
+        ref={ref}
+        showSentToLab={visible}
+        initialData={{ result: 'sent_to_lab', recommendations: 'Keep this' }}
+        onSubmit={onSubmit}
+      />
+    );
+    const { rerender } = renderWithTheme(form(initiallyVisible));
+    rerender(form(false));
+    act(() => ref.current?.submit());
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByText('Please select a result')).toBeVisible();
+    expect(screen.getByLabelText('Passed')).toHaveFocus();
+    fireEvent.click(screen.getByLabelText('Passed'));
+    act(() => ref.current?.submit());
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        result: 'passed',
+        recommendations: 'Keep this',
+      })
+    );
+  }
+);
 
 it('requires review when a selected clinic contact disappears and keeps the rest of the draft', () => {
   const ref = React.createRef<ResultsEntryFormRef>();

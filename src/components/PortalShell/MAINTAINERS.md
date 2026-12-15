@@ -6,7 +6,7 @@ Consumer guidance belongs in `PortalShell.stories.tsx`. This module composes App
 
 - SidebarProvider owns desktop collapse persistence, mobile-open state and the top-level accordion. The shell forwards `storageKey`; consumers with independent shells need distinct keys.
 - Provider viewport detection and `lg` layout utilities share the 1024px boundary. Test both sides when changing it.
-- Labeled top-level groups share the provider accordion. Recursive child groups omit `groupId` so their independent expansion does not collapse ancestors. Hidden items must not affect visible navigation; active descendants seed expansion.
+- Labeled top-level groups share the provider accordion. Recursive child groups omit `groupId` so their independent expansion does not collapse ancestors. Hide branches without visible destinations. Pass the active descendant key to reveal a nested route without remounting its trigger. Preserve manual collapse on ordinary rerenders.
 - Preserve native anchor behavior when no navigation callback is supplied. With callbacks, the caller owns routing and authorization. Rendering a hidden item is not an access-control mechanism.
 
 ## Accessibility and layout

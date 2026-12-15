@@ -388,6 +388,8 @@ export interface SidebarNavGroupProps {
   children: ReactNode;
   /** Whether the group starts expanded (for controlled accordion) */
   defaultExpanded?: boolean;
+  /** Reveal a new active descendant without remounting this group or resetting a manual collapse on rerender. */
+  revealItemKey?: string;
   /** Group identifier for accordion behavior */
   groupId?: string;
   /** Additional CSS classes */
@@ -418,6 +420,7 @@ export function SidebarNavGroup({
   icon,
   children,
   defaultExpanded = false,
+  revealItemKey,
   groupId,
   className,
   forceMount,
@@ -437,6 +440,9 @@ export function SidebarNavGroup({
   // Local state for uncontrolled behavior
   const [localExpanded, setLocalExpanded] = useState(defaultExpanded);
   const effectiveExpanded = groupId ? isExpanded : localExpanded;
+  useEffect(() => {
+    if (!groupId && revealItemKey !== undefined) setLocalExpanded(true);
+  }, [groupId, revealItemKey]);
 
   /*
    * Whether the items are actually reachable right now.

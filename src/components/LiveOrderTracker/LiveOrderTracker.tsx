@@ -334,7 +334,7 @@ function Column({
               right can be hidden for empty columns. */}
           {isEmpty && (
             <span className="text-muted-foreground text-xs lg:hidden">
-              — no orders
+              — {labels?.empty ?? 'no orders'}
             </span>
           )}
         </div>
@@ -403,18 +403,20 @@ export function LiveOrderTracker({
     return map;
   }, [orders, columns]);
 
-  const desktopColumns =
-    columns.length === 6 ? 'xl:grid-cols-6' : 'xl:grid-cols-5';
+  // Keep placeholders and the loaded board aligned for every status subset.
+  const gridClass = cn(
+    'grid grid-cols-1 gap-3',
+    columns.length >= 2 && 'sm:grid-cols-2',
+    columns.length >= 3 && 'lg:grid-cols-3',
+    columns.length === 4 && 'xl:grid-cols-4',
+    columns.length === 5 && 'xl:grid-cols-5',
+    columns.length === 6 && 'xl:grid-cols-6',
+    className
+  );
 
   if (loading) {
     return (
-      <div
-        className={cn(
-          'grid gap-3 sm:grid-cols-2 lg:grid-cols-3',
-          desktopColumns,
-          className
-        )}
-      >
+      <div className={gridClass}>
         {columns.map((c) => (
           <div
             key={c}
@@ -430,16 +432,7 @@ export function LiveOrderTracker({
   }
 
   return (
-    <div
-      className={cn(
-        // Mobile-first: stack columns vertically so there is no horizontal
-        // scrolling on phones/tablets. Use three columns at lg and keep all
-        // six default statuses on one row at xl.
-        'grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3',
-        desktopColumns,
-        className
-      )}
-    >
+    <div className={gridClass}>
       {columns.map((status) => (
         <Column
           key={status}

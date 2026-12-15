@@ -178,9 +178,16 @@ export const ResultsEntryForm = React.forwardRef<
   } = labels;
 
   // Form state
-  const [result, setResult] = React.useState<ResultStatus>(
+  const [selection, setResult] = React.useState<ResultStatus>(
     initialData.result ?? null
   );
+  // The submit ref and radio group must agree when a clinic no longer
+  // accepts preliminary results. Keep the rest of the draft intact.
+  const result =
+    selection === 'sent_to_lab' && !showSentToLab ? null : selection;
+  React.useEffect(() => {
+    if (!showSentToLab && selection === 'sent_to_lab') setResult(null);
+  }, [selection, showSentToLab]);
   const [alternateText, setAlternateText] = React.useState(
     initialData.alternateText ?? ''
   );

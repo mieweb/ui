@@ -178,7 +178,7 @@ export function StatCard({
     <Card
       role={interactive ? 'button' : undefined}
       tabIndex={interactive ? 0 : undefined}
-      aria-label={interactive ? (ariaLabel ?? label) : undefined}
+      aria-label={interactive ? ariaLabel : undefined}
       onClick={interactive ? onClick : undefined}
       onKeyDown={interactive ? handleKeyDown : undefined}
       className={cn(statCardVariants({ interactive, accent }), className)}

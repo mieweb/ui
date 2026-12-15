@@ -53,6 +53,8 @@ export interface PortalNavGroup {
 export interface PortalShellProps {
   /** Sidebar brand slot (logo). Rendered inside `SidebarHeader`. */
   brand: React.ReactNode;
+  /** Label of the keyboard shortcut to main content. */
+  skipLinkLabel?: string;
   /** Nav groups for the sidebar. */
   navGroups: PortalNavGroup[];
   /**
@@ -120,10 +122,20 @@ const MAX_WIDTH_CLASS: Record<string, string> = {
   '7xl': 'max-w-7xl',
 };
 
-function defaultIsActive(item: PortalNavItem): boolean {
-  if (typeof window === 'undefined') return false;
-  return window.location.pathname === item.href;
+function hasVisibleDestination(item: PortalNavItem): boolean {
+  return (
+    !item.hidden &&
+    (!item.children?.length || item.children.some(hasVisibleDestination))
+  );
 }
+
+function subscribeToPath(change: () => void) {
+  window.addEventListener('popstate', change);
+  return () => window.removeEventListener('popstate', change);
+}
+const noSubscription = () => () => {};
+const readPath = () => window.location.pathname;
+const noPath = () => null;
 
 // =============================================================================
 // Component
@@ -139,7 +151,8 @@ function defaultIsActive(item: PortalNavItem): boolean {
 export function PortalShell({
   brand,
   navGroups,
-  isItemActive = defaultIsActive,
+  isItemActive,
+  skipLinkLabel = 'Skip to content',
   onNavigate,
   topBarLeft,
   topBarRight,
@@ -153,11 +166,26 @@ export function PortalShell({
   contentClassName,
   contentMaxWidth = '7xl',
 }: PortalShellProps): React.JSX.Element {
-  const containsActive = (item: PortalNavItem): boolean =>
-    !item.hidden &&
-    (isItemActive(item) || !!item.children?.some(containsActive));
+  // Hydrate with the same inactive fallback used on the server. A router
+  // that supplies its own matcher already handles route subscriptions.
+  const pathname = React.useSyncExternalStore<string | null>(
+    isItemActive ? noSubscription : subscribeToPath,
+    isItemActive ? noPath : readPath,
+    noPath
+  );
+  const matches = (item: PortalNavItem) =>
+    isItemActive ? isItemActive(item) : pathname === item.href;
+  const activeKey = (item: PortalNavItem): string | undefined => {
+    if (!hasVisibleDestination(item)) return undefined;
+    for (const child of item.children ?? []) {
+      const key = activeKey(child);
+      if (key !== undefined) return key;
+    }
+    return matches(item) ? item.key : undefined;
+  };
   const activeGroup = navGroups.find(
-    (group) => group.label && group.items.some(containsActive)
+    (group) =>
+      group.label && group.items.some((item) => activeKey(item) !== undefined)
   )?.label;
 
   const handleActivate = (item: PortalNavItem) => {
@@ -166,12 +194,14 @@ export function PortalShell({
   };
 
   const renderItem = (item: PortalNavItem): React.ReactNode => {
-    if (item.hidden) return null;
+    if (!hasVisibleDestination(item)) return null;
     if (item.children?.length) {
+      const destination = activeKey(item);
       return (
         <SidebarNavGroup
           key={item.key}
-          defaultExpanded={containsActive(item)}
+          defaultExpanded={destination !== undefined}
+          revealItemKey={destination}
           label={item.label}
           icon={item.icon}
         >
@@ -179,7 +209,7 @@ export function PortalShell({
         </SidebarNavGroup>
       );
     }
-    const active = isItemActive(item);
+    const active = matches(item);
     const props: SidebarNavItemProps = {
       label: item.label,
       icon: item.icon,
@@ -207,14 +237,14 @@ export function PortalShell({
           }
           className="focus:ring-primary/60 focus:bg-primary-600 sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-3 focus:z-[100] focus:inline-flex focus:items-center focus:rounded-md focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white focus:shadow-lg focus:ring-2 focus:outline-none"
         >
-          Skip to content
+          {skipLinkLabel}
         </a>
         <Sidebar>
           <SidebarHeader>{brand}</SidebarHeader>
           <SidebarContent>
             <SidebarNav>
               {navGroups.map((group, gi) => {
-                const visibleItems = group.items.filter((it) => !it.hidden);
+                const visibleItems = group.items.filter(hasVisibleDestination);
                 if (visibleItems.length === 0) return null;
                 if (!group.label) {
                   return (
