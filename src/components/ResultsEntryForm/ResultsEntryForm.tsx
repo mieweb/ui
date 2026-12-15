@@ -94,7 +94,15 @@ export interface ResultsEntryFormProps {
     providerRecommendations?: string;
     results?: string;
     browseFiles?: string;
+    selectedFiles?: string;
+    noFiles?: string;
+    removeFile?: string;
+    contactUnavailable?: string;
+    removeUnavailable?: string;
     provider?: string;
+    /** Optional guidance read with the contact group before selecting a name. */
+    providerDescription?: string;
+    employee?: string;
     selectProvider?: string;
     noProviderContacts?: string;
     noProviderContactsMessage?: string;
@@ -133,8 +141,6 @@ export const ResultsEntryForm = React.forwardRef<
   ResultsEntryFormProps
 >(function ResultsEntryForm(
   {
-    employeeFirstName,
-    employeeLastName,
     initialData = {},
     providerContacts = [],
     showFileUpload = false,
@@ -159,6 +165,11 @@ export const ResultsEntryForm = React.forwardRef<
     providerRecommendations = 'Provider Recommendations',
     results = 'Results',
     browseFiles = 'Browse',
+    selectedFiles = 'Selected result files',
+    noFiles = 'No files selected',
+    removeFile = 'Remove file',
+    contactUnavailable = 'A selected contact is no longer available. Review your choices before saving.',
+    removeUnavailable = 'Remove unavailable contacts',
     provider = 'Provider',
     noProviderContacts = 'No Provider Contacts',
     noProviderContactsMessage = 'You do not have providers associated to your provider organization.',
@@ -191,18 +202,23 @@ export const ResultsEntryForm = React.forwardRef<
   );
   const [showError, setShowError] = React.useState(false);
 
+  const groupId = React.useId();
+  const firstResult = React.useRef<HTMLInputElement>(null);
+  const reviewContacts = React.useRef<HTMLButtonElement>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const available = new Set(providerContacts.map((contact) => contact.id));
+  const stale = selectedContacts.some((id) => !available.has(id));
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const selectedFiles = Array.from(e.target.files || []);
-    setFiles((prev) => [...prev, ...selectedFiles]);
+    const added = Array.from(e.target.files || []);
+    setFiles((prev) => [...prev, ...added]);
     // Reset input so same file can be selected again
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
   };
 
-  const removeFile = (index: number) => {
+  const removeFileAt = (index: number) => {
     setFiles((prev) => prev.filter((_, i) => i !== index));
   };
 
@@ -214,18 +230,15 @@ export const ResultsEntryForm = React.forwardRef<
     );
   };
 
-  // Build employee display name
-  const employeeName =
-    employeeFirstName || employeeLastName
-      ? `${employeeFirstName ?? ''} ${employeeLastName ?? ''}`.trim()
-      : undefined;
-  // Use employeeName for display purposes
-  void employeeName;
-
   // Helper to validate and submit
   const validateAndSubmit = React.useCallback(() => {
     if (!result) {
       setShowError(true);
+      firstResult.current?.focus();
+      return;
+    }
+    if (stale) {
+      reviewContacts.current?.focus();
       return;
     }
     setShowError(false);
@@ -249,6 +262,7 @@ export const ResultsEntryForm = React.forwardRef<
     recommendations,
     files,
     selectedContacts,
+    stale,
     applyToAll,
     onSubmit,
   ]);
@@ -271,7 +285,7 @@ export const ResultsEntryForm = React.forwardRef<
       >
         <div className="sm:w-1/2">
           <RadioGroup
-            name="result"
+            name={`result-${groupId}`}
             label={testResults}
             value={result ?? ''}
             onValueChange={(value) => {
@@ -281,7 +295,7 @@ export const ResultsEntryForm = React.forwardRef<
             orientation="horizontal"
             error={showError ? pleaseSelectResult : undefined}
           >
-            <Radio value="passed" label={passed} />
+            <Radio ref={firstResult} value="passed" label={passed} />
             <Radio value="failed" label={failed} />
             {showSentToLab && <Radio value="sent_to_lab" label={sentToLab} />}
           </RadioGroup>
@@ -296,51 +310,26 @@ export const ResultsEntryForm = React.forwardRef<
         </div>
       </div>
 
-      {/* Date Drawn */}
-      <div
-        className="flex flex-col gap-4 sm:flex-row sm:items-center"
-        data-slot="ref-row"
-      >
-        <div className="sm:w-1/2">
-          <span className="font-semibold" data-slot="ref-date-label">
-            {dateDrawn}:
-          </span>
-        </div>
-        <div className="sm:w-1/2">
-          <Input
-            type="date"
-            label={dateDrawn}
-            value={dateDrawnValue}
-            onChange={(e) => setDateDrawnValue(e.target.value)}
-          />
-        </div>
-      </div>
-
-      {/* Date Completed */}
-      <div
-        className="flex flex-col gap-4 sm:flex-row sm:items-center"
-        data-slot="ref-row"
-      >
-        <div className="sm:w-1/2">
-          <span className="font-semibold" data-slot="ref-date-label">
-            {dateCompleted}:
-          </span>
-        </div>
-        <div className="sm:w-1/2">
-          <Input
-            type="date"
-            label={dateCompleted}
-            value={dateCompletedValue}
-            onChange={(e) => setDateCompletedValue(e.target.value)}
-          />
-        </div>
+      <div className="grid gap-4 sm:grid-cols-2" data-slot="ref-row">
+        <Input
+          type="date"
+          label={dateDrawn}
+          value={dateDrawnValue}
+          onChange={(e) => setDateDrawnValue(e.target.value)}
+        />
+        <Input
+          type="date"
+          label={dateCompleted}
+          value={dateCompletedValue}
+          onChange={(e) => setDateCompletedValue(e.target.value)}
+        />
       </div>
 
       {/* Apply to All Services */}
       {showApplyToAll && (
         <div className="flex justify-end" data-slot="ref-apply-all">
           <Checkbox
-            id="apply-to-all"
+            id={`apply-to-all-${groupId}`}
             label={useResultsForAllServices}
             checked={applyToAll}
             onChange={(e) => setApplyToAll(e.target.checked)}
@@ -375,8 +364,8 @@ export const ResultsEntryForm = React.forwardRef<
                 value={files.map((f) => f.name).join(', ')}
                 readOnly
                 className="h-full rounded-none border-s-0 border-e-0"
-                aria-label="Selected result files"
-                placeholder="No files selected"
+                aria-label={selectedFiles}
+                placeholder={noFiles}
               />
             </div>
             <input
@@ -409,8 +398,9 @@ export const ResultsEntryForm = React.forwardRef<
                   <span className="truncate">{file.name}</span>
                   <button
                     type="button"
-                    onClick={() => removeFile(index)}
-                    className="text-muted-foreground hover:text-destructive ms-2"
+                    aria-label={`${removeFile} ${file.name}`}
+                    onClick={() => removeFileAt(index)}
+                    className="text-muted-foreground hover:text-destructive ms-2 flex size-7 shrink-0 items-center justify-center rounded"
                     data-slot="ref-file-remove"
                   >
                     <X className="h-4 w-4" />
@@ -424,10 +414,29 @@ export const ResultsEntryForm = React.forwardRef<
 
       {/* Provider Contacts */}
       {providerContacts.length > 0 ? (
-        <div data-slot="ref-providers">
-          <h5 className="mb-2 font-semibold" data-slot="ref-provider-heading">
+        <div
+          data-slot="ref-providers"
+          role="group"
+          aria-labelledby={`${groupId}-heading`}
+          aria-describedby={
+            labels.providerDescription ? `${groupId}-description` : undefined
+          }
+        >
+          <h5
+            id={`${groupId}-heading`}
+            className="mb-2 font-semibold"
+            data-slot="ref-provider-heading"
+          >
             {provider}
           </h5>
+          {labels.providerDescription && (
+            <p
+              id={`${groupId}-description`}
+              className="text-muted-foreground mb-3 text-sm"
+            >
+              {labels.providerDescription}
+            </p>
+          )}
           <hr className="mb-3" data-slot="ref-provider-divider" />
           <div
             className="max-h-40 space-y-2 overflow-y-auto"
@@ -440,13 +449,13 @@ export const ResultsEntryForm = React.forwardRef<
                 data-slot="ref-contact-row"
               >
                 <Checkbox
-                  id={`contact-${contact.id}`}
+                  id={`${groupId}-contact-${contact.id}`}
                   checked={selectedContacts.includes(contact.id)}
                   onChange={() => handleContactToggle(contact.id)}
                 />
                 <label
-                  htmlFor={`contact-${contact.id}`}
-                  className="cursor-pointer text-sm"
+                  htmlFor={`${groupId}-contact-${contact.id}`}
+                  className="min-w-0 cursor-pointer text-sm [overflow-wrap:anywhere]"
                   data-slot="ref-contact-label"
                 >
                   {contact.firstName} {contact.lastName}
@@ -496,15 +505,29 @@ export const ResultsEntryForm = React.forwardRef<
         )
       )}
 
-      {/* Error Message */}
-      {showError && (
-        <p
-          className="text-destructive-700 dark:text-destructive-400 text-sm font-medium"
-          data-slot="ref-error"
-          role="alert"
-        >
-          {pleaseSelectResult}
-        </p>
+      {stale && (
+        <div className="space-y-2">
+          <p
+            role="alert"
+            id={`${groupId}-unavailable`}
+            className="text-destructive text-sm"
+          >
+            {contactUnavailable}
+          </p>
+          <Button
+            type="button"
+            ref={reviewContacts}
+            variant="outline"
+            aria-describedby={`${groupId}-unavailable`}
+            onClick={() =>
+              setSelectedContacts((ids) =>
+                ids.filter((id) => available.has(id))
+              )
+            }
+          >
+            {removeUnavailable}
+          </Button>
+        </div>
       )}
     </div>
   );
@@ -570,7 +593,7 @@ export function ResultsEntryModal({
               className="text-muted-foreground text-sm"
               data-slot="ref-employee-text"
             >
-              Employee:{' '}
+              {labels.employee ?? 'Employee'}{' '}
               <span className="text-foreground font-medium">
                 {employeeName}
               </span>
@@ -579,8 +602,6 @@ export function ResultsEntryModal({
         )}
         <ResultsEntryForm
           ref={formRef}
-          employeeFirstName={employeeFirstName}
-          employeeLastName={employeeLastName}
           onSubmit={onSubmit}
           labels={labels}
           {...props}

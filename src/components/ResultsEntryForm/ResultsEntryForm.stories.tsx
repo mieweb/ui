@@ -264,10 +264,7 @@ function ModalVariantStory() {
         employeeLastName="Anderson"
         providerContacts={sampleContacts}
         showFileUpload
-        onSubmit={(data) => {
-          console.log('Submitted:', data);
-          setOpen(false);
-        }}
+        onSubmit={() => setOpen(false)}
       />
     </div>
   );
@@ -303,7 +300,14 @@ export const CustomLabels: Story = {
       providerRecommendations: 'Recomendaciones del Proveedor',
       results: 'Resultados',
       browseFiles: 'Examinar',
+      selectedFiles: 'Archivos de resultados',
+      noFiles: 'Ningún archivo seleccionado',
+      removeFile: 'Quitar archivo',
+      contactUnavailable:
+        'Un contacto seleccionado ya no está disponible. Revisa la selección.',
+      removeUnavailable: 'Quitar contactos no disponibles',
       provider: 'Proveedor',
+      providerDescription: 'Selecciona al profesional que realizó el servicio.',
       selectProvider: 'Por favor seleccione proveedor',
       submit: 'Enviar',
       close: 'Cerrar',
