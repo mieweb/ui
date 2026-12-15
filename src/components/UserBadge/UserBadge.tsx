@@ -27,6 +27,7 @@
 
 import * as React from 'react';
 
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { cn } from '../../utils/cn';
 import { Badge } from '../Badge';
 import { UserAvatar, type UserAvatarStatus } from '../UserAvatar';
@@ -65,6 +66,13 @@ export interface UserBadgeProps {
   details?: UserBadgeDetail[];
   /** Label for the hover-card profile link. */
   viewProfileLabel?: string;
+  /** Localized presence, activity caption and accessible preview title. */
+  labels?: {
+    active?: string;
+    inactive?: string;
+    lastActive?: string;
+    preview?: (name: string) => string;
+  };
   /** Horizontal anchor for the hover card (use `right` near a viewport edge). */
   align?: 'left' | 'right';
   className?: string;
@@ -102,12 +110,20 @@ export const UserBadge = React.forwardRef<HTMLSpanElement, UserBadgeProps>(
       lastActiveLabel,
       details,
       viewProfileLabel = 'View full profile',
+      labels,
       align = 'left',
       className,
       'data-testid': testId,
     },
     ref
   ) {
+    const presence =
+      status === 'active'
+        ? (labels?.active ?? 'Active')
+        : status === 'inactive'
+          ? (labels?.inactive ?? 'Inactive')
+          : undefined;
+    const previewId = React.useId();
     const [open, setOpen] = React.useState(false);
     const wrapperRef = React.useRef<HTMLSpanElement | null>(null);
     const openTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -131,19 +147,32 @@ export const UserBadge = React.forwardRef<HTMLSpanElement, UserBadgeProps>(
     );
     const hoverEnabled = !disableHoverCard && hasHoverContent;
 
+    const profileTrigger = React.useRef<HTMLAnchorElement>(null);
+    useEscapeKey(
+      () => {
+        const wrapper = wrapperRef.current;
+        if (wrapper?.contains(wrapper.ownerDocument.activeElement)) {
+          profileTrigger.current?.focus();
+        }
+        clearTimers();
+        setOpen(false);
+      },
+      hoverEnabled && open,
+      wrapperRef
+    );
+
+    const reveal = () => {
+      clearTimers();
+      if (hoverEnabled) setOpen(true);
+    };
+
     const scheduleOpen = () => {
       if (!hoverEnabled) return;
-      if (closeTimer.current) {
-        clearTimeout(closeTimer.current);
-        closeTimer.current = null;
-      }
+      clearTimers();
       openTimer.current = setTimeout(() => setOpen(true), HOVER_OPEN_DELAY);
     };
     const scheduleClose = () => {
-      if (openTimer.current) {
-        clearTimeout(openTimer.current);
-        openTimer.current = null;
-      }
+      clearTimers();
       closeTimer.current = setTimeout(() => setOpen(false), HOVER_CLOSE_DELAY);
     };
 
@@ -181,27 +210,37 @@ export const UserBadge = React.forwardRef<HTMLSpanElement, UserBadgeProps>(
       </span>
     );
 
-    const triggerInner = (
-      <>
+    // The adjacent text supplies the accessible identity even if the image
+    // fails and the visual fallback contains only initials.
+    const avatar = (avatarSize: 'xs' | 'sm' | 'md' | 'lg') => (
+      <span aria-hidden="true" className="inline-flex shrink-0">
         <UserAvatar
           src={avatarSrc ?? undefined}
           name={name}
           status={status ?? undefined}
-          size={size}
+          size={avatarSize}
         />
-        {!avatarOnly && nameNode}
+      </span>
+    );
+
+    const triggerInner = (
+      <>
+        {avatar(size)}
+        {avatarOnly ? <span className="sr-only">{name}</span> : nameNode}
+        {presence && <span className="sr-only">{presence}</span>}
       </>
     );
 
     const triggerClass = cn(
       'inline-flex items-center gap-2 rounded-md text-start align-middle',
-      href &&
+      (href || hoverEnabled) &&
         'group/userbadge cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1 focus-visible:ring-offset-background',
       className
     );
 
     const trigger = href ? (
       <a
+        ref={profileTrigger}
         href={href}
         onClick={handleClick}
         className={triggerClass}
@@ -209,6 +248,18 @@ export const UserBadge = React.forwardRef<HTMLSpanElement, UserBadgeProps>(
       >
         {triggerInner}
       </a>
+    ) : hoverEnabled ? (
+      <button
+        type="button"
+        className={triggerClass}
+        data-testid={testId}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        aria-controls={open ? previewId : undefined}
+        onClick={reveal}
+      >
+        {triggerInner}
+      </button>
     ) : (
       <span className={triggerClass} data-testid={testId}>
         {triggerInner}
@@ -220,10 +271,15 @@ export const UserBadge = React.forwardRef<HTMLSpanElement, UserBadgeProps>(
         ref={setRefs}
         className="relative inline-flex max-w-full"
         onMouseEnter={scheduleOpen}
-        onMouseLeave={scheduleClose}
-        onFocus={() => {
-          if (hoverEnabled) setOpen(true);
+        onMouseLeave={(event) => {
+          if (
+            !event.currentTarget.contains(
+              event.currentTarget.ownerDocument.activeElement
+            )
+          )
+            scheduleClose();
         }}
+        onFocus={reveal}
         onBlur={(e) => {
           if (!wrapperRef.current?.contains(e.relatedTarget as Node | null)) {
             scheduleClose();
@@ -238,7 +294,8 @@ export const UserBadge = React.forwardRef<HTMLSpanElement, UserBadgeProps>(
           // dismiss it).
           <span
             role="dialog"
-            aria-label={`${name} preview`}
+            id={previewId}
+            aria-label={labels?.preview?.(name) ?? `${name} preview`}
             className={cn(
               'absolute top-full z-50 w-72 max-w-[calc(100vw-2rem)] pt-2',
               align === 'right' ? 'end-0' : 'start-0'
@@ -248,12 +305,7 @@ export const UserBadge = React.forwardRef<HTMLSpanElement, UserBadgeProps>(
           >
             <span className="border-border bg-card block rounded-xl border p-4 text-start shadow-lg">
               <span className="flex items-start gap-3">
-                <UserAvatar
-                  src={avatarSrc ?? undefined}
-                  name={name}
-                  status={status ?? undefined}
-                  size="lg"
-                />
+                {avatar('lg')}
                 <span className="min-w-0 flex-1">
                   <span className="text-foreground block truncate font-semibold">
                     {name}
@@ -274,7 +326,7 @@ export const UserBadge = React.forwardRef<HTMLSpanElement, UserBadgeProps>(
                             : 'bg-neutral-300 dark:bg-neutral-600'
                         )}
                       />
-                      {status === 'active' ? 'Active' : 'Inactive'}
+                      {presence}
                     </span>
                   )}
                 </span>
@@ -294,7 +346,9 @@ export const UserBadge = React.forwardRef<HTMLSpanElement, UserBadgeProps>(
                 <span className="border-border mt-3 block space-y-1.5 border-t pt-3 text-sm">
                   {lastActiveLabel && (
                     <span className="flex items-center justify-between gap-3">
-                      <span className="text-muted-foreground">Last active</span>
+                      <span className="text-muted-foreground">
+                        {labels?.lastActive ?? 'Last active'}
+                      </span>
                       <span className="text-foreground text-end font-medium">
                         {lastActiveLabel}
                       </span>

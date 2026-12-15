@@ -2193,6 +2193,8 @@ export const miewebUIPreset: MiewebUIPreset = {
       },
       // Tailwind 3 cannot apply alpha modifiers to hex-valued CSS variables.
       backgroundColor: {
+        'primary-500/10':
+          'color-mix(in srgb, var(--mieweb-primary-500, #27aae1) 10%, transparent)',
         'primary-800/10':
           'color-mix(in srgb, var(--mieweb-primary-800, #0f749c) 10%, transparent)',
         'primary-200/10':

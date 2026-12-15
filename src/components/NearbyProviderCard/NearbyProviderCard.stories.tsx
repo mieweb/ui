@@ -38,7 +38,7 @@ Fetch authorized search results in the page and render one card per provider; pa
 
 ### Limitations
 
-Distance is supplied in miles. Profile links use BlueHive's provider route. The caller owns localization, geolocation and ordering. Logos fall back to initials when missing or broken.`,
+Distance is supplied in miles. Profile links use BlueHive's provider route. Use formatDistance to localize miles or convert units. NearbyProvidersList also accepts title and labels for the directory and concierge banner. The caller owns geolocation and ordering. Logos fall back to initials when missing or broken.`,
       },
     },
   },

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react';
 
 import { EmployeeForm } from './EmployeeForm';
@@ -260,13 +261,26 @@ export const FullFeatured: Story = {
 
 /**
  * Async postal-code validation: the host app can plug in a ZIP dataset check
- * (bluehive-api `GET /zipcodes/:zip`). Try `12345` (rejected) vs `46514`.
+ * (bluehive-api GET /zipcodes/:zip). Try 12345 (rejected) or 46514 (accepted).
+ * Submit twice during the check to verify one save. Edit any field during the
+ * check to discard the old submission, then save again to use the correction.
  */
 export const WithPostalCodeValidation: Story = {
+  render: function PostalExample(args) {
+    const [saves, setSaves] = useState(0);
+    return (
+      <>
+        <EmployeeForm
+          {...args}
+          onSubmit={() => setSaves((count) => count + 1)}
+        />
+        <output>Saved changes: {saves}</output>
+      </>
+    );
+  },
   args: {
     departments: sampleDepartments,
     isNew: true,
-    onSubmit: (data) => console.log('Submitted', data),
     validatePostalCode: async (postalCode, country) => {
       await new Promise((resolve) => setTimeout(resolve, 400));
       if (
@@ -283,6 +297,10 @@ export const WithPostalCodeValidation: Story = {
         : null;
     },
     initialData: {
+      firstName: 'Ada',
+      lastName: 'Example',
+      dob: '1990-01-01',
+      email: 'ada@example.com',
       address: {
         street1: '1 Main St',
         city: 'Elkhart',

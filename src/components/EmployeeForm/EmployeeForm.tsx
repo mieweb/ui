@@ -78,7 +78,7 @@ export interface EmployeeFormProps {
   allowInvite?: boolean;
   /** Mode: create employee or start order */
   mode?: 'create' | 'order';
-  /** Callback when form is submitted */
+  /** Return the save promise to keep the submit button disabled until it settles. */
   onSubmit: (data: EmployeeFormData) => void;
   /** Callback when cancelled */
   onCancel?: () => void;
@@ -270,32 +270,71 @@ export function EmployeeForm({
   // Validation errors
   const [errors, setErrors] = React.useState<Record<string, string>>({});
   const [checkingZip, setCheckingZip] = React.useState(false);
-  const zipCheckRef = React.useRef(0);
+  const [submitting, setSubmitting] = React.useState(false);
+  const saving = React.useRef(false);
+  const revision = React.useRef(0);
+  // A save started before a field edit or dismissal must never write the
+  // previous draft. Invitation availability is read separately at submit time.
+  React.useLayoutEffect(
+    () => () => {
+      revision.current++;
+    },
+    [
+      firstName,
+      lastName,
+      email,
+      dob,
+      selectedDepartments,
+      title,
+      address,
+      phones,
+      isActive,
+      additionalInfo,
+      requireAddress,
+    ]
+  );
 
-  /** Run the async postal-code check; resolves to the error message (or null). */
-  const checkPostalCode = React.useCallback(async (): Promise<
-    string | null
-  > => {
+  const zipCheck = React.useRef<Promise<string | null> | null>(null);
+  React.useLayoutEffect(() => {
+    setCheckingZip(false);
+    setErrors((prev) => {
+      if (!prev.postalCode) return prev;
+      const next = { ...prev };
+      delete next.postalCode;
+      return next;
+    });
+    return () => {
+      zipCheck.current = null;
+    };
+  }, [address.postalCode, address.country]);
+
+  function checkPostalCode(): Promise<string | null> {
     const value = (address.postalCode ?? '').trim();
-    if (!validatePostalCode || !value) return null;
-    const token = ++zipCheckRef.current;
+    if (!validatePostalCode || !value) return Promise.resolve(null);
+    // Clicking Save blurs the postal field. Share its in-flight lookup.
+    if (zipCheck.current) return zipCheck.current;
     setCheckingZip(true);
-    try {
-      const message = await validatePostalCode(value, address.country);
-      if (token !== zipCheckRef.current) return null; // superseded
+    const pending = (async () => {
+      try {
+        return await validatePostalCode(value, address.country);
+      } catch {
+        return null; // Preserve advisory validation during a network outage.
+      }
+    })();
+    zipCheck.current = pending;
+    void pending.then((message) => {
+      if (zipCheck.current !== pending) return;
+      zipCheck.current = null;
+      setCheckingZip(false);
       setErrors((prev) => {
         const next = { ...prev };
         if (message) next.postalCode = message;
         else delete next.postalCode;
         return next;
       });
-      return message;
-    } catch {
-      return null; // network hiccup — don't block the user
-    } finally {
-      if (token === zipCheckRef.current) setCheckingZip(false);
-    }
-  }, [address.postalCode, address.country, validatePostalCode]);
+    });
+    return pending;
+  }
 
   const validate = (postalCodeError: string | null): boolean => {
     const newErrors: Record<string, string> = {};
@@ -327,26 +366,34 @@ export function EmployeeForm({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    const zipError = await checkPostalCode();
-    if (!validate(zipError)) return;
+    if (saving.current) return;
+    saving.current = true;
+    setSubmitting(true);
+    const draft = revision.current;
+    try {
+      const zipError = await checkPostalCode();
+      if (draft !== revision.current || !validate(zipError)) return;
 
-    onSubmit({
-      firstName,
-      lastName,
-      email,
-      dob,
-      departments:
-        selectedDepartments.length > 0 ? selectedDepartments : undefined,
-      title: title || undefined,
-      address: Object.values(address).some(Boolean) ? address : undefined,
-      phones:
-        phones.filter((p) => p.number).length > 0
-          ? phones.filter((p) => p.number)
+      const populatedPhones = phones.filter((phone) => phone.number);
+      await onSubmit({
+        firstName,
+        lastName,
+        email: email.trim(),
+        dob,
+        departments: selectedDepartments.length
+          ? selectedDepartments
           : undefined,
-      isActive,
-      additionalInfo: additionalInfo || undefined,
-      sendInvite: inviteChoice.current,
-    });
+        title: title || undefined,
+        address: Object.values(address).some(Boolean) ? address : undefined,
+        phones: populatedPhones.length ? populatedPhones : undefined,
+        isActive,
+        additionalInfo: additionalInfo || undefined,
+        sendInvite: inviteChoice.current,
+      });
+    } finally {
+      saving.current = false;
+      setSubmitting(false);
+    }
   };
 
   /** Update one address field and drop its stale inline error. */
@@ -489,7 +536,9 @@ export function EmployeeForm({
               onChange: (street1) => updateAddress('street1', street1),
               onAddressSelect: (selected) => {
                 const filled = Object.fromEntries(
-                  Object.entries(selected).filter(([, v]) => Boolean(v))
+                  Object.entries(selected).filter(
+                    ([, value]) => value !== undefined
+                  )
                 );
                 setAddress((prev) => ({ ...prev, ...filled }));
                 setErrors((prev) => {
@@ -576,9 +625,7 @@ export function EmployeeForm({
                   label={index === 0 ? 'Phone Number' : undefined}
                   aria-label={index > 0 ? 'Phone number' : undefined}
                   value={phone.number}
-                  onFormattedChange={(formatted) =>
-                    updatePhone(index, 'number', formatted)
-                  }
+                  onChange={(digits) => updatePhone(index, 'number', digits)}
                 />
               </div>
               <div className="w-32">
@@ -688,7 +735,9 @@ export function EmployeeForm({
           )}
           <button
             type="submit"
-            className="bg-primary-800 hover:bg-primary-900 rounded-md px-4 py-2 text-sm text-white"
+            disabled={submitting}
+            aria-busy={submitting}
+            className="bg-primary-800 hover:bg-primary-900 rounded-md px-4 py-2 text-sm text-white disabled:opacity-50"
             data-slot="employee-form-submit"
           >
             {mode === 'order' ? startOrder : save}

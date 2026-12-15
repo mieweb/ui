@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { renderWithTheme } from '../../test/test-utils';
@@ -152,5 +152,148 @@ describe('EmployeeForm invitations', () => {
     finish(null);
     await waitFor(() => expect(props.onSubmit).toHaveBeenCalledTimes(1));
     expect(props.onSubmit.mock.calls[0][0].sendInvite).toBeUndefined();
+  });
+});
+
+describe('EmployeeForm asynchronous validation', () => {
+  function pendingCheck() {
+    let finish!: (error: string | null) => void;
+    const pending = new Promise<string | null>((resolve) => {
+      finish = resolve;
+    });
+    const props = {
+      initialData: { ...base, address: { postalCode: '46802', country: 'US' } },
+      requireAddress: false,
+      validatePostalCode: vi.fn(() => pending),
+      onSubmit: vi.fn(),
+    };
+    const view = renderWithTheme(<EmployeeForm {...props} />);
+    return { ...view, ...props, finish };
+  }
+
+  it('saves once even if a second submit event arrives before validation or saving finishes', async () => {
+    const { onSubmit, finish, validatePostalCode } = pendingCheck();
+    let saved!: () => void;
+    onSubmit.mockReturnValue(
+      new Promise<void>((resolve) => {
+        saved = resolve;
+      })
+    );
+    const button = screen.getByRole('button', { name: 'Save' });
+    const form = button.closest('form')!;
+    submit();
+    fireEvent.submit(form);
+    expect(button).toBeDisabled();
+    expect(validatePostalCode).toHaveBeenCalledTimes(1);
+    await act(async () => finish(null));
+    expect(button).toBeDisabled();
+    fireEvent.submit(form);
+    await act(async () => saved());
+    expect(button).toBeEnabled();
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [/Postal Code/i, ''],
+    [/Country/i, 'CA'],
+    [/First Name/i, 'Grace'],
+  ] as const)(
+    'discards a pending save when the user edits %s',
+    async (label, value) => {
+      const { onSubmit, finish } = pendingCheck();
+      submit();
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+      await act(async () => finish(null));
+      expect(onSubmit).not.toHaveBeenCalled();
+      submit();
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    }
+  );
+
+  it.each([
+    [/Postal Code/i, ''],
+    [/Country/i, 'CA'],
+  ] as const)(
+    'discards the old postal error after changing %s',
+    async (label, value) => {
+      const { finish } = pendingCheck();
+      fireEvent.blur(screen.getByLabelText(/Postal Code/i));
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+      await act(async () => finish('Old ZIP error'));
+      expect(screen.queryByText('Old ZIP error')).not.toBeInTheDocument();
+      expect(screen.queryByText('Checking…')).not.toBeInTheDocument();
+    }
+  );
+
+  it('reuses the postal lookup started by blur and respects its error on submit', async () => {
+    const { finish, onSubmit, validatePostalCode } = pendingCheck();
+    fireEvent.blur(screen.getByLabelText(/Postal Code/i));
+    submit();
+    expect(validatePostalCode).toHaveBeenCalledTimes(1);
+    await act(async () => finish('Invalid ZIP'));
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByText('Invalid ZIP')).toBeInTheDocument();
+  });
+
+  it('does not save a dismissed form', async () => {
+    const { onSubmit, finish, unmount } = pendingCheck();
+    submit();
+    unmount();
+    await act(async () => finish(null));
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('allows a corrected resubmission after a postal error', async () => {
+    const { onSubmit, finish, validatePostalCode } = pendingCheck();
+    submit();
+    await act(async () => finish('Invalid ZIP'));
+    expect(screen.getByText('Invalid ZIP')).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText(/Postal Code/i), {
+      target: { value: '46804' },
+    });
+    validatePostalCode.mockResolvedValueOnce(null);
+    submit();
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+  });
+});
+
+it('keeps the cleared unit, normalized email and phone digits in the saved employee', async () => {
+  const onSubmit = vi.fn();
+  renderWithTheme(
+    <EmployeeForm
+      initialData={{
+        ...base,
+        email: '  ada@example.com ',
+        address: { street2: 'Unit 2', city: 'Existing city' },
+      }}
+      requireAddress={false}
+      renderAddressLine1={({ onAddressSelect }) => (
+        <button
+          type="button"
+          onClick={() =>
+            onAddressSelect({
+              street1: '2 Park Ave',
+              street2: '',
+              city: undefined,
+            })
+          }
+        >
+          Select address
+        </button>
+      )}
+      onSubmit={onSubmit}
+    />
+  );
+  fireEvent.click(screen.getByText('Select address'));
+  fireEvent.change(screen.getByLabelText(/Phone Number/i), {
+    target: { value: '3175550123' },
+  });
+  submit();
+  await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+  expect(onSubmit.mock.calls[0][0]).toMatchObject({
+    email: base.email,
+    phones: [{ number: '3175550123', type: 'cell' }],
+    address: { street1: '2 Park Ave', street2: '', city: 'Existing city' },
   });
 });

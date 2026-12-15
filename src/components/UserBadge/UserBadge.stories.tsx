@@ -90,6 +90,22 @@ export const NoProfileLink: Story = {
   },
 };
 
+// A non-navigating preview remains reachable by keyboard. Press Escape to close it.
+export const KeyboardPreview: Story = {
+  args: {
+    name: 'Ada Example',
+    status: 'active',
+    avatarOnly: true,
+    roles: ['Clínica'],
+    lastActiveLabel: 'Hoy',
+    labels: {
+      active: 'En línea',
+      lastActive: 'Última actividad',
+      preview: (name) => `Perfil de ${name}`,
+    },
+  },
+};
+
 export const Sizes: Story = {
   render: (args) => (
     <div className="flex flex-col gap-4">

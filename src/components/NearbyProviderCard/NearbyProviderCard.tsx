@@ -28,14 +28,30 @@ export interface NearbyProviderData {
 // Nearby Provider Card
 // =============================================================================
 
+interface ProviderLinkProps {
+  to: string;
+  className?: string;
+  children: React.ReactNode;
+}
+
+function ProviderLink({ to, className, children }: ProviderLinkProps) {
+  return (
+    <a href={to} className={className}>
+      {children}
+    </a>
+  );
+}
+
+function milesLabel(distance: number) {
+  return `${distance.toFixed(1)} mi`;
+}
+
 export interface NearbyProviderCardProps {
   provider: NearbyProviderData;
   /** Link component or function (for React Router compatibility) */
-  LinkComponent?: React.ComponentType<{
-    to: string;
-    className?: string;
-    children: React.ReactNode;
-  }>;
+  LinkComponent?: React.ComponentType<ProviderLinkProps>;
+  /** Format miles for the caller's units and locale. */
+  formatDistance?: (miles: number) => string;
   /** Phone number formatter function */
   formatPhone?: (phone: string) => string;
   className?: string;
@@ -49,40 +65,14 @@ export function NearbyProviderCard({
   provider,
   LinkComponent,
   formatPhone = defaultFormatPhone,
+  formatDistance = milesLabel,
   className,
 }: NearbyProviderCardProps) {
   const { name, slug, logoUrl, address, phoneNumber, distance } = provider;
   const [failedLogo, setFailedLogo] = React.useState<string>();
   const showLogo = Boolean(logoUrl && failedLogo !== logoUrl);
 
-  // Use custom Link component or default anchor
-  const LinkWrapper = LinkComponent
-    ? ({
-        to,
-        className,
-        children,
-      }: {
-        to: string;
-        className?: string;
-        children: React.ReactNode;
-      }) => (
-        <LinkComponent to={to} className={className}>
-          {children}
-        </LinkComponent>
-      )
-    : ({
-        to,
-        className,
-        children,
-      }: {
-        to: string;
-        className?: string;
-        children: React.ReactNode;
-      }) => (
-        <a href={to} className={className}>
-          {children}
-        </a>
-      );
+  const LinkWrapper = LinkComponent ?? ProviderLink;
 
   const initials = name
     .split(' ')
@@ -104,14 +94,20 @@ export function NearbyProviderCard({
           {showLogo ? (
             <img
               src={logoUrl}
-              alt={`${name} logo`}
+              alt={name}
               className="h-14 w-14 rounded-xl bg-white object-contain p-1 ring-1 ring-gray-100 dark:bg-gray-700 dark:ring-gray-600"
               onError={() => setFailedLogo(logoUrl)}
             />
           ) : (
-            <div className="shadow-primary-500/20 from-primary-800 to-primary-950 flex h-14 w-14 items-center justify-center rounded-xl bg-gradient-to-br text-lg font-bold text-white shadow-sm">
-              {initials}
-            </div>
+            <>
+              <span className="sr-only">{name}</span>
+              <div
+                aria-hidden="true"
+                className="shadow-primary-500/20 from-primary-800 to-primary-950 flex h-14 w-14 items-center justify-center rounded-xl bg-gradient-to-br text-lg font-bold text-white shadow-sm"
+              >
+                {initials}
+              </div>
+            </>
           )}
         </LinkWrapper>
 
@@ -126,7 +122,7 @@ export function NearbyProviderCard({
               {name}
             </LinkWrapper>
             <span className="dark:bg-primary-900/30 bg-primary-50 text-primary-900 dark:text-primary-200 inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold">
-              {distance.toFixed(1)} mi
+              {formatDistance(distance)}
             </span>
           </div>
 
@@ -171,6 +167,14 @@ export interface NearbyProvidersListProps {
   LinkComponent?: NearbyProviderCardProps['LinkComponent'];
   /** Phone formatter */
   formatPhone?: (phone: string) => string;
+  formatDistance?: NearbyProviderCardProps['formatDistance'];
+  /** Localized link and banner text. */
+  labels?: {
+    showMore?: (zipcode: string) => string;
+    conciergeLogo?: string;
+    conciergeDescription?: string;
+    learnMore?: string;
+  };
   /** Title */
   title?: string;
   /** Show concierge banner */
@@ -184,10 +188,13 @@ export function NearbyProvidersList({
   zipcode,
   LinkComponent,
   formatPhone,
+  formatDistance,
+  labels,
   title = 'Nearby Providers',
   showConciergeBanner = true,
   className,
 }: NearbyProvidersListProps) {
+  const LinkWrapper = LinkComponent ?? ProviderLink;
   const displayedProviders = providers.slice(0, maxProviders);
 
   if (providers.length === 0) {
@@ -203,7 +210,7 @@ export function NearbyProvidersList({
       </h2>
 
       {/* Concierge Banner */}
-      {showConciergeBanner && <ConciergeBanner />}
+      {showConciergeBanner && <ConciergeBanner labels={labels} />}
 
       {/* Provider Cards */}
       <div className="space-y-3">
@@ -213,19 +220,20 @@ export function NearbyProvidersList({
             provider={provider}
             LinkComponent={LinkComponent}
             formatPhone={formatPhone}
+            formatDistance={formatDistance}
           />
         ))}
       </div>
 
       {/* Show More Link */}
       {zipcode && (
-        <a
-          href={`/providers/search/${zipcode}/25`}
+        <LinkWrapper
+          to={`/providers/search/${encodeURIComponent(zipcode)}/25`}
           className="text-primary-900 hover:text-primary-950 dark:text-primary-200 dark:hover:text-primary-100 inline-flex items-center gap-2 text-sm font-medium"
         >
           <LocationIcon className="h-4 w-4" />
-          SHOW PROVIDERS IN {zipcode}
-        </a>
+          {labels?.showMore?.(zipcode) ?? `SHOW PROVIDERS IN ${zipcode}`}
+        </LinkWrapper>
       )}
     </div>
   );
@@ -235,13 +243,13 @@ export function NearbyProvidersList({
 // Concierge Banner
 // =============================================================================
 
-function ConciergeBanner() {
+function ConciergeBanner({ labels }: Pick<NearbyProvidersListProps, 'labels'>) {
   return (
     <div className="dark:bg-primary-900/20 border-primary-200 bg-primary-50 dark:border-primary-800 rounded-lg border p-4">
       <div className="flex items-center gap-4">
         <img
           src="/images/logos/bluehive-concierge.png"
-          alt="BlueHive Concierge"
+          alt={labels?.conciergeLogo ?? 'BlueHive Concierge'}
           className="h-12 w-auto"
           onError={(e) => {
             e.currentTarget.style.display = 'none';
@@ -249,7 +257,8 @@ function ConciergeBanner() {
         />
         <div className="flex-1">
           <p className="text-sm text-gray-700 dark:text-gray-300">
-            We handle every step for you — from scheduling to results.
+            {labels?.conciergeDescription ??
+              'We handle every step for you — from scheduling to results.'}
           </p>
           <a
             href="https://bluehive.com/concierge/"
@@ -257,7 +266,7 @@ function ConciergeBanner() {
             rel="noopener noreferrer"
             className="text-primary-900 hover:text-primary-950 dark:text-primary-200 dark:hover:text-primary-100 mt-1 inline-flex items-center gap-1 text-sm font-medium"
           >
-            LEARN MORE
+            {labels?.learnMore ?? 'LEARN MORE'}
             <ArrowRightIcon className="h-4 w-4" />
           </a>
         </div>
