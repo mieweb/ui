@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react';
 import { useState } from 'react';
+import { Button } from '../Button';
 import {
   RecurringServiceCard,
   RecurringServiceAddCard,
@@ -313,7 +314,90 @@ export const GridBrandedPortal: StoryObj<typeof RecurringServiceGrid> = {
 export const EmptyGrid: StoryObj<typeof RecurringServiceGrid> = {
   args: {
     services: [],
+    onAdd: () => {},
     showProvider: true,
+  },
+};
+
+const intervals = [
+  { value: 'weekly', label: 'Weekly' },
+  { value: 'daily', label: 'Daily' },
+];
+
+function DatedScheduleExample() {
+  const [postalCode, setPostalCode] = useState('85004');
+  const [serviceId, setServiceId] = useState('');
+  const [open, setOpen] = useState(true);
+  const [schedule, setSchedule] = useState<RecurringServiceFormData>();
+  return (
+    <>
+      <Button onClick={() => setOpen(true)}>Set a schedule</Button>
+      <RecurringServiceSetupModal
+        open={open}
+        onClose={() => setOpen(false)}
+        providers={setupModalProviders}
+        services={setupModalServices}
+        providerSearch={{
+          postalCode,
+          onPostalCodeChange: setPostalCode,
+          onServiceChange: setServiceId,
+          status:
+            serviceId && postalCode.length === 5
+              ? 'Choose a nearby clinic'
+              : 'Choose a service and enter a five-digit ZIP code',
+        }}
+        showConsentOverride={false}
+        schedule={{ minDate: '2027-01-01', maxQuantity: 100 }}
+        initialData={schedule}
+        occurrences={intervals}
+        labels={{ title: 'Schedule a service', save: 'Review schedule' }}
+        onSave={(data) => {
+          setSchedule(data);
+          setOpen(false);
+        }}
+      >
+        <p className="text-muted-foreground text-sm">
+          Each order requires employee consent. Review the current price before
+          confirming.
+        </p>
+      </RecurringServiceSetupModal>
+      {schedule && (
+        <p role="status">
+          First order on {schedule.nextOrder} · {schedule.quantity} per order
+        </p>
+      )}
+    </>
+  );
+}
+
+/** Require calendar dates and quantities and remove the consent override. */
+export const DatedSchedule: StoryObj<typeof RecurringServiceSetupModal> = {
+  render: () => <DatedScheduleExample />,
+};
+
+/** Keep schedules under review visible without exposing destructive actions. */
+export const ScheduleReview: StoryObj<typeof RecurringServiceGrid> = {
+  args: {
+    services: [
+      {
+        ...sampleService,
+        quantity: 2,
+        occurrence: 'weekly',
+        nextOrder: '2027-01-15',
+      },
+      {
+        ...sampleServices[1],
+        quantity: 1,
+        occurrence: 'daily',
+        readOnly: true,
+        nextOrder: '2027-01-08',
+        note: 'An order is being reviewed. Changes are temporarily unavailable.',
+      },
+    ],
+    occurrences: intervals,
+    formatNextOrder: (date) =>
+      new Date(date).toLocaleDateString('en-US', { timeZone: 'UTC' }),
+    onDelete: () => {},
   },
 };
 

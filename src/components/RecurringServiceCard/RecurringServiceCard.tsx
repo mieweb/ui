@@ -2,6 +2,18 @@
 
 import * as React from 'react';
 import { cn } from '../../utils';
+import { Button } from '../Button';
+import { Checkbox } from '../Checkbox';
+import { Input } from '../Input';
+import {
+  Modal,
+  ModalHeader,
+  ModalTitle,
+  ModalClose,
+  ModalBody,
+  ModalFooter,
+} from '../Modal';
+import { Select } from '../Select';
 
 export interface RecurringService {
   /** Service ID */
@@ -16,6 +28,12 @@ export interface RecurringService {
   providerId?: string;
   /** Occurrence frequency */
   occurrence: 'monthly' | 'quarterly' | 'semi-annually' | 'annually' | string;
+  /** Optional units per order */
+  quantity?: number;
+  /** Status or explanation specific to this schedule */
+  note?: string;
+  /** Hide all changes to a schedule while leaving its information legible */
+  readOnly?: boolean;
   /** Next scheduled order date */
   nextOrder?: Date | string;
   /** Whether consent is overridden (no email to employee) */
@@ -42,6 +60,10 @@ export interface RecurringServiceCardProps {
   showProvider?: boolean;
   /** Card state - controls border color and status icon */
   state?: RecurringServiceCardState;
+  /** Custom intervals and their localized labels */
+  occurrences?: { value: string; label: string }[];
+  /** Use when the caller needs an exact calendar date or a different locale */
+  formatNextOrder?: (date: Date | string) => string;
   /** Custom class name */
   className?: string;
   /** Labels */
@@ -50,6 +72,8 @@ export interface RecurringServiceCardProps {
     occurrence?: string;
     nextOrder?: string;
     consentNote?: string;
+    quantity?: string;
+    edit?: string;
     delete?: string;
   };
 }
@@ -67,6 +91,8 @@ export function RecurringServiceCard({
   onEdit,
   showProvider = true,
   state,
+  occurrences,
+  formatNextOrder,
   className,
   labels = {},
 }: RecurringServiceCardProps) {
@@ -79,6 +105,8 @@ export function RecurringServiceCard({
     provider = 'Provider',
     occurrence = 'Occurrence',
     nextOrder = 'Next Order',
+    quantity = 'Quantity',
+    edit = 'Edit',
     consentNote = 'Email will be sent to employee for consent',
     delete: deleteLabel = 'Delete',
   } = labels;
@@ -86,6 +114,8 @@ export function RecurringServiceCard({
   const formatDate = (date?: Date | string) => {
     if (!date) return '--';
     const d = typeof date === 'string' ? new Date(date) : date;
+    if (Number.isNaN(d.getTime())) return '--';
+    if (formatNextOrder) return formatNextOrder(date);
     const now = new Date();
 
     // Check if date is in the past
@@ -105,7 +135,11 @@ export function RecurringServiceCard({
   };
 
   const getOccurrenceLabel = (occ: string) => {
-    return occurrenceLabels[occ] || occ;
+    return (
+      occurrences?.find((item) => item.value === occ)?.label ??
+      occurrenceLabels[occ] ??
+      occ
+    );
   };
 
   // Determine effective state - explicit state prop takes precedence
@@ -222,7 +256,10 @@ export function RecurringServiceCard({
         'bg-card text-card-foreground relative rounded-xl border-2 shadow-sm',
         currentStyle.border,
         isDisabled && 'pointer-events-none grayscale',
-        onEdit && !isDisabled && 'transition-shadow hover:shadow-md',
+        onEdit &&
+          !service.readOnly &&
+          !isDisabled &&
+          'transition-shadow hover:shadow-md',
         className
       )}
     >
@@ -240,11 +277,11 @@ export function RecurringServiceCard({
           {service.serviceName}
         </h6>
         {/* Keyboard-accessible edit trigger */}
-        {onEdit && !isDisabled && (
+        {onEdit && !service.readOnly && !isDisabled && (
           <button
             type="button"
             className="absolute inset-0 z-0 cursor-pointer"
-            aria-label={`Edit ${service.serviceName}`}
+            aria-label={`${edit} ${service.serviceName}`}
             onClick={() => onEdit(service)}
             tabIndex={0}
           />
@@ -275,6 +312,16 @@ export function RecurringServiceCard({
           </div>
         </div>
 
+        {service.quantity !== undefined && (
+          <div>
+            <span className="text-muted-foreground mb-1 block text-xs font-semibold tracking-wider uppercase">
+              {quantity}
+            </span>
+            <div className="bg-muted rounded-md px-3 py-2 text-sm">
+              {service.quantity}
+            </div>
+          </div>
+        )}
         {/* Next Order */}
         <div>
           <span className="text-muted-foreground mb-1 block text-xs font-semibold tracking-wider uppercase">
@@ -288,6 +335,9 @@ export function RecurringServiceCard({
           </div>
         </div>
 
+        {service.note && (
+          <p className="text-muted-foreground text-sm">{service.note}</p>
+        )}
         {/* State-based note */}
         {effectiveState === 'warning' && (
           <div className="bg-warning/10 text-warning-800 dark:text-warning-200 rounded-md px-3 py-2 text-xs">
@@ -303,9 +353,10 @@ export function RecurringServiceCard({
         )}
 
         {/* Delete Action - matches CSVColumnMapper "Ignore Column" style */}
-        {!isDisabled && (
+        {onDelete && !service.readOnly && !isDisabled && (
           <button
             type="button"
+            aria-label={`${deleteLabel} ${service.serviceName}`}
             onClick={(e) => {
               e.stopPropagation();
               onDelete?.(service);
@@ -385,6 +436,21 @@ export interface RecurringServiceSetupModalProps {
   saving?: boolean;
   /** Whether to show provider selector (hide for branded portals) */
   showProviderSelector?: boolean;
+  /** Optional service and ZIP based provider lookup, performed by the caller */
+  providerSearch?: {
+    postalCode: string;
+    onPostalCodeChange: (value: string) => void;
+    onServiceChange: (value: string) => void;
+    status?: React.ReactNode;
+    loading?: boolean;
+  };
+  /** Hide this option for workflows that require the employee's own consent */
+  showConsentOverride?: boolean;
+  /** When enabled, require an ISO calendar date and a positive integer quantity */
+  schedule?: { minDate?: string; maxQuantity: number };
+  occurrences?: RecurringServiceCardProps['occurrences'];
+  /** Optional helper text, policy or validation feedback below the fields */
+  children?: React.ReactNode;
   /** Custom class name */
   className?: string;
   /** Labels */
@@ -395,6 +461,14 @@ export interface RecurringServiceSetupModalProps {
     occurrence?: string;
     overrideConsent?: string;
     overrideConsentNote?: string;
+    selectProvider?: string;
+    postalCode?: string;
+    search?: string;
+    selectService?: string;
+    firstOrder?: string;
+    quantity?: string;
+    close?: string;
+    saving?: string;
     cancel?: string;
     save?: string;
   };
@@ -405,9 +479,30 @@ export interface RecurringServiceFormData {
   serviceId: string;
   occurrence: string;
   overrideConsent: boolean;
+  /** Calendar date in YYYY-MM-DD format */
+  nextOrder?: string;
+  quantity?: number;
 }
 
-export function RecurringServiceSetupModal({
+const defaultOccurrences = Object.entries(occurrenceLabels).map(
+  ([value, label]) => ({ value, label })
+);
+
+export function RecurringServiceSetupModal(
+  props: RecurringServiceSetupModalProps
+) {
+  if (!props.open) return null;
+  // A fresh form per opening. An equivalent initialData object on a parent
+  // rerender must not discard a user's partially completed schedule.
+  return (
+    <RecurringServiceFields
+      key={JSON.stringify(props.initialData)}
+      {...props}
+    />
+  );
+}
+
+function RecurringServiceFields({
   open,
   onClose,
   onSave,
@@ -416,6 +511,11 @@ export function RecurringServiceSetupModal({
   initialData,
   saving = false,
   showProviderSelector = true,
+  providerSearch,
+  occurrences = defaultOccurrences,
+  showConsentOverride = true,
+  schedule,
+  children,
   className,
   labels = {},
 }: RecurringServiceSetupModalProps) {
@@ -426,200 +526,215 @@ export function RecurringServiceSetupModal({
     occurrence = 'Occurrence',
     overrideConsent = 'Override Consent',
     overrideConsentNote = 'Check to skip employee consent email',
+    selectProvider = 'Select provider',
+    postalCode = 'ZIP code',
+    search = 'Search',
+    selectService = 'Select service',
+    firstOrder = 'First order date',
+    quantity = 'Quantity',
+    close = 'Close',
     cancel = 'Cancel',
     save = 'Save',
+    saving: savingLabel = 'Saving…',
   } = labels;
 
-  const instanceId = React.useId();
-  const providerSelectId = `${instanceId}-provider`;
-  const serviceSelectId = `${instanceId}-service`;
-  const occurrenceSelectId = `${instanceId}-occurrence`;
+  const initialOccurrence =
+    initialData?.occurrence ?? occurrences[0]?.value ?? '';
+  const [draft, setDraft] = React.useState<RecurringServiceFormData>(() => ({
+    occurrence: initialOccurrence,
+    serviceId: '',
+    providerId: '',
+    overrideConsent: false,
+    ...initialData,
+  }));
+  const [count, setCount] = React.useState(String(initialData?.quantity ?? 1));
 
-  const [formData, setFormData] = React.useState<RecurringServiceFormData>(
-    initialData || {
-      providerId: '',
-      serviceId: '',
-      occurrence: 'monthly',
-      overrideConsent: false,
-    }
-  );
+  function handleSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!valid || saving) return;
+    onSave({
+      ...draft,
+      overrideConsent: showConsentOverride && draft.overrideConsent,
+      ...(schedule && { quantity: Number(count) }),
+    });
+  }
 
-  React.useEffect(() => {
-    if (initialData) {
-      setFormData(initialData);
-    } else {
-      setFormData({
-        providerId: '',
-        serviceId: '',
-        occurrence: 'monthly',
-        overrideConsent: false,
-      });
-    }
-  }, [initialData, open]);
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    onSave(formData);
-  };
-
-  if (!open) return null;
+  const canSelectProvider =
+    !providerSearch ||
+    (!!draft.serviceId &&
+      !providerSearch.loading &&
+      /^[0-9]{5}$/.test(providerSearch.postalCode) &&
+      providers.length > 0);
+  const valid =
+    (!showProviderSelector ||
+      (canSelectProvider &&
+        providers.some((item) => item.id === draft.providerId))) &&
+    services.some((item) => item.id === draft.serviceId) &&
+    occurrences.some((item) => item.value === draft.occurrence) &&
+    (!schedule ||
+      (!!draft.nextOrder &&
+        (!schedule.minDate || draft.nextOrder >= schedule.minDate) &&
+        Number.isSafeInteger(Number(count)) &&
+        Number(count) > 0 &&
+        Number(count) <= schedule.maxQuantity));
 
   return (
-    <div className="bg-foreground/50 fixed inset-0 z-50 flex items-center justify-center">
-      <div
-        className={cn(
-          'bg-card text-card-foreground w-full max-w-lg rounded-lg shadow-xl',
-          className
-        )}
+    <Modal
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && !saving) onClose();
+      }}
+      className={className}
+      closeOnEscape={!saving}
+      closeOnOverlayClick={!saving}
+    >
+      <ModalHeader>
+        <ModalTitle>{title}</ModalTitle>
+        <ModalClose aria-label={close} disabled={saving} />
+      </ModalHeader>
+      <form
+        onSubmit={handleSubmit}
+        className="flex min-h-0 flex-col"
         data-slot="recurring-service-modal"
       >
-        {/* Header */}
-        <div className="bg-primary-800 text-primary-foreground flex items-center justify-between p-4">
-          <h4 className="text-lg font-semibold">{title}</h4>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="text-2xl leading-none hover:opacity-80"
-          >
-            &times;
-          </button>
-        </div>
-
-        {/* Body */}
-        <form onSubmit={handleSubmit} className="p-6">
-          {/* Provider Select */}
+        <ModalBody className="space-y-4">
+          <Select
+            label={service}
+            value={draft.serviceId}
+            placeholder={selectService}
+            options={services.map(({ id, name }) => ({
+              value: id,
+              label: name,
+            }))}
+            searchable={services.length > 8}
+            searchPlaceholder={search}
+            onValueChange={(serviceId) => {
+              setDraft((prev) => ({
+                ...prev,
+                serviceId,
+                ...(providerSearch && { providerId: '' }),
+              }));
+              providerSearch?.onServiceChange(serviceId);
+            }}
+            required
+            disabled={saving}
+          />
+          {showProviderSelector && providerSearch && (
+            <>
+              <Input
+                label={postalCode}
+                value={providerSearch.postalCode}
+                inputMode="numeric"
+                required
+                pattern="[0-9]{5}"
+                maxLength={5}
+                onChange={(event) => {
+                  setDraft((prev) => ({ ...prev, providerId: '' }));
+                  providerSearch.onPostalCodeChange(event.target.value);
+                }}
+                disabled={saving}
+              />
+              <div role="status" className="text-muted-foreground text-sm">
+                {providerSearch.status}
+              </div>
+            </>
+          )}
           {showProviderSelector && (
-            <div className="mb-4">
-              <label
-                htmlFor={providerSelectId}
-                className="text-muted-foreground mb-1 block text-xs font-semibold tracking-wider uppercase"
-              >
-                {provider}
-              </label>
-              <select
-                id={providerSelectId}
-                value={formData.providerId}
-                onChange={(e) =>
-                  setFormData({ ...formData, providerId: e.target.value })
+            <Select
+              label={provider}
+              value={draft.providerId ?? ''}
+              placeholder={selectProvider}
+              searchable={providers.length > 8}
+              searchPlaceholder={search}
+              options={providers.map(({ id, name }) => ({
+                value: id,
+                label: name,
+              }))}
+              onValueChange={(providerId) =>
+                setDraft((prev) => ({ ...prev, providerId }))
+              }
+              required
+              disabled={saving || !canSelectProvider}
+            />
+          )}
+          <Select
+            label={occurrence}
+            value={draft.occurrence}
+            options={occurrences}
+            onValueChange={(value) =>
+              setDraft((prev) => ({ ...prev, occurrence: value }))
+            }
+            required
+            disabled={saving}
+          />
+          {schedule && (
+            <div className="grid gap-4 sm:grid-cols-[1fr_7rem]">
+              <Input
+                label={firstOrder}
+                type="date"
+                value={draft.nextOrder ?? ''}
+                min={schedule.minDate}
+                onChange={(event) =>
+                  setDraft({ ...draft, nextOrder: event.target.value })
                 }
-                className="bg-card border-input focus:ring-primary w-full rounded-lg border p-2 focus:ring-2 focus:outline-none"
-                required={showProviderSelector}
-              >
-                <option value="">Select provider...</option>
-                {providers.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
+                required
+                disabled={saving}
+              />
+              <Input
+                label={quantity}
+                value={count}
+                type="number"
+                inputMode="numeric"
+                min={1}
+                step={1}
+                max={schedule.maxQuantity}
+                onChange={(event) => setCount(event.target.value)}
+                required
+                disabled={saving}
+              />
             </div>
           )}
-
-          {/* Service Select */}
-          <div className="mb-4">
-            <label
-              htmlFor={serviceSelectId}
-              className="text-muted-foreground mb-1 block text-xs font-semibold tracking-wider uppercase"
-            >
-              {service}
-            </label>
-            <select
-              id={serviceSelectId}
-              value={formData.serviceId}
-              onChange={(e) =>
-                setFormData({ ...formData, serviceId: e.target.value })
+          {showConsentOverride && (
+            <Checkbox
+              label={overrideConsent}
+              description={overrideConsentNote}
+              checked={draft.overrideConsent}
+              onChange={(event) =>
+                setDraft({ ...draft, overrideConsent: event.target.checked })
               }
-              className="bg-card border-input focus:ring-primary w-full rounded-lg border p-2 focus:ring-2 focus:outline-none"
-              required
-            >
-              <option value="">Select service...</option>
-              {services.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Occurrence Select */}
-          <div className="mb-4">
-            <label
-              htmlFor={occurrenceSelectId}
-              className="text-muted-foreground mb-1 block text-xs font-semibold tracking-wider uppercase"
-            >
-              {occurrence}
-            </label>
-            <select
-              id={occurrenceSelectId}
-              value={formData.occurrence}
-              onChange={(e) =>
-                setFormData({ ...formData, occurrence: e.target.value })
-              }
-              className="bg-card border-input focus:ring-primary w-full rounded-lg border p-2 focus:ring-2 focus:outline-none"
-              required
-            >
-              <option value="monthly">Monthly</option>
-              <option value="quarterly">Quarterly</option>
-              <option value="semi-annually">Semi-Annually</option>
-              <option value="annually">Annually</option>
-            </select>
-          </div>
-
-          {/* Override Consent */}
-          <div className="mb-4">
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={formData.overrideConsent}
-                onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    overrideConsent: e.target.checked,
-                  })
-                }
-                className="border-input accent-primary h-4 w-4 rounded"
-              />
-              <span className="text-sm">{overrideConsent}</span>
-            </label>
-            <p className="text-muted-foreground ms-6 text-xs">
-              {overrideConsentNote}
-            </p>
-          </div>
-
-          {/* Actions */}
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="border-border text-muted-foreground hover:bg-muted rounded-lg border px-4 py-2 transition-colors"
-            >
-              {cancel}
-            </button>
-            <button
-              type="submit"
               disabled={saving}
-              className="bg-primary-800 hover:bg-primary-900 disabled:bg-muted disabled:text-muted-foreground text-primary-foreground rounded-lg px-4 py-2 transition-colors"
-            >
-              {saving ? (
-                <span className="flex items-center gap-2">
-                  <i className="fas fa-spinner fa-spin" />
-                  Saving...
-                </span>
-              ) : (
-                save
-              )}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+            />
+          )}
+          {children}
+        </ModalBody>
+        <ModalFooter>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onClose}
+            disabled={saving}
+          >
+            {cancel}
+          </Button>
+          <Button
+            type="submit"
+            disabled={!valid || saving}
+            isLoading={saving}
+            loadingText={savingLabel}
+          >
+            {save}
+          </Button>
+        </ModalFooter>
+      </form>
+    </Modal>
   );
 }
 
-/* Grid Container */
-
-export interface RecurringServiceGridProps {
+export interface RecurringServiceGridProps extends Pick<
+  RecurringServiceCardProps,
+  'formatNextOrder' | 'occurrences'
+> {
+  labels?: RecurringServiceCardProps['labels'] & { add?: string };
   /** List of recurring services */
   services: RecurringService[];
   /** Callback when service is deleted */
@@ -639,6 +754,9 @@ export function RecurringServiceGrid({
   onDelete,
   onEdit,
   onAdd,
+  labels,
+  formatNextOrder,
+  occurrences,
   showProvider = true,
   className,
 }: RecurringServiceGridProps) {
@@ -648,13 +766,16 @@ export function RecurringServiceGrid({
       className={cn('grid grid-cols-1 gap-4 md:grid-cols-2', className)}
     >
       {/* Add Card */}
-      <RecurringServiceAddCard onClick={onAdd} />
+      {onAdd && <RecurringServiceAddCard onClick={onAdd} label={labels?.add} />}
 
       {/* Service Cards */}
       {services.map((service) => (
         <RecurringServiceCard
           key={service.id}
           service={service}
+          labels={labels}
+          formatNextOrder={formatNextOrder}
+          occurrences={occurrences}
           onDelete={onDelete}
           onEdit={onEdit}
           showProvider={showProvider}
