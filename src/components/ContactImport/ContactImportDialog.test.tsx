@@ -1389,7 +1389,8 @@ it('uses registration defaults after scan review and omits hidden structured ema
   ]);
   expect(saved.draft).not.toHaveProperty('emails');
   expect(saved.draft.methods).not.toHaveProperty('emails');
-});
+  // The first native editor import also instruments the eSheet graph under coverage.
+}, 30_000);
 
 it('opens a collapsed required slot on submit and preserves both email types', async () => {
   const host = props({
