@@ -8,6 +8,93 @@ import {
 let worker: ReturnType<typeof setupWorker>;
 let ready: Promise<unknown>;
 
+async function startDirectoryWorker() {
+  const url = new URL(
+    'mockServiceWorker.js?directory-preview',
+    document.baseURI
+  ).href;
+  const scope = new URL(window.location.href);
+  scope.search = '';
+  scope.hash = '';
+  if (scope.pathname === '/') {
+    throw new Error(
+      'The directory mock must run inside the Storybook preview.'
+    );
+  }
+
+  const controller = new AbortController();
+  const instance = worker;
+  let phase = 'reading service-worker registrations';
+  const startup = async () => {
+    const registrations = await navigator.serviceWorker.getRegistrations();
+    for (const registration of registrations) {
+      const directoryWorker = [
+        registration.active,
+        registration.waiting,
+        registration.installing,
+      ].some((candidate) => candidate?.scriptURL === url);
+      // MSW can reload an uncontrolled document when it finds an old worker.
+      // Retire only this demo's obsolete scope, never another application worker.
+      if (directoryWorker && registration.scope !== scope.href) {
+        phase = 'retiring the obsolete directory worker';
+        await registration.unregister();
+      }
+    }
+    controller.signal.throwIfAborted();
+    phase = 'waiting for MSW registration, activation and handshake';
+    await instance.start({
+      serviceWorker: { url, options: { scope: scope.href } },
+      onUnhandledRequest: 'bypass',
+      quiet: true,
+    });
+    if (controller.signal.aborted) instance.stop();
+    controller.signal.throwIfAborted();
+    // An activated registration alone does not prove this preview is controlled.
+    if (navigator.serviceWorker.controller?.scriptURL !== url) {
+      phase = 'waiting for the directory worker to control the preview';
+      await new Promise<void>((resolve, reject) => {
+        const check = () => {
+          if (navigator.serviceWorker.controller?.scriptURL === url) resolve();
+        };
+        navigator.serviceWorker.addEventListener('controllerchange', check, {
+          signal: controller.signal,
+        });
+        controller.signal.addEventListener(
+          'abort',
+          () => reject(controller.signal.reason),
+          { once: true }
+        );
+        check();
+      });
+    }
+  };
+  let timeout: number | undefined;
+  try {
+    await Promise.race([
+      startup(),
+      new Promise<never>((_, reject) => {
+        timeout = window.setTimeout(
+          () => reject(new Error(`Timed out after 10 seconds while ${phase}.`)),
+          10_000
+        );
+      }),
+    ]);
+  } catch (cause) {
+    instance.stop();
+    const detail = cause instanceof Error ? cause.message : String(cause);
+    const controllingScript = navigator.serviceWorker?.controller?.scriptURL;
+    throw new Error(
+      `Unable to start the Storybook directory mock for ${scope.href}. ${detail} ` +
+        `Preview controller: ${controllingScript ?? 'none'}. ` +
+        'Check the directory worker in this origin’s browser DevTools, then reload normally.',
+      { cause }
+    );
+  } finally {
+    window.clearTimeout(timeout);
+    controller.abort(new Error('Directory mock startup has ended.'));
+  }
+}
+
 // Storybook can reuse a preview document with session replay already running.
 // Apply the mask before render, including dialogs portaled outside the canvas.
 export function protectContactPreview() {
@@ -24,20 +111,9 @@ export function directoryMockLoader(
   return async () => {
     if (!worker) {
       worker = setupWorker();
-      ready = worker.start({
-        serviceWorker: {
-          // A distinct URL avoids reusing older root-scoped MSW registrations.
-          url: new URL(
-            'mockServiceWorker.js?directory-preview',
-            document.baseURI
-          ).href,
-          // Only the preview document uses the simulated directory. Never replace
-          // the application's root worker (for example, the model asset cache).
-          options: { scope: new URL('iframe.html', document.baseURI).href },
-        },
-        onUnhandledRequest: 'bypass',
-        quiet: true,
-      });
+      // Keep a failed readiness promise until reload, rather than starting
+      // competing workers when another story uses the same preview document.
+      ready = startDirectoryWorker();
     }
     await ready;
     const handlers = createDirectoryHandlers(options);
