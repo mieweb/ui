@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { renderWithTheme } from '../../test/test-utils';
 import { UserBadge } from './UserBadge';
 
@@ -74,6 +74,26 @@ describe('UserBadge', () => {
     fireEvent.keyDown(profile, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
+  });
+
+  it('keeps the profile link focused when the pointer leaves the preview', () => {
+    vi.useFakeTimers();
+    try {
+      renderWithTheme(<UserBadge name="Ada Example" href="/ada" />);
+      const trigger = screen.getByRole('link');
+      act(() => trigger.focus());
+      const dialog = screen.getByRole('dialog');
+      const profile = within(dialog).getByRole('link');
+      act(() => profile.focus());
+      fireEvent.mouseLeave(dialog);
+      act(() => vi.runOnlyPendingTimers());
+      expect(profile).toHaveFocus();
+      act(() => profile.blur());
+      act(() => vi.runOnlyPendingTimers());
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('leaves plain text without a preview out of tab order', () => {

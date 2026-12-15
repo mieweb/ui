@@ -12,8 +12,16 @@ for (const direction of ['ltr', 'rtl'] as const) {
     await expectDocumentDirection(page, direction);
     const dialog = page.getByRole('dialog', { name: 'Edit Contact' });
     await expect(dialog.getByLabel('County')).toHaveValue('Allen');
-    await dialog.getByRole('button', { name: 'Add Field' }).click();
     const save = dialog.getByRole('button', { name: 'Save Contact' });
+    const email = dialog.getByRole('textbox', { name: 'Email' });
+    await email.fill('ada@bad!.example');
+    await save.click();
+    await expect(email).toBeFocused();
+    await expect(email).toHaveAccessibleDescription(
+      'Please enter a valid email address'
+    );
+    await email.fill('ada@clínica.test');
+    await dialog.getByRole('button', { name: 'Add Field' }).click();
     await save.click();
     const name = dialog.getByRole('textbox', { name: 'Field name' }).last();
     await expect(name).toBeFocused();

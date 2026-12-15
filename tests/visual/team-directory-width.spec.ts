@@ -1,7 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { expectDocumentDirection, gotoStory } from './helpers';
+import {
+  expectDocumentDirection,
+  gotoStory,
+  tabThroughControls,
+} from './helpers';
 
-// Mobile WebKit reserves plain Tab for text entry. Alt+Tab also visits buttons.
 for (const direction of ['ltr', 'rtl'] as const) {
   test(`find a colleague and open only allowed actions on a small phone (${direction})`, async ({
     page,
@@ -25,7 +28,7 @@ for (const direction of ['ltr', 'rtl'] as const) {
     });
     await expect(menu).toBeInViewport({ ratio: 1 });
     await colleague.focus();
-    await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
+    await tabThroughControls(page, browserName);
     await expect(menu).toBeFocused();
     await menu.press('Enter');
     await expect(
@@ -64,7 +67,7 @@ for (const direction of ['ltr', 'rtl'] as const) {
       .getByRole('textbox', { name: /Email Address/ })
       .fill('jordan@example.test');
     await expect(send).toBeDisabled();
-    await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
+    await tabThroughControls(page, browserName);
     const choice = dialog.getByRole('combobox', { name: /Role/ });
     await expect(choice).toBeFocused();
     await choice.press('ArrowDown');
@@ -87,7 +90,7 @@ test('Tab continues after the trigger when a portalled menu closes', async ({
   await expect(page.getByRole('menuitem', { name: 'Remove' })).toBeFocused();
   await page.keyboard.press('ArrowUp');
   await expect(page.getByRole('menuitem', { name: 'Edit role' })).toBeFocused();
-  await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
+  await tabThroughControls(page, browserName);
   await expect(trigger).toHaveAttribute('aria-expanded', 'false');
   await expect(
     page.getByRole('button', { name: 'Invite a colleague' })

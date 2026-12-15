@@ -300,8 +300,6 @@ export const UserBadge = React.forwardRef<HTMLSpanElement, UserBadgeProps>(
               'absolute top-full z-50 w-72 max-w-[calc(100vw-2rem)] pt-2',
               align === 'right' ? 'end-0' : 'start-0'
             )}
-            onMouseEnter={scheduleOpen}
-            onMouseLeave={scheduleClose}
           >
             <span className="border-border bg-card block rounded-xl border p-4 text-start shadow-lg">
               <span className="flex items-start gap-3">

@@ -23,6 +23,22 @@ describe('EmployeeForm address requirements', () => {
     ).toBe('TEXTAREA');
   });
 
+  it('keeps an invalid email domain out of the saved employee', async () => {
+    const onSubmit = vi.fn();
+    renderWithTheme(
+      <EmployeeForm
+        requireAddress={false}
+        initialData={{ ...base, email: 'ada@bad!.example' }}
+        onSubmit={onSubmit}
+      />
+    );
+    submit();
+    expect(
+      await screen.findByText('Enter a valid email address')
+    ).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   it('blocks save and shows inline errors when the address is empty', async () => {
     const onSubmit = vi.fn();
     renderWithTheme(<EmployeeForm initialData={base} onSubmit={onSubmit} />);

@@ -5,6 +5,38 @@ import { bluehiveBrand } from './bluehive';
 
 const { brand, brandStrong, brandStrongDark } = bluehiveBrand.gradients!;
 
+function luminance(color: string) {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const channel = Number.parseInt(color.slice(i, i + 2), 16) / 255;
+    return channel <= 0.04045
+      ? channel / 12.92
+      : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast(first: string, second: string) {
+  const a = luminance(first);
+  const b = luminance(second);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+it.each(['light', 'dark'] as const)(
+  'keeps BlueHive error labels readable in %s mode on web and native surfaces',
+  (mode) => {
+    const colors = bluehiveBrand.colors[mode];
+    for (const color of [
+      colors.background,
+      colors.card,
+      colors.destructiveForeground,
+    ]) {
+      expect(contrast(colors.destructive, color), color).toBeGreaterThanOrEqual(
+        4.5
+      );
+    }
+  }
+);
+
 // Automated browser audits skip text over background images, including CSS
 // gradients. Check every stop used under normal-sized white text.
 describe('BlueHive buttons and portal panels', () => {
@@ -14,14 +46,7 @@ describe('BlueHive buttons and portal panels', () => {
       const stops = gradient?.match(/#[0-9a-f]{6}/gi) ?? [];
       expect(stops.length).toBeGreaterThanOrEqual(2);
       for (const color of stops) {
-        const [r, g, b] = [1, 3, 5].map((i) => {
-          const channel = Number.parseInt(color.slice(i, i + 2), 16) / 255;
-          return channel <= 0.04045
-            ? channel / 12.92
-            : ((channel + 0.055) / 1.055) ** 2.4;
-        });
-        const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-        expect(1.05 / (luminance + 0.05), color).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(color, '#ffffff'), color).toBeGreaterThanOrEqual(4.5);
       }
     }
   );

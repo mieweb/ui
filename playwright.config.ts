@@ -16,12 +16,10 @@ export default defineConfig({
   /* Opt out of parallel tests on CI. */
   workers: process.env.CI ? 1 : undefined,
   /* Reporter to use. See https://playwright.dev/docs/test-reporters */
-  reporter: [
-    ['list'],
-    ['html', { outputFolder: 'playwright-report' }],
-  ],
+  reporter: [['list'], ['html', { outputFolder: 'playwright-report' }]],
   /* Snapshot path template - use platform-agnostic names for cross-platform CI */
-  snapshotPathTemplate: '{testDir}/{testFileDir}/{testFileName}-snapshots/{arg}{ext}',
+  snapshotPathTemplate:
+    '{testDir}/{testFileDir}/{testFileName}-snapshots/{arg}{ext}',
 
   /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
   use: {
@@ -54,6 +52,8 @@ export default defineConfig({
         '**/*-width.spec.ts',
         '**/docs-inline-code.spec.ts',
         '**/docs-tables.spec.ts',
+        '**/portal-interactions.spec.ts',
+        '**/add-contact-modal.spec.ts',
       ],
       use: { ...devices['iPhone 13'] },
     },

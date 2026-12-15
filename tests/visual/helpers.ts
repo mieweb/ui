@@ -1,5 +1,10 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
+// Mobile WebKit reserves plain Tab for text entry. Alt+Tab visits links and buttons.
+export function tabThroughControls(page: Page, browserName: string) {
+  return page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
+}
+
 export async function waitForStoryPlay(page: Page, storyId: string) {
   // Storybook records this event after interactions and the automatic accessibility audit finish.
   const playStatus = await page.waitForFunction((id) => {

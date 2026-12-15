@@ -1,7 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { expectDocumentDirection, gotoStory } from './helpers';
+import {
+  expectDocumentDirection,
+  gotoStory,
+  tabThroughControls,
+} from './helpers';
 
-test('correct an employee ZIP and submit only once when Save and Enter overlap', async ({
+test('correct employee ZIP and email errors and submit once when Save and Enter overlap', async ({
   page,
 }) => {
   await gotoStory(page, 'employers-employeeform--with-postal-code-validation');
@@ -13,6 +17,12 @@ test('correct an employee ZIP and submit only once when Save and Enter overlap',
   ).toBeVisible();
   await expect(page.getByText('Saved changes: 0')).toBeVisible();
   await postal.fill('46514');
+  const email = page.getByRole('textbox', { name: /Email/i });
+  await email.fill('ada@bad!.example');
+  await save.click();
+  await expect(page.getByText('Enter a valid email address')).toBeVisible();
+  await expect(page.getByText('Saved changes: 0')).toBeVisible();
+  await email.fill('ada@clínica.test');
   await postal.press('Enter');
   await expect(save).toBeDisabled();
   await postal.press('Enter');
@@ -22,6 +32,7 @@ test('correct an employee ZIP and submit only once when Save and Enter overlap',
 
 test('a clinic logo falling back to initials preserves the name and keyboard focus', async ({
   page,
+  browserName,
 }) => {
   await page.route('**/missing-clinic-logo.svg', (route) =>
     route.fulfill({
@@ -39,8 +50,28 @@ test('a clinic logo falling back to initials preserves the name and keyboard foc
   await links.first().locator('img').dispatchEvent('error');
   await expect(links.first().locator('img')).toHaveCount(0);
   await expect(links.first()).toBeFocused();
-  await page.keyboard.press('Tab');
+  await tabThroughControls(page, browserName);
   await expect(links.nth(1)).toBeFocused();
+});
+
+test('keep the profile link focused when the pointer leaves its preview', async ({
+  page,
+  browserName,
+}) => {
+  await page.clock.install();
+  await gotoStory(page, 'components-userbadge--default');
+  const trigger = page.getByRole('link').first();
+  await trigger.focus();
+  await tabThroughControls(page, browserName);
+  const profile = page.getByRole('link', { name: 'View full profile' });
+  await expect(profile).toBeFocused();
+  await profile.hover();
+  await page.mouse.move(1, 1);
+  await page.clock.fastForward(500);
+  await expect(profile).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+  await expect(page.getByRole('dialog')).toBeHidden();
 });
 
 for (const direction of ['ltr', 'rtl'] as const) {

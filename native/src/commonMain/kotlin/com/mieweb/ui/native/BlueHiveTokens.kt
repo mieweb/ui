@@ -25,6 +25,6 @@ object BlueHiveTokens {
         primary = Color(0xFF4DC4EA),
         onPrimary = Color(0xFF171717),
         brand = Color(0xFF27AAE1),
-        danger = Color(0xFFDC2626),
+        danger = Color(0xFFFCA5A5),
     )
 }
