@@ -33,6 +33,8 @@ export interface EntitySearchDetail extends Omit<
   /** Permitted identifiers from an authorized detail read. */
   identifiers?: ContactIdentifier[];
   canReveal: boolean;
+  /** Whether revoking this record's ordinary grant will hide its identity. */
+  canRemask?: boolean;
 }
 export interface EntitySearchPage {
   items: EntitySearchRow[];

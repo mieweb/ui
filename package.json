@@ -536,6 +536,7 @@
     "@xyflow/react": "^12.12.0",
     "ag-grid-community": "^35.1.0",
     "ag-grid-react": "^35.1.0",
+    "ajv": "^8.20.0",
     "autoprefixer": "^10.4.24",
     "axe-playwright": "^2.2.2",
     "bootstrap": "^5.3.8",

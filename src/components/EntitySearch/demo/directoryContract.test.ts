@@ -38,6 +38,46 @@ beforeEach(() => {
 afterAll(() => server.close());
 
 describe('directory HTTP contract', () => {
+  it.each([
+    [false, false],
+    [false, true],
+    [true, false],
+    [true, true],
+  ])(
+    'offers record-specific remasking with identity policy %s and record coverage %s',
+    async (breakGlassDetails, covered) => {
+      configure({
+        principal: {
+          ...fixtures.demoPrincipal,
+          role: 'clinician',
+          partitionIds: covered
+            ? fixtures.contacts.find((contact) =>
+                contact.name.includes('Horner')
+              )!.partitionIds!
+            : [],
+        },
+        policy: {
+          discovery: 'enterprise',
+          breakGlassDiscovery: 'partitions',
+          breakGlassDetails,
+        },
+      });
+      const [row] = await protectedDirectory.search('Horner');
+      const session = await start();
+      await protectedDirectory.reveal(row.ref, session.id);
+      const detail = await protectedDirectory.read(row.ref, session.id);
+      const [result] = await protectedDirectory.search('Horner', session.id);
+      expect(detail.canRemask === true).toBe(
+        result.ordinaryAction === 'remask'
+      );
+      expect(detail.canRemask === true).toBe(!breakGlassDetails || !covered);
+      const remasked = await protectedDirectory.remask(row.ref, session.id);
+      expect(remasked.state).toBe(
+        breakGlassDetails && covered ? 'visible' : 'masked'
+      );
+    }
+  );
+
   it('uses the complete authority-qualified MRN for protected discovery and projects it only after reveal', async () => {
     const query = 'EH-1826648';
     const [row] = await protectedDirectory.search(query);

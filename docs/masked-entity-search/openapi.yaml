@@ -378,7 +378,12 @@ components:
           description: Earliest deadline for temporary access contributing to this view.
       allOf:
         - if: { properties: { state: { const: masked } } }
-          then: { not: { required: [birthDate] } }
+          then:
+            not:
+              anyOf:
+                - { required: [birthDate] }
+                - { required: [photoUrl] }
+                - { required: [secondary] }
         - if: { properties: { kind: { const: organization } } }
           then:
             not:
@@ -456,6 +461,9 @@ components:
       unevaluatedProperties: false
       properties:
         canReveal: { type: boolean }
+        canRemask:
+          type: boolean
+          description: Whether revoking this record's ordinary grant will hide its identity, independent of the session's population or policy.
         identifiers:
           type: array
           items: { $ref: '#/components/schemas/ContactIdentifier' }

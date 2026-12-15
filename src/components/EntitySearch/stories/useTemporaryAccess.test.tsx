@@ -77,7 +77,7 @@ it.each([false, true])(
     expect(closed).toBe(false);
     await act(async () => {
       first.resolve();
-      await firstRequest;
+      expect(await firstRequest).toBe(masked);
     });
     if (session) {
       expect(clients.protected.endSession).toHaveBeenCalledExactlyOnceWith(

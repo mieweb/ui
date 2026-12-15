@@ -475,8 +475,8 @@ export function useChartPicker(onChange?: () => void, pendingRowLabel = '…') {
   const canRemask = !!(
     detail?.source === 'protected' &&
     detail.state === 'visible' &&
-    detail.expiresAt &&
-    !session?.sessionPolicy.mayRevealIdentity
+    (detail.canRemask ??
+      (detail.expiresAt && !session?.sessionPolicy.mayRevealIdentity))
   );
   function remask() {
     if (!canRemask || !detail || mutation.current) return;

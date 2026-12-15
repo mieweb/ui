@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { DateTime } from 'luxon';
 import {
   BookUser,
   ChevronDown,
@@ -246,8 +247,16 @@ export function DirectoryWorkbench({
     setActionError(false);
     try {
       const next = await clients.protected.startSession(reason, policy);
-      if (epoch !== authorityEpoch.current) {
-        await clients.protected.endSession(next.id);
+      if (
+        epoch !== authorityEpoch.current ||
+        !(
+          DateTime.fromISO(next.expiresAt).toMillis() >
+          DateTime.now().toMillis()
+        )
+      ) {
+        await close();
+        sessionRef.current = next.id;
+        await close();
         return;
       }
       sessionRef.current = next.id;

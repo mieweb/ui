@@ -252,31 +252,35 @@ it('reports a permission denial without exposing any identity fields', async () 
   expect(result.current.detail?.birthDate).toBeUndefined();
 });
 
-it('remasks an ordinary grant without ending a discovery-only session', async () => {
-  const { result, select, start, endSession } = await setup();
-  const discoveryOnly = { ...policy, mayRevealIdentity: false };
-  vi.mocked(clients.protected.startSession).mockResolvedValue({
-    id: 's_picker',
-    expiresAt: deadline(),
-    sessionPolicy: discoveryOnly,
-  });
-  await start();
-  await select();
-  vi.spyOn(clients.protected, 'reveal').mockResolvedValue({
-    ...revealed,
-    expiresAt: deadline(),
-  });
-  const revoke = vi
-    .spyOn(clients.protected, 'remask')
-    .mockResolvedValue(masked);
-  await act(async () => result.current.reveal());
-  expect(result.current.canRemask).toBe(true);
-  act(() => result.current.remask());
-  await waitFor(() => expect(result.current.detail).toEqual(masked));
-  expect(revoke).toHaveBeenCalledWith(masked.ref, 's_picker');
-  expect(endSession).not.toHaveBeenCalled();
-  expect(result.current.session?.id).toBe('s_picker');
-});
+it.each([false, true])(
+  'remasks a provider-authorized ordinary grant without ending a session (identity policy: %s)',
+  async (mayRevealIdentity) => {
+    const { result, select, start, endSession } = await setup();
+    const discoveryOnly = { ...policy, mayRevealIdentity };
+    vi.mocked(clients.protected.startSession).mockResolvedValue({
+      id: 's_picker',
+      expiresAt: deadline(),
+      sessionPolicy: discoveryOnly,
+    });
+    await start();
+    await select();
+    vi.spyOn(clients.protected, 'reveal').mockResolvedValue({
+      ...revealed,
+      canRemask: true,
+      expiresAt: deadline(),
+    });
+    const revoke = vi
+      .spyOn(clients.protected, 'remask')
+      .mockResolvedValue(masked);
+    await act(async () => result.current.reveal());
+    expect(result.current.canRemask).toBe(true);
+    act(() => result.current.remask());
+    await waitFor(() => expect(result.current.detail).toEqual(masked));
+    expect(revoke).toHaveBeenCalledWith(masked.ref, 's_picker');
+    expect(endSession).not.toHaveBeenCalled();
+    expect(result.current.session?.id).toBe('s_picker');
+  }
+);
 
 it('offers the new policy for fresh confirmation after a 409 response', async () => {
   const { result } = await setup();

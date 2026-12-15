@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { DateTime } from 'luxon';
 import {
   ArrowLeft,
   Bookmark,
@@ -40,6 +41,13 @@ const sourceIcons: Record<string, LucideIcon> = {
   corporate: Building2,
   protected: ShieldCheck,
 };
+
+function expired(value: EntitySearchDetail) {
+  return (
+    value.expiresAt !== undefined &&
+    !(DateTime.fromISO(value.expiresAt).toMillis() > DateTime.now().toMillis())
+  );
+}
 
 interface Props {
   record: RecordRef;
@@ -83,7 +91,9 @@ export function ContactDetail({
   const live = React.useRef(false);
   // Withdraw identity while the server processes an explicit re-mask.
   const remasking = pending && loaded?.state === 'visible';
-  const detail = isLocal ? local : remasking ? undefined : loaded;
+  const remoteDetail =
+    remasking || (loaded && expired(loaded)) ? undefined : loaded;
+  const detail = isLocal ? local : remoteDetail;
 
   React.useEffect(() => {
     live.current = true;
@@ -99,7 +109,10 @@ export function ContactDetail({
     void client
       .read(record.ref, sessionId, controller.signal)
       .then((value) => {
-        if (!controller.signal.aborted) setLoaded(value);
+        if (!controller.signal.aborted) {
+          setLoaded(expired(value) ? undefined : value);
+          setError(expired(value));
+        }
       })
       .catch(() => {
         if (!controller.signal.aborted) setError(true);
@@ -125,8 +138,8 @@ export function ContactDetail({
       const action = loaded.state === 'masked' ? onReveal : client.remask;
       const value = await action(record.ref, sessionId);
       if (live.current) {
-        setLoaded(value);
-        setError(false);
+        setLoaded(expired(value) ? undefined : value);
+        setError(expired(value));
         onAccessChange();
       }
     } catch {
@@ -188,7 +201,7 @@ export function ContactDetail({
       label: importLabels.identifiers,
       fields: identifierDetailFields(
         visible
-          ? (contactFields?.identifiers ?? loaded?.identifiers)
+          ? (contactFields?.identifiers ?? remoteDetail?.identifiers)
           : undefined,
         identifierOptions
       ),
@@ -196,8 +209,8 @@ export function ContactDetail({
     {
       label: copy.clinical,
       fields: [
-        [copy.appointment, loaded?.appointment],
-        [copy.complaint, loaded?.complaint],
+        [copy.appointment, remoteDetail?.appointment],
+        [copy.complaint, remoteDetail?.complaint],
       ],
     },
   ];
@@ -362,9 +375,11 @@ export function ContactDetail({
             {saved ? copy.forget : copy.bookmark}
           </Button>
         )}
-        {loaded &&
+        {detail &&
+          loaded &&
           (loaded.canReveal ||
-            (loaded.expiresAt && !sessionId && loaded.state === 'visible')) && (
+            (loaded.state === 'visible' &&
+              (loaded.canRemask ?? (!!loaded.expiresAt && !sessionId)))) && (
             <Button
               isLoading={pending}
               leftIcon={

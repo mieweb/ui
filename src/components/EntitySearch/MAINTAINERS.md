@@ -4,6 +4,11 @@ Hosts supply an ordered list of currently permitted views, a controlled query an
 
 Create a fresh permitted projection whenever the actor, source, query or access session changes. Replace expired views and discard obsolete requests in the host. Each row carries its permitted label, context, kind, display state and source. Visible rows can also include a `photoUrl` and one `secondary` detail, such as an authorized phone number. Masked views omit both fields. Read the record again to populate its detail card. For a protected portrait, the provider rechecks the original grant when serving the image and sends `Cache-Control: no-store`. Remove the image and any temporary object URL when access ends. Put only displayable data in custom renderers and accessible text.
 
+Detail providers can return `canRemask` when revoking this record's ordinary grant
+will hide its identity. Compute it from the grant and the session's coverage of
+that record, not from session-wide policy alone. A discovery-only session or a
+record outside an identity-enabled session can still offer **Mask again**.
+
 For a person, supply `age` in completed years when the caller can see it, including zero for an infant. Supply `birthDate` as a full calendar date (`YYYY-MM-DD`) only when the person is unmasked and the caller may read it. The provider projects these fields independently for each result and detail read. The host can display a known age while the date is missing or withheld. Re-masking or expiry must replace both the selected detail and its result row.
 
 Pass `contactImport` to enable the built-in Add workflow. The component handles method selection, scan review, duplicate checks, editing and confirmation. The host supplies capture and persistence adapters, writable destinations and currently readable candidates. For an authored registration form, import `EntitySearch` from `@mieweb/ui/esheet` or wrap your existing tree in its `ContactRegistrationProvider`. Pass a native eSheet definition as `contactImport.registrationTemplate` to choose the fields collected by manual or scanned registration. The clinic and phone examples link to their authored YAML in **Search guide**. Existing integrations can pass `onAdd` to open their own editor. [Contact import adapter and examples](../ContactImport/MAINTAINERS.md)

@@ -275,6 +275,9 @@ export function createFixtureDirectory(options: DirectoryMockOptions = {}) {
       state: visible ? 'visible' : 'masked',
       label: visible ? entry.name : maskName(entry.name),
       canReveal: eligible && !visible,
+      ...(normalDeadline !== undefined && !sessionDetails
+        ? { canRemask: true }
+        : {}),
       ...(visible && c
         ? {
             role: c.role,

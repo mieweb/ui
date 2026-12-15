@@ -4,7 +4,7 @@ import { clients } from './useDirectorySearch';
 /** Retain only the references needed to revoke the host's temporary authorizations. */
 export function useTemporaryAccess() {
   const sessionRef = useRef<string | undefined>(undefined);
-  const ordinary = useRef(new Map<string, Promise<unknown>>());
+  const ordinary = useRef(new Map<string, Promise<void>>());
   const inFlight = useRef<Promise<void> | undefined>(undefined);
   const [status, setStatus] = useState<'ready' | 'closing' | 'failed'>('ready');
 
@@ -13,7 +13,13 @@ export function useTemporaryAccess() {
     // Even a dropped response could have installed the grant on the service.
     ordinary.current.set(
       ref,
-      Promise.all([ordinary.current.get(ref), request.catch(() => undefined)])
+      Promise.all([
+        ordinary.current.get(ref),
+        request.then(
+          () => undefined,
+          () => undefined
+        ),
+      ]).then(() => undefined)
     );
     return request;
   }, []);
@@ -60,7 +66,10 @@ export function useTemporaryAccess() {
     );
     // End/unmount must wait for this mutation too. If it fails, retain the
     // reference so closing the host can still revoke the corresponding grant.
-    const settled = request.catch(() => undefined);
+    const settled = request.then(
+      () => undefined,
+      () => undefined
+    );
     ordinary.current.set(ref, settled);
     return request.then((value) => {
       if (ordinary.current.get(ref) === settled) ordinary.current.delete(ref);
