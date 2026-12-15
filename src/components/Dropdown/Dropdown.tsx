@@ -108,6 +108,10 @@ const menuTransformOrigin: Record<AnchoredSide, string> = {
  */
 const DROPDOWN_FALLBACK_ANIMATION = 'animate-fade-in';
 
+// The global reduced-motion duration can make descendants transition from
+// visibility:hidden after positioning. Keyboard focus then misses the item.
+const menuVisibility = 'motion-reduce:[&_*]:transition-none';
+
 interface DropdownContextValue {
   close: () => void;
   multiSelect: boolean;
@@ -759,6 +763,7 @@ function Dropdown({
                     'dark:border-neutral-700 dark:bg-neutral-800',
                     // Anchors the scale to the trigger. Static per side and never
                     // animated, so CSS owns it rather than the preset.
+                    menuVisibility,
                     menuTransformOrigin[actualSide],
                     className
                   )}
@@ -1332,6 +1337,7 @@ function DropdownSubmenu({
                   'rounded-xl border border-neutral-200 bg-white shadow-lg',
                   'dark:border-neutral-700 dark:bg-neutral-800',
                   // Anchors the scale to the trigger, as on the root menu.
+                  menuVisibility,
                   menuTransformOrigin[actualSide]
                 )}
                 fallbackClassName={DROPDOWN_FALLBACK_ANIMATION}

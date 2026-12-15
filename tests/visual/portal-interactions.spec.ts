@@ -62,6 +62,8 @@ test('keep the profile link focused when the pointer leaves its preview', async 
   await gotoStory(page, 'components-userbadge--default');
   const trigger = page.getByRole('link').first();
   await trigger.focus();
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  await expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
   await tabThroughControls(page, browserName);
   const profile = page.getByRole('link', { name: 'View full profile' });
   await expect(profile).toBeFocused();
@@ -130,6 +132,9 @@ test('choose a later appointment day and return focus to the Spanish date picker
   await trigger.focus();
   await page.keyboard.press('Enter');
   const calendar = page.getByRole('dialog', { name: 'Elige la fecha' });
+  await expect(
+    calendar.getByRole('button', { name: '1', exact: true })
+  ).toBeFocused();
   await calendar.getByRole('button', { name: 'Mes siguiente' }).click();
   await calendar
     .getByRole('button', { name: '14', exact: true })
@@ -137,7 +142,7 @@ test('choose a later appointment day and return focus to the Spanish date picker
   await expect(calendar).toBeHidden();
   await expect(trigger).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(calendar).toBeVisible();
+  await expect(calendar.getByRole('button', { pressed: true })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(calendar).toBeHidden();
   await expect(trigger).toBeFocused();
@@ -159,4 +164,51 @@ test('a warning confirmation explains missing and too-short reasons in the selec
   await confirm.click();
   await expect(page.getByRole('dialog')).toBeHidden();
   await expect(page.getByText(/Cambio de horario/)).toBeVisible();
+});
+
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+  test(`switch workspace with a Spanish keyboard menu (motion ${reducedMotion})`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await gotoStory(page, 'layout-workspaceswitcher--spanish');
+    const trigger = page.getByRole('button', {
+      name: 'Cambiar de espacio, Acme Logistics',
+    });
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+    const active = page.getByRole('menuitem', { name: /Acme Logistics/ });
+    await expect(active).toHaveAttribute('aria-current', 'true');
+    await expect(active).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    const next = page.getByRole('menuitem', { name: /Northwind Trucking/ });
+    await expect(next).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('menu')).toBeHidden();
+    await expect(
+      page.getByRole('button', {
+        name: 'Cambiar de espacio, Northwind Trucking',
+      })
+    ).toBeFocused();
+  });
+}
+
+test('only acknowledge an incoming message once after receipts are enabled', async ({
+  page,
+}) => {
+  await gotoStory(page, 'chat-messaging--visible-receipts');
+  const count = page
+    .getByRole('status')
+    .filter({ hasText: 'Receipts recorded' });
+  const enable = page.getByRole('button', { name: 'Enable receipts' });
+  await expect(count).toHaveText('Receipts recorded 0');
+  await enable.click();
+  await expect(count).toHaveText('Receipts recorded 1');
+  await page.getByRole('button', { name: 'Pause receipts' }).click();
+  await enable.click();
+  await expect(
+    page.getByRole('button', { name: 'Pause receipts' })
+  ).toBeVisible();
+  await expect(count).toHaveText('Receipts recorded 1');
 });

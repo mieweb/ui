@@ -152,7 +152,7 @@ const slots = useMemo(() => (date ? availability.get(date.toDateString()) ?? [] 
 
 ### Limitations
 
-- Accessibility: date and time buttons belong to named groups. The active date, time and option expose their pressed state. Tab through the choices and press Enter or Space to select. Escape closes the calendar and returns focus to its trigger.
+- Accessibility: date and time buttons belong to named groups. The active date, time and option expose their pressed state. Tab through the choices and press Enter or Space to select. The calendar opens on the selected or first available day. Escape closes it and returns focus to its trigger.
 - State: fully controlled; nothing is stored or submitted (\`no name\`). Date equality uses \`toDateString()\`, so two \`Date\`s on the same local calendar day match regardless of time.
 - Localization: pass \`locale\` for date and month names, \`calendarLabels\` for navigation and \`dateLabel\`, \`timeLabel\` and \`customDateLabel\` for visible prompts. Defaults use US English. Supply time strings in the intended language and time zone. The picker displays them as provided.
 - Layout/RTL: the date strip scrolls horizontally (\`overflow-x-auto\`, no scroll buttons); no physical \`left/right\` offsets. Time grid is 4 columns below \`sm\` even when \`timeColumns={6}\`.

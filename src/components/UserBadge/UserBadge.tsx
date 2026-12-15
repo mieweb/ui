@@ -238,9 +238,17 @@ export const UserBadge = React.forwardRef<HTMLSpanElement, UserBadgeProps>(
       className
     );
 
+    const previewProps = hoverEnabled
+      ? {
+          'aria-expanded': open,
+          'aria-haspopup': 'dialog' as const,
+          'aria-controls': open ? previewId : undefined,
+        }
+      : undefined;
     const trigger = href ? (
       <a
         ref={profileTrigger}
+        {...previewProps}
         href={href}
         onClick={handleClick}
         className={triggerClass}
@@ -253,9 +261,7 @@ export const UserBadge = React.forwardRef<HTMLSpanElement, UserBadgeProps>(
         type="button"
         className={triggerClass}
         data-testid={testId}
-        aria-expanded={open}
-        aria-haspopup="dialog"
-        aria-controls={open ? previewId : undefined}
+        {...previewProps}
         onClick={reveal}
       >
         {triggerInner}

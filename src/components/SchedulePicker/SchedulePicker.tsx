@@ -278,6 +278,23 @@ function MiniCalendar({
   locale = 'en-US',
   calendarLabels,
 }: MiniCalendarProps) {
+  const dialog = React.useRef<HTMLDivElement>(null);
+  // Only move focus on open. Month navigation should keep its own focus.
+  React.useEffect(() => {
+    const calendar = dialog.current;
+    if (!calendar) return;
+    const target =
+      calendar.querySelector<HTMLButtonElement>(
+        'button[aria-pressed="true"]:enabled'
+      ) ??
+      calendar.querySelector<HTMLButtonElement>(
+        'button[aria-pressed]:enabled'
+      ) ??
+      calendar.querySelector<HTMLButtonElement>('button:enabled') ??
+      calendar;
+    target.focus();
+  }, []);
+
   const initial = selectedDate ?? defaultMonth ?? new Date();
   const [viewMonth, setViewMonth] = React.useState(initial.getMonth());
   const [viewYear, setViewYear] = React.useState(initial.getFullYear());
@@ -341,6 +358,8 @@ function MiniCalendar({
 
   return (
     <div
+      ref={dialog}
+      tabIndex={-1}
       data-slot="schedule-calendar"
       role="dialog"
       aria-label={calendarLabels?.choose ?? 'Choose a date'}

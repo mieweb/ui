@@ -3,6 +3,7 @@
 import * as React from 'react';
 
 import { cn } from '../../utils/cn';
+import { Button } from '../Button/Button';
 import { Dropdown, DropdownContent, DropdownItem } from '../Dropdown/Dropdown';
 
 // =============================================================================
@@ -29,11 +30,14 @@ export interface WorkspaceSwitcherProps {
   onCreate?: () => void;
   /** Label for the create action. */
   createLabel?: string;
+  /** Localize the heading and trigger. Include the current name in the trigger. */
+  labels?: {
+    workspaces?: string;
+    switchWorkspace?: (name: string) => string;
+  };
   /** Additional CSS classes. */
   className?: string;
-  /** Always render the trigger even when there is only one workspace
-   * (useful in dense layouts). When false and there is <=1 workspace the
-   * component renders nothing. */
+  /** Keep the selector visible for a single workspace when onSelect is supplied. */
   alwaysRender?: boolean;
 }
 
@@ -116,8 +120,8 @@ const CheckIcon = () => (
 /**
  * WorkspaceSwitcher — dropdown for switching between employer/provider workspaces.
  *
- * When the user has only one workspace, it renders a static label (no dropdown
- * affordance) unless `alwaysRender` is true.
+ * Without a selection handler, show the current name and any creation action
+ * directly. The caller supplies only workspaces the viewer may access.
  */
 export function WorkspaceSwitcher({
   workspaces,
@@ -125,25 +129,37 @@ export function WorkspaceSwitcher({
   onSelect,
   onCreate,
   createLabel = 'Add workspace',
+  labels,
   className,
   alwaysRender = false,
 }: WorkspaceSwitcherProps): React.JSX.Element | null {
   const [open, setOpen] = React.useState(false);
   const current =
     workspaces.find((w) => w.id === currentId) ?? workspaces[0] ?? null;
-  if (!current) return null;
-
-  const hasMultiple = workspaces.length > 1;
-
-  if (!hasMultiple && !onCreate && !alwaysRender) {
+  // A workspace name is informational when the caller cannot switch.
+  if (
+    !current ||
+    !onSelect ||
+    (workspaces.length === 1 && !onCreate && !alwaysRender)
+  ) {
+    if (!current && !onCreate) return null;
     return (
       <div
         className={cn('flex min-w-0 items-center gap-2 px-2 py-1', className)}
       >
-        <WorkspaceAvatar name={current.name} logoUrl={current.logoUrl} />
-        <span className="text-foreground truncate text-sm font-medium">
-          {current.name}
-        </span>
+        {current && (
+          <>
+            <WorkspaceAvatar name={current.name} logoUrl={current.logoUrl} />
+            <span className="text-foreground truncate text-sm font-medium">
+              {current.name}
+            </span>
+          </>
+        )}
+        {onCreate && (
+          <Button variant="ghost" size="sm" onClick={() => onCreate()}>
+            {createLabel}
+          </Button>
+        )}
       </div>
     );
   }
@@ -157,7 +173,10 @@ export function WorkspaceSwitcher({
         'focus:ring-primary-500 focus:ring-2 focus:outline-none',
         className
       )}
-      aria-label="Switch workspace"
+      aria-label={
+        labels?.switchWorkspace?.(current.name) ??
+        `Switch workspace from ${current.name}`
+      }
     >
       <WorkspaceAvatar name={current.name} logoUrl={current.logoUrl} />
       <span className="min-w-0 flex-1">
@@ -180,20 +199,21 @@ export function WorkspaceSwitcher({
       onOpenChange={setOpen}
       trigger={trigger}
       placement="bottom-start"
+      focusOnOpen
       width={260}
     >
       <DropdownContent>
         <div className="border-border text-muted-foreground border-b px-3 py-2 text-[11px] font-semibold tracking-wider uppercase">
-          Workspaces
+          {labels?.workspaces ?? 'Workspaces'}
         </div>
         {workspaces.map((ws) => {
           const selected = ws.id === current.id;
           return (
             <DropdownItem
               key={ws.id}
+              aria-current={selected || undefined}
               onClick={() => {
-                setOpen(false);
-                if (!selected) onSelect?.(ws);
+                if (!selected) onSelect(ws);
               }}
             >
               <div className="flex w-full items-center gap-2">
@@ -216,12 +236,7 @@ export function WorkspaceSwitcher({
         {onCreate && (
           <>
             <div className="bg-border my-1 h-px" role="separator" />
-            <DropdownItem
-              onClick={() => {
-                setOpen(false);
-                onCreate();
-              }}
-            >
+            <DropdownItem onClick={() => onCreate()}>
               <span className="text-primary-900 dark:text-primary-200 flex w-full items-center gap-2 text-sm">
                 <svg
                   className="h-4 w-4"

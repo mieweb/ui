@@ -25,6 +25,33 @@ describe('form email validation', () => {
     }
   });
 
+  it('requires a nonempty mailbox segment on either side of a dot', () => {
+    expect(hasEmailShape("a.da+test_o'neil@clinic.test")).toBe(true);
+    for (const mailbox of [
+      '.ada',
+      'ada.',
+      'ada..example',
+      'a:b',
+      '<ada>',
+      'a\u0000b',
+      'ada,example',
+    ]) {
+      expect(hasEmailShape(mailbox + '@clinic.test'), mailbox).toBe(false);
+    }
+  });
+
+  it('bounds mailbox and address bytes, including international mailboxes and converted domains', () => {
+    expect(hasEmailShape('a'.repeat(64) + '@clinic.test')).toBe(true);
+    expect(hasEmailShape('a'.repeat(65) + '@clinic.test')).toBe(false);
+    expect(hasEmailShape('é'.repeat(32) + '@clinic.test')).toBe(true);
+    expect(hasEmailShape('é'.repeat(33) + '@clinic.test')).toBe(false);
+    const prefix = 'a'.repeat(64) + '@' + ('b'.repeat(63) + '.').repeat(2);
+    expect(hasEmailShape(prefix + 'c'.repeat(61))).toBe(true);
+    expect(hasEmailShape(prefix + 'c'.repeat(62))).toBe(false);
+    expect(hasEmailShape(prefix + 'é'.repeat(55))).toBe(true);
+    expect(hasEmailShape(prefix + 'é'.repeat(56))).toBe(false);
+  });
+
   it('rejects malformed domain labels and URL syntax', () => {
     for (const domain of [
       'bad!.example',

@@ -21,10 +21,11 @@ it('returns focus after choosing a date and closes only the innermost calendar o
   );
   const more = screen.getByRole('button', { name: 'More dates' });
   fireEvent.click(more);
-  const day = within(
+  const calendar = within(
     screen.getByRole('dialog', { name: 'Choose a date' })
-  ).getByRole('button', { name: '12' });
-  day.focus();
+  );
+  expect(calendar.getByRole('button', { pressed: true })).toHaveFocus();
+  const day = calendar.getByRole('button', { name: '12' });
   fireEvent.click(day);
   expect(onDateSelect).toHaveBeenCalledWith(new Date(2030, 0, 12));
   expect(more).toHaveFocus();
@@ -35,6 +36,22 @@ it('returns focus after choosing a date and closes only the innermost calendar o
   expect(more).toHaveFocus();
   fireEvent.keyDown(document, { key: 'Escape' });
   expect(onOpenChange).toHaveBeenCalledWith(false);
+});
+
+it('focuses the first selectable date if the current selection is disabled', () => {
+  const date = new Date(2030, 0, 2);
+  renderWithTheme(
+    <DatePicker
+      dates={[date]}
+      selectedDate={date}
+      minDate={new Date(2030, 0, 5)}
+      onDateSelect={vi.fn()}
+      allowCustomDate
+    />
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'More dates' }));
+  const calendar = within(screen.getByRole('dialog'));
+  expect(calendar.getByRole('button', { name: '5' })).toHaveFocus();
 });
 
 it('uses the provided locale and labels for quick picks and custom dates', () => {

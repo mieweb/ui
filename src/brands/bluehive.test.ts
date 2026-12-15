@@ -25,6 +25,23 @@ it.each(['light', 'dark'] as const)(
   'keeps BlueHive error labels readable in %s mode on web and native surfaces',
   (mode) => {
     const colors = bluehiveBrand.colors[mode];
+    // The native Material error container uses a 12% tint over the card surface.
+    const errorContainer =
+      '#' +
+      [1, 3, 5]
+        .map((i) => {
+          const channel = (color: string) =>
+            Number.parseInt(color.slice(i, i + 2), 16);
+          return Math.round(
+            channel(colors.destructive) * 0.12 + channel(colors.card) * 0.88
+          )
+            .toString(16)
+            .padStart(2, '0');
+        })
+        .join('');
+    expect(contrast(colors.foreground, errorContainer)).toBeGreaterThanOrEqual(
+      4.5
+    );
     for (const color of [
       colors.background,
       colors.card,

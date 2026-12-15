@@ -64,16 +64,35 @@ describe('UserBadge', () => {
       />
     );
     const trigger = screen.getByRole('link', { name: 'Ada Example En línea' });
+    expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(trigger).not.toHaveAttribute('aria-controls');
     fireEvent.focus(trigger);
     const dialog = screen.getByRole('dialog', {
       name: 'Perfil de Ada Example',
     });
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    expect(trigger).toHaveAttribute('aria-controls', dialog.id);
     expect(within(dialog).getByText('Última actividad')).toBeInTheDocument();
     const profile = within(dialog).getByRole('link');
     act(() => profile.focus());
     fireEvent.keyDown(profile, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(trigger).not.toHaveAttribute('aria-controls');
+  });
+
+  it('leaves the profile link alone when previews are disabled', () => {
+    renderWithTheme(
+      <UserBadge name="Ada Example" href="/ada" disableHoverCard />
+    );
+    const trigger = screen.getByRole('link');
+    fireEvent.focus(trigger);
+    expect(trigger).not.toHaveAttribute('aria-haspopup');
+    expect(trigger).not.toHaveAttribute('aria-expanded');
+    expect(trigger).not.toHaveAttribute('aria-controls');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('keeps the profile link focused when the pointer leaves the preview', () => {

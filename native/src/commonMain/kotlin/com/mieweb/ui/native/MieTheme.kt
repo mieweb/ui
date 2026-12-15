@@ -51,7 +51,8 @@ fun MieTheme(
         surfaceContainerLowest = colors.background,
         outline = colors.border, outlineVariant = colors.border,
         error = colors.danger, onError = colors.onPrimary,
-        errorContainer = colors.danger.copy(alpha = 0.12f), onErrorContainer = colors.danger,
+        errorContainer = colors.danger.copy(alpha = 0.12f).compositeOver(colors.surface),
+        onErrorContainer = colors.foreground,
         surfaceTint = colors.primary,
     )
     val typography = Typography()
