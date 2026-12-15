@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react';
 import { useState } from 'react';
+import { expect, within } from 'storybook/test';
 import { Button } from '../Button';
 import {
   RecurringServiceCard,
@@ -305,6 +306,14 @@ export const Grid: StoryObj<typeof RecurringServiceGrid> = {
 };
 
 export const GridBrandedPortal: StoryObj<typeof RecurringServiceGrid> = {
+  render: (args) => <RecurringServiceGrid {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(sampleService.serviceName)).toBeVisible();
+    await expect(
+      canvas.queryByText('MedExpress Urgent Care')
+    ).not.toBeInTheDocument();
+  },
   args: {
     services: sampleServices,
     showProvider: false,
@@ -312,6 +321,13 @@ export const GridBrandedPortal: StoryObj<typeof RecurringServiceGrid> = {
 };
 
 export const EmptyGrid: StoryObj<typeof RecurringServiceGrid> = {
+  render: (args) => <RecurringServiceGrid {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      canvas.getByRole('button', { name: 'Setup Recurring Service' })
+    ).toBeVisible();
+  },
   args: {
     services: [],
     onAdd: () => {},
@@ -377,6 +393,17 @@ export const DatedSchedule: StoryObj<typeof RecurringServiceSetupModal> = {
 
 /** Keep schedules under review visible without exposing destructive actions. */
 export const ScheduleReview: StoryObj<typeof RecurringServiceGrid> = {
+  render: (args) => <RecurringServiceGrid {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/An order is being reviewed/)).toBeVisible();
+    await expect(
+      canvas.getByRole('button', { name: 'Delete DOT Physical Examination' })
+    ).toBeVisible();
+    await expect(
+      canvas.getAllByRole('button', { name: /^Delete / })
+    ).toHaveLength(1);
+  },
   args: {
     services: [
       {
