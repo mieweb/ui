@@ -58,7 +58,8 @@ export function applyMessageEdit(
  * Each active source is visited once per affected reply and once on expiry.
  */
 export function getReplyContexts(
-  sorted: SuperChatMessage[]
+  sorted: SuperChatMessage[],
+  previous?: Map<string, SuperChatMessage[]>
 ): Map<string, SuperChatMessage[]> {
   const contexts = new Map<string, SuperChatMessage[]>();
   const active = new Map<SuperChatMessage, number>();
@@ -80,7 +81,13 @@ export function getReplyContexts(
         if (sent < edited) sources.push(source);
         else active.delete(source);
       }
-      if (sources.length) contexts.set(message.id, sources);
+      if (sources.length) {
+        const prior = previous?.get(message.id);
+        const unchanged =
+          prior?.length === sources.length &&
+          sources.every((source, index) => source === prior[index]);
+        contexts.set(message.id, unchanged ? prior : sources);
+      }
     }
     if (message.editedAt) {
       const edited = revisionDate(message.editedAt).toMillis();

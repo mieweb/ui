@@ -126,6 +126,17 @@ describe('getReplyContexts', () => {
       ['reply', [edited, second]],
       ['atSecond', [edited]],
     ]);
+
+    // A further edit replaces only the lists whose sources changed.
+    const updated = applyMessageEdit(second, 'No', '2026-12-15T18:13:22Z');
+    const next = getReplyContexts(
+      [before, edited, updated, reply, atSecond, after],
+      contexts
+    );
+    expect(next.get(second.id)).toBe(contexts.get(second.id));
+    expect(next.get(reply.id)).toEqual([edited, updated]);
+    expect(next.get(atSecond.id)).toEqual([edited, updated]);
+    expect(next.has(after.id)).toBe(false);
   });
 
   it('skips notices, unsent messages and invalid times as sources and replies', () => {

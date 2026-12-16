@@ -1140,14 +1140,20 @@ export function SuperChat({
     return map;
   }, [conversation]);
 
+  // A streamed token replaces the thread, but normally leaves earlier edits
+  // intact. Reuse each unchanged source list so memoized rows can skip it.
+  const previousContexts = React.useRef(new Map<string, SuperChatMessage[]>());
   const { orderedThread, replyContexts } = React.useMemo(() => {
     const sorted = [...conversation.thread].sort(byTime);
-    const replyContexts = getReplyContexts(sorted);
+    const replyContexts = getReplyContexts(sorted, previousContexts.current);
     return {
       orderedThread: order === 'desc' ? sorted.reverse() : sorted,
       replyContexts,
     };
   }, [conversation.thread, order]);
+  React.useLayoutEffect(() => {
+    previousContexts.current = replyContexts;
+  }, [replyContexts]);
 
   const confirmations = useReplyConfirmations(
     { conversation, currentParticipantId, readOnly, onMessageReconfirmed },

@@ -11,6 +11,7 @@ interface Attempt {
 }
 
 export interface ReplyConfirmation {
+  key: string;
   version: string;
   state?: Attempt['state'];
   confirm: () => Promise<boolean>;
@@ -94,8 +95,13 @@ export function useReplyConfirmations(
     editing,
   ]);
 
-  return React.useMemo(() => {
+  // Stable controls retain the version the reader saw. Resolve the host and
+  // pending requests at click time, even if a streamed token replaced them.
+  const latest = React.useRef({ conversation, onMessageReconfirmed, attempts });
+  const previous = React.useRef(new Map<string, ReplyConfirmation>());
+  const confirmations = React.useMemo(() => {
     const save = async (batch: Target[], bulk: boolean) => {
+      const { conversation, onMessageReconfirmed, attempts } = latest.current;
       if (
         !onMessageReconfirmed ||
         batch.some(({ key }) => attempts.get(key)?.state === 'saving')
@@ -136,11 +142,20 @@ export function useReplyConfirmations(
           : undefined;
       if (state === 'saving') saving = true;
       if (state === 'failed' && attempt?.bulk) bulkFailed = true;
-      byId.set(target.id, {
-        version: target.version,
-        state,
-        confirm: () => save([target], false),
-      });
+      const prior = previous.current.get(target.id);
+      byId.set(
+        target.id,
+        prior?.key === target.key &&
+          prior.version === target.version &&
+          prior.state === state
+          ? prior
+          : {
+              key: target.key,
+              version: target.version,
+              state,
+              confirm: () => save([target], false),
+            }
+      );
     }
     return {
       byId,
@@ -149,5 +164,10 @@ export function useReplyConfirmations(
       onEditingChange,
       confirmAll: () => save(targets, true),
     };
-  }, [attempts, targets, conversation, onMessageReconfirmed, onEditingChange]);
+  }, [attempts, targets, onEditingChange]);
+  React.useLayoutEffect(() => {
+    latest.current = { conversation, onMessageReconfirmed, attempts };
+    previous.current = confirmations.byId;
+  }, [conversation, onMessageReconfirmed, attempts, confirmations.byId]);
+  return confirmations;
 }
