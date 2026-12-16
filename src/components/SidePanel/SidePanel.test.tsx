@@ -1,0 +1,226 @@
+import * as React from 'react';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import { SidePanel, type SidePanelProps, type SidePanelTab } from './SidePanel';
+
+const tabs: SidePanelTab[] = [
+  { id: 'src/app.ts', label: 'app.ts', content: <p>App source</p> },
+  {
+    id: 'notes with spaces',
+    label: 'Notes',
+    content: <input aria-label="Draft" defaultValue="" />,
+  },
+  {
+    id: 'pinned',
+    label: 'Pinned',
+    content: <p>Pinned content</p>,
+    closable: false,
+  },
+];
+
+function setup(props: Partial<SidePanelProps> = {}) {
+  const handlers = {
+    onActiveTabChange: vi.fn(),
+    onTabClose: vi.fn(),
+    onOpenChange: vi.fn(),
+    onWidthChange: vi.fn(),
+  };
+  const utils = render(<SidePanel tabs={tabs} open {...handlers} {...props} />);
+  return { ...handlers, ...utils };
+}
+
+// jsdom has no PointerEvent, and fireEvent.pointer* drops clientX; a
+// MouseEvent of the pointer type carries it.
+const pointer = (
+  el: HTMLElement,
+  type: 'pointerdown' | 'pointermove' | 'pointerup',
+  clientX: number
+) => fireEvent(el, new MouseEvent(type, { bubbles: true, button: 0, clientX }));
+
+describe('SidePanel', () => {
+  it('renders a labelled aside with a tab per item, first active by default', () => {
+    setup();
+    expect(
+      screen.getByRole('complementary', { name: 'Side panel' })
+    ).toHaveAttribute('data-slot', 'side-panel');
+    expect(screen.getByRole('tablist', { name: 'Open items' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'app.ts' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('App source');
+  });
+
+  it('reports the original id, including "/" and spaces, on selection', () => {
+    const { onActiveTabChange } = setup();
+    fireEvent.click(screen.getByRole('tab', { name: 'Notes' }));
+    expect(onActiveTabChange).toHaveBeenCalledWith('notes with spaces');
+    fireEvent.click(screen.getByRole('tab', { name: 'app.ts' }));
+    expect(onActiveTabChange).toHaveBeenLastCalledWith('src/app.ts');
+  });
+
+  it('closes a tab from its close button and from Delete / Backspace', () => {
+    const { onTabClose } = setup({ activeTabId: 'notes with spaces' });
+    fireEvent.click(screen.getByRole('button', { name: 'Close app.ts' }));
+    expect(onTabClose).toHaveBeenLastCalledWith('src/app.ts');
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Notes' }), {
+      key: 'Delete',
+    });
+    expect(onTabClose).toHaveBeenLastCalledWith('notes with spaces');
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'app.ts' }), {
+      key: 'Backspace',
+    });
+    expect(onTabClose).toHaveBeenLastCalledWith('src/app.ts');
+  });
+
+  it('gives a non-closable tab no close button and ignores Delete on it', () => {
+    const { onTabClose } = setup({ activeTabId: 'pinned' });
+    expect(screen.queryByRole('button', { name: 'Close Pinned' })).toBeNull();
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Pinned' }), {
+      key: 'Delete',
+    });
+    expect(onTabClose).not.toHaveBeenCalled();
+  });
+
+  it('keeps only the active tab close button in the Tab order', () => {
+    setup({ activeTabId: 'notes with spaces' });
+    expect(screen.getByRole('button', { name: 'Close Notes' })).toHaveAttribute(
+      'tabindex',
+      '0'
+    );
+    expect(
+      screen.getByRole('button', { name: 'Close app.ts' })
+    ).toHaveAttribute('tabindex', '-1');
+  });
+
+  it('keeps tab content mounted across tab switches and hide / show', () => {
+    const { rerender, ...handlers } = setup({
+      activeTabId: 'notes with spaces',
+    });
+    const draft = screen.getByRole<HTMLInputElement>('textbox', {
+      name: 'Draft',
+    });
+    fireEvent.change(draft, { target: { value: 'unsaved text' } });
+
+    const renderWith = (p: Partial<SidePanelProps>) =>
+      rerender(
+        <SidePanel
+          tabs={tabs}
+          open
+          onActiveTabChange={handlers.onActiveTabChange}
+          onOpenChange={handlers.onOpenChange}
+          onTabClose={handlers.onTabClose}
+          {...p}
+        />
+      );
+    renderWith({ activeTabId: 'src/app.ts' });
+    renderWith({ activeTabId: 'src/app.ts', open: false });
+    renderWith({ activeTabId: 'notes with spaces', open: true });
+
+    const after = screen.getByRole<HTMLInputElement>('textbox', {
+      name: 'Draft',
+    });
+    expect(after).toBe(draft);
+    expect(after.value).toBe('unsaved text');
+  });
+
+  it('hides and inerts the aside when closed without unmounting it', () => {
+    const { container } = setup({ open: false });
+    const aside = container.querySelector('[data-slot="side-panel"]');
+    expect(aside).toHaveAttribute('hidden');
+    expect(aside).toHaveAttribute('inert');
+    expect(aside).toHaveTextContent('App source');
+  });
+
+  it('calls onOpenChange(false) from the hide button', () => {
+    const { onOpenChange } = setup();
+    fireEvent.click(screen.getByRole('button', { name: 'Hide panel' }));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('renders the empty slot when there are no tabs', () => {
+    setup({ tabs: [], empty: <p>Nothing open</p> });
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.getByText('Nothing open')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Hide panel' })).toBeTruthy();
+  });
+
+  it('exposes a separator that grows with ArrowLeft in LTR and clamps', () => {
+    const { onWidthChange } = setup({
+      defaultWidth: 300,
+      minWidth: 280,
+      maxWidth: 310,
+    });
+    const handle = screen.getByRole('separator', { name: 'Resize panel' });
+    expect(handle).toHaveAttribute('aria-valuenow', '300');
+    fireEvent.keyDown(handle, { key: 'ArrowLeft' });
+    expect(onWidthChange).toHaveBeenLastCalledWith(310);
+    expect(handle).toHaveAttribute('aria-valuenow', '310');
+    fireEvent.keyDown(handle, { key: 'ArrowRight' });
+    fireEvent.keyDown(handle, { key: 'ArrowRight' });
+    expect(onWidthChange).toHaveBeenLastCalledWith(280);
+    fireEvent.keyDown(handle, { key: 'End' });
+    expect(onWidthChange).toHaveBeenLastCalledWith(310);
+    fireEvent.doubleClick(handle);
+    expect(onWidthChange).toHaveBeenLastCalledWith(300);
+  });
+
+  it('reports the final clamped width once when a drag ends', () => {
+    const { onWidthChange } = setup({ defaultWidth: 400 });
+    const handle = screen.getByRole('separator');
+    pointer(handle, 'pointerdown', 500);
+    pointer(handle, 'pointermove', 400);
+    expect(handle).toHaveAttribute('aria-valuenow', '500');
+    expect(onWidthChange).not.toHaveBeenCalled();
+    pointer(handle, 'pointermove', -2000);
+    pointer(handle, 'pointerup', -2000);
+    expect(onWidthChange).toHaveBeenCalledTimes(1);
+    expect(onWidthChange).toHaveBeenCalledWith(960);
+  });
+
+  it('inverts drag and arrow keys in RTL', () => {
+    const { onWidthChange } = setup({ defaultWidth: 400 });
+    const handle = screen.getByRole('separator');
+    // jsdom doesn't inherit `direction` from `dir`; set it on the handle.
+    handle.style.direction = 'rtl';
+    fireEvent.keyDown(handle, { key: 'ArrowRight' });
+    expect(onWidthChange).toHaveBeenLastCalledWith(416);
+    pointer(handle, 'pointerdown', 500);
+    pointer(handle, 'pointermove', 550);
+    expect(handle).toHaveAttribute('aria-valuenow', '466');
+  });
+
+  it('follows a controlled width', () => {
+    setup({ width: 500 });
+    expect(screen.getByRole('separator')).toHaveAttribute(
+      'aria-valuenow',
+      '500'
+    );
+  });
+
+  it('does not produce duplicate DOM ids across two panels', () => {
+    const { container } = render(
+      <>
+        <SidePanel
+          tabs={tabs}
+          open
+          onActiveTabChange={() => {}}
+          onOpenChange={() => {}}
+        />
+        <SidePanel
+          tabs={tabs}
+          open
+          onActiveTabChange={() => {}}
+          onOpenChange={() => {}}
+        />
+      </>
+    );
+    const ids = Array.from(container.querySelectorAll('[id]'), (el) => el.id);
+    expect(ids.length).toBeGreaterThan(0);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const tab of screen.getAllByRole('tab')) {
+      const panel = document.getElementById(tab.getAttribute('aria-controls')!);
+      expect(panel).toHaveAttribute('aria-labelledby', tab.id);
+    }
+  });
+});
