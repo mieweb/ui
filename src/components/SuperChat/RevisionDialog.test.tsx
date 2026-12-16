@@ -224,9 +224,10 @@ describe('SuperChat revision history', () => {
     );
     await user.click(button('Revision history'));
     const history = screen.getByRole('dialog');
-    for (const version of [...question.revisions, question, edited]) {
+    for (const version of [...question.revisions, question]) {
       expect(history).toHaveTextContent(version.text);
     }
+    expect(history).toHaveTextContent('Pizza?');
     expect(history).toHaveTextContent(question.time);
     await user.keyboard('{Escape}');
     await user.click(button('Review changes'));
