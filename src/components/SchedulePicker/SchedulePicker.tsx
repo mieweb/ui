@@ -311,6 +311,10 @@ function MiniCalendar({
     year: 'numeric',
   });
   const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short' });
+  const fullDate = new Intl.DateTimeFormat(locale, {
+    calendar: 'gregory',
+    dateStyle: 'full',
+  });
 
   const cells: Array<number | null> = [];
   for (let i = 0; i < firstWeekday; i += 1) cells.push(null);
@@ -414,6 +418,7 @@ function MiniCalendar({
               type="button"
               disabled={disabled}
               aria-pressed={selected}
+              aria-label={fullDate.format(new Date(viewYear, viewMonth, day))}
               onClick={() => onSelect(new Date(viewYear, viewMonth, day))}
               className={cn(
                 'h-8 w-8 rounded-md text-sm transition-colors',

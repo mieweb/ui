@@ -60,6 +60,7 @@ export interface PortalShellProps {
   /**
    * Determines whether a nav item is active. Receives the item; by default
    * items are active when `window.location.pathname === item.href`.
+   * Provide a router matcher for asynchronous or non-pathname navigation.
    */
   isItemActive?: (item: PortalNavItem) => boolean;
   /** Called when a nav item is activated (click or keyboard). */
@@ -129,10 +130,6 @@ function hasVisibleDestination(item: PortalNavItem): boolean {
   );
 }
 
-function subscribeToPath(change: () => void) {
-  window.addEventListener('popstate', change);
-  return () => window.removeEventListener('popstate', change);
-}
 const noSubscription = () => () => {};
 const readPath = () => window.location.pathname;
 const noPath = () => null;
@@ -168,6 +165,20 @@ export function PortalShell({
 }: PortalShellProps): React.JSX.Element {
   // Hydrate with the same inactive fallback used on the server. A router
   // that supplies its own matcher already handles route subscriptions.
+  const refreshPath = React.useRef<(() => void) | null>(null);
+  const subscribeToPath = React.useCallback((change: () => void) => {
+    refreshPath.current = change;
+    window.addEventListener('popstate', change);
+    const navigation = (
+      window as Window & { navigation?: globalThis.EventTarget }
+    ).navigation;
+    navigation?.addEventListener('currententrychange', change);
+    return () => {
+      refreshPath.current = null;
+      window.removeEventListener('popstate', change);
+      navigation?.removeEventListener('currententrychange', change);
+    };
+  }, []);
   const pathname = React.useSyncExternalStore<string | null>(
     isItemActive ? noSubscription : subscribeToPath,
     isItemActive ? noPath : readPath,
@@ -191,6 +202,8 @@ export function PortalShell({
   const handleActivate = (item: PortalNavItem) => {
     if (item.onClick) item.onClick();
     else if (onNavigate) onNavigate(item);
+    // Older browsers do not fire popstate for synchronous pushState calls.
+    refreshPath.current?.();
   };
 
   const renderItem = (item: PortalNavItem): React.ReactNode => {

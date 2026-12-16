@@ -13,7 +13,7 @@ import { Card, CardContent } from '../Card/Card';
 const statCardVariants = cva('transition-all duration-200', {
   variants: {
     interactive: {
-      true: 'cursor-pointer hover:shadow-md hover:-translate-y-0.5',
+      true: 'hover:-translate-y-0.5',
       false: '',
     },
     accent: {
@@ -176,6 +176,7 @@ export function StatCard({
 
   return (
     <Card
+      interactive={interactive}
       role={interactive ? 'button' : undefined}
       tabIndex={interactive ? 0 : undefined}
       aria-label={interactive ? ariaLabel : undefined}

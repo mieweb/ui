@@ -50,6 +50,7 @@ export const miewebUISafelist = [
   '[overflow-wrap:anywhere]',
   'max-w-[calc(100vw-2rem)]',
   'focus:z-[100]',
+  'motion-reduce:[&_*]:transition-none',
   'bg-emerald-500',
   'dark:bg-neutral-600',
   'from-primary-50',

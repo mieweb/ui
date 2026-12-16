@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react';
 
-import { EmployeeForm } from './EmployeeForm';
+import { EmployeeForm, usesUsAddressFormat } from './EmployeeForm';
 
 const meta: Meta<typeof EmployeeForm> = {
   component: EmployeeForm,
@@ -10,6 +10,12 @@ const meta: Meta<typeof EmployeeForm> = {
   tags: ['autodocs', 'scope:product-specific', 'maturity:stable'],
   parameters: {
     layout: 'padded',
+    docs: {
+      description: {
+        component:
+          'Use a two-letter state code when Country is blank or set to the United States. For other countries the form accepts the full province or region name and postal codes with letters. The host checks postal codes before saving.',
+      },
+    },
   },
   argTypes: {
     onSubmit: { action: 'submitted' },
@@ -283,12 +289,7 @@ export const WithPostalCodeValidation: Story = {
     isNew: true,
     validatePostalCode: async (postalCode, country) => {
       await new Promise((resolve) => setTimeout(resolve, 400));
-      if (
-        country &&
-        !['us', 'usa', 'united states'].includes(country.toLowerCase())
-      ) {
-        return null;
-      }
+      if (!usesUsAddressFormat(country)) return null;
       if (!/^\d{5}(?:[-\s]\d{4})?$/.test(postalCode)) {
         return 'Enter a 5-digit ZIP code (or ZIP+4).';
       }

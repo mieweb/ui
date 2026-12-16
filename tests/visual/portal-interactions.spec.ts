@@ -30,6 +30,54 @@ test('correct employee ZIP and email errors and submit once when Save and Enter 
   await expect(page.getByText('Saved changes: 1')).toBeVisible();
 });
 
+test('an employer outside the US can enter a full province and an alphanumeric postal code', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await gotoStory(page, 'employers-employeeform--with-postal-code-validation');
+  await page.getByLabel(/^Country/).fill('Canada');
+  await page.getByLabel(/^City/).fill('Ottawa');
+  const state = page.getByLabel(/^State/);
+  await state.fill('Ontario');
+  await expect(state).toHaveValue('Ontario');
+  const postal = page.getByLabel(/Postal Code/i);
+  await expect(postal).toHaveAttribute('inputmode', 'text');
+  await postal.fill('K1A 0A6');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('Saved changes: 1')).toBeVisible();
+});
+
+test('an invalid directory phone stays readable without opening a dialer', async ({
+  page,
+}) => {
+  await gotoStory(page, 'components-phonenumber--invalid');
+  await expect(page.getByText('call 555', { exact: true })).toBeVisible();
+  await expect(page.locator('a[href^="tel:"]')).toHaveCount(0);
+  await gotoStory(page, 'components-phonenumber--international');
+  await expect(page.locator('a[href^="tel:"]')).toHaveAttribute(
+    'href',
+    'tel:+442071838750'
+  );
+});
+
+test('keyboard focus is visible on the dashboard metric before activation', async ({
+  page,
+  browserName,
+}) => {
+  await gotoStory(page, 'dashboard-statcard--interactive');
+  const metric = page.getByRole('button', { name: /Results Ready/ });
+  await tabThroughControls(page, browserName);
+  await expect(metric).toBeFocused();
+  await expect(metric).toHaveClass(/focus-visible:ring-2/);
+  const message = page.waitForEvent('dialog');
+  const activate = page.keyboard.press('Enter');
+  const dialog = await message;
+  const result = dialog.message();
+  await dialog.dismiss();
+  await activate;
+  expect(result).toBe('Navigate to results');
+});
+
 test('a clinic logo falling back to initials preserves the name and keyboard focus', async ({
   page,
   browserName,
@@ -133,11 +181,11 @@ test('choose a later appointment day and return focus to the Spanish date picker
   await page.keyboard.press('Enter');
   const calendar = page.getByRole('dialog', { name: 'Elige la fecha' });
   await expect(
-    calendar.getByRole('button', { name: '1', exact: true })
+    calendar.getByRole('button', { name: /\b1 de \S+ de \d{4}/i })
   ).toBeFocused();
   await calendar.getByRole('button', { name: 'Mes siguiente' }).click();
   await calendar
-    .getByRole('button', { name: '14', exact: true })
+    .getByRole('button', { name: /\b14 de \S+ de \d{4}/i })
     .press('Enter');
   await expect(calendar).toBeHidden();
   await expect(trigger).toBeFocused();

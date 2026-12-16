@@ -13,6 +13,7 @@ describe.each([
     expect(preset.safelist).toEqual(
       expect.arrayContaining([
         'focus:z-[100]',
+        'motion-reduce:[&_*]:transition-none',
         '[overflow-wrap:anywhere]',
         'bg-emerald-500',
         'xl:grid-cols-4',

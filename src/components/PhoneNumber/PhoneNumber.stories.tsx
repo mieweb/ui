@@ -12,7 +12,7 @@ const meta: Meta<typeof PhoneNumber> = {
     docs: {
       description: {
         component:
-          'Display a phone number that is automatically formatted and hyperlinked via `tel:` so it opens the device dialer on tap. Invalid numbers stay plain text. Use labels to localize call and extension text. Accepts raw strings or structured `{ number, type, extension }` entries.',
+          'Display a phone number that is automatically formatted and hyperlinked via `tel:` so it opens the device dialer on tap. Seven-digit local numbers, ten-digit North American numbers with an optional 1 prefix and international numbers starting with + can be dialed. Invalid numbers stay plain text. Use labels to localize call and extension text. Accepts raw strings or structured `{ number, type, extension }` entries.',
       },
     },
   },
@@ -74,7 +74,7 @@ export const Empty: Story = {
 };
 
 export const Invalid: Story = {
-  args: { value: 'not-a-number' },
+  args: { value: 'call 555' },
 };
 
 export const Sizes: Story = {

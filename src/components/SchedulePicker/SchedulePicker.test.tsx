@@ -25,7 +25,9 @@ it('returns focus after choosing a date and closes only the innermost calendar o
     screen.getByRole('dialog', { name: 'Choose a date' })
   );
   expect(calendar.getByRole('button', { pressed: true })).toHaveFocus();
-  const day = calendar.getByRole('button', { name: '12' });
+  const day = calendar.getByRole('button', {
+    name: 'Saturday, January 12, 2030',
+  });
   fireEvent.click(day);
   expect(onDateSelect).toHaveBeenCalledWith(new Date(2030, 0, 12));
   expect(more).toHaveFocus();
@@ -51,7 +53,9 @@ it('focuses the first selectable date if the current selection is disabled', () 
   );
   fireEvent.click(screen.getByRole('button', { name: 'More dates' }));
   const calendar = within(screen.getByRole('dialog'));
-  expect(calendar.getByRole('button', { name: '5' })).toHaveFocus();
+  expect(
+    calendar.getByRole('button', { name: 'Saturday, January 5, 2030' })
+  ).toHaveFocus();
 });
 
 it('uses the provided locale and labels for quick picks and custom dates', () => {
@@ -74,6 +78,9 @@ it('uses the provided locale and labels for quick picks and custom dates', () =>
   expect(screen.getByRole('button', { name: /ene/i })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Más fechas' }));
   const dialog = within(screen.getByRole('dialog', { name: 'Elige la fecha' }));
+  expect(
+    dialog.getByRole('button', { name: /miércoles,? 2 de enero de 2030/i })
+  ).toHaveFocus();
   expect(dialog.getByText(/enero.*2030/i)).toBeVisible();
   expect(dialog.getByText(/dom/i)).toBeVisible();
   fireEvent.click(dialog.getByRole('button', { name: 'Mes siguiente' }));

@@ -22,11 +22,16 @@ export interface PhoneNumberEntry {
 // Utility Functions
 // =============================================================================
 
-/** Strip everything that isn't a digit or leading `+`. */
-function stripNonDigits(value: string): string {
-  const hasPlus = value.trim().startsWith('+');
-  const digits = value.replace(/\D/g, '');
-  return hasPlus ? `+${digits}` : digits;
+// Accept the displayed local, North American and international forms only.
+// Removing arbitrary text could send a caller to a different number.
+function dialNumber(value: string): string {
+  const number = value.trim().replace(/[ ().-]/g, '');
+  if (/^\d{7}$/.test(number)) return number;
+  if (/^\d{10}$/.test(number)) return `+1${number}`;
+  if (/^1\d{10}$/.test(number)) return `+${number}`;
+  if (/^\+1\d{10}$/.test(number) || /^\+[2-9]\d{6,14}$/.test(number))
+    return number;
+  return '';
 }
 
 /**
@@ -44,7 +49,7 @@ function stripNonDigits(value: string): string {
 export function formatPhoneNumber(value: string | null | undefined): string {
   if (!value) return '';
   const trimmed = String(value).trim();
-  if (!trimmed) return '';
+  if (!dialNumber(trimmed)) return trimmed;
 
   const digits = trimmed.replace(/\D/g, '');
   if (digits.length === 11 && digits.startsWith('1')) return formatNanp(digits);
@@ -60,19 +65,15 @@ export function formatPhoneNumber(value: string | null | undefined): string {
 
 /**
  * Build an RFC 3966 / `tel:` URI from a phone number, preserving the
- * extension if provided.
+ * extension if provided. Return an empty string for an invalid destination.
  */
 export function toTelHref(value: string, extension?: string): string {
-  const normalized = stripNonDigits(value);
-  // Local NANP values need the country code. Preserve international numbers.
-  const dialNumber = /^\d{10}$/.test(normalized)
-    ? `+1${normalized}`
-    : /^1\d{10}$/.test(normalized)
-      ? `+${normalized}`
-      : normalized;
-  const digits = extension?.replace(/\D/g, '');
+  const destination = dialNumber(value);
+  if (!destination) return '';
+  const digits = extension?.trim();
+  if (digits && !/^\d+$/.test(digits)) return '';
   const ext = digits ? `;ext=${digits}` : '';
-  return `tel:${dialNumber}${ext}`;
+  return `tel:${destination}${ext}`;
 }
 
 // =============================================================================
@@ -229,6 +230,7 @@ export function PhoneNumber({
 
   const ext = entry.extension ?? extension;
   const formatted = formatPhoneNumber(entry.number);
+  const href = clickable ? toTelHref(entry.number, ext) : '';
   const derivedLabel = label === false ? undefined : (label ?? entry.type);
 
   const iconEl = showIcon
@@ -264,7 +266,7 @@ export function PhoneNumber({
     .filter(Boolean)
     .join(' ');
 
-  if (!clickable || !/\d/.test(entry.number)) {
+  if (!href) {
     return (
       <span
         className={cn(
@@ -285,7 +287,7 @@ export function PhoneNumber({
 
   return (
     <a
-      href={toTelHref(entry.number, ext)}
+      href={href}
       onClick={handleClick}
       aria-label={ariaLabel}
       className={cn(phoneNumberVariants({ size, tone }), className)}

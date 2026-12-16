@@ -45,6 +45,40 @@ describe('PortalShell nested navigation', () => {
     expect(screen.getByRole('main')).toHaveFocus();
   });
 
+  it('reflects navigation that changes the history entry without a router rerender', () => {
+    const initial = window.location.href;
+    try {
+      renderWithTheme(
+        <PortalShell
+          brand="Example"
+          navGroups={[
+            {
+              items: [
+                { label: 'Inbox', key: 'inbox', href: '/inbox' },
+                { label: 'Billing', key: 'billing', href: '/billing' },
+              ],
+            },
+          ]}
+          onNavigate={(item) => window.history.pushState(null, '', item.href)}
+        >
+          <h1>Page</h1>
+        </PortalShell>
+      );
+      const inbox = screen.getByRole('link', { name: 'Inbox' });
+      const billing = screen.getByRole('link', { name: 'Billing' });
+      fireEvent.click(inbox);
+      expect(inbox).toHaveAttribute('aria-current', 'page');
+      fireEvent.click(billing);
+      expect(billing).toHaveAttribute('aria-current', 'page');
+      expect(inbox).not.toHaveAttribute('aria-current');
+      window.history.replaceState(null, '', '/inbox');
+      fireEvent.popState(window);
+      expect(inbox).toHaveAttribute('aria-current', 'page');
+    } finally {
+      window.history.replaceState(null, '', initial);
+    }
+  });
+
   it('reveals a newly active nested destination without replacing its button', () => {
     const shell = (current: string) => (
       <PortalShell

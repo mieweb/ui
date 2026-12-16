@@ -3,14 +3,22 @@ import { expect, it } from 'vitest';
 import { renderWithTheme } from '../../test/test-utils';
 import { PhoneNumber, toTelHref } from './PhoneNumber';
 
-it.each(['not-a-number', '+', '—'])(
-  'keeps %s visible as plain text',
-  (value) => {
-    renderWithTheme(<PhoneNumber value={value} />);
-    expect(screen.getByText(value)).toBeVisible();
-    expect(screen.queryByRole('link')).not.toBeInTheDocument();
-  }
-);
+it.each([
+  'not-a-number',
+  '+',
+  '—',
+  'call 555',
+  'abc123',
+  'call 3175550123',
+  '++15551234567',
+  '12345',
+  '+0123456789',
+  '+1234567890123456',
+])('keeps %s visible as plain text', (value) => {
+  renderWithTheme(<PhoneNumber value={value} />);
+  expect(screen.getByText(value)).toBeVisible();
+  expect(screen.queryByRole('link')).not.toBeInTheDocument();
+});
 
 it.each(['3175550123', '13175550123', '+13175550123'])(
   'dials %s globally and keeps digits in reading order',
@@ -28,6 +36,9 @@ it.each(['3175550123', '13175550123', '+13175550123'])(
 );
 
 it('does not infer a US country code for an international phone number', () => {
+  expect(toTelHref('call 555')).toBe('');
+  expect(toTelHref('3175550123', '42 or 43')).toBe('');
+  expect(toTelHref('555-0123')).toBe('tel:5550123');
   expect(toTelHref('+44 20 7946 0123', ' ')).toBe('tel:+442079460123');
 });
 

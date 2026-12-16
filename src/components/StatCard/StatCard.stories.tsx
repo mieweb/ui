@@ -12,7 +12,7 @@ const meta: Meta<typeof StatCard> = {
     docs: {
       description: {
         component:
-          'Compact dashboard metric with optional trend and supporting context.',
+          'Compact dashboard metric with optional trend and supporting context. Interactive cards use the shared Card focus ring. Use Tab to focus one, then Enter or Space to activate it.',
       },
     },
     layout: 'padded',

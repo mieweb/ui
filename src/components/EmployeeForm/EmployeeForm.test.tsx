@@ -75,6 +75,31 @@ describe('EmployeeForm address requirements', () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
+  it('accepts the full province and a postal code with letters outside the US', async () => {
+    const onSubmit = vi.fn();
+    const address = {
+      street1: '1 Main St',
+      city: 'Ottawa',
+      country: 'Canada',
+      state: 'Ontario',
+      postalCode: 'K1A 0A6',
+    };
+    renderWithTheme(
+      <EmployeeForm initialData={{ ...base, address }} onSubmit={onSubmit} />
+    );
+    expect(screen.getByDisplayValue('Ontario')).not.toHaveAttribute(
+      'maxlength',
+      '2'
+    );
+    expect(screen.getByDisplayValue('K1A 0A6')).not.toHaveAttribute(
+      'inputmode',
+      'numeric'
+    );
+    submit();
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit.mock.calls[0][0].address).toMatchObject(address);
+  });
+
   it('submits a complete address', async () => {
     const onSubmit = vi.fn();
     const address = {
@@ -243,10 +268,15 @@ describe('EmployeeForm asynchronous validation', () => {
 
   it('reuses the postal lookup started by blur and respects its error on submit', async () => {
     const { finish, onSubmit, validatePostalCode } = pendingCheck();
-    fireEvent.blur(screen.getByLabelText(/Postal Code/i));
+    const postal = screen.getByLabelText(/Postal Code/i);
+    fireEvent.blur(postal);
+    expect(postal).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('status', { name: 'Checking…' })).toBeVisible();
     submit();
     expect(validatePostalCode).toHaveBeenCalledTimes(1);
     await act(async () => finish('Invalid ZIP'));
+    expect(postal).not.toHaveAttribute('aria-busy');
+    expect(screen.queryByRole('status', { name: 'Checking…' })).toBeNull();
     expect(onSubmit).not.toHaveBeenCalled();
     expect(screen.getByText('Invalid ZIP')).toBeInTheDocument();
   });

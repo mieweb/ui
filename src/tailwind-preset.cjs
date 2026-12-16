@@ -21,6 +21,7 @@ module.exports = {
     '[overflow-wrap:anywhere]',
     'max-w-[calc(100vw-2rem)]',
     'focus:z-[100]',
+    'motion-reduce:[&_*]:transition-none',
     'bg-emerald-500',
     'bg-neutral-300',
     'dark:bg-neutral-600',

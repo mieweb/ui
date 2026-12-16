@@ -5,6 +5,7 @@ import { Input } from '../Input';
 import { PhoneInput } from '../PhoneInput';
 import { TextAreaPlain } from '../TextAreaPlain';
 import { Switch } from '../Switch';
+import { Spinner } from '../Spinner';
 import { Select } from '../Select';
 
 // ============================================================================
@@ -23,6 +24,15 @@ export interface EmployeePhone {
   number: string;
   /** Phone type */
   type: 'cell' | 'landline' | 'home' | 'work' | 'fax';
+}
+
+// Keep the default and country aliases consistent with the ZIP lookup.
+export function usesUsAddressFormat(country?: string): boolean {
+  const value = country?.trim().toLowerCase();
+  return (
+    !value ||
+    ['us', 'usa', 'united states', 'united states of america'].includes(value)
+  );
 }
 
 export interface EmployeeAddress {
@@ -252,6 +262,7 @@ export function EmployeeForm({
   const [address, setAddress] = React.useState<EmployeeAddress>(
     initialData.address ?? {}
   );
+  const usAddress = usesUsAddressFormat(address.country);
   const [phones, setPhones] = React.useState<EmployeePhone[]>(
     initialData.phones ?? [{ number: '', type: 'cell' }]
   );
@@ -355,8 +366,8 @@ export function EmployeeForm({
       if (!state) newErrors.state = stateRequired;
       if (!postal) newErrors.postalCode = postalCodeRequired;
     }
-    // A filled-in state must be the 2-letter code either way.
-    if (state && !/^[A-Za-z]{2}$/.test(state)) newErrors.state = stateInvalid;
+    if (usAddress && state && !/^[A-Za-z]{2}$/.test(state))
+      newErrors.state = stateInvalid;
     if (postalCodeError) newErrors.postalCode = postalCodeError;
 
     setErrors(newErrors);
@@ -581,7 +592,6 @@ export function EmployeeForm({
               onChange={(e) => updateAddress('state', e.target.value)}
               error={errors.state}
               required={requireAddress}
-              maxLength={2}
               autoComplete="address-level1"
             />
             <Input
@@ -590,9 +600,9 @@ export function EmployeeForm({
               onChange={(e) => updateAddress('postalCode', e.target.value)}
               onBlur={() => void checkPostalCode()}
               error={errors.postalCode}
-              helperText={checkingZip ? checkingPostalCode : undefined}
+              aria-busy={checkingZip || undefined}
               required={requireAddress}
-              inputMode="numeric"
+              inputMode={usAddress ? 'numeric' : 'text'}
               autoComplete="postal-code"
             />
             <Input
@@ -723,6 +733,15 @@ export function EmployeeForm({
           className="flex justify-end gap-3"
           data-slot="employee-form-actions"
         >
+          {/* A new line under the postal field on blur moves Save between
+              pointer down and pointer up, losing the click. */}
+          {checkingZip && (
+            <Spinner
+              size="sm"
+              label={checkingPostalCode}
+              className="self-center"
+            />
+          )}
           {onCancel && (
             <button
               type="button"
