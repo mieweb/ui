@@ -136,3 +136,23 @@ test('an invitation can require review of additional access fields', async ({
   await confirmation.uncheck();
   await expect(send).toBeDisabled();
 });
+
+test('expand the staff directory inside a wide window without resizing the viewport', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1200, height: 760 });
+  await gotoStory(page, 'providers-provideruserstable--default');
+  const directory = page.locator('[data-slot="provider-users-table"]');
+  const details = directory.getByRole('columnheader', {
+    name: /^(Role|Status|Last Active)$/,
+  });
+  await expect(details).toHaveCount(3);
+  await directory.evaluate((element) => {
+    element.style.width = '360px';
+  });
+  await expect(details).toHaveCount(0);
+  await directory.evaluate((element) => {
+    element.style.width = '800px';
+  });
+  await expect(details).toHaveCount(3);
+});

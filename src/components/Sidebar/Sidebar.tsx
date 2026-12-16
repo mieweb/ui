@@ -671,8 +671,8 @@ export interface SidebarNavItemProps {
   icon?: ReactNode;
   /** Whether this item is currently active */
   isActive?: boolean;
-  /** Click handler */
-  onClick?: () => void;
+  /** A link follows its href unless this handler calls event.preventDefault(). */
+  onClick?: React.MouseEventHandler<HTMLAnchorElement | HTMLButtonElement>;
   /** Optional href for link items */
   href?: string;
   /** Badge content (number or text) */
@@ -712,11 +712,7 @@ export function SidebarNavItem({
 
       if (href && onClick && isModifiedClick) return;
 
-      if (href && onClick) {
-        event.preventDefault();
-      }
-
-      onClick?.();
+      onClick?.(event);
       // Close mobile sidebar on navigation
       if (isMobileViewport) {
         closeMobile();
