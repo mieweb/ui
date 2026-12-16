@@ -572,13 +572,14 @@ preview leave it out.
 
 ### Revision history and reply confirmation
 
-If someone replies “yes” to a trip to the store and the question changes to
-getting a cheeseburger, the thread should still show what “yes” answered.
+Changing a question after someone replies can make “yes” to a trip to the store
+look like agreement to get a cheeseburger. To help prevent bait-and-switch
+gaslighting, SuperChat shows what the author actually answered.
 Open **(edited)** for the original, earlier versions and current text with
 local dates and times. Tap the history icon or the reply's timestamp to
 open **Review changes** and compare the wording in effect when the reply
 was sent with the wording now. Try both participants in
-[Revision history](https://ui.mieweb.org/?path=/story/superchat-superchat-panel--revision-history).
+[Revision History — Prevent Bait-and-Switch Gaslighting](https://ui.mieweb.org/?path=/story/superchat-superchat-panel--revision-history).
 
 SuperChat outlines replies sent after the original message and before its edit.
 The dashed outline and history icon signal a possible change in meaning.

@@ -182,7 +182,7 @@ const meta: Meta<typeof SuperChat> = {
 
 **Conversation actions** (rename, share, copy link, delete, a files toggle) go in \`headerActions\`, at the end of the header before Close and beside Back on small screens; \`composerProps.headerSlot\` is for content above the message box instead. Use the standalone panel when your own layout or navigation hosts it; in \`SuperChatInbox\` the same prop keeps the built-in selection and mobile Back. Either way you supply accessible controls and implement what they do. See the Inbox [Header actions](?path=/story/superchat-inbox--header-actions) story.
 
-**Edited questions can change what a reply appears to mean.** In [Revision history](?path=/story/superchat-superchat-panel--revision-history), open **Edited** to inspect earlier wording and the history icon beside a reply’s time to compare the two questions. Authors can reconfirm one reply, reconfirm all their affected replies, or edit and save an answer to confirm its new wording. The host saves each previous text in \`revisions\` and each reply's reviewed versions and confirmation time in \`reconfirmation\`. Only pass history the reader is allowed to see.
+**Edited questions can change what a reply appears to mean.** In [Revision History — Prevent Bait-and-Switch Gaslighting](?path=/story/superchat-superchat-panel--revision-history), open **Edited** to inspect earlier wording and the history icon beside a reply’s time to compare the two questions. Authors can reconfirm one reply, reconfirm all their affected replies, or edit and save an answer to confirm its new wording. The host saves each previous text in \`revisions\` and each reply's reviewed versions and confirmation time in \`reconfirmation\`. Only pass history the reader is allowed to see.
 
 ### Use it when
 
@@ -622,12 +622,13 @@ function RevisionHistoryDemo(args: React.ComponentProps<typeof SuperChat>) {
 }
 
 export const RevisionHistory: Story = {
+  name: 'Revision History — Prevent Bait-and-Switch Gaslighting',
   argTypes: { currentParticipantId: { control: false } },
   parameters: {
     docs: {
       description: {
         story:
-          'Sam answered “yes” to a trip to the store. Alice then asked about a cheeseburger instead. Open **Edited** to see the times or tap the reply’s timestamp to compare both questions. As Sam, tap the **Reconfirm** checkmark beside the reply or edit and save it. Choose **5 replies** to load a fresh example and try **Reconfirm all (5)**. Switch to Alice to see the confirmations, then edit the question again. **Reset** restores the original example.',
+          'Sam said “yes” to going to the store. Alice edited the question to ask about a cheeseburger. Revision history helps prevent bait-and-switch gaslighting by showing exactly what Sam answered. Open **Edited** to see the times or tap the reply’s timestamp to compare both questions. As Sam, tap the **Reconfirm** checkmark beside the reply or edit and save it. Choose **5 replies** to load a fresh example and try **Reconfirm all (5)**. Switch to Alice to see the confirmations, then edit the question again. **Reset** restores the original example.',
       },
     },
   },

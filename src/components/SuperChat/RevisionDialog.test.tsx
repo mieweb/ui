@@ -182,6 +182,62 @@ describe('SuperChat revision history', () => {
     expect(screen.queryByText(/Reconfirmed/)).toBeNull();
   });
 
+  it('restores the same history and confirmation for another reader after a host reload', async () => {
+    const user = userEvent.setup();
+    const edited = applyMessageEdit(
+      question,
+      'Pizza?',
+      new Date('2026-12-15T18:13:42Z')
+    );
+    let saved = '';
+    const { unmount } = render(
+      <SuperChat
+        conversation={{ ...conversation, thread: [edited, reply] }}
+        currentParticipantId="sam"
+        onMessageReconfirmed={(id, { conversation, replyVersion, edits }) => {
+          const confirmation = {
+            replyVersion,
+            edits,
+            time: new Date(reconfirmation.time),
+          };
+          saved = JSON.stringify({
+            ...conversation,
+            thread: conversation.thread.map((message) =>
+              message.id === id
+                ? { ...message, reconfirmation: confirmation }
+                : message
+            ),
+          });
+        }}
+      />
+    );
+    await user.click(button('Reconfirm'));
+    unmount();
+
+    render(
+      <SuperChat
+        conversation={JSON.parse(saved)}
+        currentParticipantId="alice"
+        readOnly
+        messageLabels={{ formatRevisionTime: String }}
+      />
+    );
+    await user.click(button('Revision history'));
+    const history = screen.getByRole('dialog');
+    for (const version of [...question.revisions, question, edited]) {
+      expect(history).toHaveTextContent(version.text);
+    }
+    expect(history).toHaveTextContent(question.time);
+    await user.keyboard('{Escape}');
+    await user.click(button('Review changes'));
+    const review = screen.getByRole('dialog');
+    expect(review).toHaveTextContent(reply.time);
+    expect(review).toHaveTextContent('Reconfirmed');
+    expect(review).toHaveTextContent(
+      new Date(reconfirmation.time).toISOString()
+    );
+  });
+
   it('reviews rich reply text without exposing thinking or running plugins', async () => {
     const user = userEvent.setup();
     const rich = {
