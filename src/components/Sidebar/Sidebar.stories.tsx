@@ -436,6 +436,10 @@ The application's primary navigation rail. \`SidebarProvider\` holds collapsed /
 - Positioned with logical properties (\`start-0\`), so it mirrors in RTL; widths are CSS strings you supply.
 - Only one group expands at a time (accordion); \`defaultExpanded\` seeds the initial one.
 
+### Link activation
+
+A SidebarNavItem with an href follows the link even when its onClick handler records a visit. Call event.preventDefault() to let a client router handle the click. The browser handles modified clicks. PortalShell does this for its navigation callbacks.
+
 ### Group items: unmounted by default
 
 \`SidebarNavGroup\` **unmounts** its items while collapsed. That is what keeps collapsed links out of the tab order and the accessibility tree, and it is why the group can animate to its real height rather than a hard-coded \`max-height\` ceiling.

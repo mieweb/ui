@@ -230,7 +230,12 @@ export function PortalShell({
       isActive: active,
       badge: item.badge,
       onClick:
-        item.onClick || onNavigate ? () => handleActivate(item) : undefined,
+        item.onClick || onNavigate
+          ? (event) => {
+              event.preventDefault();
+              handleActivate(item);
+            }
+          : undefined,
     };
     return <SidebarNavItem key={item.key} {...props} />;
   };
@@ -248,7 +253,7 @@ export function PortalShell({
           onClick={() =>
             document.getElementById('portal-main-content')?.focus()
           }
-          className="focus:ring-primary/60 focus:bg-primary-600 sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-3 focus:z-[100] focus:inline-flex focus:items-center focus:rounded-md focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white focus:shadow-lg focus:ring-2 focus:outline-none"
+          className="focus:ring-primary-500 focus:bg-primary-600 sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-3 focus:z-[100] focus:inline-flex focus:items-center focus:rounded-md focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white focus:shadow-lg focus:ring-2 focus:outline-none"
         >
           {skipLinkLabel}
         </a>

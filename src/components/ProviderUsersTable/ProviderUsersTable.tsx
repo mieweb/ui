@@ -15,6 +15,9 @@ import { Avatar } from '../Avatar/Avatar';
 import { Dropdown, DropdownItem, DropdownSeparator } from '../Dropdown';
 import { MoreVerticalIcon, SendIcon, PencilIcon, TrashIcon } from '../Icons';
 
+// Native container queries also work in Tailwind 3 without an extra plugin.
+const wideColumn = 'hidden [@container(min-width:42rem)]:table-cell';
+
 const defaultLabels = {
   user: 'User',
   role: 'Role',
@@ -236,21 +239,18 @@ export function ProviderUsersTable({
         actions.onEditRole || actions.onRemove || actions.onResendInvite
     );
   return (
-    <div data-slot="provider-users-table" className={`@container ${className}`}>
+    <div
+      data-slot="provider-users-table"
+      className={`[container-type:inline-size] ${className}`}
+    >
       <Table responsive={false}>
         <TableHeader>
           <TableRow>
             <TableHead>{text.user}</TableHead>
-            <TableHead className="hidden @2xl:table-cell">
-              {text.role}
-            </TableHead>
-            <TableHead className="hidden @2xl:table-cell">
-              {text.status}
-            </TableHead>
+            <TableHead className={wideColumn}>{text.role}</TableHead>
+            <TableHead className={wideColumn}>{text.status}</TableHead>
             {showLastActive && (
-              <TableHead className="hidden @2xl:table-cell">
-                {text.lastActive}
-              </TableHead>
+              <TableHead className={wideColumn}>{text.lastActive}</TableHead>
             )}
             {actionsVisible && (
               <TableHead className="w-12">
@@ -276,7 +276,7 @@ export function ProviderUsersTable({
             return (
               <TableRow key={user.id}>
                 <TableCell className="[overflow-wrap:anywhere]">
-                  <div className="flex items-start gap-3 @2xl:items-center">
+                  <div className="flex items-start gap-3 [@container(min-width:42rem)]:items-center">
                     <Avatar
                       className="shrink-0"
                       src={user.avatarUrl}
@@ -299,7 +299,7 @@ export function ProviderUsersTable({
                           <bdi>{user.email}</bdi>
                         </p>
                       )}
-                      <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 @2xl:hidden">
+                      <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 [@container(min-width:42rem)]:hidden">
                         <span className="text-sm">{user.role}</span>
                         {status}
                         {activity}
@@ -307,16 +307,12 @@ export function ProviderUsersTable({
                     </div>
                   </div>
                 </TableCell>
-                <TableCell className="hidden [overflow-wrap:anywhere] @2xl:table-cell">
+                <TableCell className={`${wideColumn} [overflow-wrap:anywhere]`}>
                   <span className="text-foreground text-sm">{user.role}</span>
                 </TableCell>
-                <TableCell className="hidden @2xl:table-cell">
-                  {status}
-                </TableCell>
+                <TableCell className={wideColumn}>{status}</TableCell>
                 {showLastActive && (
-                  <TableCell className="hidden @2xl:table-cell">
-                    {activity}
-                  </TableCell>
+                  <TableCell className={wideColumn}>{activity}</TableCell>
                 )}
                 {actionsVisible && (
                   <TableCell className="ps-0 text-end">

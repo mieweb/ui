@@ -66,7 +66,7 @@ describe('PortalShell nested navigation', () => {
       );
       const inbox = screen.getByRole('link', { name: 'Inbox' });
       const billing = screen.getByRole('link', { name: 'Billing' });
-      fireEvent.click(inbox);
+      expect(fireEvent.click(inbox)).toBe(false);
       expect(inbox).toHaveAttribute('aria-current', 'page');
       fireEvent.click(billing);
       expect(billing).toHaveAttribute('aria-current', 'page');

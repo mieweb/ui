@@ -213,6 +213,19 @@ export const ResultsEntryForm = React.forwardRef<
   const firstResult = React.useRef<HTMLInputElement>(null);
   const reviewContacts = React.useRef<HTMLButtonElement>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const browseRef = React.useRef<HTMLButtonElement>(null);
+  const fileList = React.useRef<HTMLDivElement>(null);
+  const removedIndex = React.useRef<number | null>(null);
+
+  React.useLayoutEffect(() => {
+    const index = removedIndex.current;
+    if (index === null) return;
+    removedIndex.current = null;
+    const actions = fileList.current?.querySelectorAll<HTMLButtonElement>(
+      '[data-slot="ref-file-remove"]'
+    );
+    (actions?.[index] ?? actions?.[index - 1] ?? browseRef.current)?.focus();
+  }, [files]);
   const available = new Set(providerContacts.map((contact) => contact.id));
   const stale = selectedContacts.some((id) => !available.has(id));
 
@@ -226,6 +239,7 @@ export const ResultsEntryForm = React.forwardRef<
   };
 
   const removeFileAt = (index: number) => {
+    removedIndex.current = index;
     setFiles((prev) => prev.filter((_, i) => i !== index));
   };
 
@@ -386,6 +400,7 @@ export const ResultsEntryForm = React.forwardRef<
               type="button"
               variant="secondary"
               className="rounded-s-none"
+              ref={browseRef}
               onClick={() => fileInputRef.current?.click()}
             >
               <FileUp className="me-2 h-4 w-4" />
@@ -395,7 +410,11 @@ export const ResultsEntryForm = React.forwardRef<
 
           {/* File List */}
           {files.length > 0 && (
-            <div className="mt-2 space-y-1" data-slot="ref-file-list">
+            <div
+              ref={fileList}
+              className="mt-2 space-y-1"
+              data-slot="ref-file-list"
+            >
               {files.map((file, index) => (
                 <div
                   key={index}
