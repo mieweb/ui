@@ -3,6 +3,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { RotateCcw } from 'lucide-react';
 import { DateTime } from 'luxon';
 import { SuperChat, applyMessageEdit } from './index';
+import { getReplyContexts, getReviewedEdit } from './revisions';
 import {
   createCodePlugin,
   createMathPlugin,
@@ -182,7 +183,7 @@ const meta: Meta<typeof SuperChat> = {
 
 **Conversation actions** (rename, share, copy link, delete, a files toggle) go in \`headerActions\`, at the end of the header before Close and beside Back on small screens; \`composerProps.headerSlot\` is for content above the message box instead. Use the standalone panel when your own layout or navigation hosts it; in \`SuperChatInbox\` the same prop keeps the built-in selection and mobile Back. Either way you supply accessible controls and implement what they do. See the Inbox [Header actions](?path=/story/superchat-inbox--header-actions) story.
 
-**Edited questions can change what a reply appears to mean.** In [Revision History — Prevent Bait-and-Switch Gaslighting](?path=/story/superchat-superchat-panel--revision-history), open **Edited** to inspect earlier wording and the history icon beside a reply’s time to compare the two questions. Authors can reconfirm one reply, reconfirm all their affected replies, or edit and save an answer to confirm its new wording. The host saves each previous text in \`revisions\` and each reply's reviewed versions and confirmation time in \`reconfirmation\`. Only pass history the reader is allowed to see.
+**Edited questions can change what a reply appears to mean.** In [Revision History — Prevent Bait-and-Switch Gaslighting](?path=/story/superchat-superchat-panel--revision-history), open **Edited** to inspect earlier wording and the history icon beside a reply’s time to compare the two questions. Authors can reconfirm one reply, reconfirm all their affected replies, or edit and save an answer to confirm its new wording. The host saves each previous text in \`revisions\` and each reply's reviewed versions and confirmation time in \`reconfirmation\`. Only pass history the reader is allowed to see. Try [Four-Person Chat — Prevent Bait-and-Switch Gaslighting](?path=/story/superchat-superchat-panel--four-person-edit) to see how three people respond differently to the same edit.
 
 ### Use it when
 
@@ -308,14 +309,33 @@ type SentMessageMeta = Parameters<
   NonNullable<React.ComponentProps<typeof SuperChat>['onMessageSent']>
 >[1];
 
-function InteractivePanel(
-  props: Omit<React.ComponentProps<typeof SuperChat>, 'conversation'> & {
-    initial: SuperChatConversation;
-    sentMessageLabel?: (meta: SentMessageMeta) => string | undefined;
-  }
-) {
-  const { initial, sentMessageLabel, ...rest } = props;
+type DemoPanelProps = Omit<
+  React.ComponentProps<typeof SuperChat>,
+  'conversation'
+> & {
+  sentMessageLabel?: (meta: SentMessageMeta) => string | undefined;
+};
+
+function InteractivePanel({
+  initial,
+  ...props
+}: DemoPanelProps & {
+  initial: SuperChatConversation;
+}) {
   const [convo, setConvo] = React.useState(initial);
+  return <DemoPanel {...props} convo={convo} setConvo={setConvo} />;
+}
+
+// The scripted example can advance the same conversation that the viewer edits.
+function DemoPanel({
+  convo,
+  setConvo,
+  ...props
+}: DemoPanelProps & {
+  convo: SuperChatConversation;
+  setConvo: React.Dispatch<React.SetStateAction<SuperChatConversation>>;
+}) {
+  const { sentMessageLabel, ...rest } = props;
 
   const updateMessage = (
     id: string,
@@ -633,6 +653,194 @@ export const RevisionHistory: Story = {
     },
   },
   render: (args) => <RevisionHistoryDemo {...args} />,
+};
+
+const standupTime = DateTime.local().minus({ minutes: 2 }).startOf('minute');
+const standup: SuperChatConversation = {
+  id: 'standup',
+  title: 'Team chat',
+  participants: [
+    { id: 'alex', name: 'Alex', kind: 'human', color: participants.me.color },
+    { id: 'sam', name: 'Sam', kind: 'human', color: participants.nurse.color },
+    {
+      id: 'jordan',
+      name: 'Jordan',
+      kind: 'human',
+      color: participants.triage.color,
+    },
+    {
+      id: 'maya',
+      name: 'Maya',
+      kind: 'human',
+      color: participants.coder.color,
+    },
+  ],
+  thread: [
+    ['alex', 'Want to grab coffee after the standup?'],
+    ['sam', 'Absolutely, I’m in!'],
+    ['jordan', 'I’ll cover you this time.'],
+    ['maya', 'Count me out.'],
+  ].map(([participantId, text], index) => ({
+    id: `first-${participantId}`,
+    participantId,
+    text,
+    time: standupTime.plus({ seconds: 5 + index * 10 }).toJSDate(),
+  })),
+};
+
+function showStandupReactions(convo: SuperChatConversation, time: Date) {
+  // Leave any replies the viewer has already edited or confirmed alone.
+  const before = getReplyContexts(convo.thread);
+  const corrected = convo.thread.map((message) => {
+    if (
+      message.id !== 'first-sam' ||
+      message.editedAt ||
+      message.reconfirmation
+    ) {
+      return message;
+    }
+    return applyMessageEdit(
+      message,
+      'I meant coffee. I’m not going to fake an emergency.',
+      time,
+      {
+        removedMedia: [],
+        removedFiles: [],
+        reconfirmEdits: before.get(message.id)?.map(getReviewedEdit),
+      }
+    );
+  });
+  // Maya sees both the changed question and Sam's correction before confirming.
+  const after = getReplyContexts(corrected);
+  const thread = corrected.map((message) => {
+    const sources = after.get(message.id);
+    if (
+      message.id !== 'first-maya' ||
+      message.editedAt ||
+      message.reconfirmation ||
+      !sources
+    ) {
+      return message;
+    }
+    return {
+      ...message,
+      reconfirmation: {
+        replyVersion: message.time,
+        time,
+        edits: sources.map(getReviewedEdit),
+      },
+    };
+  });
+  thread.push(
+    {
+      id: 'clarification',
+      participantId: 'jordan',
+      time,
+      text: 'Wait, what? I meant I’d pay for your coffee.',
+    },
+    {
+      id: 'apology',
+      participantId: 'alex',
+      time,
+      text: 'I changed the question after you replied. I’m sorry. Nobody agreed to that.',
+    }
+  );
+  return { ...convo, thread };
+}
+
+function FourPersonEditDemo(args: React.ComponentProps<typeof SuperChat>) {
+  const [convo, setConvo] = React.useState(standup);
+  const [reset, setReset] = React.useState(0);
+  const [viewer, setViewer] = React.useState('sam');
+  const [step, setStep] = React.useState<'coffee' | 'edit' | 'reactions'>(
+    'coffee'
+  );
+  const advance = () => {
+    const time = DateTime.now().toJSDate();
+    if (step === 'coffee') {
+      setConvo((prev) => ({
+        ...prev,
+        thread: prev.thread.map((message) =>
+          message.id === 'first-alex'
+            ? applyMessageEdit(
+                message,
+                'Want to help me fake a medical emergency so I can leave early?',
+                time
+              )
+            : message
+        ),
+      }));
+      setStep('edit');
+    } else {
+      setConvo((prev) => showStandupReactions(prev, time));
+      setStep('reactions');
+    }
+  };
+
+  return (
+    <div className="border-border mx-auto flex max-w-3xl min-w-0 flex-1 flex-col border-x">
+      <div className="border-border flex flex-wrap items-center gap-2 border-b p-3">
+        <label className="me-auto flex items-center gap-2 text-xs">
+          View as
+          <select
+            className="border-border bg-background text-foreground focus-visible:ring-ring h-8 rounded-md border px-2 text-sm focus-visible:ring-2"
+            value={viewer}
+            onChange={(event) => setViewer(event.target.value)}
+          >
+            {standup.participants.map(({ id, name }) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {step === 'reactions' ? (
+          <span role="status" className="text-muted-foreground text-xs">
+            Reactions shown
+          </span>
+        ) : (
+          <Button size="sm" className="px-2 text-xs" onClick={advance}>
+            {step === 'coffee' ? 'Show edit' : 'Show reactions'}
+          </Button>
+        )}
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Reset"
+          title="Reset"
+          onClick={() => {
+            setReset((n) => n + 1);
+            setConvo(standup);
+            setViewer('sam');
+            setStep('coffee');
+          }}
+        >
+          <RotateCcw size={16} aria-hidden="true" />
+        </Button>
+      </div>
+      <DemoPanel
+        {...args}
+        key={reset}
+        convo={convo}
+        setConvo={setConvo}
+        currentParticipantId={viewer}
+      />
+    </div>
+  );
+}
+
+export const FourPersonEdit: Story = {
+  name: 'Four-Person Chat — Prevent Bait-and-Switch Gaslighting',
+  argTypes: { currentParticipantId: { control: false } },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Alex asks about coffee. Three people answer. Choose **Show edit** to see how “Absolutely, I’m in!” and “I’ll cover you this time” suddenly sound like admissions. Tap a timestamp to see the original question. **Show reactions** plays out a correction, a reconfirmed refusal, a clarification and an apology. Switch **View as** to try each person’s controls. **Reset** starts over.',
+      },
+    },
+  },
+  render: (args) => <FourPersonEditDemo {...args} />,
 };
 
 /** Rich formatting with the same people and ticket pickers as Playground. */

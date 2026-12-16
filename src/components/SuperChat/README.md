@@ -581,6 +581,12 @@ open **Review changes** and compare the wording in effect when the reply
 was sent with the wording now. Try both participants in
 [Revision History — Prevent Bait-and-Switch Gaslighting](https://ui.mieweb.org/?path=/story/superchat-superchat-panel--revision-history).
 
+In [Four-Person Chat — Prevent Bait-and-Switch Gaslighting](https://ui.mieweb.org/?path=/story/superchat-superchat-panel--four-person-edit),
+choose **Show edit** after three people answer a coffee invitation. Choose
+**Show reactions** to see one person correct an answer, another reaffirm a
+refusal and a third clarify what they meant in a separate message. The
+clarification leaves that person's earlier reply flagged.
+
 SuperChat outlines replies sent after the original message and before its edit.
 The dashed outline and history icon signal a possible change in meaning.
 **Review changes** explains why the reply is flagged. The thread has no

@@ -1,6 +1,10 @@
 import { expect, test, type Locator } from '@playwright/test';
 import { checkA11y, injectAxe } from 'axe-playwright';
-import { expectDocumentDirection, gotoStory } from './helpers';
+import {
+  expectDocumentDirection,
+  gotoStory,
+  waitForStoryPlay,
+} from './helpers';
 
 async function expectInlineReconfirm(reply: Locator) {
   const action = reply.getByRole('button', { name: 'Reconfirm', exact: true });
@@ -42,6 +46,7 @@ test('SuperChat keeps the answer tied to the wording its author reviewed', async
     globals: 'direction:rtl;theme:dark',
     args: 'order:desc;virtualized:true',
   });
+  await waitForStoryPlay(page, 'superchat-superchat-panel--revision-history');
   await expectDocumentDirection(page, 'rtl');
   const answer = page.getByRole('article', { name: /Sam Carter/ });
   const bubble = answer.locator('[data-slot="superchat-bubble"]');
@@ -145,4 +150,88 @@ test('SuperChat treats saving a corrected answer as reconfirmation', async ({
   const history = page.getByRole('dialog', { name: 'Revision history' });
   await expect(history.getByText('yes', { exact: true })).toBeVisible();
   await expect(history).toContainText(answer);
+});
+
+test('SuperChat keeps each person’s answer separate after a group question changes', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 780 });
+  await gotoStory(page, 'superchat-superchat-panel--four-person-edit');
+  await waitForStoryPlay(page, 'superchat-superchat-panel--four-person-edit');
+  const viewer = page.getByRole('combobox', { name: 'View as' });
+  const alex = page.getByRole('article', { name: /^Alex\b/ });
+  const sam = page.getByRole('article', { name: /^Sam\b/ });
+  const jordan = page.getByRole('article', { name: /^Jordan\b/ });
+  const maya = page.getByRole('article', { name: /^Maya\b/ });
+  const status = page.locator('[data-slot="superchat-reply-status"]');
+  const reconfirm = page.getByRole('button', {
+    name: 'Reconfirm',
+    exact: true,
+  });
+  const originalQuestion = 'Want to grab coffee after the standup?';
+  const originalAnswer = 'Absolutely, I’m in!';
+  await expect(viewer.locator('option:checked')).toHaveText('Sam');
+  await expect(alex).toContainText(originalQuestion);
+  await expect(sam).toContainText(originalAnswer);
+  await expect(jordan).toHaveCount(1);
+  const originalJordanReply = await jordan
+    .locator('[data-slot="superchat-bubble"]')
+    .innerText();
+  await expect(maya).toHaveCount(1);
+  await expect(status).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Show edit' }).click();
+  await expect(alex).toContainText(
+    'Want to help me fake a medical emergency so I can leave early?'
+  );
+  await expect(status).toHaveCount(3);
+  for (const reply of [sam, jordan, maya]) {
+    await expect(reply.locator(status)).toHaveAttribute(
+      'data-status',
+      'tentative'
+    );
+  }
+  await expect(reconfirm).toHaveCount(1);
+  await expect(sam.locator(reconfirm)).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: /^Reconfirm all/ })
+  ).toHaveCount(0);
+  await viewer.selectOption({ label: 'Jordan' });
+  await expect(reconfirm).toHaveCount(1);
+  await expect(jordan.locator(reconfirm)).toBeVisible();
+
+  await page.getByRole('button', { name: 'Show reactions' }).click();
+  await expect(sam).toContainText('I meant coffee.');
+  await expect(sam.locator(status)).toHaveAttribute(
+    'data-status',
+    'reconfirmed'
+  );
+  await expect(maya).toContainText('Count me out.');
+  await expect(maya.locator(status)).toHaveAttribute(
+    'data-status',
+    'reconfirmed'
+  );
+  await expect(jordan).toHaveCount(2);
+  await expect(jordan.first()).toContainText(originalJordanReply);
+  await expect(jordan.first().locator(status)).toHaveAttribute(
+    'data-status',
+    'tentative'
+  );
+  await expect(jordan.last()).toContainText(/coffee/i);
+  await expect(jordan.last().locator(status)).toHaveCount(0);
+  await expect(alex.last()).toContainText('I changed the question');
+
+  await sam.getByRole('button', { name: 'Revision history' }).click();
+  const history = page.getByRole('dialog', { name: 'Revision history' });
+  await expect(history).toContainText(originalAnswer);
+  await expect(history).toContainText('I meant coffee.');
+  await history.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'Reset' }).click();
+  await expect(page.getByRole('article')).toHaveCount(4);
+  await expect(alex).toContainText(originalQuestion);
+  await expect(sam).toContainText(originalAnswer);
+  await expect(status).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Revision history' })
+  ).toHaveCount(0);
 });
