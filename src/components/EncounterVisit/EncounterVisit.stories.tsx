@@ -90,7 +90,7 @@ The visit mode dropdown at the start of the always-visible narrative toolbar swi
 
 The visit reads as a continuous report with small outer insets and no nested section cards. Narrative inputs and the document editor grow with their content. A compact sticky section selector is available in eSheet on desktop and phone.
 
-The [Assessment coding example](?path=/story/encounter-orders-encountervisit--assessment-coding) enables **Clinical / Reporting** and **Billing** through \`codeLookup.assessmentCoding\`. Diagnosis picks retain the selected system, original label and known catalog version. Orders and surveillance programs continue to use the standard index.
+The [clinical reporting example](?path=/story/encounter-orders-encountervisit--clinical-reporting) uses WHO ICD-10 categories for Assessment through \`codeLookup.assessmentCoding\`. Diagnosis picks retain the selected system, original label and known catalog version. Orders and surveillance programs continue to use the standard index.
 
 ### Use it when
 
@@ -201,8 +201,8 @@ type Story = StoryObj<typeof EncounterVisit>;
 
 export const AnonymousVisit: Story = {};
 
-/** Use the Assessment section to record a clinical diagnosis, then add a billing code. */
-export const AssessmentCoding: Story = {
+/** Use the Assessment section to record a WHO ICD-10 diagnosis for reporting. */
+export const ClinicalReporting: Story = {
   args: {
     codeLookup: {
       component: AssessmentDemoLookup,

@@ -24,27 +24,3 @@ export function sameConditionCoding(a: ConditionCoding, b: ConditionCoding) {
     a.code.trim().toUpperCase() === b.code.trim().toUpperCase()
   );
 }
-
-export function withSinglePrimary(
-  coding: ConditionCoding[]
-): ConditionCoding[] {
-  if (coding.length === 0) return coding;
-  const primaryIndex = Math.max(
-    0,
-    coding.findIndex((entry) => entry.primary)
-  );
-  return coding.map((entry, index) => ({
-    ...entry,
-    primary: index === primaryIndex,
-  }));
-}
-
-/** On duplicates, preserve the original wording, release, purpose and identity. */
-export function appendConditionCoding(
-  previous: ConditionCoding[],
-  coding: ConditionCoding
-): ConditionCoding[] {
-  if (previous.some((entry) => sameConditionCoding(entry, coding)))
-    return previous;
-  return withSinglePrimary([...previous, { ...coding, primary: false }]);
-}

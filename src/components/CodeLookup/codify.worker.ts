@@ -14,10 +14,9 @@
  *
  * OPFS persistence: shards are cached under /codify-cache/<key>/ where <key>
  * encodes the baseUrl (so /codify/en and /codify/es cache independently).
- * The network manifest.json is always fetched first (no-cache); a cached
- * shard is reused only when the manifest's `builtAt` and `bytes` match the
- * manifest that was cached alongside it — any server-side rebuild invalidates
- * and refetches. If the network is down, the cached manifest + shards serve
+ * The network manifest is fetched first. Each standard shard is cached by
+ * build, domain and size so concurrent partial loads can share a manifest.
+ * If the network is down, the cached manifest and matching shards serve
  * as an offline fallback. Browsers without OPFS just fetch every time.
  *
  * Full pipeline & design docs:
@@ -73,8 +72,8 @@ interface Manifest {
   sourceSha256?: string;
   indexSha256?: string;
   shards: ManifestShard[];
-  /** OPFS-only. A partial load may have skipped some files in this build. */
-  cachedFiles?: string[];
+  /** OPFS marker for standard shards stored under build-specific filenames. */
+  buildScoped?: boolean;
 }
 
 // =============================================================================
@@ -126,7 +125,7 @@ async function writeCachedFile(
   dir: FileSystemDirectoryHandle,
   name: string,
   buf: ArrayBuffer
-): Promise<boolean> {
+): Promise<void> {
   try {
     const handle = await dir.getFileHandle(name, { create: true });
     // createSyncAccessHandle is the most widely supported OPFS write path in
@@ -140,13 +139,11 @@ async function writeCachedFile(
       access.truncate(0);
       access.write(new Uint8Array(buf), { at: 0 });
       access.flush();
-      return true;
     } finally {
       access.close();
     }
   } catch {
     // best-effort cache; ignore quota/permission failures
-    return false;
   }
 }
 
@@ -185,18 +182,12 @@ async function maybeGunzip(buf: ArrayBuffer): Promise<ArrayBuffer> {
   return await new Response(stream).arrayBuffer();
 }
 
-/** A cached shard is valid iff the cached manifest entry matches the fresh one. */
-function shardUnchanged(
-  fresh: Manifest,
-  cached: Manifest | null,
-  sh: ManifestShard
-): boolean {
-  if (!cached) return false;
-  if (fresh.builtAt !== cached.builtAt || fresh.version !== cached.version)
-    return false;
-  if (cached.cachedFiles && !cached.cachedFiles.includes(sh.file)) return false;
-  const prev = cached.shards.find((c) => c.domain === sh.domain);
-  return !!prev && prev.file === sh.file && prev.bytes === sh.bytes;
+/** Independent file keys avoid read/modify/write races between concurrent
+ * condition, lab and other pickers that share the same standard catalog. */
+function standardFilename(manifest: Manifest, sh: ManifestShard) {
+  return cacheKey(
+    [manifest.version, manifest.builtAt, sh.domain, sh.bytes, sh.file].join('-')
+  );
 }
 
 // =============================================================================
@@ -322,27 +313,23 @@ async function loadStandard(
   const totalBytes = wanted.reduce((n, sh) => n + sh.bytes, 0);
   let loadedBytes = 0;
   let anyFromNetwork = false;
-  // Keep same-build files cached by other pickers. Older standard manifests
-  // did not record which subset of their files was actually downloaded.
-  const cachedFiles = new Set(
-    manifest.shards
-      .filter((sh) => shardUnchanged(manifest, cachedManifest, sh))
-      .map((sh) => sh.file)
-  );
 
   for (const sh of wanted) {
-    let buf: ArrayBuffer | null = null;
-    if (dir && cachedFiles.has(sh.file))
-      buf = await readCachedFile(dir, sh.file);
+    // Existing offline installations can still read their original cache
+    // until the first online refresh switches to build-specific filenames.
+    const filename =
+      offline && !manifest.buildScoped
+        ? sh.file
+        : standardFilename(manifest, sh);
+    let buf = dir && (await readCachedFile(dir, filename));
+    if (buf && buf.byteLength !== sh.bytes) buf = null;
     if (!buf) {
       if (offline) throw new Error(`Offline and ${sh.file} not cached`);
       const res = await fetch(`${baseUrl}/${sh.file}`, { cache: 'no-cache' });
       if (!res.ok) throw new Error(`Failed to fetch ${sh.file}: ${res.status}`);
       buf = await res.arrayBuffer();
       anyFromNetwork = true;
-      if (dir && (await writeCachedFile(dir, sh.file, buf)))
-        cachedFiles.add(sh.file);
-      else cachedFiles.delete(sh.file);
+      if (dir) await writeCachedFile(dir, filename, buf);
     }
     const parsed = parseShard(await maybeGunzip(buf));
     if (parsed.domain !== sh.domain) throw new Error('Unexpected index domain');
@@ -356,11 +343,18 @@ async function loadStandard(
     });
   }
 
-  // Retain the full catalog for offline domain selection, but never advertise
-  // an old CM file as current after a clinical load skipped that shard.
-  if (dir && !offline && anyFromNetwork) {
+  // All workers on this build write identical metadata, regardless of
+  // which subset they loaded. The file itself establishes availability.
+  if (
+    dir &&
+    !offline &&
+    (anyFromNetwork ||
+      !cachedManifest?.buildScoped ||
+      cachedManifest.builtAt !== manifest.builtAt ||
+      cachedManifest.version !== manifest.version)
+  ) {
     const bytes = new TextEncoder().encode(
-      JSON.stringify({ ...manifest, cachedFiles: [...cachedFiles] })
+      JSON.stringify({ ...manifest, buildScoped: true })
     );
     await writeCachedFile(
       dir,

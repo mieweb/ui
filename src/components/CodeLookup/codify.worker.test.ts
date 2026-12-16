@@ -141,7 +141,7 @@ afterEach(() => {
   fetchMock.mockReset();
 });
 
-async function load(whoBaseUrl?: string) {
+async function load(whoBaseUrl?: string, domains?: string[]) {
   // Simulate the isolated global of a new module worker on every switch.
   vi.resetModules();
   const postMessage = vi.fn();
@@ -149,7 +149,7 @@ async function load(whoBaseUrl?: string) {
   await import('./codify.worker');
   const send = (request: object) =>
     self.onmessage!(new MessageEvent('message', { data: request }));
-  send({ type: 'load', baseUrl: '/standard/en', whoBaseUrl });
+  send({ type: 'load', baseUrl: '/standard/en', whoBaseUrl, domains });
   await vi.waitFor(() =>
     expect(postMessage).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'ready' })
@@ -191,6 +191,21 @@ describe('clinical catalog worker', () => {
     expect(fetchMock.mock.calls.map(([url]) => url)).toContain(path);
     fetchMock.mockRejectedValue(new Error('offline'));
     expect((await load()).search('J45')[0].fullcode).toBe('J45.21');
+  });
+
+  it('keeps both partial downloads offline when the pickers start from the same manifest', async () => {
+    // Simulate concurrent readers by hiding the first manifest from the
+    // second worker. Its eventual write must not orphan the first file.
+    await load(undefined, ['condition']);
+    const manifest = [...files.keys()].find((key) =>
+      key.endsWith('/manifest.json')
+    )!;
+    expect(files.delete(manifest)).toBe(true);
+    await load(undefined, ['lab']);
+    fetchMock.mockRejectedValue(new Error('offline'));
+    const cached = await load(undefined, ['condition', 'lab']);
+    expect(cached.search('J45')[0].fullcode).toBe('J45.20');
+    expect(cached.search('1234')[0].codetype).toBe('LOINC');
   });
 
   it('substitutes conditions, retains order sets and uses the verified release offline', async () => {

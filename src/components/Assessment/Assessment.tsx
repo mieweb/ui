@@ -33,7 +33,6 @@ import { RowActionToolbar, RowIconButton } from '../RowActionToolbar';
 import {
   CodingChips,
   type ConditionAssertion,
-  type ConditionCoding,
   type ConditionConcern,
 } from '../ProblemList';
 import {
@@ -49,8 +48,7 @@ import {
   type CodeLookupProviderConfig,
 } from '../CodeLookup/context';
 import type { CodifyDomain } from '../CodeLookup/CodeLookup';
-import { AddCodingForm, CodingPurposeSelect } from './AddCodingForm';
-import { diagnosisCoding, useCodingPurpose } from './assessmentCoding';
+import { normalizeConditionCodingSystem } from '../ProblemList/conditionCoding';
 
 // =============================================================================
 // Types
@@ -244,11 +242,7 @@ export interface AssessmentItem {
 
 /** Actions available on an assessed problem. */
 export type AssessmentAction = 'refine' | 'revise' | 'add-order';
-export type AssessmentRowAction =
-  | AssessmentAction
-  | 'add-coding'
-  | 'remove'
-  | 'move';
+export type AssessmentRowAction = AssessmentAction | 'remove' | 'move';
 export type AssessmentOrderAction = 'edit' | 'remove' | 'move';
 export type AssessmentAddMode = 'auto' | 'problem' | 'order';
 
@@ -299,12 +293,8 @@ export interface AssessmentProps extends Omit<
    * via the unified add row. Enables it together with renderOrderSearch.
    */
   onAddAssessment?: (pick: AssessmentAddPick) => void;
-  /** Opt in to separate WHO clinical and US billing searches. */
+  /** Use WHO categories for clinical diagnoses. Billing-only lookups retain ICD-10-CM. */
   assessmentCoding?: AssessmentCodingConfig;
-  /** Add an explicitly selected coding to the displayed concern. */
-  onAddCoding?: (item: AssessmentItem, coding: ConditionCoding) => void;
-  /** For a concern owned elsewhere, direct the user to that section. */
-  codingOwner?: (item: AssessmentItem) => string | undefined;
   /**
    * Render a code-lookup search for the add-order / add-problem forms
    * (dependency-injected so the library build doesn't bundle the lookup's
@@ -897,7 +887,6 @@ export const Assessment = React.forwardRef<HTMLDivElement, AssessmentProps>(
       onAction,
       rowActions = [
         ...Object.keys(ACTION_META),
-        'add-coding',
         'remove',
         'move',
       ] as AssessmentRowAction[],
@@ -910,8 +899,6 @@ export const Assessment = React.forwardRef<HTMLDivElement, AssessmentProps>(
       onAddOrder,
       onAddAssessment,
       assessmentCoding,
-      onAddCoding,
-      codingOwner,
       onLinkOrder,
       onEditOrderStart,
       onEditOrder,
@@ -931,7 +918,6 @@ export const Assessment = React.forwardRef<HTMLDivElement, AssessmentProps>(
     const m = useMessages();
     const instanceId = React.useId();
     const [addingFor, setAddingFor] = React.useState<string | null>(null);
-    const [codingFor, setCodingFor] = React.useState<string | null>(null);
     const requestedAddModes: readonly AssessmentAddMode[] = addModes ?? [
       'auto',
       'problem',
@@ -985,19 +971,17 @@ export const Assessment = React.forwardRef<HTMLDivElement, AssessmentProps>(
             ? contextOrderSearch(ambientCodeLookup)
             : undefined));
 
+    // The host chooses the workflow. Order forms never receive a diagnosis catalog.
     const codingConfig =
       assessmentCoding ?? ambientCodeLookup?.assessmentCoding;
-    const whoIndexUrl =
-      effectiveRenderOrderSearch && codingConfig?.whoIndexUrl.trim();
-    const [preferredPurpose, selectPurpose] = useCodingPurpose(
-      whoIndexUrl && !billableOnly ? codingConfig : undefined
-    );
-    const codingPurpose =
-      whoIndexUrl && addMode !== 'order'
-        ? billableOnly
+    const codingPurpose: CodingPurpose | undefined =
+      addMode === 'order'
+        ? undefined
+        : billableOnly
           ? 'billing'
-          : preferredPurpose
-        : undefined;
+          : codingConfig
+            ? 'clinical'
+            : undefined;
 
     const concernById = React.useMemo(
       () => new Map(concerns.map((c) => [c.concernId, c])),
@@ -1309,15 +1293,8 @@ export const Assessment = React.forwardRef<HTMLDivElement, AssessmentProps>(
                 (o) => o.concernId === item.concernId
               );
               const bp = blockProps(item.concernId);
-              const canAddCoding =
-                !readOnly &&
-                Boolean(onAddCoding && whoIndexUrl) &&
-                rowActions.includes('add-coding') &&
-                !assertion.coding?.some((code) => isProgram(code.system));
-              const codingOpen = canAddCoding && codingFor === item.concernId;
-              const formOpen = addingFor === item.concernId || codingOpen;
+              const formOpen = addingFor === item.concernId;
               const addOrderFormId = `${instanceId}-add-order-${item.concernId}`;
-              const addCodingFormId = `${instanceId}-add-coding-${item.concernId}`;
               return (
                 <li
                   key={item.concernId}
@@ -1371,22 +1348,6 @@ export const Assessment = React.forwardRef<HTMLDivElement, AssessmentProps>(
                     )}
                     <CodingChips coding={assertion.coding} />
 
-                    {canAddCoding && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-7 text-xs"
-                        aria-expanded={Boolean(codingOpen)}
-                        aria-controls={addCodingFormId}
-                        onClick={() => {
-                          setAddingFor(null);
-                          setCodingFor(codingOpen ? null : item.concernId);
-                        }}
-                      >
-                        {m('Add coding')}
-                      </Button>
-                    )}
-
                     {!readOnly && showConcernToolbar && (
                       <RowActionToolbar
                         label={m('Actions for {name}', {
@@ -1420,7 +1381,6 @@ export const Assessment = React.forwardRef<HTMLDivElement, AssessmentProps>(
                               }
                               onClick={() => {
                                 if (action === 'add-order' && onAddOrder) {
-                                  setCodingFor(null);
                                   setAddingFor((prev) =>
                                     prev === item.concernId
                                       ? null
@@ -1460,32 +1420,6 @@ export const Assessment = React.forwardRef<HTMLDivElement, AssessmentProps>(
                       {item.note}
                     </p>
                   )}
-
-                  {codingOpen &&
-                    whoIndexUrl &&
-                    effectiveRenderOrderSearch &&
-                    onAddCoding && (
-                      <AddCodingForm
-                        key={item.assertionId}
-                        id={addCodingFormId}
-                        assertion={assertion}
-                        owner={codingOwner?.(item)}
-                        renderSearch={effectiveRenderOrderSearch}
-                        whoIndexUrl={whoIndexUrl}
-                        defaultPurpose={preferredPurpose}
-                        billableOnly={billableOnly}
-                        onPick={(coding) => {
-                          onAddCoding(item, coding);
-                          setCodingFor(null);
-                          setAnnouncement(
-                            m('Coding added to {name}', {
-                              name: assertion.text,
-                            })
-                          );
-                        }}
-                        onCancel={() => setCodingFor(null)}
-                      />
-                    )}
 
                   {showPlan && linkedOrders.length > 0 && (
                     <ul
@@ -1569,12 +1503,6 @@ export const Assessment = React.forwardRef<HTMLDivElement, AssessmentProps>(
                     )}
                   </select>
                 )}
-                {codingPurpose && !billableOnly && (
-                  <CodingPurposeSelect
-                    value={codingPurpose}
-                    onChange={selectPurpose}
-                  />
-                )}
                 <div className="min-w-64 flex-1">
                   {effectiveRenderOrderSearch ? (
                     effectiveRenderOrderSearch({
@@ -1603,11 +1531,12 @@ export const Assessment = React.forwardRef<HTMLDivElement, AssessmentProps>(
                                 ? 'ICD10WHO'
                                 : 'ICD10',
                             ],
-                      billableOnly:
-                        addMode !== 'order' &&
-                        (billableOnly || codingPurpose === 'billing'),
+                      billableOnly: addMode !== 'order' && billableOnly,
                       codingPurpose,
-                      whoIndexUrl: codingPurpose ? whoIndexUrl : undefined,
+                      whoIndexUrl:
+                        codingPurpose === 'clinical'
+                          ? codingConfig?.whoIndexUrl.trim()
+                          : undefined,
                       placeholder: m(
                         addMode === 'problem'
                           ? 'Search diagnoses & programs… (try "chf" or "hearing conservation")'
@@ -1622,21 +1551,29 @@ export const Assessment = React.forwardRef<HTMLDivElement, AssessmentProps>(
                             isConditionCodetype(pick.codetype) &&
                             Boolean(onAddAssessment));
                         if (asProblem) {
-                          const diagnosis =
-                            codingPurpose && !isProgram(pick.codetype);
-                          const coding =
-                            diagnosis && diagnosisCoding(pick, codingPurpose);
-                          if (diagnosis && !coding) return;
+                          const purpose = isProgram(pick.codetype)
+                            ? undefined
+                            : codingPurpose;
+                          // A custom renderer must not mix diagnosis catalogs.
+                          if (
+                            purpose &&
+                            normalizeConditionCodingSystem(pick.codetype) !==
+                              (purpose === 'clinical'
+                                ? 'ICD10WHO'
+                                : 'ICD-10-CM')
+                          )
+                            return;
                           onAddAssessment?.({
                             label: pick.label,
                             code: {
                               fullid: pick.fullid,
                               codetype: pick.codetype,
                               fullcode: pick.fullcode,
-                              ...(coding && {
-                                purpose: coding.purpose,
-                                version: coding.version,
-                              }),
+                              ...(purpose && { purpose }),
+                              ...(purpose &&
+                                pick.catalogRelease && {
+                                  version: pick.catalogRelease,
+                                }),
                             },
                           });
                         } else {

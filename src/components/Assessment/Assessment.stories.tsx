@@ -10,7 +10,7 @@ import {
   type CodifyDomain,
   type AssessmentCodingConfig,
 } from '../CodeLookup';
-import { appendAssessmentCoding } from './assessmentCoding';
+import { CodeLookupProvider } from '../CodeLookup/context';
 import { currentAssertion } from '../ProblemList';
 import { sameConditionCoding } from '../ProblemList/conditionCoding';
 import {
@@ -39,7 +39,7 @@ The visit's **Assessment & Plan**: an ordered list (\`items: AssessmentItem[]\` 
 ### Use it when
 
 - You are building the **encounter note's A&P** — what was concluded about each problem today and what was ordered for it — and want orders visibly tied to their indication.
-- A clinician needs to record a concern for reporting and optionally add billing detail later. [Clinical and billing](?path=/story/encounter-orders-assessment--clinical-and-billing) uses the same [CodeLookup](?path=/docs/clinical-lists-codelookup--docs) for both. Pass \`assessmentCoding={{ whoIndexUrl: '/catalogs/who/2019-covid-expanded' }}\` directly or via \`CodeLookupProvider\`. Add an opaque per-user, per-organization \`preferenceKey\` to remember the chosen purpose.
+- For clinical reporting, use [Clinical Reporting](?path=/story/encounter-orders-assessment--clinical-reporting) with a versioned WHO index. Set \`assessmentCoding={{ whoIndexUrl: '/catalogs/who/2019-covid-expanded' }}\` directly or via \`CodeLookupProvider\`. For a dedicated US billing field outside Assessment, use [CodeLookup · Billing Diagnosis](?path=/story/clinical-lists-codelookup--billing-diagnosis).
 - The host owns the encounter's items and orders and can persist link, order and sequence changes; the chart concerns come from the same model \`ProblemList\` renders.
 - Orders should be **coded** at entry — inject \`CodeLookup\` through \`renderOrderSearch\` (or an ambient \`CodeLookupProvider\`); omit both and the add forms degrade to free text.
 - You need to tailor controls to a workflow: use \`rowActions\`, \`orderActions\`, and \`addModes\` to select from actions the supplied callbacks can execute. Use explicit lists for a restricted workflow; omit them for callback-driven defaults.
@@ -109,7 +109,7 @@ For problem-only capture, keep the host-owned concern and item updates while hid
 ### Limitations
 
 - **Accessibility as implemented.** Problem blocks are an \`<ol>\` of \`<li>\` that are **not** focus stops — reordering a problem block is drag-only, with no keyboard equivalent. Order rows *are* focusable (\`tabIndex={0}\`, \`aria-label\` spelling out the keys): ↑/↓ move between orders in a plan, Alt+↑/↓ reorder, Alt+←/→ move the order to the adjacent problem; a \`Dropdown\` move menu (\`aria-label="Move …"\`) offers the same. Each plan is a \`<ul aria-label="Plan for …">\`; the unlinked bucket is \`aria-label="Orders not linked to a concern"\`; add forms are \`role="form"\` with labelled selects and inputs. Row actions use \`RowActionToolbar\` (hover-revealed on fine pointers, visible on touch, Tab-reachable), and Add order reports its expanded state and controlled form. Reorders, re-links, edits, removals and per-problem order additions are announced via \`useLiveAnnouncement\` (\`sr-only\` \`aria-live="polite"\`); link-chip clicks are **not**.
-- **Diagnosis catalog.** Clinical / Reporting includes WHO category codes at both levels. Billing uses the existing ICD-10-CM leaf filter. Check billing eligibility separately. The selection applies only to new diagnosis picks. Use \`onAddCoding\` to append a deliberate second coding and keep the original assertion history.
+- **Clinical reporting.** The host chooses the catalog. WHO categories include three-character groups and four-character subcategories. Existing saved diagnoses retain their original system and wording. Orders and programs use the standard catalog.
 - **Clinical safety.** No duplicate-order detection, no indication-required rule, no interaction / allergy / dose checking, no order-set logic; \`orderTypeForCodetype\` is a heuristic (imaging is never inferred — it is a manual pick) and \`isConditionCodetype\` treats OSHA / FMCSA / NFPA / FAA programs as concerns by design. Free-text picks arrive **uncoded**.
 - **Inline order edit** covers only \`display\` and \`detail\`; everything else needs \`onEditOrderStart\` + \`OrderEditor\`.
 - **Responsive / RTL.** Blocks \`flex-wrap\`; plan indents (\`ml-2.5 pl-4\`), the unlinked bucket and toolbar overlays are physical — no RTL mirroring. The add row's search needs \`min-w-64\`.
@@ -340,31 +340,6 @@ function InteractiveTemplate({
       <Assessment
         defaultAddMode={assessmentCoding ? 'problem' : 'auto'}
         assessmentCoding={assessmentCoding}
-        onAddCoding={
-          assessmentCoding
-            ? (item, coding) => {
-                const target = concernList.find(
-                  (c) => c.concernId === item.concernId
-                );
-                if (!target) return;
-                const next = appendAssessmentCoding(
-                  target,
-                  item,
-                  coding,
-                  '2026-10-10'
-                );
-                if (!next) return;
-                setConcernList((prev) =>
-                  prev.map((c) => (c === target ? next.concern : c))
-                );
-                setItems((prev) =>
-                  prev.map((entry) =>
-                    entry.concernId === item.concernId ? next.item : entry
-                  )
-                );
-              }
-            : undefined
-        }
         concerns={concernList}
         items={items}
         orders={orders}
@@ -536,7 +511,7 @@ function InteractiveTemplate({
       />
       {assessmentCoding && items.length > 0 && (
         <details className="text-muted-foreground mt-4 text-sm">
-          <summary className="cursor-pointer">Inspect saved codings</summary>
+          <summary className="cursor-pointer">Inspect saved assessment</summary>
           <pre className="bg-muted mt-2 overflow-auto rounded-md p-3 text-xs">
             {JSON.stringify(
               items.map((item) => {
@@ -556,6 +531,7 @@ function InteractiveTemplate({
         </details>
       )}
       <ConditionEditor
+        assessmentCoding={assessmentCoding}
         mode={editor?.mode ?? 'refine'}
         open={editor !== null}
         onOpenChange={(open) => !open && setEditor(null)}
@@ -592,29 +568,34 @@ export const Interactive: Story = {
   render: () => <InteractiveTemplate />,
 };
 
-/** Record a WHO category, then explicitly add a US billing code to the same concern. */
-export const ClinicalAndBilling: Story = {
+/** Record a concern for reporting using the WHO ICD-10 category list. */
+export const ClinicalReporting: Story = {
   render: () => (
-    <div className="mx-auto max-w-3xl">
-      <p className="text-muted-foreground mb-3 text-sm">
-        Try <strong>J45</strong> in Clinical / Reporting. Select Asthma, then
-        use <strong>Add coding</strong> on that concern to look up{' '}
-        <strong>J45.20</strong> in Billing.
-      </p>
-      <InteractiveTemplate assessmentCoding={assessmentDemoCatalog} />
-      <p className="text-muted-foreground mt-4 text-xs">
-        Clinical catalog from the{' '}
-        <a
-          className="underline"
-          href="https://icdcdn.who.int/icd10/index.html"
-          target="_blank"
-          rel="noreferrer"
-        >
-          World Health Organization, ICD-10 (2019 with COVID-19 updates)
-        </a>
-        . The first search needs a connection. Use fictional examples only.
-      </p>
-    </div>
+    <CodeLookupProvider
+      component={AssessmentDemoLookup}
+      indexUrl="/codify"
+      assessmentCoding={assessmentDemoCatalog}
+    >
+      <div className="mx-auto max-w-3xl">
+        <p className="text-muted-foreground mb-1 text-sm">
+          Search for <strong>asthma</strong>, <strong>J45</strong> or{' '}
+          <strong>occupational exposure</strong> and select a concern.
+        </p>
+        <p className="text-muted-foreground mb-4 text-xs">
+          <a
+            className="underline"
+            href="https://icdcdn.who.int/icd10/index.html"
+            target="_blank"
+            rel="noreferrer"
+          >
+            WHO ICD-10 (2019 with COVID-19 updates)
+          </a>{' '}
+          · First use requires an internet connection. Use fictional examples
+          only.
+        </p>
+        <InteractiveTemplate assessmentCoding={assessmentDemoCatalog} />
+      </div>
+    </CodeLookupProvider>
   ),
 };
 

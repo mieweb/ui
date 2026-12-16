@@ -6,7 +6,7 @@ order compendia) **entirely in the browser**: the index is pre-built offline,
 fetched once (then persisted in OPFS), and every keystroke is answered by a Web
 Worker in single-digit milliseconds — no server round-trips, works offline.
 
-## Assessment diagnosis catalogs
+## Clinical reporting in Assessment
 
 Enable this only when the host can serve an approved English WHO ICD-10
 release. The ordinary catalog supplies programs, orders and US billing codes.
@@ -18,25 +18,25 @@ Omit `assessmentCoding` to keep the existing Assessment search.
   indexUrl="/codify"
   assessmentCoding={{
     whoIndexUrl: '/codify/who/2019-covid-expanded',
-    defaultPurpose: 'clinical',
-    preferenceKey: userAndOrganizationKey,
   }}
 >
   <EncounterVisit {...visitProps} />
 </CodeLookupProvider>
 ```
 
-- **Clinical / Reporting** searches WHO categories. **Billing** uses the
-  existing ICD-10-CM leaf-code filter. This filter cannot determine claim
-  eligibility. The purpose only affects diagnoses in Add concern and Auto.
-  Existing billing-only configurations stay in Billing. Omit the opaque
-  per-user and organization preference key on shared or anonymous devices.
-- For a controlled Assessment, supply the same configuration and handle
-  `onAddCoding` in the owner of the concern. A custom `renderOrderSearch`
-  must forward `codingPurpose`, `whoIndexUrl` and the domain filters and
-  return the result's `catalogRelease`. The EncounterVisit adapter handles
-  this for its own concerns. Preserve each selected system, code, display,
-  purpose and optional version. A user chooses every additional coding.
+- The clinical Assessment searches WHO categories in Add concern and Auto.
+  Users select a concern and can continue documenting the visit. Preserve
+  the original system, code, display, purpose and version of each pick.
+  Historical records and their original wording are unaffected.
+- Use a separate field on a billing form for ICD-10-CM. The **CodeLookup →
+  Billing Diagnosis** story demonstrates a standalone lookup with
+  `domains={['condition']}` and `codingPurpose="billing"`. It uses the existing
+  leaf-code filter and returns a selection to the billing form. Claim
+  eligibility is a separate check. Existing `billableOnly` hosts still work.
+- For a controlled Assessment, pass the configuration to Assessment and
+  its ConditionEditor. Forward `codingPurpose`, `whoIndexUrl` and domain
+  filters from `renderOrderSearch` to CodeLookup and return the result's
+  `catalogRelease`. EncounterVisit handles Assessment selections directly.
 - Serve the versioned root with `en/manifest.json` and the compressed
   `en/condition.mcdx` from Codify's `pnpm import:who` and `pnpm build:who`.
   Serve the file as raw bytes without an HTTP gzip content encoding.
@@ -55,8 +55,8 @@ WHO's CDN on first load and does not run in the library's default worker.
 
 For an end-to-end test with the ordinary worker, serve the generated Codify
 release and set `VITE_ASSESSMENT_WHO_INDEX_URL` to its root before starting
-Storybook. Open **Assessment → Clinical and Billing** or **EncounterVisit →
-Assessment Coding**. Try J45, then choose Add coding and search for J45.20.
+Storybook. Open **Assessment → Clinical Reporting** or **EncounterVisit →
+Clinical Reporting**. Try J45, J45.0 and low back pain, then inspect the saved diagnosis.
 
 During an update, compare the demo's release, titles, codes and alias postings
 with the approved local build. Update the demo pin and parser only after
@@ -253,15 +253,15 @@ Measured: 0.6–30 ms per query over all 770K docs, most under 5 ms.
 The component spawns a module worker which loads `{indexUrl}/{locale}/`:
 
 1. `manifest.json` is always fetched **network-first** (`cache: 'no-cache'`).
-2. Each wanted shard is served **from OPFS** (`/codify-cache/<baseUrl-key>/`)
-   when the fresh manifest's `builtAt`/`version`/`bytes` match the manifest
-   cached alongside it — so any server-side rebuild invalidates the cache and
-   refetches; unchanged shards never re-download.
-3. Fetched shards are written back to OPFS; the manifest is persisted only
-   after every shard it describes is cached (no torn caches).
-4. If the manifest fetch fails and a cached copy exists, the worker serves
-   entirely from OPFS — **full offline operation**. Browsers without OPFS
-   (or in private mode) silently fall back to plain fetching.
+2. In OPFS each standard shard has its own filename keyed by the build
+   timestamp, format version, domain, size and source filename. Concurrent
+   pickers can download different domains without losing each other's files.
+3. The worker stores the full manifest after loading the requested subset.
+   On a fresh build, a skipped condition shard stays unavailable until its
+   own file downloads. A cached older diagnosis list cannot fill in for it.
+4. When the manifest fetch fails, the worker can search previously loaded
+   domains from the cached build. The host must also make its application
+   and worker scripts available offline. Browsers without OPFS fetch again.
 
 `progress` events drive the UI percentage; `ready` reports `fromCache`.
 Shards stay in worker memory (~80 MB for all five `en` domains; load only the

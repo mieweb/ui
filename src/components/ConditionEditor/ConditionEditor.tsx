@@ -36,14 +36,13 @@ import {
   type VerificationStatus,
 } from '../ProblemList';
 import {
-  appendConditionCoding,
   normalizeConditionCodingSystem,
   sameConditionCoding,
-  withSinglePrimary,
 } from '../ProblemList/conditionCoding';
 import {
   useCodeLookupConfig,
   type CodeLookupProviderConfig,
+  type AssessmentCodingConfig,
 } from '../CodeLookup/context';
 import {
   dateToDisplayFormat,
@@ -86,6 +85,8 @@ export interface ConditionCodePick {
  */
 export type RenderConditionCodeSearch = (args: {
   placeholder: string;
+  whoIndexUrl?: string;
+  codingPurpose?: 'clinical';
   onPick: (pick: ConditionCodePick) => void;
   onFreeText: (text: string) => void;
 }) => React.ReactNode;
@@ -117,6 +118,8 @@ export interface ConditionEditorProps {
    * `false` for manual code entry only.
    */
   renderCodeSearch?: RenderConditionCodeSearch | false;
+  /** Supply the same catalog when refining a WHO-enabled Assessment. */
+  assessmentCoding?: AssessmentCodingConfig;
   /** Additional CSS classes for the dialog content */
   className?: string;
   /** Test ID for testing */
@@ -138,7 +141,7 @@ const MODE_META: Record<
   relate: { title: 'Relate problem', changeType: undefined },
 };
 
-const CODING_SYSTEMS = ['SNOMED', 'ICD-10-CM', 'ICD10WHO', 'ICD-11'] as const;
+const CODING_SYSTEMS = ['SNOMED', 'ICD-10-CM', 'ICD-11'] as const;
 
 const VERIFICATION_OPTIONS: { value: VerificationStatus; label: string }[] = [
   { value: 'unconfirmed', label: 'Unconfirmed' },
@@ -160,6 +163,16 @@ const RELATIONSHIP_OPTIONS: {
 const SEVERITIES = ['mild', 'moderate', 'severe'] as const;
 const CONFIDENCES = ['low', 'medium', 'high'] as const;
 
+function withSinglePrimary(coding: ConditionCoding[]): ConditionCoding[] {
+  if (coding.length === 0) return coding;
+  const primaryIndex = coding.findIndex((entry) => entry.primary);
+  const selectedIndex = primaryIndex >= 0 ? primaryIndex : 0;
+  return coding.map((entry, index) => ({
+    ...entry,
+    primary: index === selectedIndex,
+  }));
+}
+
 /**
  * Default code search built from an ambient `CodeLookupProvider`: a bare
  * condition-shard lookup (ICD-10 preferred) wired to the editor's onPick /
@@ -170,6 +183,8 @@ function contextConditionCodeSearch(
 ): RenderConditionCodeSearch {
   const ContextConditionCodeSearch: RenderConditionCodeSearch = ({
     placeholder,
+    whoIndexUrl,
+    codingPurpose,
     onPick,
     onFreeText,
   }) => {
@@ -179,7 +194,9 @@ function contextConditionCodeSearch(
         indexUrl={ctx.indexUrl}
         locale={ctx.locale}
         domains={['condition']}
-        preferCodetypes={['ICD10']}
+        preferCodetypes={[codingPurpose ? 'ICD10WHO' : 'ICD10']}
+        whoIndexUrl={whoIndexUrl}
+        codingPurpose={codingPurpose}
         bare
         clearOnSelect={false}
         placeholder={placeholder}
@@ -337,6 +354,7 @@ export function ConditionEditor({
   onRelate,
   onAddObservation,
   renderCodeSearch,
+  assessmentCoding,
   className,
   'data-testid': dataTestId,
 }: ConditionEditorProps) {
@@ -431,13 +449,18 @@ export function ConditionEditor({
    * name, and clears a contradictory "coding unknown" flag. */
   const handleCodePick = (pick: ConditionCodePick) => {
     const system = normalizeConditionCodingSystem(pick.codetype);
+    if (assessmentCoding && system !== 'ICD10WHO') return;
+    const picked: ConditionCoding = {
+      system,
+      code: pick.fullcode,
+      display: pick.label,
+      ...(assessmentCoding && { purpose: 'clinical' }),
+      ...(pick.catalogRelease && { version: pick.catalogRelease }),
+    };
     setCoding((prev) =>
-      appendConditionCoding(prev, {
-        system,
-        code: pick.fullcode,
-        display: pick.label,
-        ...(pick.catalogRelease ? { version: pick.catalogRelease } : {}),
-      })
+      prev.some((c) => sameConditionCoding(c, picked))
+        ? prev
+        : withSinglePrimary([...prev, picked])
     );
     setText((prev) => prev || pick.label);
     setFields((prev) => {
@@ -654,31 +677,39 @@ export function ConditionEditor({
                       hasValue={coding.length > 0}
                     />
                   </span>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={codingUnknown}
-                    onClick={() =>
-                      setCoding((prev) => [
-                        ...prev,
-                        {
-                          system: 'SNOMED',
-                          code: '',
-                          primary: prev.length === 0,
-                        },
-                      ])
-                    }
-                    leftIcon={<PlusIcon size={12} />}
-                    className="h-8 shrink-0 text-xs"
-                  >
-                    {m('Add code')}
-                  </Button>
+                  {!assessmentCoding && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={codingUnknown}
+                      onClick={() =>
+                        setCoding((prev) => [
+                          ...prev,
+                          {
+                            system: 'SNOMED',
+                            code: '',
+                            primary: prev.length === 0,
+                          },
+                        ])
+                      }
+                      leftIcon={<PlusIcon size={12} />}
+                      className="h-8 shrink-0 text-xs"
+                    >
+                      {m('Add code')}
+                    </Button>
+                  )}
                 </div>
                 {effectiveRenderCodeSearch &&
                   !(mode === 'add' && !text.trim()) && (
                     <div>
                       {effectiveRenderCodeSearch({
-                        placeholder: m('Search codes — ICD-10-CM / SNOMED…'),
+                        placeholder: assessmentCoding
+                          ? m('Search ICD-10 (WHO) diagnoses…')
+                          : m('Search codes — ICD-10-CM / SNOMED…'),
+                        codingPurpose: assessmentCoding
+                          ? 'clinical'
+                          : undefined,
+                        whoIndexUrl: assessmentCoding?.whoIndexUrl.trim(),
                         onPick: handleCodePick,
                         onFreeText: (t) => setText((prev) => prev || t),
                       })}
@@ -740,7 +771,12 @@ export function ConditionEditor({
                             aria-label={m('Coding system {index}', {
                               index: i + 1,
                             })}
-                            options={CODING_SYSTEMS.map((s) => ({
+                            options={(assessmentCoding ||
+                            normalizeConditionCodingSystem(c.system) ===
+                              'ICD10WHO'
+                              ? [normalizeConditionCodingSystem(c.system)]
+                              : CODING_SYSTEMS
+                            ).map((s) => ({
                               value: s,
                               label: s === 'ICD10WHO' ? 'ICD-10 (WHO)' : s,
                             }))}
@@ -748,7 +784,9 @@ export function ConditionEditor({
                             onValueChange={(v) =>
                               updateCoding(i, { system: v })
                             }
-                            disabled={codingUnknown}
+                            disabled={
+                              codingUnknown || Boolean(assessmentCoding)
+                            }
                           />
                         </div>
                         <div className="space-y-1">
@@ -758,6 +796,7 @@ export function ConditionEditor({
                           <Input
                             aria-label={m('Code {index}', { index: i + 1 })}
                             value={c.code}
+                            readOnly={Boolean(assessmentCoding)}
                             onChange={(e) =>
                               updateCoding(i, { code: e.target.value })
                             }
@@ -773,6 +812,7 @@ export function ConditionEditor({
                           <Input
                             aria-label={m('Display {index}', { index: i + 1 })}
                             value={c.display ?? ''}
+                            readOnly={Boolean(assessmentCoding)}
                             onChange={(e) =>
                               updateCoding(i, { display: e.target.value })
                             }

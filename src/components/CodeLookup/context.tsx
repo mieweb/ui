@@ -33,14 +33,10 @@ import type { MemoryStorage } from './memoryBackend';
 
 export type CodingPurpose = 'clinical' | 'billing';
 
-/** Opt in to separate diagnosis catalogs in the Assessment add row. */
+/** Use international ICD-10 categories for clinical Assessment capture. */
 export interface AssessmentCodingConfig {
   /** Versioned Codify root containing the WHO en/manifest.json and condition.mcdx. */
   whoIndexUrl: string;
-  /** Initial purpose when the user has no saved preference. Defaults to clinical. */
-  defaultPurpose?: CodingPurpose;
-  /** Opaque scope unique to the current user and organization. Omit on shared devices. */
-  preferenceKey?: string;
 }
 
 /**
@@ -111,7 +107,7 @@ export interface CodeLookupProviderProps {
   indexUrl?: string;
   /** Shard-set locale (default 'en'). */
   locale?: string;
-  /** Enable the coding purpose selector for nested Assessment components. */
+  /** Enable clinical reporting with WHO diagnoses in nested Assessments. */
   assessmentCoding?: AssessmentCodingConfig;
   /** Defaults for the memory picklist, or `false` to disable it everywhere. */
   memory?: false | CodeLookupMemoryDefaults;
