@@ -1244,6 +1244,8 @@ export const MessageRow = React.memo(function MessageRow({
     </button>
   );
 
+  const attachmentAction = !showBubble && reconfirmButton;
+
   const startEdit = () => {
     const el = bubbleRef.current;
     if (el) {
@@ -1742,14 +1744,20 @@ export const MessageRow = React.memo(function MessageRow({
           <div
             data-slot="superchat-message-attachments"
             className={cn(
-              'relative flex w-full flex-col gap-1',
-              isSelf ? 'items-end' : 'items-start'
+              'relative w-full gap-1',
+              // Reserve the checkmark's intrinsic width. All tiles share the
+              // second column, capped at the same 85% as a text bubble.
+              attachmentAction
+                ? [
+                    'grid grid-cols-[1fr_fit-content(85%)] items-start justify-items-end',
+                    '[&>[data-slot=superchat-message-attachment]]:col-start-2',
+                    '[&>[data-slot=superchat-message-attachment]]:max-w-full',
+                  ]
+                : ['flex flex-col', isSelf ? 'items-end' : 'items-start']
             )}
           >
             {!showBubble && actionsSlot}
-            {!showBubble && reconfirmButton && (
-              <div className="absolute start-0 top-0">{reconfirmButton}</div>
-            )}
+            {attachmentAction}
             {entries.map((entry) => {
               if (gallery.includes(entry)) {
                 // The gallery stands where its first picture was.

@@ -312,3 +312,45 @@ test('SuperChat advances the example clock for a manual confirmation', async ({
     page.getByRole('article', { name: /^Riley\b/ })
   ).toHaveAccessibleName(sentAt(21));
 });
+
+for (const direction of ['ltr', 'rtl'] as const) {
+  test(`SuperChat keeps Reconfirm beside photo and file replies at the minimum Inbox width (${direction})`, async ({
+    page,
+  }) => {
+    const story = 'superchat-inbox--reconfirming-attachments';
+    await page.setViewportSize({ width: 680, height: 806 });
+    await gotoStory(page, story, { globals: `direction:${direction}` });
+    await waitForStoryPlay(page, story);
+    await expectDocumentDirection(page, direction);
+    await page
+      .getByRole('separator', { name: 'Resize conversation list' })
+      .press('End');
+    const panel = page.locator('[data-slot="superchat"]');
+    await expect(panel).toHaveCSS('width', '240px');
+    const replies = panel.getByRole('article').filter({
+      has: page.locator('[data-slot="superchat-message-attachment"]'),
+    });
+    await expect(replies).toHaveCount(2);
+    for (const reply of await replies.all()) {
+      const action = reply.getByRole('button', {
+        name: 'Reconfirm',
+        exact: true,
+      });
+      const tile = reply.locator('[data-slot="superchat-message-attachment"]');
+      await expect(action).toBeVisible();
+      const buttonBox = (await action.boundingBox())!;
+      const tileBox = (await tile.boundingBox())!;
+      const gap =
+        direction === 'ltr'
+          ? tileBox.x - (buttonBox.x + buttonBox.width)
+          : buttonBox.x - (tileBox.x + tileBox.width);
+      expect(gap).toBeGreaterThanOrEqual(4);
+      expect(buttonBox.y).toBeGreaterThanOrEqual(tileBox.y);
+      expect(buttonBox.y + buttonBox.height).toBeLessThanOrEqual(
+        tileBox.y + tileBox.height
+      );
+      await action.click();
+      await expect(reply.locator('[data-status="reconfirmed"]')).toBeVisible();
+    }
+  });
+}

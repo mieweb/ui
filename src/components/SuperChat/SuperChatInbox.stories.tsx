@@ -221,7 +221,7 @@ const meta: Meta<typeof SuperChatInbox> = {
 
 Messages can also carry explicit \`media: SuperChatMediaAttachment[]\` records (stable attachment ID, kind and source, with optional title/caption/poster). The thread opens by default. Press **Play** on an attachment to open that clip in the media feed; **Back to conversation** returns to the same reading position and draft. There is no header view toggle. \`view\` / \`onViewChange\` let the host control this navigation, and \`defaultView\` supplies the initial choice. The media view composes [MediaFeed](?path=/docs/media-mediafeed--docs), derives items through \`getConversationMediaItems\`, and keeps the conversation header and composer mounted (the header hides on a phone in the overlay layout). Both views address the same messages and participants. \`mediaFeedProps\` supplies feed playback configuration, labels, custom media and action slots; \`mediaLabels\` localizes the return control and attachment actions. Attachment upload and persistence still belong to the host. With \`mediaFeedProps.layout: 'overlay'\` the media view is mobile-first: each clip fills it edge to edge under touch-first controls, and on a phone, upright or sideways, it fills the screen above the message box, as a dialog (Escape goes back). Mount \`useKeyboardInset()\` once in the app shell for it: the panel sizes itself from the visible viewport that hook publishes, so the iOS keyboard doesn't cover the message box (with its \`native\` source, pad the composer by \`--mieweb-keyboard-inset\` as for any ChatComposer). \`renderMessageMedia\` lets the host draw its own card for an attachment in the thread. Open the **Media Conversation** stories for local examples, and **Attachment groups**, **Attachments sending** and **Editing attachments** for the thread's tiles: galleries, documents, labels, a message mid-send and taking attachments off in an edit.
 
-**Revision history** works in the active conversation. Save edits with \`applyMessageEdit\` and supply \`onMessageReconfirmed\` so reply authors can confirm that their answer still applies. See the panel's [Revision History — Prevent Bait-and-Switch Gaslighting](?path=/story/superchat-superchat-panel--revision-history) example to try both sides of an exchange.
+**Revision history** works in the active conversation. Save edits with \`applyMessageEdit\` and supply \`onMessageReconfirmed\` so reply authors can confirm that their answer still applies. See the panel's [Revision History — Prevent Bait-and-Switch Gaslighting](?path=/story/superchat-superchat-panel--revision-history) example to try both sides of an exchange. [Reconfirming attachments](?path=/story/superchat-inbox--reconfirming-attachments) shows how to review replies that contain only a photo or file.
 
 ### Use it when
 
@@ -1725,6 +1725,64 @@ type AttachmentStoryArgs = Pick<
   React.ComponentProps<typeof SuperChatInbox>,
   'mediaMaxSize' | 'onMessageEdited'
 >;
+
+export const ReconfirmingAttachments: Story = {
+  name: 'Reconfirming attachments',
+  decorators: [fullHeightChat],
+  args: {
+    currentParticipantId: 'me',
+    defaultMobileView: 'chat',
+    resizableSidebar: true,
+  },
+  parameters: {
+    githubSourceFooter: false,
+    docs: {
+      description: {
+        story:
+          'Luis asked to share the offsite materials publicly after Maya supplied them for the team. Review the change from either timestamp. Drag the divider to narrow the conversation, then use the checkmark beside each attachment to reconfirm it without opening it.',
+      },
+    },
+  },
+  render: (args) => (
+    <InteractiveInbox
+      {...args}
+      className="w-full"
+      initial={[
+        {
+          id: 'offsite',
+          title: 'Offsite',
+          participants: offsiteParticipants,
+          thread: [
+            applyMessageEdit(
+              {
+                id: 'share',
+                participantId: 'luis',
+                time: '2026-10-03T09:00:00Z',
+                text: 'Can I share these with the team?',
+              },
+              'Can I share these publicly?',
+              '2026-10-03T09:03:00Z'
+            ),
+            {
+              id: 'team',
+              participantId: 'me',
+              time: '2026-10-03T09:01:00Z',
+              media: [photo('Team photo', 190, { sized: true })],
+            },
+            {
+              id: 'agenda',
+              participantId: 'me',
+              time: '2026-10-03T09:02:00Z',
+              files: [
+                { id: 'plan', name: 'Offsite agenda.pdf', url: '#agenda' },
+              ],
+            },
+          ],
+        },
+      ]}
+    />
+  ),
+};
 
 /** A saved edit, as the host keeps it: the new text and what came off. */
 type SavedEdit = SuperChatMessageEdits & { text: string; editedAt: Date };

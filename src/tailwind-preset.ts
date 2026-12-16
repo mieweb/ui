@@ -451,6 +451,10 @@ export const miewebUISafelist = [
   // SuperChat revision history and replies awaiting review.
   '-my-1',
   'min-w-9',
+  'grid-cols-[1fr_fit-content(85%)]',
+  'justify-items-end',
+  '[&>[data-slot=superchat-message-attachment]]:col-start-2',
+  '[&>[data-slot=superchat-message-attachment]]:max-w-full',
   'h-9',
   '[container-type:inline-size]',
   '[@container(min-width:7rem)]:inline',

@@ -601,6 +601,8 @@ Authors have three ways to respond.
 
 - Tap the **Reconfirm** checkmark beside a reply. The label fits beside
   short replies and collapses to the checkmark when space is tight.
+  For [replies with only a photo or file](https://ui.mieweb.org/?path=/story/superchat-inbox--reconfirming-attachments),
+  the checkmark sits beside the attachment so you can open either one independently.
   **Review changes** also offers **Reconfirm reply**.
 - With two or more eligible replies, choose **Reconfirm all** in the header.
   The count covers the author's own flagged replies in the loaded conversation,
