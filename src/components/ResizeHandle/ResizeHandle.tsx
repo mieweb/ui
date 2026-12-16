@@ -1,7 +1,7 @@
 /**
- * SidebarResizeHandle — the draggable divider between the inbox's
- * conversation list and its panel. Internal to the SuperChat module; the
- * inbox owns the width and passes it in.
+ * ResizeHandle — the draggable divider on one inline edge of a resizable
+ * pane (SuperChatInbox's conversation list, SidePanel). Internal: not
+ * exported from the package. The owning pane holds the width and passes it in.
  */
 
 import * as React from 'react';
@@ -11,8 +11,8 @@ import { isRtl } from '../../hooks/useDirection';
 /** Pixels one arrow-key press moves the divider. */
 const KEY_STEP = 16;
 
-export interface SidebarResizeHandleProps {
-  /** Current sidebar width in px. */
+export interface ResizeHandleProps {
+  /** Current pane width in px. */
   width: number;
   minWidth: number;
   maxWidth: number;
@@ -22,27 +22,41 @@ export interface SidebarResizeHandleProps {
   onReset: () => void;
   /** Accessible name of the separator. */
   label: string;
+  /**
+   * Which inline edge of the resized pane the handle sits on. `'end'`: the
+   * pane grows as the handle moves toward inline-end (a leading list);
+   * `'start'`: it grows toward inline-start (a trailing panel).
+   */
+  side?: 'start' | 'end';
+  /** `data-slot` of the separator. */
+  slot?: string;
   className?: string;
 }
 
 /**
  * A focusable `role="separator"` (WAI-ARIA window splitter): drag it, or use
- * the arrow keys, Home and End. Directions follow the visual layout, so in RTL
- * (where the list sits on the right) dragging or pressing left widens it.
+ * the arrow keys, Home and End. Directions follow the visual layout: with
+ * `side="end"` in LTR, dragging or pressing right widens the pane; RTL and
+ * `side="start"` each mirror that.
  */
-export function SidebarResizeHandle({
+export function ResizeHandle({
   width,
   minWidth,
   maxWidth,
   onResize,
   onReset,
   label,
+  side = 'end',
+  slot = 'resize-handle',
   className,
-}: SidebarResizeHandleProps) {
+}: ResizeHandleProps) {
+  /** True when moving toward visual right grows the pane. */
+  const growsRight = (rtl: boolean) => (side === 'end') !== rtl;
+
   const drag = React.useRef<{
     x: number;
     width: number;
-    rtl: boolean;
+    growsRight: boolean;
     last?: number;
   } | null>(null);
 
@@ -54,16 +68,16 @@ export function SidebarResizeHandle({
     drag.current = {
       x: e.clientX,
       width,
-      rtl: isRtl(e.currentTarget),
+      growsRight: growsRight(isRtl(e.currentTarget)),
     };
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const start = drag.current;
     if (!start) return;
-    // rtl-ignore -- pointer-coordinate math, inverted below for RTL
+    // rtl-ignore -- pointer-coordinate math, inverted below for RTL and side
     const dx = e.clientX - start.x;
-    start.last = start.width + (start.rtl ? -dx : dx);
+    start.last = start.width + (start.growsRight ? dx : -dx);
     onResize(start.last, false);
   };
 
@@ -76,7 +90,9 @@ export function SidebarResizeHandle({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const grow = isRtl(e.currentTarget) ? 'ArrowLeft' : 'ArrowRight';
+    const grow = growsRight(isRtl(e.currentTarget))
+      ? 'ArrowRight'
+      : 'ArrowLeft';
     const shrink = grow === 'ArrowLeft' ? 'ArrowRight' : 'ArrowLeft';
     const next =
       e.key === grow
@@ -98,7 +114,7 @@ export function SidebarResizeHandle({
     // jsx-a11y rules treat every separator as static.
     // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <div
-      data-slot="superchat-sidebar-resize-handle"
+      data-slot={slot}
       role="separator"
       aria-orientation="vertical"
       aria-label={label}
@@ -115,7 +131,7 @@ export function SidebarResizeHandle({
       onDoubleClick={onReset}
       onKeyDown={handleKeyDown}
       className={cn(
-        // Zero net width: it straddles the list's end border.
+        // Zero net width: it straddles the pane's border.
         'group focus-visible:ring-primary-500 relative z-10 -mx-1 w-2 shrink-0 cursor-col-resize touch-none outline-none focus-visible:ring-2',
         className
       )}
