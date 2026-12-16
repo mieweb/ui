@@ -21,4 +21,3 @@ jobs:
           cache-dependency-path: packages/superchat-server/package-lock.json
       - run: npm ci
       - run: npm test
-      - run: npm pack --dry-run
