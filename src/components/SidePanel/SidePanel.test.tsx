@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { SidePanel, type SidePanelProps, type SidePanelTab } from './SidePanel';
 
 const tabs: SidePanelTab[] = [
@@ -61,7 +61,7 @@ describe('SidePanel', () => {
 
   it('closes a tab from its close button and from Delete / Backspace', () => {
     const { onTabClose } = setup({ activeTabId: 'notes with spaces' });
-    fireEvent.click(screen.getByRole('button', { name: 'Close app.ts' }));
+    fireEvent.click(screen.getByTitle('Close app.ts'));
     expect(onTabClose).toHaveBeenLastCalledWith('src/app.ts');
     fireEvent.keyDown(screen.getByRole('tab', { name: 'Notes' }), {
       key: 'Delete',
@@ -75,22 +75,25 @@ describe('SidePanel', () => {
 
   it('gives a non-closable tab no close button and ignores Delete on it', () => {
     const { onTabClose } = setup({ activeTabId: 'pinned' });
-    expect(screen.queryByRole('button', { name: 'Close Pinned' })).toBeNull();
+    expect(screen.queryByTitle('Close Pinned')).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Pinned' })).not.toHaveAttribute(
+      'aria-keyshortcuts'
+    );
     fireEvent.keyDown(screen.getByRole('tab', { name: 'Pinned' }), {
       key: 'Delete',
     });
     expect(onTabClose).not.toHaveBeenCalled();
   });
 
-  it('keeps only the active tab close button in the Tab order', () => {
+  it('keeps the tab list to tabs, advertising Delete instead of close buttons', () => {
     setup({ activeTabId: 'notes with spaces' });
-    expect(screen.getByRole('button', { name: 'Close Notes' })).toHaveAttribute(
-      'tabindex',
-      '0'
+    const tablist = screen.getByRole('tablist');
+    expect(within(tablist).queryAllByRole('button')).toHaveLength(0);
+    expect(screen.getByRole('tab', { name: 'Notes' })).toHaveAttribute(
+      'aria-keyshortcuts',
+      'Delete'
     );
-    expect(
-      screen.getByRole('button', { name: 'Close app.ts' })
-    ).toHaveAttribute('tabindex', '-1');
+    expect(screen.getByTitle('Close Notes')).toHaveAttribute('tabindex', '-1');
   });
 
   it('keeps tab content mounted across tab switches and hide / show', () => {

@@ -17,7 +17,7 @@ const meta: Meta<typeof SidePanel> = {
       description: {
         component: `### What it's for
 
-A tabbed panel at the **inline end** of a layout for items the user opens beside their main work — files, previews, records an assistant links to. \`SidePanel\` renders an \`<aside>\` with a horizontally scrolling tab strip (built on [Tabs](?path=/docs/navigation-tabs--docs)), per-tab close buttons, header actions, a hide button and a drag/keyboard resize handle on its inline-start edge. The host owns every piece of state: \`tabs\`, \`activeTabId\`, \`open\` and (optionally) \`width\`. Exported with \`SidePanelTab\`, \`SidePanelLabels\` and \`defaultSidePanelLabels\`.
+A tabbed panel at the **inline end** of a layout for items the user opens beside their main work — files, previews, records an assistant links to. \`SidePanel\` renders an \`<aside>\` with a horizontally scrolling tab strip (built on [Tabs](?path=/docs/navigation-tabs--docs)), per-tab close (× or Delete), header actions, a hide button and a drag/keyboard resize handle on its inline-start edge. The host owns every piece of state: \`tabs\`, \`activeTabId\`, \`open\` and (optionally) \`width\`. Exported with \`SidePanelTab\`, \`SidePanelLabels\` and \`defaultSidePanelLabels\`.
 
 ### Use it when
 
@@ -58,7 +58,7 @@ const [width, setWidth] = useState(storedWidth);
 
 ### Limitations
 
-- **Accessibility.** An \`<aside>\` labelled \`labels.region\` ("Side panel"); \`tablist\` / \`tab\` / \`tabpanel\` from Tabs with arrow-key navigation; each closable tab has a separate close button (only the active tab's is in the Tab order) and **Delete** / **Backspace** on a focused tab closes it. Focus moves to the neighbouring tab once the host removes the closed one. The resize handle is a focusable \`role="separator"\` with \`aria-valuenow\`, arrows, Home / End and double-click to reset. When \`open\` is false the panel keeps its DOM but gets \`hidden\` + \`inert\`.
+- **Accessibility.** An \`<aside>\` labelled \`labels.region\` ("Side panel"); \`tablist\` / \`tab\` / \`tabpanel\` from Tabs with arrow-key navigation. A tablist may only hold tabs, so a closable tab advertises \`aria-keyshortcuts="Delete"\` and **Delete** / **Backspace** on it closes it (the WAI-ARIA tabs pattern); its × is a pointer target, hidden from assistive technology and out of the Tab order, with \`labels.close\` as its tooltip. Touch screen-reader users have no Delete key, so a host that needs tab closing there should offer another close action. Focus moves to the neighbouring tab once the host removes the closed one. The resize handle is a focusable \`role="separator"\` with \`aria-valuenow\`, arrows, Home / End and double-click to reset. When \`open\` is false the panel keeps its DOM but gets \`hidden\` + \`inert\`.
 - **The panel never removes tabs or changes selection itself** — \`onTabClose\` and \`onActiveTabChange\` report intent; an unknown or missing \`activeTabId\` falls back to the first tab.
 - **Responsive.** Below \`md\` it is an overlay (\`absolute inset-0\`) over the host's \`relative\` container with no resize handle; from \`md\` it is an in-flow column whose width comes from \`--side-panel-width\`, clamped to \`minWidth\`–\`maxWidth\`.
 - **RTL.** Logical properties throughout: the panel sits at the inline end (left in RTL), its border and resize handle mirror, ArrowLeft / ArrowRight on the handle follow the visual direction, and the hide icon flips. The sample code tab is an LTR island because source code reads left-to-right.

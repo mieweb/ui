@@ -246,6 +246,7 @@ const SidePanel = React.forwardRef<HTMLElement, SidePanelProps>(
                       <TabsTrigger
                         value={valueOf(tab.id)}
                         icon={tab.icon}
+                        aria-keyshortcuts={closable ? 'Delete' : undefined}
                         className={cn('text-sm', closable && 'pe-1')}
                         onKeyDown={(e) => {
                           if (
@@ -262,12 +263,15 @@ const SidePanel = React.forwardRef<HTMLElement, SidePanelProps>(
                         </span>
                       </TabsTrigger>
                       {closable && (
+                        // A tablist may only hold tabs, so this is a pointer
+                        // target; keyboard and assistive tech close with Delete
+                        // on the tab (WAI-ARIA tabs pattern).
                         <button
                           type="button"
                           data-slot="side-panel-tab-close"
-                          aria-label={labels.close(tab.label)}
+                          aria-hidden="true"
                           title={labels.close(tab.label)}
-                          tabIndex={tab.id === activeTab.id ? 0 : -1}
+                          tabIndex={-1}
                           onClick={() => closeTab(tab.id)}
                           className="text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring me-1 inline-flex size-6 shrink-0 items-center justify-center rounded-md focus-visible:ring-2 focus-visible:outline-none"
                         >
