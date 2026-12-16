@@ -183,7 +183,7 @@ const meta: Meta<typeof SuperChat> = {
 
 **Conversation actions** (rename, share, copy link, delete, a files toggle) go in \`headerActions\`, at the end of the header before Close and beside Back on small screens; \`composerProps.headerSlot\` is for content above the message box instead. Use the standalone panel when your own layout or navigation hosts it; in \`SuperChatInbox\` the same prop keeps the built-in selection and mobile Back. Either way you supply accessible controls and implement what they do. See the Inbox [Header actions](?path=/story/superchat-inbox--header-actions) story.
 
-**Edited questions can change what a reply appears to mean.** In [Revision History — Prevent Bait-and-Switch Gaslighting](?path=/story/superchat-superchat-panel--revision-history), open **Edited** to inspect earlier wording and the history icon beside a reply’s time to compare the two questions. Authors can reconfirm one reply, reconfirm all their affected replies, or edit and save an answer to confirm its new wording. The host saves each previous text in \`revisions\` and each reply's reviewed versions and confirmation time in \`reconfirmation\`. Only pass history the reader is allowed to see. Try [Four-Person Chat — Prevent Bait-and-Switch Gaslighting](?path=/story/superchat-superchat-panel--four-person-edit) to see how three people respond differently to the same edit.
+**Edited questions can change what a reply appears to mean.** In [Revision History — Prevent Bait-and-Switch Gaslighting](?path=/story/superchat-superchat-panel--revision-history), open **Edited** to inspect earlier wording and the history icon beside a reply’s time to compare the two questions. Authors can reconfirm one reply, reconfirm all their affected replies, or edit and save an answer to confirm its new wording. The host saves each previous text in \`revisions\` and each reply's reviewed versions and confirmation time in \`reconfirmation\`. Only pass history the reader is allowed to see. Try [Group Chat — Prevent Bait-and-Switch Gaslighting](?path=/story/superchat-superchat-panel--four-person-edit) to see how someone who first reads the edited question can misunderstand the earlier replies.
 
 ### Use it when
 
@@ -313,6 +313,7 @@ type DemoPanelProps = Omit<
   React.ComponentProps<typeof SuperChat>,
   'conversation'
 > & {
+  nextTime?: () => Date;
   sentMessageLabel?: (meta: SentMessageMeta) => string | undefined;
 };
 
@@ -335,7 +336,7 @@ function DemoPanel({
   convo: SuperChatConversation;
   setConvo: React.Dispatch<React.SetStateAction<SuperChatConversation>>;
 }) {
-  const { sentMessageLabel, ...rest } = props;
+  const { sentMessageLabel, nextTime = () => new Date(), ...rest } = props;
 
   const updateMessage = (
     id: string,
@@ -362,11 +363,11 @@ function DemoPanel({
       key={rest.currentParticipantId}
       conversation={convo}
       onMessageEdited={(id, text, meta) => {
-        const time = DateTime.now().toJSDate();
+        const time = nextTime();
         updateMessage(id, (m) => applyMessageEdit(m, text, time, meta));
       }}
       onMessageReconfirmed={(id, { replyVersion, edits }) => {
-        const time = DateTime.now().toJSDate();
+        const time = nextTime();
         updateMessage(id, (m) => ({
           ...m,
           reconfirmation: { replyVersion, edits, time },
@@ -403,7 +404,7 @@ function DemoPanel({
           text: body,
           mentions: meta.mentions,
           label: sentMessageLabel?.(meta),
-          time: new Date().toISOString(),
+          time: nextTime().toISOString(),
           // The ScheduledMessages story's "Send later…" holds it for an hour.
           ...(meta.sendOption === 'later'
             ? { scheduledFor: new Date(Date.now() + 3_600_000).toISOString() }
@@ -418,7 +419,7 @@ function DemoPanel({
                   id: `a-${Date.now()}-${agent.id}`,
                   participantId: agent.id,
                   text: `On it — responding to **${text.slice(0, 40)}**.`,
-                  time: new Date().toISOString(),
+                  time: nextTime().toISOString(),
                 }),
               500 * (i + 1)
             );
@@ -655,40 +656,61 @@ export const RevisionHistory: Story = {
   render: (args) => <RevisionHistoryDemo {...args} />,
 };
 
-const standupTime = DateTime.local().minus({ minutes: 2 }).startOf('minute');
-const standup: SuperChatConversation = {
-  id: 'standup',
-  title: 'Team chat',
-  participants: [
-    { id: 'alex', name: 'Alex', kind: 'human', color: participants.me.color },
-    { id: 'sam', name: 'Sam', kind: 'human', color: participants.nurse.color },
-    {
-      id: 'jordan',
-      name: 'Jordan',
-      kind: 'human',
-      color: participants.triage.color,
-    },
-    {
-      id: 'maya',
-      name: 'Maya',
-      kind: 'human',
-      color: participants.coder.color,
-    },
-  ],
-  thread: [
-    ['alex', 'Want to grab coffee after the standup?'],
-    ['sam', 'Absolutely, I’m in!'],
-    ['jordan', 'I’ll cover you this time.'],
-    ['maya', 'Count me out.'],
-  ].map(([participantId, text], index) => ({
-    id: `first-${participantId}`,
-    participantId,
-    text,
-    time: standupTime.plus({ seconds: 5 + index * 10 }).toJSDate(),
-  })),
-};
+function createStandup() {
+  // Share a clock across scripted and manual actions. Each event should be
+  // distinguishable even on ordinary bubbles that only show hours and minutes.
+  let time = DateTime.local()
+    .minus({ days: 1 })
+    .set({ hour: 9, minute: 15, second: 0, millisecond: 0 });
+  const nextTime = () => {
+    const current = time.toJSDate();
+    time = time.plus({ minutes: 1 });
+    return current;
+  };
+  const initial: SuperChatConversation = {
+    id: 'standup',
+    title: 'Team chat',
+    participants: [
+      { id: 'alex', name: 'Alex', kind: 'human', color: participants.me.color },
+      {
+        id: 'sam',
+        name: 'Sam',
+        kind: 'human',
+        color: participants.nurse.color,
+      },
+      {
+        id: 'jordan',
+        name: 'Jordan',
+        kind: 'human',
+        color: participants.triage.color,
+      },
+      {
+        id: 'maya',
+        name: 'Maya',
+        kind: 'human',
+        color: participants.coder.color,
+      },
+    ],
+    thread: [
+      ['alex', 'Want to grab coffee after the standup?'],
+      ['sam', 'Absolutely, I’m in!'],
+      ['jordan', 'I’ll cover you this time.'],
+      ['maya', 'Count me out.'],
+    ].map(([participantId, text]) => ({
+      id: `first-${participantId}`,
+      participantId,
+      text,
+      time: nextTime(),
+    })),
+  };
 
-function showStandupReactions(convo: SuperChatConversation, time: Date) {
+  return { initial, nextTime };
+}
+
+function showStandupReactions(
+  convo: SuperChatConversation,
+  nextTime: () => Date
+) {
   // Leave any replies the viewer has already edited or confirmed alone.
   const before = getReplyContexts(convo.thread);
   const corrected = convo.thread.map((message) => {
@@ -702,7 +724,7 @@ function showStandupReactions(convo: SuperChatConversation, time: Date) {
     return applyMessageEdit(
       message,
       'I meant coffee. I’m not going to fake an emergency.',
-      time,
+      nextTime(),
       {
         removedMedia: [],
         removedFiles: [],
@@ -726,7 +748,7 @@ function showStandupReactions(convo: SuperChatConversation, time: Date) {
       ...message,
       reconfirmation: {
         replyVersion: message.time,
-        time,
+        time: nextTime(),
         edits: sources.map(getReviewedEdit),
       },
     };
@@ -735,44 +757,68 @@ function showStandupReactions(convo: SuperChatConversation, time: Date) {
     {
       id: 'clarification',
       participantId: 'jordan',
-      time,
+      time: nextTime(),
       text: 'Wait, what? I meant I’d pay for your coffee.',
     },
     {
       id: 'apology',
       participantId: 'alex',
-      time,
+      time: nextTime(),
       text: 'I changed the question after you replied. I’m sorry. Nobody agreed to that.',
     }
   );
   return { ...convo, thread };
 }
 
-function FourPersonEditDemo(args: React.ComponentProps<typeof SuperChat>) {
-  const [convo, setConvo] = React.useState(standup);
+const standupActions = {
+  coffee: 'Show edit',
+  edit: 'Show late reply',
+  late: 'Show reactions',
+};
+
+function GroupEditDemo(args: React.ComponentProps<typeof SuperChat>) {
+  const [{ initial, nextTime }, setScenario] = React.useState(createStandup);
+  const [convo, setConvo] = React.useState(initial);
   const [reset, setReset] = React.useState(0);
   const [viewer, setViewer] = React.useState('sam');
-  const [step, setStep] = React.useState<'coffee' | 'edit' | 'reactions'>(
-    'coffee'
-  );
+  const [step, setStep] = React.useState<
+    keyof typeof standupActions | 'reactions'
+  >('coffee');
   const advance = () => {
-    const time = DateTime.now().toJSDate();
     if (step === 'coffee') {
-      setConvo((prev) => ({
-        ...prev,
-        thread: prev.thread.map((message) =>
+      setConvo({
+        ...convo,
+        thread: convo.thread.map((message) =>
           message.id === 'first-alex'
             ? applyMessageEdit(
                 message,
                 'Want to help me fake a medical emergency so I can leave early?',
-                time
+                nextTime()
               )
             : message
         ),
-      }));
+      });
       setStep('edit');
+    } else if (step === 'edit') {
+      setConvo({
+        ...convo,
+        participants: [
+          ...convo.participants,
+          { id: 'riley', name: 'Riley', kind: 'human', color: '#b45309' },
+        ],
+        thread: [
+          ...convo.thread,
+          {
+            id: 'late-reply',
+            participantId: 'riley',
+            text: 'I just opened this. Sam, did you really agree to fake an emergency?',
+            time: nextTime(),
+          },
+        ],
+      });
+      setStep('late');
     } else {
-      setConvo((prev) => showStandupReactions(prev, time));
+      setConvo(showStandupReactions(convo, nextTime));
       setStep('reactions');
     }
   };
@@ -787,7 +833,7 @@ function FourPersonEditDemo(args: React.ComponentProps<typeof SuperChat>) {
             value={viewer}
             onChange={(event) => setViewer(event.target.value)}
           >
-            {standup.participants.map(({ id, name }) => (
+            {convo.participants.map(({ id, name }) => (
               <option key={id} value={id}>
                 {name}
               </option>
@@ -800,7 +846,7 @@ function FourPersonEditDemo(args: React.ComponentProps<typeof SuperChat>) {
           </span>
         ) : (
           <Button size="sm" className="px-2 text-xs" onClick={advance}>
-            {step === 'coffee' ? 'Show edit' : 'Show reactions'}
+            {standupActions[step]}
           </Button>
         )}
         <Button
@@ -810,7 +856,9 @@ function FourPersonEditDemo(args: React.ComponentProps<typeof SuperChat>) {
           title="Reset"
           onClick={() => {
             setReset((n) => n + 1);
-            setConvo(standup);
+            const scenario = createStandup();
+            setScenario(scenario);
+            setConvo(scenario.initial);
             setViewer('sam');
             setStep('coffee');
           }}
@@ -823,6 +871,7 @@ function FourPersonEditDemo(args: React.ComponentProps<typeof SuperChat>) {
         key={reset}
         convo={convo}
         setConvo={setConvo}
+        nextTime={nextTime}
         currentParticipantId={viewer}
       />
     </div>
@@ -830,17 +879,17 @@ function FourPersonEditDemo(args: React.ComponentProps<typeof SuperChat>) {
 }
 
 export const FourPersonEdit: Story = {
-  name: 'Four-Person Chat — Prevent Bait-and-Switch Gaslighting',
+  name: 'Group Chat — Prevent Bait-and-Switch Gaslighting',
   argTypes: { currentParticipantId: { control: false } },
   parameters: {
     docs: {
       description: {
         story:
-          'Alex asks about coffee. Three people answer. Choose **Show edit** to see how “Absolutely, I’m in!” and “I’ll cover you this time” suddenly sound like admissions. Tap a timestamp to see the original question. **Show reactions** plays out a correction, a reconfirmed refusal, a clarification and an apology. Switch **View as** to try each person’s controls. **Reset** starts over.',
+          'Three people answer Alex’s coffee invitation. Choose **Show edit** to change the question, then **Show late reply**. Riley has only seen the edited question and mistakes Sam’s “Absolutely, I’m in!” for agreement. Riley’s reply is current until **Show reactions** changes Sam’s answer. Tap Riley’s timestamp to see which edit matters. **View as** switches participants. The simulated clock starts at 9:15 AM local time and advances one minute per action. **Reset** starts over.',
       },
     },
   },
-  render: (args) => <FourPersonEditDemo {...args} />,
+  render: (args) => <GroupEditDemo {...args} />,
 };
 
 /** Rich formatting with the same people and ticket pickers as Playground. */

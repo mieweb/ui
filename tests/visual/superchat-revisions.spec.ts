@@ -152,7 +152,12 @@ test('SuperChat treats saving a corrected answer as reconfirmation', async ({
   await expect(history).toContainText(answer);
 });
 
-test('SuperChat keeps each person’s answer separate after a group question changes', async ({
+// The story clock starts at 09:15 in the browser's timezone. Ordinary messages
+// show just the time, while affected messages include the date and seconds.
+const sentAt = (minute: number) =>
+  new RegExp(`\\b0?9:${minute}(:00)?(\\s*AM)?$`, 'i');
+
+test('SuperChat shows each person the edits that happened after their reply', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 780 });
@@ -163,27 +168,41 @@ test('SuperChat keeps each person’s answer separate after a group question cha
   const sam = page.getByRole('article', { name: /^Sam\b/ });
   const jordan = page.getByRole('article', { name: /^Jordan\b/ });
   const maya = page.getByRole('article', { name: /^Maya\b/ });
+  const riley = page.getByRole('article', { name: /^Riley\b/ });
+  const rileyOption = viewer.getByRole('option', { name: 'Riley' });
   const status = page.locator('[data-slot="superchat-reply-status"]');
   const reconfirm = page.getByRole('button', {
     name: 'Reconfirm',
     exact: true,
   });
   const originalQuestion = 'Want to grab coffee after the standup?';
+  const editedQuestion =
+    'Want to help me fake a medical emergency so I can leave early?';
   const originalAnswer = 'Absolutely, I’m in!';
   await expect(viewer.locator('option:checked')).toHaveText('Sam');
   await expect(alex).toContainText(originalQuestion);
   await expect(sam).toContainText(originalAnswer);
-  await expect(jordan).toHaveCount(1);
+  await expect(alex).toHaveAccessibleName(sentAt(15));
+  await expect(sam).toHaveAccessibleName(sentAt(16));
+  await expect(jordan).toHaveAccessibleName(sentAt(17));
+  await expect(maya).toHaveAccessibleName(sentAt(18));
   const originalJordanReply = await jordan
     .locator('[data-slot="superchat-bubble"]')
     .innerText();
-  await expect(maya).toHaveCount(1);
   await expect(status).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Show edit' }).click();
-  await expect(alex).toContainText(
-    'Want to help me fake a medical emergency so I can leave early?'
+  await expect(alex).toContainText(editedQuestion);
+  await expect(alex.locator('time')).toHaveAttribute('datetime', /T09:19:00/);
+  await expect(rileyOption).toHaveCount(0);
+  await expect(status).toHaveCount(3);
+  await page.getByRole('button', { name: 'Show late reply' }).click();
+  await expect(rileyOption).toHaveCount(1);
+  await expect(riley).toHaveAccessibleName(sentAt(20));
+  await expect(riley).toContainText(
+    'I just opened this. Sam, did you really agree to fake an emergency?'
   );
+  await expect(riley.locator(status)).toHaveCount(0);
   await expect(status).toHaveCount(3);
   for (const reply of [sam, jordan, maya]) {
     await expect(reply.locator(status)).toHaveAttribute(
@@ -199,6 +218,8 @@ test('SuperChat keeps each person’s answer separate after a group question cha
   await viewer.selectOption({ label: 'Jordan' });
   await expect(reconfirm).toHaveCount(1);
   await expect(jordan.locator(reconfirm)).toBeVisible();
+  await viewer.selectOption({ label: 'Riley' });
+  await expect(reconfirm).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Show reactions' }).click();
   await expect(sam).toContainText('I meant coffee.');
@@ -211,6 +232,10 @@ test('SuperChat keeps each person’s answer separate after a group question cha
     'data-status',
     'reconfirmed'
   );
+  await expect(maya.locator(status).locator('time')).toHaveAttribute(
+    'datetime',
+    /T09:22:00/
+  );
   await expect(jordan).toHaveCount(2);
   await expect(jordan.first()).toContainText(originalJordanReply);
   await expect(jordan.first().locator(status)).toHaveAttribute(
@@ -218,20 +243,72 @@ test('SuperChat keeps each person’s answer separate after a group question cha
     'tentative'
   );
   await expect(jordan.last()).toContainText(/coffee/i);
+  await expect(jordan.last()).toHaveAccessibleName(sentAt(23));
   await expect(jordan.last().locator(status)).toHaveCount(0);
   await expect(alex.last()).toContainText('I changed the question');
+  await expect(alex.last()).toHaveAccessibleName(sentAt(24));
+
+  // Riley saw the edited question already. Only Sam's later correction applies.
+  await expect(riley.locator(status)).toHaveAttribute(
+    'data-status',
+    'tentative'
+  );
+  await expect(riley.locator(reconfirm)).toBeVisible();
+  const review = page.getByRole('dialog', { name: 'Review changes' });
+  const sources = review.getByRole('heading', { level: 3 });
+  await riley.locator(status).click();
+  await expect(sources).toHaveText(['Sam']);
+  await expect(review).toContainText(originalAnswer);
+  await expect(review).toContainText('I meant coffee.');
+  await expect(review).not.toContainText(editedQuestion);
+  await page.keyboard.press('Escape');
+  await expect(review).toBeHidden();
+
+  await jordan.first().locator(status).click();
+  await expect(sources).toHaveText(['Alex', 'Sam']);
+  await expect(review).toContainText(originalQuestion);
+  await expect(review).toContainText(editedQuestion);
+  await page.keyboard.press('Escape');
+  await expect(review).toBeHidden();
 
   await sam.getByRole('button', { name: 'Revision history' }).click();
   const history = page.getByRole('dialog', { name: 'Revision history' });
   await expect(history).toContainText(originalAnswer);
   await expect(history).toContainText('I meant coffee.');
+  await expect(history.locator('time').first()).toHaveAttribute(
+    'datetime',
+    /T09:16:00/
+  );
+  await expect(history.locator('time').last()).toHaveAttribute(
+    'datetime',
+    /T09:21:00/
+  );
   await history.getByRole('button', { name: 'Close' }).click();
   await page.getByRole('button', { name: 'Reset' }).click();
   await expect(page.getByRole('article')).toHaveCount(4);
+  await expect(rileyOption).toHaveCount(0);
   await expect(alex).toContainText(originalQuestion);
+  await expect(alex).toHaveAccessibleName(sentAt(15));
   await expect(sam).toContainText(originalAnswer);
   await expect(status).toHaveCount(0);
   await expect(
     page.getByRole('button', { name: 'Revision history' })
   ).toHaveCount(0);
+});
+
+test('SuperChat advances the example clock for a manual confirmation', async ({
+  page,
+}) => {
+  const story = 'superchat-superchat-panel--four-person-edit';
+  await page.setViewportSize({ width: 390, height: 780 });
+  await gotoStory(page, story);
+  await waitForStoryPlay(page, story);
+  await page.getByRole('button', { name: 'Show edit' }).click();
+  const sam = page.getByRole('article', { name: /^Sam\b/ });
+  await sam.getByRole('button', { name: 'Reconfirm', exact: true }).click();
+  await expect(sam.locator('time')).toHaveAttribute('datetime', /T09:20:00/);
+  await page.getByRole('button', { name: 'Show late reply' }).click();
+  await expect(
+    page.getByRole('article', { name: /^Riley\b/ })
+  ).toHaveAccessibleName(sentAt(21));
 });
