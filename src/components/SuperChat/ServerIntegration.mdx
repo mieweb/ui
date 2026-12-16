@@ -1,0 +1,9 @@
+import { Meta } from '@storybook/addon-docs/blocks';
+import { DocsMarkdown } from '../../../.storybook/blocks/DocsTable';
+import guide from '../../../packages/superchat-server/README.md?raw';
+
+<Meta title="Modules/SuperChat/Server Integration" />
+
+<DocsMarkdown>
+  {guide.replaceAll('https://ui.mieweb.org/?path=', '?path=')}
+</DocsMarkdown>
