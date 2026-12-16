@@ -4,11 +4,11 @@
  * UI thread.
  *
  * Messages in:
- *   { type: 'load', baseUrl: string, domains?: string[] }
+ *   { type: 'load', baseUrl: string, domains?: string[], whoBaseUrl?: string }
  *   { type: 'search', id: number, query: string, limit?: number, domains?: string[] }
  * Messages out:
  *   { type: 'progress', domain, loadedBytes, totalBytes }
- *   { type: 'ready', domains: string[], docCount: number, fromCache: boolean }
+ *   { type: 'ready', domains: string[], docCount: number, fromCache: boolean, whoUnavailable?: boolean }
  *   { type: 'results', id, query, results, tookMs }
  *   { type: 'error', message }
  *
@@ -29,6 +29,7 @@ import {
   parseShard,
   searchShards,
   findByCodes,
+  resolveRememberedCodes,
   type CodifyShard,
 } from './engine';
 
@@ -68,7 +69,12 @@ interface Manifest {
   version?: number;
   locale?: string;
   builtAt?: string;
+  catalogRelease?: string;
+  sourceSha256?: string;
+  indexSha256?: string;
   shards: ManifestShard[];
+  /** OPFS-only. A partial load may have skipped some files in this build. */
+  cachedFiles?: string[];
 }
 
 // =============================================================================
@@ -120,7 +126,7 @@ async function writeCachedFile(
   dir: FileSystemDirectoryHandle,
   name: string,
   buf: ArrayBuffer
-): Promise<void> {
+): Promise<boolean> {
   try {
     const handle = await dir.getFileHandle(name, { create: true });
     // createSyncAccessHandle is the most widely supported OPFS write path in
@@ -134,18 +140,21 @@ async function writeCachedFile(
       access.truncate(0);
       access.write(new Uint8Array(buf), { at: 0 });
       access.flush();
+      return true;
     } finally {
       access.close();
     }
   } catch {
     // best-effort cache; ignore quota/permission failures
+    return false;
   }
 }
 
 async function readCachedManifest(
-  dir: FileSystemDirectoryHandle
+  dir: FileSystemDirectoryHandle,
+  name = 'manifest.json'
 ): Promise<Manifest | null> {
-  const buf = await readCachedFile(dir, 'manifest.json');
+  const buf = await readCachedFile(dir, name);
   if (!buf) return null;
   try {
     return JSON.parse(new TextDecoder().decode(buf)) as Manifest;
@@ -185,6 +194,7 @@ function shardUnchanged(
   if (!cached) return false;
   if (fresh.builtAt !== cached.builtAt || fresh.version !== cached.version)
     return false;
+  if (cached.cachedFiles && !cached.cachedFiles.includes(sh.file)) return false;
   const prev = cached.shards.find((c) => c.domain === sh.domain);
   return !!prev && prev.file === sh.file && prev.bytes === sh.bytes;
 }
@@ -193,7 +203,97 @@ function shardUnchanged(
 // Loading
 // =============================================================================
 
-async function load(baseUrl: string, domains?: string[], programsUrl?: string) {
+async function digestMatches(
+  buf: ArrayBuffer,
+  expected: string
+): Promise<boolean> {
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', buf);
+  const hex = Array.from(new Uint8Array(digest), (b) =>
+    b.toString(16).padStart(2, '0')
+  ).join('');
+  return hex === expected;
+}
+
+/** Clinical releases are published at immutable URLs. Keep their manifest
+ * and compressed bytes isolated from the standard index, even if a host
+ * accidentally points both URLs at the same location. */
+async function loadWho(baseUrl: string): Promise<boolean> {
+  if (!baseUrl) throw new Error('WHO index URL missing');
+  const dir = await getCacheDir(baseUrl, true);
+  const manifestName = 'who-manifest.json';
+  let response: Response | undefined;
+  try {
+    response = await fetch(`${baseUrl}/manifest.json`, { cache: 'no-cache' });
+  } catch {
+    // A network failure may use a previously verified offline release.
+  }
+  if (response && !response.ok) throw new Error('WHO manifest unavailable');
+  const manifest: Manifest | null = response
+    ? await response.json()
+    : dir && (await readCachedManifest(dir, manifestName));
+  const sh = manifest?.shards?.[0];
+  const sha256 = /^[a-f0-9]{64}$/;
+  if (
+    !manifest ||
+    manifest.locale !== 'en' ||
+    typeof manifest.catalogRelease !== 'string' ||
+    !manifest.catalogRelease.trim() ||
+    !manifest.sourceSha256 ||
+    !sha256.test(manifest.sourceSha256) ||
+    !manifest.indexSha256 ||
+    !sha256.test(manifest.indexSha256) ||
+    manifest.shards?.length !== 1 ||
+    sh?.domain !== 'condition' ||
+    sh.file !== 'condition.mcdx' ||
+    !(sh.docCount > 0)
+  )
+    throw new Error('Invalid WHO index manifest');
+
+  const filename = `who-${manifest.indexSha256}.mcdx`;
+  let buf = dir && (await readCachedFile(dir, filename));
+  if (buf && !(await digestMatches(buf, manifest.indexSha256))) buf = null;
+  const fromCache = !!buf;
+  if (!buf) {
+    if (!response) throw new Error('No verified offline WHO index');
+    const res = await fetch(`${baseUrl}/${sh.file}`, { cache: 'no-cache' });
+    if (!res.ok) throw new Error('WHO index unavailable');
+    buf = await res.arrayBuffer();
+    if (!(await digestMatches(buf, manifest.indexSha256))) {
+      throw new Error('WHO index checksum mismatch');
+    }
+  }
+  const parsed = parseShard(await maybeGunzip(buf));
+  if (
+    buf.byteLength !== sh.bytes ||
+    parsed.domain !== sh.domain ||
+    parsed.locale !== manifest.locale ||
+    parsed.docCount !== sh.docCount ||
+    parsed.codetypes.length !== 1 ||
+    parsed.codetypes[0] !== 'ICD10WHO' ||
+    parsed.docCodetype.length !== parsed.docCount ||
+    parsed.docCodetype.some((ct) => ct !== 0)
+  )
+    throw new Error('Invalid WHO condition index');
+
+  if (dir && response) {
+    if (!fromCache) await writeCachedFile(dir, filename, buf);
+    await writeCachedFile(
+      dir,
+      manifestName,
+      new TextEncoder().encode(JSON.stringify(manifest)).buffer
+    );
+  }
+  parsed.catalogRelease = manifest.catalogRelease;
+  shards.set('condition', parsed);
+  return fromCache;
+}
+
+async function loadStandard(
+  baseUrl: string,
+  domains: string[] | undefined,
+  programsUrl: string | undefined,
+  omitConditions: boolean
+) {
   const dir = await getCacheDir(baseUrl, true);
   const cachedManifest = dir ? await readCachedManifest(dir) : null;
 
@@ -215,26 +315,38 @@ async function load(baseUrl: string, domains?: string[], programsUrl?: string) {
   }
 
   const wanted = manifest.shards.filter(
-    (sh) => !domains || domains.includes(sh.domain)
+    (sh) =>
+      (!domains || domains.includes(sh.domain)) &&
+      !(omitConditions && sh.domain === 'condition')
   );
   const totalBytes = wanted.reduce((n, sh) => n + sh.bytes, 0);
   let loadedBytes = 0;
   let anyFromNetwork = false;
+  // Keep same-build files cached by other pickers. Older standard manifests
+  // did not record which subset of their files was actually downloaded.
+  const cachedFiles = new Set(
+    manifest.shards
+      .filter((sh) => shardUnchanged(manifest, cachedManifest, sh))
+      .map((sh) => sh.file)
+  );
 
   for (const sh of wanted) {
     let buf: ArrayBuffer | null = null;
-    const cacheable =
-      dir && (offline || shardUnchanged(manifest, cachedManifest, sh));
-    if (cacheable) buf = await readCachedFile(dir, sh.file);
+    if (dir && cachedFiles.has(sh.file))
+      buf = await readCachedFile(dir, sh.file);
     if (!buf) {
       if (offline) throw new Error(`Offline and ${sh.file} not cached`);
-      const res = await fetch(`${baseUrl}/${sh.file}`);
+      const res = await fetch(`${baseUrl}/${sh.file}`, { cache: 'no-cache' });
       if (!res.ok) throw new Error(`Failed to fetch ${sh.file}: ${res.status}`);
       buf = await res.arrayBuffer();
       anyFromNetwork = true;
-      if (dir) await writeCachedFile(dir, sh.file, buf);
+      if (dir && (await writeCachedFile(dir, sh.file, buf)))
+        cachedFiles.add(sh.file);
+      else cachedFiles.delete(sh.file);
     }
-    shards.set(sh.domain, parseShard(await maybeGunzip(buf)));
+    const parsed = parseShard(await maybeGunzip(buf));
+    if (parsed.domain !== sh.domain) throw new Error('Unexpected index domain');
+    shards.set(sh.domain, parsed);
     loadedBytes += sh.bytes;
     self.postMessage({
       type: 'progress',
@@ -244,10 +356,12 @@ async function load(baseUrl: string, domains?: string[], programsUrl?: string) {
     });
   }
 
-  // Persist the manifest only after all shards it describes were cached, so a
-  // partially updated cache can never masquerade as fresh.
+  // Retain the full catalog for offline domain selection, but never advertise
+  // an old CM file as current after a clinical load skipped that shard.
   if (dir && !offline && anyFromNetwork) {
-    const bytes = new TextEncoder().encode(JSON.stringify(manifest));
+    const bytes = new TextEncoder().encode(
+      JSON.stringify({ ...manifest, cachedFiles: [...cachedFiles] })
+    );
     await writeCachedFile(
       dir,
       'manifest.json',
@@ -298,20 +412,72 @@ async function load(baseUrl: string, domains?: string[], programsUrl?: string) {
     programs = null;
   }
 
+  return !anyFromNetwork;
+}
+
+// A host-owned worker entry point can supply a different verified source.
+// The standard worker always uses the versioned Codify manifest.
+let loadClinical = loadWho;
+export function setClinicalSource(loadSource: () => Promise<CodifyShard>) {
+  loadClinical = async () => {
+    const shard = await loadSource();
+    shards.set('condition', shard);
+    return false;
+  };
+}
+
+async function load(
+  baseUrl: string,
+  domains?: string[],
+  programsUrl?: string,
+  whoBaseUrl?: string
+) {
+  // Undefined selects the normal condition shard. An explicitly empty URL
+  // means clinical was requested without a source and must fail closed.
+  const clinical =
+    whoBaseUrl !== undefined && (!domains || domains.includes('condition'));
+  let whoUnavailable = false;
+  const [standardCached, whoCached] = await Promise.all([
+    clinical && domains?.every((domain) => domain === 'condition')
+      ? true
+      : loadStandard(baseUrl, domains, programsUrl, clinical),
+    clinical
+      ? loadClinical(whoBaseUrl).catch(() => {
+          whoUnavailable = true;
+          return false;
+        })
+      : true,
+  ]);
   self.postMessage({
     type: 'ready',
     domains: [...shards.keys()],
     docCount: [...shards.values()].reduce((n, s) => n + s.docCount, 0),
-    fromCache: !anyFromNetwork,
+    fromCache: standardCached && whoCached,
+    whoUnavailable,
+    catalogRelease: shards.get('condition')?.catalogRelease,
   });
 }
 
 self.onmessage = (e: MessageEvent) => {
   const msg = e.data;
   if (msg.type === 'load') {
-    load(msg.baseUrl, msg.domains, msg.programsUrl).catch((err) =>
-      self.postMessage({ type: 'error', message: String(err?.message ?? err) })
+    load(msg.baseUrl, msg.domains, msg.programsUrl, msg.whoBaseUrl).catch(
+      (err) =>
+        self.postMessage({
+          type: 'error',
+          message: String(err?.message ?? err),
+        })
     );
+  } else if (msg.type === 'memory') {
+    self.postMessage({
+      type: 'memory',
+      id: msg.id,
+      results: resolveRememberedCodes(
+        msg.entries,
+        shards,
+        msg.billableOnly === true
+      ),
+    });
   } else if (msg.type === 'search') {
     const t0 = performance.now();
     const active = msg.domains

@@ -5,7 +5,18 @@ import {
   type AssessmentItem,
   type AssessmentOrder,
 } from './Assessment';
-import { CodeLookup, type CodifyDomain } from '../CodeLookup';
+import {
+  CodeLookup,
+  type CodifyDomain,
+  type AssessmentCodingConfig,
+} from '../CodeLookup';
+import { appendAssessmentCoding } from './assessmentCoding';
+import { currentAssertion } from '../ProblemList';
+import { sameConditionCoding } from '../ProblemList/conditionCoding';
+import {
+  assessmentDemoCatalog,
+  AssessmentDemoLookup,
+} from './assessmentDemoCatalog';
 import {
   ConditionEditor,
   type ConditionAssertionDraft,
@@ -28,6 +39,7 @@ The visit's **Assessment & Plan**: an ordered list (\`items: AssessmentItem[]\` 
 ### Use it when
 
 - You are building the **encounter note's A&P** — what was concluded about each problem today and what was ordered for it — and want orders visibly tied to their indication.
+- A clinician needs to record a concern for reporting and optionally add billing detail later. [Clinical and billing](?path=/story/encounter-orders-assessment--clinical-and-billing) uses the same [CodeLookup](?path=/docs/clinical-lists-codelookup--docs) for both. Pass \`assessmentCoding={{ whoIndexUrl: '/catalogs/who/2019-covid-expanded' }}\` directly or via \`CodeLookupProvider\`. Add an opaque per-user, per-organization \`preferenceKey\` to remember the chosen purpose.
 - The host owns the encounter's items and orders and can persist link, order and sequence changes; the chart concerns come from the same model \`ProblemList\` renders.
 - Orders should be **coded** at entry — inject \`CodeLookup\` through \`renderOrderSearch\` (or an ambient \`CodeLookupProvider\`); omit both and the add forms degrade to free text.
 - You need to tailor controls to a workflow: use \`rowActions\`, \`orderActions\`, and \`addModes\` to select from actions the supplied callbacks can execute. Use explicit lists for a restricted workflow; omit them for callback-driven defaults.
@@ -66,8 +78,8 @@ const [orderEditing, setOrderEditing] = useState<AssessmentOrder | null>(null);
   onRemoveAssessment={(item) => setItems((prev) => prev.filter((i) => i.concernId !== item.concernId))}
   onReorderItems={(ids) => setItems((prev) => [...prev].sort((a, b) => ids.indexOf(a.concernId) - ids.indexOf(b.concernId)))}
   onReorderOrders={(ids) => setOrders((prev) => [...prev].sort((a, b) => ids.indexOf(a.orderId) - ids.indexOf(b.orderId)))}
-  renderOrderSearch={({ domains, preferDomains, preferCodetypes, billableOnly, placeholder, onPick, onFreeText }) => (
-    <CodeLookup indexUrl="/codify" bare searchDomains={domains} preferDomains={preferDomains} preferCodetypes={preferCodetypes} billableOnly={billableOnly} placeholder={placeholder} onSelect={onPick} onFreeText={onFreeText} />
+  renderOrderSearch={({ domains, preferDomains, preferCodetypes, billableOnly, codingPurpose, whoIndexUrl, placeholder, onPick, onFreeText }) => (
+    <CodeLookup indexUrl="/codify" bare codingPurpose={codingPurpose} whoIndexUrl={whoIndexUrl} searchDomains={domains} preferDomains={preferDomains} preferCodetypes={preferCodetypes} billableOnly={billableOnly} placeholder={placeholder} onSelect={onPick} onFreeText={onFreeText} />
   )}
 />
 <ConditionEditor mode={editor?.mode ?? 'refine'} open={editor !== null} onOpenChange={(o) => !o && setEditor(null)} concern={editor?.concern} onSave={appendAssertionAndRepointItem} />
@@ -97,6 +109,7 @@ For problem-only capture, keep the host-owned concern and item updates while hid
 ### Limitations
 
 - **Accessibility as implemented.** Problem blocks are an \`<ol>\` of \`<li>\` that are **not** focus stops — reordering a problem block is drag-only, with no keyboard equivalent. Order rows *are* focusable (\`tabIndex={0}\`, \`aria-label\` spelling out the keys): ↑/↓ move between orders in a plan, Alt+↑/↓ reorder, Alt+←/→ move the order to the adjacent problem; a \`Dropdown\` move menu (\`aria-label="Move …"\`) offers the same. Each plan is a \`<ul aria-label="Plan for …">\`; the unlinked bucket is \`aria-label="Orders not linked to a concern"\`; add forms are \`role="form"\` with labelled selects and inputs. Row actions use \`RowActionToolbar\` (hover-revealed on fine pointers, visible on touch, Tab-reachable), and Add order reports its expanded state and controlled form. Reorders, re-links, edits, removals and per-problem order additions are announced via \`useLiveAnnouncement\` (\`sr-only\` \`aria-live="polite"\`); link-chip clicks are **not**.
+- **Diagnosis catalog.** Clinical / Reporting includes WHO category codes at both levels. Billing uses the existing ICD-10-CM leaf filter. Check billing eligibility separately. The selection applies only to new diagnosis picks. Use \`onAddCoding\` to append a deliberate second coding and keep the original assertion history.
 - **Clinical safety.** No duplicate-order detection, no indication-required rule, no interaction / allergy / dose checking, no order-set logic; \`orderTypeForCodetype\` is a heuristic (imaging is never inferred — it is a manual pick) and \`isConditionCodetype\` treats OSHA / FMCSA / NFPA / FAA programs as concerns by design. Free-text picks arrive **uncoded**.
 - **Inline order edit** covers only \`display\` and \`detail\`; everything else needs \`onEditOrderStart\` + \`OrderEditor\`.
 - **Responsive / RTL.** Blocks \`flex-wrap\`; plan indents (\`ml-2.5 pl-4\`), the unlinked bucket and toolbar overlays are physical — no RTL mirroring. The add row's search needs \`min-w-64\`.
@@ -259,12 +272,20 @@ const sampleOrders: AssessmentOrder[] = [
 
 function InteractiveTemplate({
   billableOnly = false,
+  assessmentCoding,
 }: {
   billableOnly?: boolean;
+  assessmentCoding?: AssessmentCodingConfig;
 }) {
-  const [concernList, setConcernList] = useState<ConditionConcern[]>(concerns);
-  const [items, setItems] = useState<AssessmentItem[]>(sampleItems);
-  const [orders, setOrders] = useState<AssessmentOrder[]>(sampleOrders);
+  const [concernList, setConcernList] = useState<ConditionConcern[]>(
+    assessmentCoding ? [] : concerns
+  );
+  const [items, setItems] = useState<AssessmentItem[]>(
+    assessmentCoding ? [] : sampleItems
+  );
+  const [orders, setOrders] = useState<AssessmentOrder[]>(
+    assessmentCoding ? [] : sampleOrders
+  );
   const [showPlan, setShowPlan] = useState(true);
   const [editor, setEditor] = useState<{
     mode: 'refine' | 'revise';
@@ -287,7 +308,9 @@ function InteractiveTemplate({
     const newAssertion: ConditionAssertion = {
       ...draft,
       id: `A-${Date.now()}`,
-      date: new Date().toISOString().slice(0, 10),
+      date: assessmentCoding
+        ? '2026-10-10'
+        : new Date().toISOString().slice(0, 10),
     };
     setConcernList((prev) =>
       prev.map((c) => {
@@ -315,6 +338,33 @@ function InteractiveTemplate({
   return (
     <div className="mx-auto max-w-3xl">
       <Assessment
+        defaultAddMode={assessmentCoding ? 'problem' : 'auto'}
+        assessmentCoding={assessmentCoding}
+        onAddCoding={
+          assessmentCoding
+            ? (item, coding) => {
+                const target = concernList.find(
+                  (c) => c.concernId === item.concernId
+                );
+                if (!target) return;
+                const next = appendAssessmentCoding(
+                  target,
+                  item,
+                  coding,
+                  '2026-10-10'
+                );
+                if (!next) return;
+                setConcernList((prev) =>
+                  prev.map((c) => (c === target ? next.concern : c))
+                );
+                setItems((prev) =>
+                  prev.map((entry) =>
+                    entry.concernId === item.concernId ? next.item : entry
+                  )
+                );
+              }
+            : undefined
+        }
         concerns={concernList}
         items={items}
         orders={orders}
@@ -322,6 +372,32 @@ function InteractiveTemplate({
         showPlan={showPlan}
         onShowPlanChange={setShowPlan}
         onAddAssessment={(pick) => {
+          const code = pick.code;
+          if (assessmentCoding && code) {
+            const previous = concernList.find((c) =>
+              currentAssertion(c)?.coding?.some((entry) =>
+                sameConditionCoding(entry, {
+                  system: code.codetype,
+                  code: code.fullcode,
+                })
+              )
+            );
+            const assertion = previous && currentAssertion(previous);
+            if (previous && assertion) {
+              setItems((prev) =>
+                prev.some((i) => i.concernId === previous.concernId)
+                  ? prev
+                  : [
+                      ...prev,
+                      {
+                        concernId: previous.concernId,
+                        assertionId: assertion.id,
+                      },
+                    ]
+              );
+              return;
+            }
+          }
           const concernId = `C-${Date.now()}`;
           const assertionId = `A-${Date.now()}`;
           setConcernList((prev) => [
@@ -332,7 +408,9 @@ function InteractiveTemplate({
               assertions: [
                 {
                   id: assertionId,
-                  date: new Date().toISOString().slice(0, 10),
+                  date: assessmentCoding
+                    ? '2026-10-10'
+                    : new Date().toISOString().slice(0, 10),
                   text: pick.label,
                   // free text arrives uncoded and unconfirmed
                   verificationStatus: pick.code ? 'confirmed' : 'unconfirmed',
@@ -343,6 +421,9 @@ function InteractiveTemplate({
                             codetypeToSystem[pick.code.codetype] ??
                             pick.code.codetype,
                           code: pick.code.fullcode,
+                          display: pick.label,
+                          version: pick.code.version,
+                          purpose: pick.code.purpose,
                           primary: true,
                         },
                       ]
@@ -387,12 +468,21 @@ function InteractiveTemplate({
           preferDomains,
           preferCodetypes,
           billableOnly,
+          codingPurpose,
+          whoIndexUrl,
           placeholder,
           onPick,
           onFreeText,
         }) => (
-          <CodeLookup
+          <AssessmentDemoLookup
             indexUrl="/codify"
+            codingPurpose={codingPurpose}
+            whoIndexUrl={whoIndexUrl}
+            domains={
+              codingPurpose
+                ? (domains as CodifyDomain[] | undefined)
+                : undefined
+            }
             searchDomains={domains as CodifyDomain[] | undefined}
             preferDomains={preferDomains as CodifyDomain[] | undefined}
             preferCodetypes={preferCodetypes}
@@ -444,6 +534,27 @@ function InteractiveTemplate({
           }
         }}
       />
+      {assessmentCoding && items.length > 0 && (
+        <details className="text-muted-foreground mt-4 text-sm">
+          <summary className="cursor-pointer">Inspect saved codings</summary>
+          <pre className="bg-muted mt-2 overflow-auto rounded-md p-3 text-xs">
+            {JSON.stringify(
+              items.map((item) => {
+                const assertion = concernList
+                  .find((c) => c.concernId === item.concernId)
+                  ?.assertions.find((a) => a.id === item.assertionId);
+                return {
+                  concernId: item.concernId,
+                  text: assertion?.text,
+                  coding: assertion?.coding,
+                };
+              }),
+              null,
+              2
+            )}
+          </pre>
+        </details>
+      )}
       <ConditionEditor
         mode={editor?.mode ?? 'refine'}
         open={editor !== null}
@@ -479,6 +590,32 @@ function InteractiveTemplate({
  */
 export const Interactive: Story = {
   render: () => <InteractiveTemplate />,
+};
+
+/** Record a WHO category, then explicitly add a US billing code to the same concern. */
+export const ClinicalAndBilling: Story = {
+  render: () => (
+    <div className="mx-auto max-w-3xl">
+      <p className="text-muted-foreground mb-3 text-sm">
+        Try <strong>J45</strong> in Clinical / Reporting. Select Asthma, then
+        use <strong>Add coding</strong> on that concern to look up{' '}
+        <strong>J45.20</strong> in Billing.
+      </p>
+      <InteractiveTemplate assessmentCoding={assessmentDemoCatalog} />
+      <p className="text-muted-foreground mt-4 text-xs">
+        Clinical catalog from the{' '}
+        <a
+          className="underline"
+          href="https://icdcdn.who.int/icd10/index.html"
+          target="_blank"
+          rel="noreferrer"
+        >
+          World Health Organization, ICD-10 (2019 with COVID-19 updates)
+        </a>
+        . The first search needs a connection. Use fictional examples only.
+      </p>
+    </div>
+  ),
 };
 
 /** Interactive with `billableOnly`: concern searches return only billable

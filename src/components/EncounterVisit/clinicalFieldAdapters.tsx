@@ -1,6 +1,6 @@
 import * as React from 'react';
 import type { FieldComponentProps } from '@esheet/core';
-import { normalizeConditionCodingSystem } from '../ConditionEditor';
+import { sameConditionCoding } from '../ProblemList/conditionCoding';
 import { currentAssertion } from '../ProblemList';
 import { validateEncounterConditions } from './model';
 import { isEncounterDate } from './date';
@@ -205,25 +205,16 @@ export function repairEncounterConcernReferences(
   }
 }
 
-/** Normalize the systems accepted by the shared condition editor and native imports. */
-function conditionSystemIdentity(system: string): string {
-  const trimmed = system.trim();
-  if (trimmed === 'http://hl7.org/fhir/sid/icd-10-cm') return 'ICD-10-CM';
-  if (trimmed === 'http://snomed.info/sct') return 'SNOMED';
-  return normalizeConditionCodingSystem(trimmed);
-}
-
 export function matchingConditionCode(
   concern: import('../ProblemList').ConditionConcern,
   picked: { codetype: string; fullcode: string }
 ): boolean {
   return Boolean(
-    currentAssertion(concern)?.coding?.some(
-      (coding) =>
-        conditionSystemIdentity(coding.system) ===
-          conditionSystemIdentity(picked.codetype) &&
-        coding.code.trim().toUpperCase() ===
-          picked.fullcode.trim().toUpperCase()
+    currentAssertion(concern)?.coding?.some((coding) =>
+      sameConditionCoding(coding, {
+        system: picked.codetype,
+        code: picked.fullcode,
+      })
     )
   );
 }

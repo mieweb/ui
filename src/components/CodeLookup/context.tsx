@@ -31,6 +31,18 @@ import * as React from 'react';
 import type { CodeLookupProps } from './CodeLookup';
 import type { MemoryStorage } from './memoryBackend';
 
+export type CodingPurpose = 'clinical' | 'billing';
+
+/** Opt in to separate diagnosis catalogs in the Assessment add row. */
+export interface AssessmentCodingConfig {
+  /** Versioned Codify root containing the WHO en/manifest.json and condition.mcdx. */
+  whoIndexUrl: string;
+  /** Initial purpose when the user has no saved preference. Defaults to clinical. */
+  defaultPurpose?: CodingPurpose;
+  /** Opaque scope unique to the current user and organization. Omit on shared devices. */
+  preferenceKey?: string;
+}
+
 /**
  * The CodeLookup component the provider distributes to consumers.
  *
@@ -77,6 +89,8 @@ export interface CodeLookupProviderConfig {
   indexUrl: string;
   /** Shard-set locale (default 'en'). */
   locale?: string;
+  /** Diagnosis catalog settings used only by Assessment. */
+  assessmentCoding?: AssessmentCodingConfig;
   /**
    * Defaults for the memory picklist, or `false` to disable it everywhere
    * below this provider (a public kiosk build). Naming a `userId` here is all
@@ -97,6 +111,8 @@ export interface CodeLookupProviderProps {
   indexUrl?: string;
   /** Shard-set locale (default 'en'). */
   locale?: string;
+  /** Enable the coding purpose selector for nested Assessment components. */
+  assessmentCoding?: AssessmentCodingConfig;
   /** Defaults for the memory picklist, or `false` to disable it everywhere. */
   memory?: false | CodeLookupMemoryDefaults;
   children: React.ReactNode;
@@ -106,12 +122,13 @@ export function CodeLookupProvider({
   component,
   indexUrl = '/codify',
   locale = 'en',
+  assessmentCoding,
   memory,
   children,
 }: CodeLookupProviderProps): React.ReactElement {
   const value = React.useMemo<CodeLookupProviderConfig>(
-    () => ({ component, indexUrl, locale, memory }),
-    [component, indexUrl, locale, memory]
+    () => ({ component, indexUrl, locale, memory, assessmentCoding }),
+    [component, indexUrl, locale, memory, assessmentCoding]
   );
   return (
     <CodeLookupContext.Provider value={value}>

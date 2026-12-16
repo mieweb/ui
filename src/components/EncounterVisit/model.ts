@@ -573,7 +573,15 @@ export function validateEncounterAssessment(
       if (
         assertion.coding !== undefined &&
         (!Array.isArray(assertion.coding) ||
-          assertion.coding.some((coding) => !validCode(coding)))
+          assertion.coding.some(
+            (coding) =>
+              !record(coding) ||
+              !validCode(coding) ||
+              !optionalStrings(coding, ['version']) ||
+              (coding.purpose !== undefined &&
+                coding.purpose !== 'clinical' &&
+                coding.purpose !== 'billing')
+          ))
       ) {
         add(
           'Assertion coding must contain system and code strings.',

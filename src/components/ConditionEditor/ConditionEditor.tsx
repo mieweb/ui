@@ -36,6 +36,12 @@ import {
   type VerificationStatus,
 } from '../ProblemList';
 import {
+  appendConditionCoding,
+  normalizeConditionCodingSystem,
+  sameConditionCoding,
+  withSinglePrimary,
+} from '../ProblemList/conditionCoding';
+import {
   useCodeLookupConfig,
   type CodeLookupProviderConfig,
 } from '../CodeLookup/context';
@@ -46,6 +52,8 @@ import {
   formatRegionalDate,
   regionalDateLocale,
 } from '../../utils/date';
+
+export { normalizeConditionCodingSystem };
 
 // =============================================================================
 // Types
@@ -68,6 +76,7 @@ export interface ConditionCodePick {
   label: string;
   codetype: string;
   fullcode: string;
+  catalogRelease?: string;
 }
 
 /**
@@ -129,7 +138,7 @@ const MODE_META: Record<
   relate: { title: 'Relate problem', changeType: undefined },
 };
 
-const CODING_SYSTEMS = ['SNOMED', 'ICD-10-CM', 'ICD-11'] as const;
+const CODING_SYSTEMS = ['SNOMED', 'ICD-10-CM', 'ICD10WHO', 'ICD-11'] as const;
 
 const VERIFICATION_OPTIONS: { value: VerificationStatus; label: string }[] = [
   { value: 'unconfirmed', label: 'Unconfirmed' },
@@ -150,27 +159,6 @@ const RELATIONSHIP_OPTIONS: {
 
 const SEVERITIES = ['mild', 'moderate', 'severe'] as const;
 const CONFIDENCES = ['low', 'medium', 'high'] as const;
-
-/** Map an index codetype (e.g. 'ICD10') onto the ConditionCoding system. */
-export function normalizeConditionCodingSystem(codetype: string): string {
-  const ct = codetype.toUpperCase().replace(/[^A-Z0-9]/g, '');
-  if (ct === 'ICD10' || ct === 'ICD10CM') return 'ICD-10-CM';
-  if (ct === 'ICD11') return 'ICD-11';
-  if (ct === 'SNOMED' || ct === 'SNOMEDCT' || ct === 'SNOMEDUS') {
-    return 'SNOMED';
-  }
-  return codetype;
-}
-
-function withSinglePrimary(coding: ConditionCoding[]): ConditionCoding[] {
-  if (coding.length === 0) return coding;
-  const primaryIndex = coding.findIndex((entry) => entry.primary);
-  const selectedIndex = primaryIndex >= 0 ? primaryIndex : 0;
-  return coding.map((entry, index) => ({
-    ...entry,
-    primary: index === selectedIndex,
-  }));
-}
 
 /**
  * Default code search built from an ambient `CodeLookupProvider`: a bare
@@ -201,6 +189,7 @@ function contextConditionCodeSearch(
             label: result.label,
             codetype: result.codetype,
             fullcode: result.fullcode,
+            catalogRelease: result.catalogRelease,
           })
         }
         onFreeText={onFreeText}
@@ -418,7 +407,18 @@ export function ConditionEditor({
       });
 
   const updateCoding = (i: number, patch: Partial<ConditionCoding>) =>
-    setCoding((prev) => prev.map((c, j) => (j === i ? { ...c, ...patch } : c)));
+    setCoding((prev) =>
+      prev.map((c, j) => {
+        if (j !== i) return c;
+        const next = { ...c, ...patch };
+        // A manual change of identity cannot inherit another code's provenance.
+        if (!sameConditionCoding(c, next)) {
+          delete next.version;
+          delete next.purpose;
+        }
+        return next;
+      })
+    );
 
   // Coding explicitly marked unknown: handleSave() drops the codes, so the
   // coding inputs disable to keep the UI and the saved output consistent.
@@ -432,12 +432,12 @@ export function ConditionEditor({
   const handleCodePick = (pick: ConditionCodePick) => {
     const system = normalizeConditionCodingSystem(pick.codetype);
     setCoding((prev) =>
-      prev.some((c) => c.system === system && c.code === pick.fullcode)
-        ? prev
-        : withSinglePrimary([
-            ...prev,
-            { system, code: pick.fullcode, display: pick.label },
-          ])
+      appendConditionCoding(prev, {
+        system,
+        code: pick.fullcode,
+        display: pick.label,
+        ...(pick.catalogRelease ? { version: pick.catalogRelease } : {}),
+      })
     );
     setText((prev) => prev || pick.label);
     setFields((prev) => {
@@ -742,9 +742,9 @@ export function ConditionEditor({
                             })}
                             options={CODING_SYSTEMS.map((s) => ({
                               value: s,
-                              label: s,
+                              label: s === 'ICD10WHO' ? 'ICD-10 (WHO)' : s,
                             }))}
-                            value={c.system}
+                            value={normalizeConditionCodingSystem(c.system)}
                             onValueChange={(v) =>
                               updateCoding(i, { system: v })
                             }

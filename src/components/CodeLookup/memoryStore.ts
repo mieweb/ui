@@ -401,10 +401,10 @@ export function scheduleFlush(
  * rule as the index search ("met for" → *metformin*), preserving the caller's
  * order (`getTopCodes` — count desc). Empty query → no matches.
  */
-export function matchMemory(
-  entries: MemoryEntry[],
+export function matchMemory<T extends Pick<MemoryEntry, 'label'>>(
+  entries: T[],
   query: string
-): MemoryEntry[] {
+): T[] {
   const tokens = normalize(query).split(' ').filter(Boolean);
   if (tokens.length === 0) return [];
   return entries.filter((e) => {

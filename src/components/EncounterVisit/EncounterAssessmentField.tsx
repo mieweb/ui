@@ -1,6 +1,7 @@
 import * as React from 'react';
 import type { FieldComponentProps } from '@esheet/core';
 import { Assessment } from '../Assessment';
+import { appendAssessmentCoding } from '../Assessment/assessmentCoding';
 import { currentAssertion, type ConditionConcern } from '../ProblemList';
 import type { EncounterAssessmentValue } from './types';
 import { validateEncounterAssessment } from './model';
@@ -132,6 +133,46 @@ export function EncounterAssessmentField({
         aria-label={definition.question ?? m('Assessment and plan')}
         readOnly={readOnly}
         addFormLabel="Add assessment or order"
+        codingOwner={(item) =>
+          value.concerns.some((c) => c.concernId === item.concernId)
+            ? undefined
+            : m('Conditions')
+        }
+        onAddCoding={
+          !assertionDate.valid
+            ? undefined
+            : (item, coding) => {
+                if (!currentDate.current.valid) return;
+                const latest = currentValue.current;
+                // Only the owning section may change its assertions. Also
+                // ignore a late selection after the displayed row has changed.
+                const local = latest.concerns.find(
+                  (c) => c.concernId === item.concernId
+                );
+                const active = latest.items.find(
+                  (i) =>
+                    i.concernId === item.concernId &&
+                    i.assertionId === item.assertionId
+                );
+                if (!local || !active) return;
+                const update = appendAssessmentCoding(
+                  local,
+                  active,
+                  coding,
+                  currentDate.current.date
+                );
+                if (!update) return;
+                commit((next) => ({
+                  ...next,
+                  concerns: next.concerns.map((c) =>
+                    c === local ? update.concern : c
+                  ),
+                  items: next.items.map((i) =>
+                    i === active ? update.item : i
+                  ),
+                }));
+              }
+        }
         // New diagnoses create dated assertions — without a valid host
         // encounter date the affordance is removed (order-only add row)
         // instead of silently discarding picks.
@@ -148,17 +189,21 @@ export function EncounterAssessmentField({
                 const existingAssertion =
                   existingConcern && currentAssertion(existingConcern);
                 if (existingConcern && existingAssertion) {
+                  const item = {
+                    concernId: existingConcern.concernId,
+                    assertionId: existingAssertion.id,
+                  };
                   commit((next) => ({
                     ...next,
-                    items: [
-                      ...next.items.filter(
-                        (item) => item.concernId !== existingConcern.concernId
-                      ),
-                      {
-                        concernId: existingConcern.concernId,
-                        assertionId: existingAssertion.id,
-                      },
-                    ],
+                    // Re-selecting an assessed code preserves its position and
+                    // visit note even if the owning assertion was refined.
+                    items: next.items.some(
+                      (i) => i.concernId === item.concernId
+                    )
+                      ? next.items.map((i) =>
+                          i.concernId === item.concernId ? { ...i, ...item } : i
+                        )
+                      : [...next.items, item],
                   }));
                   return;
                 }
@@ -184,6 +229,8 @@ export function EncounterAssessmentField({
                                   system: pick.code.codetype,
                                   code: pick.code.fullcode,
                                   display: pick.label,
+                                  purpose: pick.code.purpose,
+                                  version: pick.code.version,
                                 },
                               ]
                             : undefined,

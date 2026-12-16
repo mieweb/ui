@@ -6,6 +6,69 @@ order compendia) **entirely in the browser**: the index is pre-built offline,
 fetched once (then persisted in OPFS), and every keystroke is answered by a Web
 Worker in single-digit milliseconds — no server round-trips, works offline.
 
+## Assessment diagnosis catalogs
+
+Enable this only when the host can serve an approved English WHO ICD-10
+release. The ordinary catalog supplies programs, orders and US billing codes.
+Omit `assessmentCoding` to keep the existing Assessment search.
+
+```tsx
+<CodeLookupProvider
+  component={CodeLookup}
+  indexUrl="/codify"
+  assessmentCoding={{
+    whoIndexUrl: '/codify/who/2019-covid-expanded',
+    defaultPurpose: 'clinical',
+    preferenceKey: userAndOrganizationKey,
+  }}
+>
+  <EncounterVisit {...visitProps} />
+</CodeLookupProvider>
+```
+
+- **Clinical / Reporting** searches WHO categories. **Billing** uses the
+  existing ICD-10-CM leaf-code filter. This filter cannot determine claim
+  eligibility. The purpose only affects diagnoses in Add concern and Auto.
+  Existing billing-only configurations stay in Billing. Omit the opaque
+  per-user and organization preference key on shared or anonymous devices.
+- For a controlled Assessment, supply the same configuration and handle
+  `onAddCoding` in the owner of the concern. A custom `renderOrderSearch`
+  must forward `codingPurpose`, `whoIndexUrl` and the domain filters and
+  return the result's `catalogRelease`. The EncounterVisit adapter handles
+  this for its own concerns. Preserve each selected system, code, display,
+  purpose and optional version. A user chooses every additional coding.
+- Serve the versioned root with `en/manifest.json` and the compressed
+  `en/condition.mcdx` from Codify's `pnpm import:who` and `pnpm build:who`.
+  Serve the file as raw bytes without an HTTP gzip content encoding.
+  The worker verifies the compressed SHA-256, stores verified releases
+  separately and uses the manifest's `catalogRelease` when saving. Keep the
+  previous URL available for rollback. Change URLs without rewriting records.
+
+### Testing the two Assessment examples
+
+The public Storybook preview loads the pinned [WHO ICD-10 2019 archive with
+COVID-19 updates](https://icdcdn.who.int/icd10/index.html) directly in a
+worker on first use. It verifies the ZIP and builds the English category
+index locally. Search terms stay in the browser. The full archive and
+derived index are excluded from this repo. This demo path needs access to
+WHO's CDN on first load and does not run in the library's default worker.
+
+For an end-to-end test with the ordinary worker, serve the generated Codify
+release and set `VITE_ASSESSMENT_WHO_INDEX_URL` to its root before starting
+Storybook. Open **Assessment → Clinical and Billing** or **EncounterVisit →
+Assessment Coding**. Try J45, then choose Add coding and search for J45.20.
+
+During an update, compare the demo's release, titles, codes and alias postings
+with the approved local build. Update the demo pin and parser only after
+reviewing the new source. From this repo, with Codify in a sibling checkout,
+run the following checks.
+
+```sh
+export CODIFY_WHO_INDEX_DIR="$PWD/../codify/data/generated/who/2019-covid-expanded"
+export CODIFY_WHO_ARCHIVE="$PWD/../codify/data/imports/who/2019-covid-expanded/source.zip"
+pnpm exec vitest run src/components/CodeLookup src/components/Assessment
+```
+
 ## Source files
 
 The build pipeline and server-side lookup live in an **external `codify`

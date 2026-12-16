@@ -152,6 +152,50 @@ describe('ConditionEditor', () => {
     ]);
   });
 
+  it('keeps WHO distinct from CM on a repeated pick and clears provenance after manual recoding', () => {
+    const { onSave } = editor({
+      renderCodeSearch: ({ onPick }) => (
+        <button
+          type="button"
+          onClick={() =>
+            onPick({
+              fullid: 'ICD10WHO|I10',
+              codetype: 'ICD10WHO',
+              fullcode: 'I10',
+              label: 'Essential (primary) hypertension',
+              catalogRelease: '2019-covid-expanded',
+            })
+          }
+        >
+          Pick WHO
+        </button>
+      ),
+    });
+    fireEvent.click(screen.getByText('Pick WHO'));
+    fireEvent.click(screen.getByText('Pick WHO'));
+    expect(screen.getByLabelText('Code 3')).toHaveValue('I10');
+    expect(screen.getByLabelText('Coding system 3')).toHaveTextContent(
+      'ICD-10 (WHO)'
+    );
+    expect(screen.queryByLabelText('Code 4')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Code 3'), {
+      target: { value: 'J45' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const codes = onSave.mock.calls[0][0].coding;
+    expect(codes[0]).toMatchObject({
+      system: 'ICD-10-CM',
+      code: 'I10',
+      primary: true,
+    });
+    expect(codes[2]).toMatchObject({
+      system: 'ICD10WHO',
+      code: 'J45',
+      primary: false,
+    });
+    expect(codes[2]).not.toHaveProperty('version');
+  });
+
   it('persists exact onset as ISO and keeps exact and fuzzy onset exclusive', () => {
     const { onSave } = editor();
     const exact = screen.getByLabelText('Onset date (exact)');
