@@ -127,6 +127,37 @@ describe('Modal Escape ownership', () => {
 });
 
 describe('Modal focus restoration', () => {
+  it('returns to each opener even when the input takes focus during mount', async () => {
+    function Team() {
+      const [open, setOpen] = React.useState(false);
+      return (
+        <>
+          <button onClick={() => setOpen(true)}>Invite user</button>
+          <button onClick={() => setOpen(true)}>Invite another</button>
+          <Modal open={open} onOpenChange={setOpen} aria-label="Team">
+            {/* Match the email field in InviteUserModal. */}
+            {/* eslint-disable-next-line jsx-a11y/no-autofocus */}
+            <input aria-label="Email" autoFocus />
+          </Modal>
+        </>
+      );
+    }
+    const user = userEvent.setup();
+    render(
+      <React.StrictMode>
+        <Team />
+      </React.StrictMode>
+    );
+    for (const name of ['Invite user', 'Invite another']) {
+      const trigger = screen.getByRole('button', { name });
+      trigger.focus();
+      await user.keyboard('{Enter}');
+      expect(screen.getByLabelText('Email')).toHaveFocus();
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(trigger).toHaveFocus());
+    }
+  });
+
   it('returns focus one level at a time when cancelling nested dialogs', async () => {
     function Dialogs() {
       const [outer, setOuter] = React.useState(false);

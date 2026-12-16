@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useRef } from 'react';
+import { type RefObject, useEffect, useInsertionEffect, useRef } from 'react';
 
 import { isStorybookDocsMode } from '../utils/environment';
 
@@ -106,6 +106,13 @@ export function useFocusTrap<T extends HTMLElement>(
 ): RefObject<T | null> {
   const { initialFocus = true, restoreFocus = false } = options;
   const containerRef = useRef<T>(null);
+  const opener = useRef<Element | null>(null);
+
+  // React focuses autoFocus children during layout, before the trap effect.
+  // Remember the current owner once per opening, before those children run.
+  useInsertionEffect(() => {
+    opener.current = enabled && restoreFocus ? document.activeElement : null;
+  }, [enabled, restoreFocus]);
 
   useEffect(() => {
     // Skip focus trap in Storybook docs mode to prevent auto-scroll
@@ -113,9 +120,11 @@ export function useFocusTrap<T extends HTMLElement>(
 
     const container = containerRef.current;
 
-    const trigger = restoreFocus ? document.activeElement : null;
+    const trigger = opener.current;
     // Focus the first element when trap is enabled
-    if (initialFocus) tabbablesIn(container)[0]?.focus();
+    if (initialFocus && !container.contains(document.activeElement)) {
+      tabbablesIn(container)[0]?.focus();
+    }
 
     // Read the stops on every Tab: content inside can change while it's on.
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
