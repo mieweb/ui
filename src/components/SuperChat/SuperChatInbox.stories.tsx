@@ -194,13 +194,13 @@ const meta: Meta<typeof SuperChatInbox> = {
     onMessageReconfirmed: {
       control: false,
       description:
-        'Lets authors reconfirm their own replies after an edit. Save the reviewed versions from `(messageId, { conversation, replyVersion, edits })` with the confirmation time in `message.reconfirmation`.',
+        'Lets authors reconfirm one reply or all their affected replies. Each call supplies `(messageId, { conversation, replyVersion, edits })`. Save these versions with the confirmation time in `message.reconfirmation`.',
       table: { category: 'Callbacks' },
     },
     onMessageEdited: {
       control: false,
       description:
-        'Enables Edit on your own text messages. Fired with `(messageId, text, { conversation, removedMedia, removedFiles })`: the new text and the ids of the attachments the author removed in the editor. Use `applyMessageEdit` to keep the previous text and its timestamp.',
+        'Enables Edit on your own messages. Pass the full metadata from `(messageId, text, meta)` to `applyMessageEdit` to preserve previous wording, remove discarded attachments and record which edits the author confirmed by saving.',
       table: { category: 'Callbacks' },
     },
     composerProps: { control: false, table: { category: 'Composer' } },
@@ -1770,12 +1770,13 @@ function AttachmentsInbox({
       mediaFeedProps={{ layout: 'overlay' }}
       onMessageEdited={(messageId, text, meta) => {
         onMessageEdited?.(messageId, text, meta);
-        const { removedMedia, removedFiles } = meta;
+        const { removedMedia, removedFiles, reconfirmEdits } = meta;
         const edit = {
           text,
           editedAt: DateTime.now().toJSDate(),
           removedMedia,
           removedFiles,
+          reconfirmEdits,
         };
         setEdits((all) => ({
           ...all,

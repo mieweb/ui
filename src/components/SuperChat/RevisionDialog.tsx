@@ -10,12 +10,12 @@ import {
   ModalTitle,
 } from '../Modal';
 import { messageSource } from './messageSource';
-import { getReviewedEdit, isReplyReconfirmed, revisionDate } from './revisions';
+import { isReplyReconfirmed, revisionDate } from './revisions';
+import type { ReplyConfirmation } from './useReplyConfirmations';
 import type {
   Participant,
   SuperChatMessage,
   SuperChatMessageLabels,
-  SuperChatReplyReview,
 } from './types';
 
 export const DEFAULT_MESSAGE_LABELS: Required<SuperChatMessageLabels> = {
@@ -32,6 +32,11 @@ export const DEFAULT_MESSAGE_LABELS: Required<SuperChatMessageLabels> = {
   atReplyTime: 'Wording at reply time',
   reply: 'Reply',
   reconfirmPrompt: 'Does your reply still apply to the updated wording?',
+  reconfirm: 'Reconfirm',
+  reconfirmAll: (count) => `Reconfirm all (${count.toLocaleString()})`,
+  yourEarlierReplies: 'Your replies sent before an edit',
+  bulkReconfirmFailed: 'Some replies couldn’t be reconfirmed.',
+  retryReconfirm: 'Retry',
   reconfirmReply: 'Reconfirm reply',
   reconfirmed: 'Reconfirmed',
   reconfirmFailed: 'Couldn’t save your confirmation. Try again.',
@@ -163,7 +168,7 @@ export function RevisionDialog({
   replyPreview,
   labels,
   onClose,
-  onReconfirm,
+  confirmation,
 }: {
   message: SuperChatMessage;
   sources?: SuperChatMessage[];
@@ -171,33 +176,15 @@ export function RevisionDialog({
   replyPreview?: string;
   labels: Labels;
   onClose: () => void;
-  onReconfirm?: (review: SuperChatReplyReview) => void | Promise<void>;
+  confirmation?: ReplyConfirmation;
 }) {
-  const [saving, setSaving] = React.useState(false);
-  const [failed, setFailed] = React.useState(false);
   // Never let a live update change what a click will confirm under the reader.
-  const edits = sources?.map(getReviewedEdit);
   const replyVersion = message.editedAt ?? message.time;
-  const version = JSON.stringify([replyVersion, edits]);
-  const [openedVersion] = React.useState(version);
-  const changed = version !== openedVersion;
+  const [openedVersion] = React.useState(confirmation?.version);
+  const changed = confirmation?.version !== openedVersion;
   const replyText = sources && (messageSource(message) || replyPreview);
-  const canReconfirm =
-    sources &&
-    !!replyText &&
-    onReconfirm &&
-    !isReplyReconfirmed(message, sources);
   const confirm = async () => {
-    if (!canReconfirm || !edits || changed || saving) return;
-    setSaving(true);
-    setFailed(false);
-    try {
-      await onReconfirm({ edits, replyVersion });
-      onClose();
-    } catch {
-      setSaving(false);
-      setFailed(true);
-    }
+    if (!changed && (await confirmation?.confirm())) onClose();
   };
 
   return (
@@ -230,27 +217,41 @@ export function RevisionDialog({
               time={replyVersion}
               labels={labels}
             />
-            {canReconfirm && (
+            <p className="text-muted-foreground text-sm">
+              {message.reconfirmation &&
+              isReplyReconfirmed(message, sources) ? (
+                <>
+                  {labels.reconfirmed}{' '}
+                  <RevisionTime
+                    time={message.reconfirmation.time}
+                    labels={labels}
+                  />
+                </>
+              ) : (
+                labels.sentBeforeEdit
+              )}
+            </p>
+            {confirmation && (
               <p dir="auto" className="text-sm">
                 {labels.reconfirmPrompt}
               </p>
             )}
           </div>
         )}
-        {canReconfirm && (changed || failed) && (
+        {confirmation && (changed || confirmation.state === 'failed') && (
           <p role="alert" className="text-destructive text-sm">
             {changed ? labels.reviewChanged : labels.reconfirmFailed}
           </p>
         )}
       </ModalBody>
-      {canReconfirm && (
+      {confirmation && (
         <ModalFooter className="flex-wrap">
           <Button type="button" variant="outline" onClick={onClose}>
             {labels.close}
           </Button>
           <Button
             type="button"
-            isLoading={saving}
+            isLoading={confirmation.state === 'saving'}
             disabled={changed}
             onClick={confirm}
           >

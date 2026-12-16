@@ -239,6 +239,11 @@ export interface SuperChatMessageLabels {
   atReplyTime?: string;
   reply?: string;
   reconfirmPrompt?: string;
+  reconfirm?: string;
+  reconfirmAll?: (count: number) => string;
+  yourEarlierReplies?: string;
+  bulkReconfirmFailed?: string;
+  retryReconfirm?: string;
   reconfirmReply?: string;
   reconfirmed?: string;
   reconfirmFailed?: string;
@@ -268,12 +273,14 @@ export interface SuperChatReplyReview {
   edits: SuperChatReviewedEdit[];
 }
 
-/** What an edit changed besides the text: attachments the author removed. */
+/** Attachment removals and any earlier edits acknowledged by saving a reply. */
 export interface SuperChatMessageEdits {
   /** Ids of `media` attachments to take off the message. */
   removedMedia: string[];
   /** Ids of `files` to take off the message. */
   removedFiles: string[];
+  /** Versions of earlier messages visible when the author began editing. */
+  reconfirmEdits?: SuperChatReviewedEdit[];
 }
 
 /** The media labels a thread's attachment tiles use. */

@@ -185,8 +185,12 @@ Save is disabled when the edit would leave neither text nor an attachment.
 **Revision history.** [revisions.ts](revisions.ts) snapshots previous text
 on host saves and identifies replies affected by earlier edits. Compute these
 relationships once in send order, before reversing or windowing the rows.
-Ordinary and virtualized threads share `renderMessageRow`. Pass only the
-reply status into each memoized row. [RevisionDialog.tsx](RevisionDialog.tsx)
+Ordinary and virtualized threads share `renderMessageRow`.
+[useReplyConfirmations.ts](useReplyConfirmations.ts) shares eligibility
+and pending saves across the row, dialog and bulk action. The bulk count
+excludes open editors. Each editor captures `reconfirmEdits` when it opens
+so saving an edit cannot acknowledge a later change.
+[RevisionDialog.tsx](RevisionDialog.tsx)
 lives outside the window and compares the version in effect at reply time
 with each source's current text. Historical text must stay outside the copy
 target and the plugin pipeline. A live edit invalidates an open review.

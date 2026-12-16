@@ -1,11 +1,11 @@
 import * as React from 'react';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { SuperChat } from './SuperChat';
 import { SuperChatInbox } from './SuperChatInbox';
 import { applyMessageEdit } from './revisions';
-import type { SuperChatConversation } from './types';
+import type { SuperChatConversation, SuperChatMessage } from './types';
 
 const question = {
   id: 'question',
@@ -34,6 +34,32 @@ const conversation: SuperChatConversation = {
   thread: [question, reply],
 };
 const button = (name: string) => screen.getByRole('button', { name });
+const reviewedEdits = [{ messageId: question.id, editedAt: question.editedAt }];
+const reconfirmation = {
+  time: '2026-12-15T18:13:45Z',
+  edits: reviewedEdits,
+  replyVersion: reply.time,
+};
+
+async function startReplyEdit(user: ReturnType<typeof userEvent.setup>) {
+  const [row] = screen.getAllByRole('article', { name: /Sam/ });
+  await user.click(
+    within(row).getByRole('button', { name: 'Message actions' })
+  );
+  await user.click(
+    await screen.findByRole('menuitem', { name: 'Edit message' })
+  );
+  return row;
+}
+
+function mockThreadViewport() {
+  for (const dimension of ['offsetHeight', 'offsetWidth'] as const) {
+    const size = vi
+      .spyOn(HTMLElement.prototype, dimension, 'get')
+      .mockReturnValue(600);
+    onTestFinished(() => size.mockRestore());
+  }
+}
 
 describe('SuperChat revision history', () => {
   it('opens a dated, inert history from the keyboard and closes it with Escape', async () => {
@@ -175,6 +201,170 @@ describe('SuperChat revision history', () => {
     expect(review).not.toHaveTextContent('private reasoning');
   });
 
+  it('serializes inline saves across edits and keeps failures on the version submitted', async () => {
+    const user = userEvent.setup();
+    let rejectSave!: (error: Error) => void;
+    const save = vi.fn().mockImplementationOnce(
+      () =>
+        new Promise<void>((_, reject) => {
+          rejectSave = reject;
+        })
+    );
+    const props = { currentParticipantId: 'sam', onMessageReconfirmed: save };
+    const { rerender } = render(
+      <SuperChat conversation={conversation} {...props} />
+    );
+    expect(screen.queryByRole('button', { name: /Reconfirm all/ })).toBeNull();
+    const confirm = button('Reconfirm');
+    await user.click(confirm);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(confirm).toBeDisabled();
+    await user.click(confirm);
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save).toHaveBeenCalledWith(reply.id, {
+      conversation,
+      replyVersion: reply.time,
+      edits: reviewedEdits,
+    });
+    const newer = applyMessageEdit(question, 'Pizza?', '2026-12-15T18:13:50Z');
+    rerender(
+      <SuperChat
+        conversation={{ ...conversation, thread: [newer, reply] }}
+        {...props}
+      />
+    );
+    expect(button('Reconfirm')).toBeDisabled();
+    await user.click(button('Reconfirm'));
+    expect(save).toHaveBeenCalledTimes(1);
+    await act(async () => rejectSave(new Error('offline')));
+    expect(screen.queryByRole('alert')).toBeNull();
+    await user.click(button('Reconfirm'));
+    expect(save).toHaveBeenLastCalledWith(
+      reply.id,
+      expect.objectContaining({
+        edits: [{ messageId: question.id, editedAt: newer.editedAt }],
+      })
+    );
+  });
+
+  it('reconfirms only my tentative replies and lets me retry a partial failure', async () => {
+    const user = userEvent.setup();
+    const another = { ...reply, id: 'another', text: 'I can drive.' };
+    const confirmed = { ...reply, reconfirmation };
+    let rejectSave!: (error: Error) => void;
+    const save = vi.fn((id: string) => {
+      if (id === another.id) {
+        return new Promise<void>((_, reject) => {
+          rejectSave = reject;
+        });
+      }
+    });
+    const panel = (first: typeof reply) => (
+      <SuperChat
+        conversation={{
+          ...conversation,
+          thread: [
+            question,
+            first,
+            another,
+            { ...confirmed, id: 'done' },
+            { ...reply, id: 'other', participantId: 'alice' },
+            { ...reply, id: 'later', time: '2026-12-15T18:14:00Z' },
+          ],
+        }}
+        currentParticipantId="sam"
+        onMessageReconfirmed={save}
+      />
+    );
+    const { rerender } = render(panel(reply));
+    expect(screen.getAllByRole('button', { name: 'Reconfirm' })).toHaveLength(
+      2
+    );
+    const bulk = button('Reconfirm all (2)');
+    await user.click(bulk);
+    expect(bulk).toBeDisabled();
+    await user.click(bulk);
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    expect(save.mock.calls.map(([id]) => id).sort()).toEqual([
+      'another',
+      'answer',
+    ]);
+    rerender(panel(confirmed));
+    expect(screen.queryByRole('button', { name: /Reconfirm all/ })).toBeNull();
+    await act(async () => rejectSave(new Error('offline')));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    save.mockResolvedValueOnce(undefined);
+    await user.click(button('Reconfirm'));
+    expect(save).toHaveBeenCalledTimes(3);
+    expect(save).toHaveBeenLastCalledWith(
+      another.id,
+      expect.objectContaining({
+        replyVersion: another.time,
+        edits: reviewedEdits,
+      })
+    );
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('leaves an open reply draft out of bulk confirmation until Cancel', async () => {
+    const user = userEvent.setup();
+    const save = vi.fn();
+    const thread = [
+      question,
+      reply,
+      { ...reply, id: 'b' },
+      { ...reply, id: 'c' },
+    ];
+    render(
+      <SuperChat
+        conversation={{ ...conversation, thread }}
+        currentParticipantId="sam"
+        onMessageEdited={vi.fn()}
+        onMessageReconfirmed={save}
+      />
+    );
+    expect(button('Reconfirm all (3)')).toBeEnabled();
+    await startReplyEdit(user);
+    await user.click(button('Reconfirm all (2)'));
+    expect(save.mock.calls.map(([id]) => id).sort()).toEqual(['b', 'c']);
+    await user.click(button('Cancel'));
+    expect(button('Reconfirm all (3)')).toBeEnabled();
+  });
+
+  it('reconfirms an edited reply against only the versions shown when editing began', async () => {
+    const user = userEvent.setup();
+    const edit = vi.fn();
+    const panel = (thread: SuperChatConversation['thread']) => (
+      <SuperChat
+        conversation={{ ...conversation, thread }}
+        currentParticipantId="sam"
+        onMessageEdited={edit}
+      />
+    );
+    const { rerender } = render(panel(conversation.thread));
+    const row = await startReplyEdit(user);
+    await user.type(
+      screen.getByRole('textbox', { name: 'Edit message' }),
+      ', please'
+    );
+    const newer = applyMessageEdit(question, 'Pizza?', '2026-12-15T18:13:50Z');
+    rerender(panel([newer, reply]));
+    await user.click(button('Save'));
+    expect(edit).toHaveBeenCalledWith(
+      reply.id,
+      'yes, please',
+      expect.objectContaining({
+        reconfirmEdits: reviewedEdits,
+      })
+    );
+    const [, text, meta] = edit.mock.calls[0];
+    const updated = applyMessageEdit(reply, text, '2026-12-15T18:13:55Z', meta);
+    rerender(panel([question, updated]));
+    expect(row).toHaveTextContent('Reconfirmed');
+    rerender(panel([newer, updated]));
+    expect(row).toHaveTextContent('Sent before an edit');
+  });
+
   it('blocks confirmation if the source changes while the review is open', async () => {
     const user = userEvent.setup();
     const save = vi.fn();
@@ -208,6 +398,7 @@ describe('SuperChat revision history', () => {
     async (props) => {
       const user = userEvent.setup();
       render(<SuperChat conversation={conversation} {...props} />);
+      expect(screen.queryByRole('button', { name: 'Reconfirm' })).toBeNull();
       await user.click(button('Review changes'));
       expect(screen.getByRole('dialog')).toHaveTextContent(question.text);
       expect(
@@ -217,22 +408,58 @@ describe('SuperChat revision history', () => {
   );
 
   it('flags the same reply in a newest-first virtualized thread', () => {
-    const height = vi
-      .spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
-      .mockReturnValue(600);
-    const width = vi
-      .spyOn(HTMLElement.prototype, 'offsetWidth', 'get')
-      .mockReturnValue(600);
-    try {
-      render(
-        <SuperChat conversation={conversation} order="desc" virtualized />
-      );
-      const [answer, original] = screen.getAllByRole('article');
-      expect(answer).toHaveTextContent('Sent before an edit');
-      expect(original).not.toHaveTextContent('Sent before an edit');
-    } finally {
-      height.mockRestore();
-      width.mockRestore();
-    }
+    mockThreadViewport();
+    render(<SuperChat conversation={conversation} order="desc" virtualized />);
+    const [answer, original] = screen.getAllByRole('article');
+    expect(answer).toHaveTextContent('Sent before an edit');
+    expect(original).not.toHaveTextContent('Sent before an edit');
+  });
+
+  it('offers Retry above a virtualized thread when only an offscreen reply failed', async () => {
+    mockThreadViewport();
+    const user = userEvent.setup();
+    const save = vi.fn(async (id: string) => {
+      if (id === reply.id) throw new Error('offline');
+    });
+    const latest = { ...reply, id: 'latest', text: 'I can drive.' };
+    const preceding = [
+      question,
+      reply,
+      ...Array.from({ length: 40 }, (_, i) => ({
+        ...reply,
+        id: String(i),
+        type: 'system' as const,
+        text: 'Notice',
+      })),
+    ];
+    const panel = (last: SuperChatMessage) => (
+      <SuperChat
+        conversation={{ ...conversation, thread: [...preceding, last] }}
+        currentParticipantId="sam"
+        order="desc"
+        virtualized
+        onMessageReconfirmed={save}
+      />
+    );
+    const { rerender } = render(panel(latest));
+    expect(screen.queryByText(reply.text)).toBeNull();
+    expect(screen.getByText('I can drive.')).toBeInTheDocument();
+    await user.click(button('Reconfirm all (2)'));
+    expect(save.mock.calls.map(([id]) => id).sort()).toEqual([
+      'answer',
+      'latest',
+    ]);
+    rerender(panel({ ...latest, reconfirmation }));
+    expect(screen.queryByText(reply.text)).toBeNull();
+    expect(
+      screen.getByText('Some replies couldn’t be reconfirmed.')
+    ).toHaveAttribute('role', 'status');
+    save.mockResolvedValueOnce(undefined);
+    const retry = button('Retry');
+    expect(screen.getByRole('log')).not.toContainElement(retry);
+    await user.click(retry);
+    expect(save).toHaveBeenCalledTimes(3);
+    expect(save).toHaveBeenLastCalledWith(reply.id, expect.anything());
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   });
 });

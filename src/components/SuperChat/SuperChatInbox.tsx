@@ -204,10 +204,9 @@ export interface SuperChatInboxProps extends SuperChatPanelPassthroughProps {
    * the composer (same contract as {@link SuperChatProps.onMessageSent}).
    */
   onMessageSent?: SuperChatProps['onMessageSent'];
-  /** Fired when the local user saves an edit to one of their own messages. */
-  /** See {@link SuperChatProps.onMessageEdited}: the new text, and attachments taken off. */
+  /** Save the edit and any earlier versions it acknowledges. See {@link SuperChatProps.onMessageEdited}. */
   onMessageEdited?: SuperChatProps['onMessageEdited'];
-  /** Save the author's confirmation of a reply after earlier edits. */
+  /** Save each reply confirmed individually or through Reconfirm all. */
   onMessageReconfirmed?: SuperChatProps['onMessageReconfirmed'];
   onConversationOpened?: (conversation: SuperChatConversation) => void;
   onConversationClosed?: (conversation: SuperChatConversation) => void;

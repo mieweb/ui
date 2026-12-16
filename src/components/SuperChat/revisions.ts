@@ -46,7 +46,9 @@ export function applyMessageEdit(
       ...(message.revisions ?? []),
       { text: previous, time: message.editedAt ?? message.time },
     ],
-    reconfirmation: undefined,
+    reconfirmation: edits?.reconfirmEdits?.length
+      ? { replyVersion: editedAt, time: editedAt, edits: edits.reconfirmEdits }
+      : undefined,
   };
 }
 

@@ -406,8 +406,8 @@ there.
 | `linkBuilder`                 | `SuperChatLinkBuilder`                                                    | —                   | Build hrefs for `ref` thread items.                                                                                                                                                                                                                                 |
 | `className`                   | `string`                                                                  | —                   | Extra classes on the root.                                                                                                                                                                                                                                          |
 | `onMessageSent`               | `(text, { conversation, mentions, mentionRecords }) => void`              | —                   | Fired on send. `mentionRecords` lists all mentioned records. `mentions` lists the addressed person and agent IDs.                                                                                                                                                   |
-| `onMessageEdited`             | `(messageId, text, { conversation, removedMedia, removedFiles }) => void` | —                   | Enables the inline "Edit" affordance on the local user's own messages; fired when an edit is saved.                                                                                                                                                                 |
-| `onMessageReconfirmed`        | `(messageId, { conversation, replyVersion, edits }) => void \| Promise<void>`           | —                   | Lets reply authors reconfirm after reviewing earlier edits. See [Editing messages](#editing-messages).                                                                                                                                                              |
+| `onMessageEdited`             | `(messageId, text, { conversation, removedMedia, removedFiles, reconfirmEdits? }) => void` | —                   | Enables the inline "Edit" affordance on the local user's own messages; fired when an edit is saved.                                                                                                                                                                 |
+| `onMessageReconfirmed`        | `(messageId, { conversation, replyVersion, edits }) => void \| Promise<void>`           | —                   | Lets authors reconfirm one or all of their affected replies. See [Editing messages](#editing-messages).                                                                                                                                                              |
 | `messageLabels`               | `Partial<SuperChatMessageLabels>`                                         | English             | Localize scheduled messages, revision history, review controls and dates (`formatRevisionTime`).                                                                                                                                                                    |
 | `onConversationOpened`        | `(conversation) => void`                                                  | —                   | Fired when a conversation is selected.                                                                                                                                                                                                                              |
 | `onConversationClosed`        | `(conversation) => void`                                                  | —                   | Shows a close button when provided.                                                                                                                                                                                                                                 |
@@ -473,8 +473,8 @@ Renders exactly one conversation.
 | `composerSelectorsEndSlot` | `ReactNode`                                                                | —                                    | Extra controls at the end of the composer's agent/model row (e.g. a display setting).                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `dictation`                | `boolean \| Omit<DictationButtonProps, 'onText'>`                          | —                                    | Show a dictation (voice typing) button in the composer; the transcript is appended to the draft, never sent. `true` uses on-device Whisper; pass `{ transcribe }` for a server provider.                                                                                                                                                                                                                                                                                                                                                                           |
 | `onMessageSent`            | `(text, { conversation, mentions, mentionRecords }) => void`               | —                                    | Fired on send. `mentionRecords` lists all mentioned records. `mentions` lists the addressed person and agent IDs.                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `onMessageEdited`          | `(messageId, text, { conversation, removedMedia, removedFiles }) => void`  | —                                    | Enables the inline "Edit" affordance on the local user's own messages; fired when an edit is saved.                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `onMessageReconfirmed`     | `(messageId, { conversation, replyVersion, edits }) => void \| Promise<void>`            | —                                    | Lets reply authors reconfirm after reviewing earlier edits. See [Editing messages](#editing-messages).                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `onMessageEdited`          | `(messageId, text, { conversation, removedMedia, removedFiles, reconfirmEdits? }) => void`  | —                                    | Enables the inline "Edit" affordance on the local user's own messages; fired when an edit is saved.                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `onMessageReconfirmed`     | `(messageId, { conversation, replyVersion, edits }) => void \| Promise<void>`            | —                                    | Lets authors reconfirm one or all of their affected replies. See [Editing messages](#editing-messages).                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `messageLabels`            | `Partial<SuperChatMessageLabels>`                                          | English                              | Localize scheduled messages, revision history, review controls and dates (`formatRevisionTime`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `onConversationClosed`     | `(conversation) => void`                                                   | —                                    | Shows a close button when provided.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `onReferenceClick`         | `(ref) => void`                                                            | —                                    | Fired when a reference chip is activated.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
@@ -575,15 +575,32 @@ preview leave it out.
 If someone replies “yes” to a trip to the store and the question changes to
 getting a cheeseburger, the thread should still show what “yes” answered.
 Open **(edited)** for the original, earlier versions and current text with
-local dates and times. **Review changes** compares the wording in effect
-when the reply was sent with the wording now. Try both participants in
+local dates and times. Tap the history icon or the reply's timestamp to
+open **Review changes** and compare the wording in effect when the reply
+was sent with the wording now. Try both participants in
 [Revision history](https://ui.mieweb.org/?path=/story/superchat-superchat-panel--revision-history).
 
 SuperChat outlines replies sent after the original message and before its edit.
-**Sent before an edit** signals a possible change in meaning. The thread has
-no explicit reply targets, so this applies to all sent messages in that interval.
-An author can choose **Reconfirm reply** after reviewing the changes.
-Everyone sees the confirmation time. Another edit reopens the review.
+The dashed outline and history icon signal a possible change in meaning.
+**Review changes** explains why the reply is flagged. The thread has no
+explicit reply targets, so this applies to all sent messages in that interval.
+Authors have three ways to respond.
+
+- Tap the **Reconfirm** checkmark beside a reply. The label fits beside
+  short replies and collapses to the checkmark when space is tight.
+  **Review changes** also offers **Reconfirm reply**.
+- With two or more eligible replies, choose **Reconfirm all** in the header.
+  The count covers the author's own flagged replies in the loaded conversation,
+  including offscreen replies. Open drafts are excluded. With custom header
+  actions, look for the double checkmark and count. When the header is hidden,
+  the same control sits beside the composer input.
+- Edit and save the reply. Saving a change confirms the new wording against
+  the earlier versions visible when the editor opened. Cancel leaves its status
+  unchanged. An edit arriving during drafting or saving still needs confirmation.
+
+After confirmation, everyone sees a check beside the timestamp. Tap the
+timestamp to see when the author reconfirmed. A new edit flags replies again,
+including later messages that may have answered a reply the author just corrected.
 
 This example keeps the thread in React state.
 
@@ -623,16 +640,23 @@ and return the updated thread to every reader.
   the time each became current. History shows plain source text. Removed
   attachments stay removed. Older records with only `editedAt` show that
   the original is unavailable.
-- Check the reply author's identity and the reviewed versions on the server.
-  Save `replyVersion` (the reply's edit or send time) and the supplied
-  `edits` array of `{ messageId, editedAt }` with the confirmation time. Reject the promise if the save fails. The warning
+- Pass the full edit metadata to `applyMessageEdit`. For affected replies it
+  includes `reconfirmEdits`. The helper uses the new edit time for both the
+  reply version and the confirmation time. This save uses only `onMessageEdited`.
+- **Reconfirm all** calls `onMessageReconfirmed` once per eligible reply with
+  the same conversation snapshot. Merge each result into the latest state
+  as in the example. Reject the promise for a failed save so the author can
+  retry it. Successful replies keep their confirmations.
+- Check the author's identity and versions atomically on the server. Save
+  `replyVersion` (the reply's edit or send time) and the supplied `edits`
+  array of `{ messageId, editedAt }` with the confirmation time. The warning
   remains until the host supplies a matching confirmation.
 - Give the panel all relevant earlier messages in `thread`. Windowed
   rendering uses the entire supplied thread. An edit outside a page of
   loaded messages cannot be inferred from that page alone.
-- `readOnly` allows inspection and disables both actions. Omitting
-  `onMessageReconfirmed` disables reconfirmation. Omitting `onMessageEdited`
-  disables editing. The editor accepts the author's own text or attachments
+- `readOnly` allows inspection and disables all changes. Omitting
+  `onMessageReconfirmed` hides the confirmation buttons. Omitting
+  `onMessageEdited` disables editing. The editor accepts the author's own text or attachments
   after streaming finishes. **Enter** adds a line, **Ctrl/Cmd+Enter** or
   **Save** saves, and **Escape** cancels.
 

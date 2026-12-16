@@ -47,6 +47,25 @@ describe('applyMessageEdit', () => {
     ).toEqual([{ text: legacy.text, time: legacy.editedAt }]);
   });
 
+  it('confirms the revised reply and flags later answers to its previous wording', () => {
+    const last = { ...reply, id: 'last', time: '2026-12-15T18:13:31Z' };
+    const time = '2026-12-15T18:13:40Z';
+    const revised = applyMessageEdit(reply, 'Just the store.', time, {
+      removedMedia: [],
+      removedFiles: [],
+      reconfirmEdits: [getReviewedEdit(edited)],
+    });
+    expect(revised.reconfirmation).toEqual({
+      time,
+      replyVersion: time,
+      edits: [getReviewedEdit(edited)],
+    });
+    expect(isReplyReconfirmed(revised, [edited])).toBe(true);
+    expect(getReplyContexts([edited, revised, last]).get(last.id)).toEqual([
+      revised,
+    ]);
+  });
+
   it('applies attachment-only changes without retaining removed files or a prior confirmation', () => {
     const message: SuperChatMessage = {
       ...reply,

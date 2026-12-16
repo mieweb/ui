@@ -34,6 +34,8 @@ import { SparklesIcon } from '../AI/icons';
 import { MessageFiles } from './MessageFiles';
 import { messageSource } from './messageSource';
 import { RevisionTime, type RevisionView } from './RevisionDialog';
+import { getReviewedEdit } from './revisions';
+import type { ReplyConfirmation } from './useReplyConfirmations';
 import {
   MessageGallery,
   MessageMedia,
@@ -896,6 +898,9 @@ interface MessageRowProps {
   messageLabels: Required<SuperChatMessageLabels>;
   onShowRevisions: (view: RevisionView) => void;
   replyStatus?: 'tentative' | 'reconfirmed';
+  replySources?: SuperChatMessage[];
+  confirmation?: ReplyConfirmation;
+  onEditingChange?: (id: string, open: boolean) => void;
   /** The host's card for an attachment, in place of the built-in one. */
   renderMessageMedia?: SuperChatRenderMessageMedia;
   /** The box an attachment card fits in, a CSS length (SuperChat's `mediaMaxSize`). */
@@ -985,6 +990,9 @@ export const MessageRow = React.memo(function MessageRow({
   messageLabels,
   onShowRevisions,
   replyStatus,
+  replySources,
+  confirmation,
+  onEditingChange,
   renderMessageMedia,
   mediaMaxSize = '18rem',
   toolCallGroup,
@@ -998,21 +1006,25 @@ export const MessageRow = React.memo(function MessageRow({
     hasMedia ||
     hasFiles;
   const [isEditing, setIsEditing] = React.useState(false);
+  React.useEffect(() => {
+    if (!isEditing || !onEditingChange) return;
+    onEditingChange(message.id, true);
+    return () => onEditingChange(message.id, false);
+  }, [isEditing, message.id, onEditingChange]);
   const [draft, setDraft] = React.useState(message.text ?? '');
-  // Attachments the author takes off while editing (media and file ids).
-  const [removed, setRemoved] = React.useState<SuperChatMessageEdits>({
+  const [draftEdits, setDraftEdits] = React.useState<SuperChatMessageEdits>({
     removedMedia: [],
     removedFiles: [],
   });
   // While editing, what the author has taken off is gone from the message.
   const shownMedia = isEditing
     ? (message.media ?? []).filter(
-        (attachment) => !removed.removedMedia.includes(attachment.id)
+        (attachment) => !draftEdits.removedMedia.includes(attachment.id)
       )
     : (message.media ?? []);
   const shownFiles = isEditing
     ? (message.files ?? []).filter(
-        (file) => !removed.removedFiles.includes(file.id)
+        (file) => !draftEdits.removedFiles.includes(file.id)
       )
     : (message.files ?? []);
   const failed = message.status === 'error';
@@ -1055,6 +1067,8 @@ export const MessageRow = React.memo(function MessageRow({
   // (w-80 stays the floor for short messages, max-w-full the cap).
   const [editMinWidth, setEditMinWidth] = React.useState<number>();
   const editRef = React.useRef<HTMLTextAreaElement>(null);
+  const reviewRef = React.useRef<HTMLButtonElement>(null);
+  const replyStatusId = React.useId();
   // The width was measured with the content's own padding, which a host can
   // change once the editor shows (Huddle's thinner frame around a video
   // card). A min-width beats max-w-full, so before the editor paints, keep it
@@ -1098,6 +1112,7 @@ export const MessageRow = React.memo(function MessageRow({
   const canEdit =
     !!editable &&
     isSelf &&
+    confirmation?.state !== 'saving' &&
     !streaming &&
     (typeof message.text === 'string' ||
       (message.text === undefined && (hasMedia || hasFiles))) &&
@@ -1189,6 +1204,46 @@ export const MessageRow = React.memo(function MessageRow({
     ? `${messageLabels.scheduled} · ${formatDateTime(message.scheduledFor)}`
     : null;
 
+  const replyDescription =
+    replyStatus === 'reconfirmed' && message.reconfirmation
+      ? `${messageLabels.reconfirmed} ${messageLabels.formatRevisionTime(message.reconfirmation.time)}`
+      : messageLabels.sentBeforeEdit;
+
+  // Use the space beside the bubble. Long replies keep their usual width
+  // and show just the checkmark, with the same accessible name.
+  const reconfirmButton = confirmation && !isEditing && (
+    <button
+      type="button"
+      aria-label={messageLabels.reconfirm}
+      aria-describedby={replyStatusId}
+      title={messageLabels.reconfirm}
+      disabled={confirmation.state === 'saving'}
+      aria-busy={confirmation.state === 'saving'}
+      className="bg-primary-50 text-primary-800 dark:bg-primary-950 dark:text-primary-200 focus-visible:ring-ring hover:bg-primary-100 dark:hover:bg-primary-900 inline-flex h-9 max-w-full shrink-0 items-center justify-center gap-1 rounded-full px-2 text-xs font-medium focus-visible:ring-2 disabled:opacity-50"
+      onClick={(event) => {
+        // This button disappears when confirmed. Keep keyboard focus on its row.
+        if (event.detail === 0)
+          reviewRef.current?.focus({ preventScroll: true });
+        void confirmation.confirm();
+      }}
+    >
+      {confirmation.state === 'saving' ? (
+        <Loader2
+          size={20}
+          className="shrink-0 animate-spin"
+          aria-hidden="true"
+        />
+      ) : (
+        <CheckIcon size={20} className="shrink-0" aria-hidden="true" />
+      )}
+      {showBubble && (
+        <span className="hidden truncate [@container(min-width:7rem)]:inline">
+          {messageLabels.reconfirm}
+        </span>
+      )}
+    </button>
+  );
+
   const startEdit = () => {
     const el = bubbleRef.current;
     if (el) {
@@ -1200,12 +1255,19 @@ export const MessageRow = React.memo(function MessageRow({
       setEditMinWidth(contentWidth > 0 ? contentWidth : undefined);
     }
     setDraft(message.text ?? '');
-    setRemoved({ removedMedia: [], removedFiles: [] });
+    // Saving a reply acknowledges only versions visible when editing began.
+    setDraftEdits({
+      removedMedia: [],
+      removedFiles: [],
+      ...(replySources && {
+        reconfirmEdits: replySources.map(getReviewedEdit),
+      }),
+    });
     setIsEditing(true);
   };
   const cancelEdit = () => setIsEditing(false);
   const removedAny =
-    removed.removedMedia.length > 0 || removed.removedFiles.length > 0;
+    draftEdits.removedMedia.length > 0 || draftEdits.removedFiles.length > 0;
   // What's saved is what the editor holds: clearing the text clears it.
   const nextText = draft.trim();
   const editChanged = removedAny || nextText !== (message.text ?? '');
@@ -1214,9 +1276,9 @@ export const MessageRow = React.memo(function MessageRow({
   // text, would leave nothing.
   const leavesSomething =
     !!nextText || shownMedia.length + shownFiles.length > 0;
-  const canSave = editChanged && leavesSomething;
+  const canSave = canEdit && editChanged && leavesSomething;
   const saveEdit = () => {
-    if (canSave) onMessageEdited?.(message.id, nextText, removed);
+    if (canSave) onMessageEdited?.(message.id, nextText, draftEdits);
     setIsEditing(false);
   };
 
@@ -1397,16 +1459,62 @@ export const MessageRow = React.memo(function MessageRow({
               {participant.role}
             </span>
           )}
-          <span
-            dir="auto"
-            className={
-              showDate
-                ? 'text-muted-foreground text-xs'
-                : 'text-[10px] text-neutral-500 dark:text-neutral-400'
-            }
-          >
-            {sentTime}
-          </span>
+          {replyStatus && !isEditing ? (
+            <button
+              ref={reviewRef}
+              type="button"
+              data-slot="superchat-reply-status"
+              data-status={replyStatus}
+              aria-haspopup="dialog"
+              aria-label={messageLabels.reviewChanges}
+              aria-describedby={replyStatusId}
+              title={`${replyDescription} · ${messageLabels.reviewChanges}`}
+              className={cn(
+                'focus-visible:ring-ring -my-1 inline-flex min-h-6 items-center gap-1 rounded text-[11px] underline underline-offset-2 focus-visible:ring-2',
+                tentative
+                  ? 'text-amber-800 dark:text-amber-200'
+                  : 'text-primary-800 dark:text-primary-200'
+              )}
+              onClick={(event) =>
+                onShowRevisions({
+                  trigger: event.currentTarget,
+                  messageId: message.id,
+                  mode: 'review',
+                })
+              }
+            >
+              {tentative ? (
+                <History size={14} aria-hidden="true" />
+              ) : (
+                <CircleCheck size={14} aria-hidden="true" />
+              )}
+              <span dir="auto">{sentTime}</span>
+              <span id={replyStatusId} className="sr-only">
+                <span>
+                  {tentative
+                    ? messageLabels.sentBeforeEdit
+                    : messageLabels.reconfirmed}
+                </span>
+                {!tentative && message.reconfirmation && (
+                  <RevisionTime
+                    time={message.reconfirmation.time}
+                    labels={messageLabels}
+                  />
+                )}
+              </span>
+            </button>
+          ) : (
+            <span
+              dir="auto"
+              className={
+                showDate
+                  ? 'text-muted-foreground text-xs'
+                  : 'text-[10px] text-neutral-500 dark:text-neutral-400'
+              }
+            >
+              {sentTime}
+            </span>
+          )}
           {message.editedAt && (
             <span className="text-muted-foreground inline-flex flex-wrap items-baseline gap-1 text-xs">
               <button
@@ -1464,7 +1572,7 @@ export const MessageRow = React.memo(function MessageRow({
                 'text-sm has-[[data-slot=superchat-nitro-table]]:w-full has-[[data-slot=superchat-nitro-table]]:max-w-full',
                 tentative && tentativeOutline,
                 tentative &&
-                  'text-foreground bg-transparent dark:bg-transparent'
+                  'text-foreground bg-transparent px-3.5 py-2 dark:bg-transparent'
               )}
             >
               {isEditing ? (
@@ -1515,7 +1623,7 @@ export const MessageRow = React.memo(function MessageRow({
                             attachment.alt ??
                             attachmentLabels.attachmentName(attachment.kind),
                           remove: () =>
-                            setRemoved((was) => ({
+                            setDraftEdits((was) => ({
                               ...was,
                               removedMedia: [
                                 ...was.removedMedia,
@@ -1527,7 +1635,7 @@ export const MessageRow = React.memo(function MessageRow({
                           id: file.id,
                           name: file.name,
                           remove: () =>
-                            setRemoved((was) => ({
+                            setDraftEdits((was) => ({
                               ...was,
                               removedFiles: [...was.removedFiles, file.id],
                             })),
@@ -1617,6 +1725,11 @@ export const MessageRow = React.memo(function MessageRow({
                 </>
               )}
             </ChatBubble>
+            {reconfirmButton && (
+              <div className="[container-type:inline-size] flex min-w-9 flex-1 justify-end">
+                {reconfirmButton}
+              </div>
+            )}
           </div>
         )}
 
@@ -1634,6 +1747,9 @@ export const MessageRow = React.memo(function MessageRow({
             )}
           >
             {!showBubble && actionsSlot}
+            {!showBubble && reconfirmButton && (
+              <div className="absolute start-0 top-0">{reconfirmButton}</div>
+            )}
             {entries.map((entry) => {
               if (gallery.includes(entry)) {
                 // The gallery stands where its first picture was.
@@ -1712,47 +1828,10 @@ export const MessageRow = React.memo(function MessageRow({
             )}
           </div>
         )}
-        {replyStatus && !isEditing && (
-          <div
-            data-slot="superchat-reply-status"
-            data-status={replyStatus}
-            className={cn(
-              'flex flex-wrap items-center gap-x-2 gap-y-1 text-xs',
-              isSelf && 'justify-end'
-            )}
-          >
-            {tentative ? (
-              <span className="inline-flex items-center gap-1 text-amber-800 dark:text-amber-200">
-                <History size={14} aria-hidden="true" />
-                {messageLabels.sentBeforeEdit}
-              </span>
-            ) : (
-              <span className="text-muted-foreground inline-flex flex-wrap items-center gap-1">
-                <CircleCheck size={14} aria-hidden="true" />
-                <span>{messageLabels.reconfirmed}</span>
-                {message.reconfirmation && (
-                  <RevisionTime
-                    time={message.reconfirmation.time}
-                    labels={messageLabels}
-                  />
-                )}
-              </span>
-            )}
-            <button
-              type="button"
-              aria-haspopup="dialog"
-              className="text-primary-800 dark:text-primary-200 focus-visible:ring-ring min-h-6 rounded font-medium underline underline-offset-2 focus-visible:ring-2"
-              onClick={(event) =>
-                onShowRevisions({
-                  trigger: event.currentTarget,
-                  messageId: message.id,
-                  mode: 'review',
-                })
-              }
-            >
-              {messageLabels.reviewChanges}
-            </button>
-          </div>
+        {confirmation?.state === 'failed' && (
+          <span role="alert" className="text-destructive text-xs">
+            {messageLabels.reconfirmFailed}
+          </span>
         )}
         {/* What the host says about the message (its team, a plan), small
             under it: not its text, so not edited, copied or previewed. */}

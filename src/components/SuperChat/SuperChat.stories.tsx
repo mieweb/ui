@@ -159,13 +159,13 @@ const meta: Meta<typeof SuperChat> = {
     onMessageReconfirmed: {
       control: false,
       description:
-        'Lets authors reconfirm their own replies after an edit. Save the reviewed versions from `(messageId, { conversation, replyVersion, edits })` with the confirmation time in `message.reconfirmation`.',
+        'Lets authors reconfirm one reply or all their affected replies. Each call supplies `(messageId, { conversation, replyVersion, edits })`. Save these versions with the confirmation time in `message.reconfirmation`.',
       table: { category: 'Callbacks' },
     },
     onMessageEdited: {
       control: false,
       description:
-        'Enables Edit on your own text messages. Fired with `(messageId, text, { conversation, removedMedia, removedFiles })`: the new text and the ids of the attachments the author removed in the editor. Use `applyMessageEdit` to keep the previous text and its timestamp.',
+        'Enables Edit on your own messages. Pass the full metadata from `(messageId, text, meta)` to `applyMessageEdit` to preserve previous wording, remove discarded attachments and record which edits the author confirmed by saving.',
       table: { category: 'Callbacks' },
     },
     onConversationClosed: { control: false, table: { category: 'Callbacks' } },
@@ -178,11 +178,11 @@ const meta: Meta<typeof SuperChat> = {
       description: {
         component: `### What it's for
 
-**The single-conversation panel of SuperChat: header (title, participant face-pile, optional back/close), a \`role="log"\` thread ordered by \`time\`, and a mention-aware composer — rendering exactly one \`conversation\` the host owns.** \`SuperChat\` takes \`conversation: SuperChatConversation\` (\`participants: Participant[]\` with \`kind\` \`human\` | \`agent\` | \`system\`, \`color\`, \`avatar\`; \`thread: SuperChatMessage[]\` with \`participantId\`, \`text\` and/or \`content\` blocks, \`time\`, \`status\`, \`editedAt\`, \`scheduledFor\` (a pending, dashed bubble with a "Scheduled · {time}" indicator — prefix via \`messageLabels\`), \`ref\`), \`currentParticipantId\` (drives alignment and compose identity), \`renderPlugins?: SuperChatRenderPlugin[]\` (composed by \`createMarkdownRenderer\` into one \`renderTextContent\`: GFM Markdown + \`rehype-sanitize\` by default), \`renderTextContent\` (replace the renderer entirely), \`trustedContent\` (skip sanitisation), \`readOnly\`, \`order\` \`asc\` | \`desc\`, \`virtualized\` (windowed rows via \`@tanstack/react-virtual\`), \`acceptedFileTypes: AttachmentKind[]\`, \`linkBuilder(ref)\`, and callbacks \`onMessageSent(text, { conversation, mentions, attachments, sendOption })\` (\`sendOption\`: the id of the \`composerProps.sendOptions\` entry the user sent with), \`onMessageEdited(messageId, text, { conversation, removedMedia, removedFiles })\` (enables inline Edit on your own text messages; the editor can also take attachments off), \`onConversationClosed\`, \`onReferenceClick\`, \`onBack\`. A message's \`media\` (pictures, clips, recordings) and \`files\` (documents) follow its text as tiles on the author's side, each fitting \`mediaMaxSize\` (\`renderMessageMedia\` draws your own card); opening one switches to the media view (\`view\`, \`defaultView\`, \`onViewChange\`, \`mediaFeedProps\`, \`mediaLabels\`). See the Inbox [Attachment groups](?path=/story/superchat-inbox--attachment-groups), [Attachments sending](?path=/story/superchat-inbox--attachments-sending) and [Editing attachments](?path=/story/superchat-inbox--editing-attachments) stories. Each message is an \`article\` with a Copy menu (rich + Markdown / Markdown / plain), speaker colour accent via \`ChatBubble\`, and \`MCPToolCallDisplay\` for tool blocks. Also exported from the same entry: \`SuperChatConversations\`, \`SuperChatInbox\`, \`createMarkdownRenderer\`, \`MarkdownLink\` (the default link, for a plugin that overrides \`a\` for only some links), \`TextRenderContext\` / \`useTextRenderContext\`; rich plugins live in \`@mieweb/ui/components/SuperChat/plugins\` — among them \`createReferencesPlugin({ triggers })\`, which draws links to people and tickets as \`ReferenceChip\`s (see the **References** story).
+**The single-conversation panel of SuperChat: header (title, participant face-pile, optional back/close), a \`role="log"\` thread ordered by \`time\`, and a mention-aware composer — rendering exactly one \`conversation\` the host owns.** \`SuperChat\` takes \`conversation: SuperChatConversation\` (\`participants: Participant[]\` with \`kind\` \`human\` | \`agent\` | \`system\`, \`color\`, \`avatar\`; \`thread: SuperChatMessage[]\` with \`participantId\`, \`text\` and/or \`content\` blocks, \`time\`, \`status\`, \`editedAt\`, \`scheduledFor\` (a pending, dashed bubble with a "Scheduled · {time}" indicator — prefix via \`messageLabels\`), \`ref\`), \`currentParticipantId\` (drives alignment and compose identity), \`renderPlugins?: SuperChatRenderPlugin[]\` (composed by \`createMarkdownRenderer\` into one \`renderTextContent\`: GFM Markdown + \`rehype-sanitize\` by default), \`renderTextContent\` (replace the renderer entirely), \`trustedContent\` (skip sanitisation), \`readOnly\`, \`order\` \`asc\` | \`desc\`, \`virtualized\` (windowed rows via \`@tanstack/react-virtual\`), \`acceptedFileTypes: AttachmentKind[]\`, \`linkBuilder(ref)\`, and callbacks \`onMessageSent(text, { conversation, mentions, attachments, sendOption })\` (\`sendOption\`: the id of the \`composerProps.sendOptions\` entry the user sent with), \`onMessageEdited(messageId, text, { conversation, removedMedia, removedFiles, reconfirmEdits? })\` (enables inline Edit on your own text messages; the editor can also take attachments off), \`onConversationClosed\`, \`onReferenceClick\`, \`onBack\`. A message's \`media\` (pictures, clips, recordings) and \`files\` (documents) follow its text as tiles on the author's side, each fitting \`mediaMaxSize\` (\`renderMessageMedia\` draws your own card); opening one switches to the media view (\`view\`, \`defaultView\`, \`onViewChange\`, \`mediaFeedProps\`, \`mediaLabels\`). See the Inbox [Attachment groups](?path=/story/superchat-inbox--attachment-groups), [Attachments sending](?path=/story/superchat-inbox--attachments-sending) and [Editing attachments](?path=/story/superchat-inbox--editing-attachments) stories. Each message is an \`article\` with a Copy menu (rich + Markdown / Markdown / plain), speaker colour accent via \`ChatBubble\`, and \`MCPToolCallDisplay\` for tool blocks. Also exported from the same entry: \`SuperChatConversations\`, \`SuperChatInbox\`, \`createMarkdownRenderer\`, \`MarkdownLink\` (the default link, for a plugin that overrides \`a\` for only some links), \`TextRenderContext\` / \`useTextRenderContext\`; rich plugins live in \`@mieweb/ui/components/SuperChat/plugins\` — among them \`createReferencesPlugin({ triggers })\`, which draws links to people and tickets as \`ReferenceChip\`s (see the **References** story).
 
 **Conversation actions** (rename, share, copy link, delete, a files toggle) go in \`headerActions\`, at the end of the header before Close and beside Back on small screens; \`composerProps.headerSlot\` is for content above the message box instead. Use the standalone panel when your own layout or navigation hosts it; in \`SuperChatInbox\` the same prop keeps the built-in selection and mobile Back. Either way you supply accessible controls and implement what they do. See the Inbox [Header actions](?path=/story/superchat-inbox--header-actions) story.
 
-**Edited questions can change what a reply appears to mean.** In [Revision history](?path=/story/superchat-superchat-panel--revision-history), open **Edited** to inspect earlier wording and **Review changes** to compare it with what the author of a reply saw. The host saves each previous text in \`revisions\` and each reply's reviewed versions and confirmation time in \`reconfirmation\`. Only pass history the reader is allowed to see.
+**Edited questions can change what a reply appears to mean.** In [Revision history](?path=/story/superchat-superchat-panel--revision-history), open **Edited** to inspect earlier wording and the history icon beside a reply’s time to compare the two questions. Authors can reconfirm one reply, reconfirm all their affected replies, or edit and save an answer to confirm its new wording. The host saves each previous text in \`revisions\` and each reply's reviewed versions and confirmation time in \`reconfirmation\`. Only pass history the reader is allowed to see.
 
 ### Use it when
 
@@ -516,7 +516,7 @@ export const Playground: Story = {
 };
 
 // Use yesterday in the viewer's timezone so live edits always follow the
-// example and all three original events fall within the same local minute.
+// example and the question, replies and edit fall in the same local minute.
 const questionTime = DateTime.local()
   .minus({ days: 1 })
   .set({ hour: 13, minute: 13, second: 4, millisecond: 0 });
@@ -544,9 +544,28 @@ const plans: SuperChatConversation = {
   ],
 };
 
+const plansWithFiveReplies: SuperChatConversation = {
+  ...plans,
+  thread: [
+    ...plans.thread,
+    ...[
+      "I'll drive.",
+      "I'm free at two.",
+      'Meet me outside?',
+      'I can pick you up by the front entrance after my shift ends at two.',
+    ].map((text, index) => ({
+      id: `follow-up-${index}`,
+      participantId: participants.nurse.id,
+      text,
+      time: questionTime.set({ second: 24 + index * 5 }).toJSDate(),
+    })),
+  ],
+};
+
 function RevisionHistoryDemo(args: React.ComponentProps<typeof SuperChat>) {
   const [viewer, setViewer] = React.useState(participants.nurse.id);
   const [reset, setReset] = React.useState(0);
+  const [fiveReplies, setFiveReplies] = React.useState(false);
   return (
     <div className="border-border mx-auto flex max-w-3xl min-w-0 flex-1 flex-col border-x">
       <div className="border-border flex flex-wrap items-center justify-between gap-2 border-b p-3">
@@ -569,22 +588,33 @@ function RevisionHistoryDemo(args: React.ComponentProps<typeof SuperChat>) {
             ))}
           </ButtonGroup>
         </div>
-        <Button
-          size="sm"
-          variant="ghost"
-          leftIcon={<RotateCcw size={14} aria-hidden="true" />}
-          onClick={() => {
-            setViewer(participants.nurse.id);
-            setReset((n) => n + 1);
-          }}
-        >
-          Reset
-        </Button>
+        <ButtonGroup className="gap-1">
+          <Button
+            size="sm"
+            variant={fiveReplies ? 'primary' : 'secondary'}
+            aria-pressed={fiveReplies}
+            onClick={() => setFiveReplies((many) => !many)}
+          >
+            5 replies
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            leftIcon={<RotateCcw size={14} aria-hidden="true" />}
+            onClick={() => {
+              setViewer(participants.nurse.id);
+              setFiveReplies(false);
+              setReset((n) => n + 1);
+            }}
+          >
+            Reset
+          </Button>
+        </ButtonGroup>
       </div>
       <InteractivePanel
         {...args}
-        key={reset}
-        initial={plans}
+        key={`${reset}-${fiveReplies}`}
+        initial={fiveReplies ? plansWithFiveReplies : plans}
         currentParticipantId={viewer}
       />
     </div>
@@ -597,7 +627,7 @@ export const RevisionHistory: Story = {
     docs: {
       description: {
         story:
-          'Sam answered “yes” to a trip to the store. Alice then changed her question to ask about a cheeseburger. Open **Edited** to see the times. As Sam, choose **Review changes** and **Reconfirm reply**. Switch to Alice to see the confirmation, then edit the question again. The reply needs a fresh review. **Reset** restores the example.',
+          'Sam answered “yes” to a trip to the store. Alice then asked about a cheeseburger instead. Open **Edited** to see the times or tap the reply’s timestamp to compare both questions. As Sam, tap the **Reconfirm** checkmark beside the reply or edit and save it. Choose **5 replies** to load a fresh example and try **Reconfirm all (5)**. Switch to Alice to see the confirmations, then edit the question again. **Reset** restores the original example.',
       },
     },
   },
