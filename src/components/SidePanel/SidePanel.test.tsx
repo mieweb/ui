@@ -318,6 +318,29 @@ describe('SidePanel', () => {
     );
   });
 
+  it('returns focus to the opener on hide after the breakpoint changes', () => {
+    const setWide = stubViewport(false);
+    const { rerender } = render(<Host open={false} />);
+    const opener = screen.getByRole('button', { name: 'Opener' });
+    opener.focus();
+    rerender(<Host open />);
+    setWide(true);
+    setWide(false);
+    setWide(true);
+    rerender(<Host open={false} />);
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('from md, returns focus to the opener when hidden from inside', () => {
+    const { rerender } = render(<Host open={false} />);
+    const opener = screen.getByRole('button', { name: 'Opener' });
+    opener.focus();
+    rerender(<Host open />);
+    screen.getByRole('button', { name: 'Hide panel' }).focus();
+    rerender(<Host open={false} />);
+    expect(document.activeElement).toBe(opener);
+  });
+
   it('below md, two open panels in one container do not inert each other', () => {
     stubViewport(false);
     render(

@@ -190,6 +190,20 @@ const SidePanel = React.forwardRef<HTMLElement, SidePanelProps>(
       (next ?? hideButtonRef.current)?.focus();
     }, [tabs, valueOf]);
 
+    // Where focus returns when the panel hides, at either breakpoint.
+    // Recorded in a layout effect so it runs before the overlay pulls focus in.
+    const openerRef = React.useRef<HTMLElement | null>(null);
+    React.useLayoutEffect(() => {
+      if (!open) return;
+      const focused = document.activeElement;
+      openerRef.current =
+        focused instanceof HTMLElement &&
+        focused !== document.body &&
+        !asideRef.current?.contains(focused)
+          ? focused
+          : null;
+    }, [open]);
+
     // Below md the open panel covers its siblings in the host container, so
     // they leave the tab order and the accessibility tree while it does, and
     // focus moves in. Hiding, unmounting or widening past md lets them go.
@@ -198,11 +212,6 @@ const SidePanel = React.forwardRef<HTMLElement, SidePanelProps>(
       const aside = asideRef.current;
       const container = aside?.parentElement;
       if (!open || !overlay || !aside || !container) return;
-      const focused = document.activeElement;
-      const previous =
-        focused instanceof HTMLElement && !aside.contains(focused)
-          ? focused
-          : null;
       // Sibling panels are left alone: two overlays inerting each other would
       // leave neither reachable.
       const siblings = Array.from(container.children).filter(
@@ -221,15 +230,23 @@ const SidePanel = React.forwardRef<HTMLElement, SidePanelProps>(
       }
       return () => {
         for (const sibling of siblings) releaseInert(sibling);
-        // Still showing (the viewport widened past md): focus stays put.
-        if (aside.isConnected && !aside.hidden) return;
+      };
+    }, [open, overlay]);
+
+    // Declared after the overlay effect so its cleanup runs once the opener
+    // is no longer inert.
+    React.useEffect(() => {
+      const aside = asideRef.current;
+      if (!open || !aside) return;
+      return () => {
         const current = document.activeElement;
         // The host already moved focus elsewhere: leave it there.
         const lost =
           !current || current === document.body || aside.contains(current);
-        if (lost && previous?.isConnected) previous.focus();
+        const opener = openerRef.current;
+        if (lost && opener?.isConnected) opener.focus();
       };
-    }, [open, overlay]);
+    }, [open]);
 
     const closeTab = (id: string) => {
       const index = tabs.findIndex((t) => t.id === id);
