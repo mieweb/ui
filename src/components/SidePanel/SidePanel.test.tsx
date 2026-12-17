@@ -357,6 +357,28 @@ describe('SidePanel', () => {
     expect(document.activeElement).toBe(opener);
   });
 
+  it('below md, hides on an unhandled Escape', () => {
+    const setWide = stubViewport(false);
+    const onKeyDown = vi.fn();
+    const { onOpenChange } = setup({ onKeyDown });
+    const tab = screen.getByRole('tab', { name: 'app.ts' });
+
+    fireEvent.keyDown(tab, { key: 'Escape' });
+    expect(onKeyDown).toHaveBeenCalled();
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+
+    // A handled Escape, or one from md up, leaves the panel open.
+    onOpenChange.mockClear();
+    onKeyDown.mockImplementation((e: React.KeyboardEvent) =>
+      e.preventDefault()
+    );
+    fireEvent.keyDown(tab, { key: 'Escape' });
+    onKeyDown.mockReset();
+    setWide(true);
+    fireEvent.keyDown(tab, { key: 'Escape' });
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
   it('below md, two open panels in one container do not inert each other', () => {
     stubViewport(false);
     render(

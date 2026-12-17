@@ -109,6 +109,7 @@ const SidePanel = React.forwardRef<HTMLElement, SidePanelProps>(
       labels: labelOverrides,
       className,
       style,
+      onKeyDown,
       ...rest
     },
     ref
@@ -323,6 +324,14 @@ const SidePanel = React.forwardRef<HTMLElement, SidePanelProps>(
           } as React.CSSProperties
         }
         {...rest}
+        onKeyDown={(e) => {
+          onKeyDown?.(e);
+          // Escape dismisses the overlay, unless something inside handled it.
+          if (e.key === 'Escape' && overlay && !e.defaultPrevented) {
+            e.preventDefault();
+            onOpenChange(false);
+          }
+        }}
       >
         <ResizeHandle
           width={width}
