@@ -10,7 +10,11 @@ import {
 } from 'lucide-react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { fn } from 'storybook/test';
-import { SuperChatInbox, createMarkdownRenderer } from './index';
+import {
+  SuperChatInbox,
+  applyMessageEdit,
+  createMarkdownRenderer,
+} from './index';
 import { fullHeightChat } from '../../../.storybook/full-height';
 import {
   createCodePlugin,
@@ -27,6 +31,7 @@ import type {
   MCPToolCall,
   SuperChatComposerHandle,
   SuperChatConversation,
+  SuperChatMessage,
 } from './index';
 import { richConversation, secondConversation, registry } from './storyData';
 import { Badge } from '../Badge';
@@ -126,7 +131,8 @@ const meta: Meta<typeof SuperChatInbox> = {
     },
     readOnly: {
       control: 'boolean',
-      description: 'Disable the composer.',
+      description:
+        'Disable composing, editing and reconfirming. Readers can still inspect revisions.',
       table: { category: 'Behavior' },
     },
     showSidebar: {
@@ -179,10 +185,22 @@ const meta: Meta<typeof SuperChatInbox> = {
         "Fired with `(text, { conversation, mentions, attachments })` on send. Return a promise to keep the send button busy (`isSending`, per conversation) until it settles; if it rejects, the text and files go back into the composer and `onComposerError` hears `'send-failed'`.",
       table: { category: 'Callbacks' },
     },
+    messageLabels: {
+      control: false,
+      description:
+        'Localized wording for scheduled messages, revision history and reply reconfirmation.',
+      table: { category: 'Rendering' },
+    },
+    onMessageReconfirmed: {
+      control: false,
+      description:
+        'Lets authors reconfirm one reply or all their affected replies. Each call supplies `(messageId, { conversation, replyVersion, edits })`. Save these versions with the confirmation time in `message.reconfirmation`.',
+      table: { category: 'Callbacks' },
+    },
     onMessageEdited: {
       control: false,
       description:
-        'Enables Edit on your own text messages. Fired with `(messageId, text, { conversation, removedMedia, removedFiles })`: the new text and the ids of the attachments the author removed in the editor.',
+        'Enables Edit on your own messages. Pass the full metadata from `(messageId, text, meta)` to `applyMessageEdit` to preserve previous wording, remove discarded attachments and record which edits the author confirmed by saving.',
       table: { category: 'Callbacks' },
     },
     composerProps: { control: false, table: { category: 'Composer' } },
@@ -197,11 +215,13 @@ const meta: Meta<typeof SuperChatInbox> = {
       description: {
         component: `### What it's for
 
-**The complete multi-participant inbox: \`SuperChatConversations\` on the left, the active \`SuperChat\` panel on the right, with selection and the small-screen master/detail switch handled for you.** \`SuperChatInbox\` takes the full \`conversations: SuperChatConversation[]\`, resolves the active one from \`activeConversationId\` (controlled) or \`defaultActiveConversationId\` (uncontrolled; first conversation by default), and forwards every panel prop — \`currentParticipantId\`, \`renderPlugins\`, \`renderTextContent\`, \`trustedContent\`, \`readOnly\`, \`acceptedFileTypes\`, \`maxFileSize\`, \`onComposerError\`, \`mediaMaxSize\`, \`renderMessageMedia\`, \`order\`, \`virtualized\`, \`linkBuilder\`, \`onMessageSent\`, \`onMessageEdited\`, \`onConversationClosed\`, \`onReferenceClick\` — plus the list's \`onConversationOpened\` and \`onNewConversation\`. \`showSidebar={false}\` hides the list. Below the \`sm\` breakpoint only one pane is visible: opening a conversation shows the panel, whose Back button (\`onBack\`) returns to the list. Root is \`div role="group" aria-label="Chat: <title>"\` (\`data-slot="superchat-inbox"\`), rounded and bordered, filling its container's height. It is the drop-in for the standalone \`mieweb/chat-component\` (same conversation/thread/\`linkBuilder\`/callback shape; \`senderId\` → \`participantId\`).
+**The complete multi-participant inbox: \`SuperChatConversations\` on the left, the active \`SuperChat\` panel on the right, with selection and the small-screen master/detail switch handled for you.** \`SuperChatInbox\` takes the full \`conversations: SuperChatConversation[]\`, resolves the active one from \`activeConversationId\` (controlled) or \`defaultActiveConversationId\` (uncontrolled; first conversation by default), and forwards every panel prop — \`currentParticipantId\`, \`renderPlugins\`, \`renderTextContent\`, \`trustedContent\`, \`readOnly\`, \`acceptedFileTypes\`, \`maxFileSize\`, \`onComposerError\`, \`mediaMaxSize\`, \`renderMessageMedia\`, \`order\`, \`virtualized\`, \`linkBuilder\`, \`onMessageSent\`, \`onMessageEdited\`, \`onMessageReconfirmed\`, \`onConversationClosed\`, \`onReferenceClick\` — plus the list's \`onConversationOpened\` and \`onNewConversation\`. \`showSidebar={false}\` hides the list. Below the \`sm\` breakpoint only one pane is visible: opening a conversation shows the panel, whose Back button (\`onBack\`) returns to the list. Root is \`div role="group" aria-label="Chat: <title>"\` (\`data-slot="superchat-inbox"\`), rounded and bordered, filling its container's height. It is the drop-in for the standalone \`mieweb/chat-component\` (same conversation/thread/\`linkBuilder\`/callback shape; \`senderId\` → \`participantId\`).
 
 **Conversation actions** (rename, share, copy link, delete, a files toggle) go in \`headerActions\`: they sit at the end of the panel header before Close, and beside Back on small screens, so you add them without giving up the inbox's selection and mobile Back. Use \`composerProps.headerSlot\` instead for content above the message box (a reply quote, a status strip). Either way you supply accessible controls and implement what they do. See [Header actions](?path=/story/superchat-inbox--header-actions).
 
 Messages can also carry explicit \`media: SuperChatMediaAttachment[]\` records (stable attachment ID, kind and source, with optional title/caption/poster). The thread opens by default. Press **Play** on an attachment to open that clip in the media feed; **Back to conversation** returns to the same reading position and draft. There is no header view toggle. \`view\` / \`onViewChange\` let the host control this navigation, and \`defaultView\` supplies the initial choice. The media view composes [MediaFeed](?path=/docs/media-mediafeed--docs), derives items through \`getConversationMediaItems\`, and keeps the conversation header and composer mounted (the header hides on a phone in the overlay layout). Both views address the same messages and participants. \`mediaFeedProps\` supplies feed playback configuration, labels, custom media and action slots; \`mediaLabels\` localizes the return control and attachment actions. Attachment upload and persistence still belong to the host. With \`mediaFeedProps.layout: 'overlay'\` the media view is mobile-first: each clip fills it edge to edge under touch-first controls, and on a phone, upright or sideways, it fills the screen above the message box, as a dialog (Escape goes back). Mount \`useKeyboardInset()\` once in the app shell for it: the panel sizes itself from the visible viewport that hook publishes, so the iOS keyboard doesn't cover the message box (with its \`native\` source, pad the composer by \`--mieweb-keyboard-inset\` as for any ChatComposer). \`renderMessageMedia\` lets the host draw its own card for an attachment in the thread. Open the **Media Conversation** stories for local examples, and **Attachment groups**, **Attachments sending** and **Editing attachments** for the thread's tiles: galleries, documents, labels, a message mid-send and taking attachments off in an edit.
+
+**Revision history** works in the active conversation. Save edits with \`applyMessageEdit\` and supply \`onMessageReconfirmed\` so reply authors can confirm that their answer still applies. See the panel's [Revision History — Prevent Bait-and-Switch Gaslighting](?path=/story/superchat-superchat-panel--revision-history) example to try both sides of an exchange. [Reconfirming attachments](?path=/story/superchat-inbox--reconfirming-attachments) shows how to review replies that contain only a photo or file.
 
 ### Use it when
 
@@ -247,11 +267,11 @@ useEffect(() => { api.listConversations().then(setConversations); }, []); // hos
 ### Limitations
 
 - **Accessibility as implemented:** the root \`role="group"\` is named after the active conversation; inner semantics come from the two children (\`aside\` "Conversations", \`section\` panel, \`role="log"\` thread, \`article\` messages). On small screens hidden panes are removed with \`hidden sm:flex\`, so they are not in the tab order; switching pane does **not** move focus to the newly shown pane. With no conversations it shows an unlabelled "No conversation selected" section.
-- **Host owns everything mutable:** unread counts, appending sent messages, agent replies, edits (\`editedAt\`), and attachment upload (each attachment's \`file\`, plus a base64 \`dataUrl\` unless \`attachmentDataUrls={false}\`; see SuperChat's README, [Attaching files](https://github.com/mieweb/ui/blob/main/src/components/SuperChat/README.md#attaching-files)). Nothing here talks to a network.
+- **Host owns everything mutable:** unread counts, appending sent messages, agent replies, edits (\`editedAt\` and \`revisions\`), reply confirmations (\`reconfirmation\`) and attachment upload (each attachment's \`file\`, plus a base64 \`dataUrl\` unless \`attachmentDataUrls={false}\`; see SuperChat's README, [Attaching files](https://github.com/mieweb/ui/blob/main/src/components/SuperChat/README.md#attaching-files)). Nothing here talks to a network.
 - **Selection fallback:** only uncontrolled selection (\`defaultActiveConversationId\`, or none) falls back to the first conversation when its id is missing; the list highlight then follows the panel. A controlled \`activeConversationId\` that isn't in \`conversations\` (a deep link not loaded yet) leaves the panel empty and highlights no row until it arrives — see [Deep link not loaded](?path=/story/superchat-inbox--deep-link-not-loaded).
 - **Overlay media view** (\`mediaFeedProps.layout: 'overlay'\`): on a screen under 40rem wide, or under 30rem tall and sideways, the whole panel is \`position: fixed\` over the screen, inside the safe areas (\`--mieweb-safe-area-top/right/bottom/left\` override \`env()\` for native shells): the header hides, the media fills the space and the message box stays at the bottom. There it is a \`role="dialog"\` with \`aria-modal\`, labelled by the conversation title; Tab stays inside, and Escape goes back unless another dialog or menu is open. The media view is dark in every theme (\`data-theme="dark"\`), so host actions should use library components or theme tokens. Inside a transformed ancestor (a Motion sheet) \`fixed\` can't cover the screen; render SuperChat outside it. In both layouts, a clip floating in picture in picture keeps the media view mounted but hidden after Back, until its window closes.
 - Needs a bounded height (\`h-full\` root) and a flex-capable parent. The sidebar is \`w-64\` on \`sm\`+ and full-width below. RTL: the list divider (\`border-e\`) and message accents (\`borderInlineStart\`) are logical and flip with \`dir\`.
-- i18n: "Conversations", "New conversation", "No conversation selected", "Chat: …" and the panel's strings are English. Peers: \`react-markdown\`, \`remark-gfm\`, \`rehype-sanitize\` (core) plus per-plugin optional peers; import from \`@mieweb/ui/components/SuperChat\`.`,
+- i18n: "Conversations", "New conversation", "No conversation selected", "Chat: …" and the panel's strings default to English. Localize revision controls with \`messageLabels\`. Peers: \`react-markdown\`, \`remark-gfm\`, \`rehype-sanitize\` (core) plus per-plugin optional peers; import from \`@mieweb/ui/components/SuperChat\`.`,
       },
     },
     catalog: {
@@ -306,10 +326,21 @@ function InteractiveInbox(
   const { initial, ...rest } = props;
   const [conversations, setConversations] = React.useState(initial);
 
-  const appendMessage = (
+  const updateMessage = (
     conversationId: string,
-    message: SuperChatConversation['thread'][number]
+    id: string,
+    update: (message: SuperChatMessage) => SuperChatMessage
   ) => {
+    setConversations((prev) =>
+      prev.map((c) =>
+        c.id === conversationId
+          ? { ...c, thread: c.thread.map((m) => (m.id === id ? update(m) : m)) }
+          : c
+      )
+    );
+  };
+
+  const appendMessage = (conversationId: string, message: SuperChatMessage) => {
     setConversations((prev) =>
       prev.map((c) =>
         c.id === conversationId
@@ -323,21 +354,18 @@ function InteractiveInbox(
     <SuperChatInbox
       {...rest}
       conversations={conversations}
-      onMessageEdited={(messageId, text, meta) => {
-        setConversations((prev) =>
-          prev.map((c) =>
-            c.id === meta.conversation.id
-              ? {
-                  ...c,
-                  thread: c.thread.map((m) =>
-                    m.id === messageId
-                      ? { ...m, text, editedAt: new Date().toISOString() }
-                      : m
-                  ),
-                }
-              : c
-          )
+      onMessageEdited={(id, text, meta) => {
+        const time = DateTime.now().toJSDate();
+        updateMessage(meta.conversation.id, id, (m) =>
+          applyMessageEdit(m, text, time, meta)
         );
+      }}
+      onMessageReconfirmed={(id, { conversation, replyVersion, edits }) => {
+        const time = DateTime.now().toJSDate();
+        updateMessage(conversation.id, id, (m) => ({
+          ...m,
+          reconfirmation: { replyVersion, edits, time },
+        }));
       }}
       onMessageSent={(text, meta) => {
         const now = new Date().toISOString();
@@ -1698,32 +1726,81 @@ type AttachmentStoryArgs = Pick<
   'mediaMaxSize' | 'onMessageEdited'
 >;
 
+export const ReconfirmingAttachments: Story = {
+  name: 'Reconfirming attachments',
+  decorators: [fullHeightChat],
+  args: {
+    currentParticipantId: 'me',
+    defaultMobileView: 'chat',
+    resizableSidebar: true,
+  },
+  parameters: {
+    githubSourceFooter: false,
+    docs: {
+      description: {
+        story:
+          'Luis asked to share the offsite materials publicly after Maya supplied them for the team. Review the change from either timestamp. Drag the divider to narrow the conversation, then use the checkmark beside each attachment to reconfirm it without opening it.',
+      },
+    },
+  },
+  render: (args) => (
+    <InteractiveInbox
+      {...args}
+      className="w-full"
+      initial={[
+        {
+          id: 'offsite',
+          title: 'Offsite',
+          participants: offsiteParticipants,
+          thread: [
+            applyMessageEdit(
+              {
+                id: 'share',
+                participantId: 'luis',
+                time: '2026-10-03T09:00:00Z',
+                text: 'Can I share these with the team?',
+              },
+              'Can I share these publicly?',
+              '2026-10-03T09:03:00Z'
+            ),
+            {
+              id: 'team',
+              participantId: 'me',
+              time: '2026-10-03T09:01:00Z',
+              media: [photo('Team photo', 190, { sized: true })],
+            },
+            {
+              id: 'agenda',
+              participantId: 'me',
+              time: '2026-10-03T09:02:00Z',
+              files: [
+                { id: 'plan', name: 'Offsite agenda.pdf', url: '#agenda' },
+              ],
+            },
+          ],
+        },
+      ]}
+    />
+  ),
+};
+
 /** A saved edit, as the host keeps it: the new text and what came off. */
-type SavedEdit = SuperChatMessageEdits & { text: string; editedAt: string };
+type SavedEdit = SuperChatMessageEdits & { text: string; editedAt: Date };
 
 /** The thread with the host's saved edits applied. */
 function withEdits(
   conversations: SuperChatConversation[],
-  edits: Record<string, SavedEdit>
+  edits: Record<string, SavedEdit[]>
 ): SuperChatConversation[] {
   return conversations.map((conversation) => ({
     ...conversation,
-    thread: conversation.thread.map((message) => {
-      const edit = edits[message.id];
-      return edit
-        ? {
-            ...message,
-            text: edit.text,
-            editedAt: edit.editedAt,
-            media: message.media?.filter(
-              (item) => !edit.removedMedia.includes(item.id)
-            ),
-            files: message.files?.filter(
-              (file) => !edit.removedFiles.includes(file.id)
-            ),
-          }
-        : message;
-    }),
+    thread: conversation.thread.map((message) =>
+      (edits[message.id] ?? []).reduce(
+        (previous, edit) =>
+          applyMessageEdit(previous, edit.text, edit.editedAt, edit),
+        message
+      )
+    ),
   }));
 }
 
@@ -1737,7 +1814,7 @@ function AttachmentsInbox({
   mediaMaxSize,
   onMessageEdited,
 }: AttachmentStoryArgs & { conversations: SuperChatConversation[] }) {
-  const [edits, setEdits] = React.useState<Record<string, SavedEdit>>({});
+  const [edits, setEdits] = React.useState<Record<string, SavedEdit[]>>({});
   const edited = React.useMemo(
     () => withEdits(conversations, edits),
     [conversations, edits]
@@ -1751,24 +1828,18 @@ function AttachmentsInbox({
       mediaFeedProps={{ layout: 'overlay' }}
       onMessageEdited={(messageId, text, meta) => {
         onMessageEdited?.(messageId, text, meta);
-        setEdits((all) => {
-          const before = all[messageId];
-          return {
-            ...all,
-            [messageId]: {
-              text,
-              editedAt: new Date().toISOString(),
-              removedMedia: [
-                ...(before?.removedMedia ?? []),
-                ...meta.removedMedia,
-              ],
-              removedFiles: [
-                ...(before?.removedFiles ?? []),
-                ...meta.removedFiles,
-              ],
-            },
-          };
-        });
+        const { removedMedia, removedFiles, reconfirmEdits } = meta;
+        const edit = {
+          text,
+          editedAt: DateTime.now().toJSDate(),
+          removedMedia,
+          removedFiles,
+          reconfirmEdits,
+        };
+        setEdits((all) => ({
+          ...all,
+          [messageId]: [...(all[messageId] ?? []), edit],
+        }));
       }}
     />
   );

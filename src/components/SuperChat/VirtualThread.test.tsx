@@ -41,8 +41,7 @@ function Thread({
   return (
     <VirtualThread
       items={items}
-      participantById={new Map()}
-      renderText={(text) => text}
+      renderMessageRow={(message) => message.text}
       scrollRef={scrollRef}
       contentRef={contentRef}
       layoutRef={layoutRef}
