@@ -67,6 +67,9 @@ export interface SidePanelProps extends Omit<
   labels?: Partial<SidePanelLabels>;
 }
 
+/** Width (px) the host's primary content keeps beside an in-flow panel. */
+const MIN_PRIMARY_WIDTH = 320;
+
 /**
  * DOM-safe, injective encoding of a tab id: TabsTrigger builds element ids
  * from the value, and tab ids may hold `/`, spaces or anything else.
@@ -115,7 +118,39 @@ const SidePanel = React.forwardRef<HTMLElement, SidePanelProps>(
 
     const activeTab = tabs.find((t) => t.id === activeTabId) ?? tabs[0];
 
-    const clamp = (w: number) => Math.min(maxWidth, Math.max(minWidth, w));
+    // The panel's own node, shared with the forwarded ref.
+    const asideRef = React.useRef<HTMLElement | null>(null);
+    const setAsideRef = React.useCallback(
+      (node: HTMLElement | null) => {
+        asideRef.current = node;
+        if (typeof ref === 'function') ref(node);
+        else if (ref) ref.current = node;
+      },
+      [ref]
+    );
+
+    // From md the panel sits in flow beside the host's content, so it can't
+    // grow past what leaves that content MIN_PRIMARY_WIDTH. Measure the
+    // container so the width shown, dragged and announced is the one rendered.
+    const [availableWidth, setAvailableWidth] = React.useState<number>();
+    React.useLayoutEffect(() => {
+      const container = asideRef.current?.parentElement;
+      if (!container || typeof ResizeObserver === 'undefined') return;
+      const observer = new ResizeObserver(([entry]) => {
+        if (entry?.contentRect) setAvailableWidth(entry.contentRect.width);
+      });
+      observer.observe(container);
+      return () => observer.disconnect();
+    }, []);
+    const widest =
+      availableWidth === undefined
+        ? maxWidth
+        : Math.max(
+            minWidth,
+            Math.min(maxWidth, availableWidth - MIN_PRIMARY_WIDTH)
+          );
+
+    const clamp = (w: number) => Math.min(widest, Math.max(minWidth, w));
     const [uncontrolledWidth, setUncontrolledWidth] =
       React.useState(defaultWidth);
     // Live width while a drag is in progress; the owner only hears the end.
@@ -190,7 +225,7 @@ const SidePanel = React.forwardRef<HTMLElement, SidePanelProps>(
 
     return (
       <aside
-        ref={ref}
+        ref={setAsideRef}
         aria-label={labels.region}
         data-slot="side-panel"
         hidden={!open}
@@ -215,7 +250,7 @@ const SidePanel = React.forwardRef<HTMLElement, SidePanelProps>(
         <ResizeHandle
           width={width}
           minWidth={minWidth}
-          maxWidth={maxWidth}
+          maxWidth={widest}
           onResize={resize}
           onReset={() => resize(defaultWidth, true)}
           label={labels.resize}

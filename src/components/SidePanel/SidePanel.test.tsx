@@ -1,6 +1,6 @@
 import * as React from 'react';
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { render, screen, fireEvent, within, act } from '@testing-library/react';
 import { SidePanel, type SidePanelProps, type SidePanelTab } from './SidePanel';
 
 const tabs: SidePanelTab[] = [
@@ -36,6 +36,31 @@ const pointer = (
   type: 'pointerdown' | 'pointermove' | 'pointerup',
   clientX: number
 ) => fireEvent(el, new MouseEvent(type, { bubbles: true, button: 0, clientX }));
+
+/** Stubs ResizeObserver so the panel's container reports `width` px. */
+function stubContainerWidth(width: number) {
+  const observers: { cb: (e: unknown[]) => void }[] = [];
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(public cb: (e: unknown[]) => void) {
+        observers.push(this);
+      }
+      observe() {
+        this.cb([{ contentRect: { width } }]);
+      }
+      disconnect() {}
+    }
+  );
+  return (next: number) =>
+    act(() => {
+      for (const o of observers) o.cb([{ contentRect: { width: next } }]);
+    });
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe('SidePanel', () => {
   it('renders a labelled aside with a tab per item, first active by default', () => {
@@ -191,6 +216,24 @@ describe('SidePanel', () => {
     pointer(handle, 'pointerdown', 500);
     pointer(handle, 'pointermove', 550);
     expect(handle).toHaveAttribute('aria-valuenow', '466');
+  });
+
+  it('caps the width at what leaves the host content 320px', () => {
+    const resizeContainer = stubContainerWidth(1000);
+    const { onWidthChange } = setup({ defaultWidth: 400 });
+    const handle = screen.getByRole('separator');
+    expect(handle).toHaveAttribute('aria-valuemax', '680');
+    fireEvent.keyDown(handle, { key: 'End' });
+    expect(onWidthChange).toHaveBeenLastCalledWith(680);
+    expect(handle).toHaveAttribute('aria-valuenow', '680');
+
+    // Shrinking the container re-clamps the rendered width, never below min.
+    resizeContainer(800);
+    expect(handle).toHaveAttribute('aria-valuemax', '480');
+    expect(handle).toHaveAttribute('aria-valuenow', '480');
+    resizeContainer(400);
+    expect(handle).toHaveAttribute('aria-valuemax', '280');
+    expect(handle).toHaveAttribute('aria-valuenow', '280');
   });
 
   it('follows a controlled width', () => {
