@@ -147,29 +147,30 @@ const frame = 'relative flex h-[560px] overflow-hidden border-border border-b';
 
 function MainArea({
   open,
-  onShow,
+  onOpenChange,
   children,
 }: {
   open: boolean;
-  onShow: () => void;
+  onOpenChange: (open: boolean) => void;
   children?: React.ReactNode;
 }) {
   return (
     <main className="flex min-w-0 flex-1 flex-col gap-3 p-6">
       <div className="flex items-center gap-2">
         <h2 className="text-lg font-semibold">Workspace</h2>
-        {!open && (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onShow}
-            leftIcon={
-              <PanelRightOpen aria-hidden="true" className="rtl:-scale-x-100" />
-            }
-          >
-            Show panel
-          </Button>
-        )}
+        {/* Stays mounted while the panel is open: the panel returns focus
+            here when it hides. */}
+        <Button
+          variant="outline"
+          size="sm"
+          aria-pressed={open}
+          onClick={() => onOpenChange(!open)}
+          leftIcon={
+            <PanelRightOpen aria-hidden="true" className="rtl:-scale-x-100" />
+          }
+        >
+          Panel
+        </Button>
       </div>
       {children}
     </main>
@@ -182,7 +183,7 @@ export const Default: Story = {
     const { panel, reset } = useSidePanelDemo();
     return (
       <div className={frame}>
-        <MainArea open={panel.open} onShow={() => panel.onOpenChange(true)}>
+        <MainArea open={panel.open} onOpenChange={panel.onOpenChange}>
           <p className="text-muted-foreground max-w-prose text-sm">
             Drag the panel&apos;s edge or focus it and use the arrow keys. Close
             a tab with its × button or Delete.
@@ -214,7 +215,7 @@ export const Empty: Story = {
     const [open, setOpen] = React.useState(true);
     return (
       <div className={frame}>
-        <MainArea open={open} onShow={() => setOpen(true)} />
+        <MainArea open={open} onOpenChange={setOpen} />
         <SidePanel
           {...args}
           tabs={[]}
@@ -244,17 +245,7 @@ export const Hidden: Story = {
     });
     return (
       <div className={frame}>
-        <MainArea open={panel.open} onShow={() => panel.onOpenChange(true)}>
-          <Button
-            variant="outline"
-            size="sm"
-            className="self-start"
-            aria-pressed={panel.open}
-            onClick={() => panel.onOpenChange(!panel.open)}
-          >
-            Toggle panel
-          </Button>
-        </MainArea>
+        <MainArea open={panel.open} onOpenChange={panel.onOpenChange} />
         <SidePanel {...args} {...panel} />
       </div>
     );
