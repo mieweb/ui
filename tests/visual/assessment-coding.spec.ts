@@ -1,10 +1,108 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
+const conditionsOnly =
+  '/iframe.html?id=encounter-orders-assessment--conditions-only&viewMode=story';
 const clinical =
   '/iframe.html?id=encounter-orders-assessment--clinical-reporting&viewMode=story';
 const billing =
   '/iframe.html?id=clinical-lists-codelookup--billing-diagnosis&viewMode=story';
 const archive = 'https://icdcdn.who.int/icd10/claml/icd102019en.xml.zip';
+
+async function serveClinicalArchive(page: Page) {
+  const source = process.env.CODIFY_WHO_ARCHIVE;
+  test.skip(
+    !source,
+    'Supply the pinned local archive to exercise clinical search offline.'
+  );
+  await page.route(archive, (route) =>
+    route.fulfill({
+      path: source!,
+      headers: { 'Access-Control-Allow-Origin': '*' },
+    })
+  );
+}
+
+test('Conditions Only offers retry without falling back to programs or free text', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 790 });
+  await page.route(archive, (route) => route.abort());
+  await page.goto(
+    conditionsOnly + '&globals=direction:rtl;brand:bluehive;theme:dark'
+  );
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+  await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible({
+    timeout: 15000,
+  });
+  await expect(page.getByRole('combobox')).toHaveCount(1);
+  await expect(page.getByRole('checkbox', { name: 'Show plan' })).toHaveCount(
+    0
+  );
+  const input = page.getByRole('combobox', { name: 'Search medical codes' });
+  await input.fill('benzene');
+  await input.press('Enter');
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await expect(page.getByText('Inspect saved assessment')).toHaveCount(0);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth
+    )
+  ).toBe(true);
+});
+
+test('Conditions Only saves three- and four-character WHO codes and excludes other catalogs', async ({
+  page,
+}) => {
+  await serveClinicalArchive(page);
+  const standardRequests: string[] = [];
+  page.context().on('request', (request) => {
+    if (request.url().includes('/codify/en/'))
+      standardRequests.push(request.url());
+  });
+  await page.goto(conditionsOnly);
+  const input = page.getByRole('combobox', { name: 'Search medical codes' });
+  const list = page.getByRole('listbox');
+  await input.fill('benzene');
+  await expect(list).toContainText('T52.1', { timeout: 15000 });
+  await expect(list).not.toContainText(/OSHA|surveillance|free text/i);
+  await input.fill('J45');
+  await expect(list).toContainText('J45.9');
+  await expect(list.getByRole('option')).toHaveCount(5);
+  await input.press('ArrowDown');
+  await input.press('Enter');
+  await expect(page.getByText('Asthma', { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: /Add order|Refine|Revise/i })
+  ).toHaveCount(0);
+  await input.fill('J45.20');
+  await input.press('Enter');
+  await expect(input).toHaveValue('J45.20');
+  await expect(list).toHaveCount(0);
+  await input.fill('j450');
+  await list
+    .getByText('Predominantly allergic asthma', { exact: true })
+    .click();
+  await page.getByText('Inspect saved assessment').click();
+  const saved = JSON.parse(await page.locator('details pre').innerText());
+  const clinicalCode = {
+    system: 'ICD10WHO',
+    version: '2019-covid-expanded',
+    purpose: 'clinical',
+  };
+  expect(saved).toMatchObject([
+    { coding: [{ ...clinicalCode, code: 'J45', display: 'Asthma' }] },
+    {
+      coding: [
+        {
+          ...clinicalCode,
+          code: 'J45.0',
+          display: 'Predominantly allergic asthma',
+        },
+      ],
+    },
+  ]);
+  expect(standardRequests).toEqual([]);
+});
 
 for (const rtl of [false, true]) {
   test(`Clinical Assessment keeps programs available without WHO (${rtl ? 'narrow RTL' : 'desktop'})`, async ({
@@ -79,17 +177,7 @@ test('a billing form selects ICD-10-CM independently of Assessment', async ({
 test('keyboard selection saves a clinical concern without a billing step', async ({
   page,
 }) => {
-  const source = process.env.CODIFY_WHO_ARCHIVE;
-  test.skip(
-    !source,
-    'Supply the pinned local archive to exercise clinical search offline.'
-  );
-  await page.route(archive, (route) =>
-    route.fulfill({
-      path: source!,
-      headers: { 'Access-Control-Allow-Origin': '*' },
-    })
-  );
+  await serveClinicalArchive(page);
   await page.goto(clinical);
   const input = page.getByRole('combobox', { name: 'Search medical codes' });
   await input.fill('J45');

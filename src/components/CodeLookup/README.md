@@ -24,7 +24,13 @@ Omit `assessmentCoding` to keep the existing Assessment search.
 </CodeLookupProvider>
 ```
 
-- The clinical Assessment searches WHO categories in Add concern and Auto.
+- **Assessment → Conditions Only (3–4 characters)** uses the clinical WHO
+  catalog with `domains={['condition']}` and no `onFreeText`. Only listed
+  categories such as J45 and subcategories such as J45.0 can be selected.
+  Searching for benzene excludes surveillance programs. Longer codes are
+  never shortened to make them fit.
+- **Assessment → Clinical Reporting** also offers programs and orders. It
+  searches WHO categories in Add concern and Auto.
   Users select a concern and can continue documenting the visit. Preserve
   the original system, code, display, purpose and version of each pick.
   Historical records and their original wording are unaffected.
@@ -44,7 +50,7 @@ Omit `assessmentCoding` to keep the existing Assessment search.
   separately and uses the manifest's `catalogRelease` when saving. Keep the
   previous URL available for rollback. Change URLs without rewriting records.
 
-### Testing the two Assessment examples
+### Testing the Assessment examples
 
 The public Storybook preview loads the pinned [WHO ICD-10 2019 archive with
 COVID-19 updates](https://icdcdn.who.int/icd10/index.html) directly in a
@@ -55,7 +61,7 @@ WHO's CDN on first load and does not run in the library's default worker.
 
 For an end-to-end test with the ordinary worker, serve the generated Codify
 release and set `VITE_ASSESSMENT_WHO_INDEX_URL` to its root before starting
-Storybook. Open **Assessment → Clinical Reporting** or **EncounterVisit →
+Storybook. Open either Assessment example above or **EncounterVisit →
 Clinical Reporting**. Try J45, J45.0 and low back pain, then inspect the saved diagnosis.
 
 During an update, compare the demo's release, titles, codes and alias postings

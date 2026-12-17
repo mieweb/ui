@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
+import { useMessages } from '../../utils/messages';
 import {
   Assessment,
   type AssessmentItem,
@@ -88,7 +89,7 @@ const [orderEditing, setOrderEditing] = useState<AssessmentOrder | null>(null);
 
 \`items\` and \`orders\` are encounter state; \`concerns\` is chart state — when a refine / revise lands, append the assertion to the concern **and** repoint the item's \`assertionId\`.
 
-For problem-only capture, keep the host-owned concern and item updates while hiding the redundant mode selector:
+For [Conditions Only](?path=/story/encounter-orders-assessment--conditions-only), limit both the add row and the lookup. The problem mode by itself still includes surveillance programs. Load only the WHO condition index, omit free-text entry and keep only actions that preserve the selected codes. The category catalog accepts three or four characters excluding the decimal. A longer code is never shortened automatically.
 
 \`\`\`tsx
 <Assessment
@@ -96,6 +97,17 @@ For problem-only capture, keep the host-owned concern and item updates while hid
   items={items}
   addModes={['problem']}
   hideSingleAddModeSelector
+  showPlan={false}
+  rowActions={['remove']}
+  onRemoveAssessment={(item) => setItems((prev) =>
+    prev.filter((entry) => entry.concernId !== item.concernId)
+  )}
+  assessmentCoding={{ whoIndexUrl: '/catalogs/who/2019-covid-expanded' }}
+  renderOrderSearch={({ onPick, whoIndexUrl }) => (
+    <CodeLookup indexUrl="/codify" codingPurpose="clinical" whoIndexUrl={whoIndexUrl}
+      domains={['condition']} memory={false} bare onSelect={onPick}
+      placeholder="Search WHO ICD-10 conditions" />
+  )}
   onAddAssessment={(pick) => {
     const concern = addConcernFromPick(pick);
     setItems((prev) => [...prev, {
@@ -273,10 +285,13 @@ const sampleOrders: AssessmentOrder[] = [
 function InteractiveTemplate({
   billableOnly = false,
   assessmentCoding,
+  conditionsOnly = false,
 }: {
   billableOnly?: boolean;
   assessmentCoding?: AssessmentCodingConfig;
+  conditionsOnly?: boolean;
 }) {
+  const m = useMessages();
   const [concernList, setConcernList] = useState<ConditionConcern[]>(
     assessmentCoding ? [] : concerns
   );
@@ -338,16 +353,27 @@ function InteractiveTemplate({
   return (
     <div className="mx-auto max-w-3xl">
       <Assessment
+        title={conditionsOnly ? 'Conditions · WHO ICD-10' : undefined}
+        addFormLabel={conditionsOnly ? 'Add a WHO ICD-10 condition' : undefined}
+        addModes={conditionsOnly ? ['problem'] : undefined}
+        hideSingleAddModeSelector={conditionsOnly}
+        rowActions={conditionsOnly ? ['remove'] : undefined}
         defaultAddMode={assessmentCoding ? 'problem' : 'auto'}
         assessmentCoding={assessmentCoding}
         concerns={concernList}
         items={items}
         orders={orders}
         billableOnly={billableOnly}
-        showPlan={showPlan}
-        onShowPlanChange={setShowPlan}
+        showPlan={!conditionsOnly && showPlan}
+        onShowPlanChange={conditionsOnly ? undefined : setShowPlan}
         onAddAssessment={(pick) => {
           const code = pick.code;
+          if (
+            conditionsOnly &&
+            (code?.codetype !== 'ICD10WHO' ||
+              !/^[A-Z]\d{2}(?:\.\d)?$/.test(code.fullcode))
+          )
+            return;
           if (assessmentCoding && code) {
             const previous = concernList.find((c) =>
               currentAssertion(c)?.coding?.some((entry) =>
@@ -448,27 +474,40 @@ function InteractiveTemplate({
           placeholder,
           onPick,
           onFreeText,
-        }) => (
-          <AssessmentDemoLookup
-            indexUrl="/codify"
-            codingPurpose={codingPurpose}
-            whoIndexUrl={whoIndexUrl}
-            domains={
-              codingPurpose
-                ? (domains as CodifyDomain[] | undefined)
-                : undefined
-            }
-            searchDomains={domains as CodifyDomain[] | undefined}
-            preferDomains={preferDomains as CodifyDomain[] | undefined}
-            preferCodetypes={preferCodetypes}
-            billableOnly={billableOnly}
-            onSelect={onPick}
-            onFreeText={onFreeText}
-            limit={10}
-            placeholder={placeholder}
-            bare
-          />
-        )}
+        }) =>
+          conditionsOnly ? (
+            <AssessmentDemoLookup
+              indexUrl="/codify"
+              codingPurpose="clinical"
+              whoIndexUrl={whoIndexUrl}
+              domains={['condition']}
+              memory={false}
+              onSelect={onPick}
+              placeholder={m('Search WHO ICD-10 conditions by name or code')}
+              bare
+            />
+          ) : (
+            <AssessmentDemoLookup
+              indexUrl="/codify"
+              codingPurpose={codingPurpose}
+              whoIndexUrl={whoIndexUrl}
+              domains={
+                codingPurpose
+                  ? (domains as CodifyDomain[] | undefined)
+                  : undefined
+              }
+              searchDomains={domains as CodifyDomain[] | undefined}
+              preferDomains={preferDomains as CodifyDomain[] | undefined}
+              preferCodetypes={preferCodetypes}
+              billableOnly={billableOnly}
+              onSelect={onPick}
+              onFreeText={onFreeText}
+              limit={10}
+              placeholder={placeholder}
+              bare
+            />
+          )
+        }
         onLinkOrder={(order, concernId) =>
           setOrders((prev) =>
             prev.map((o) =>
@@ -568,9 +607,13 @@ export const Interactive: Story = {
   render: () => <InteractiveTemplate />,
 };
 
-/** Record a concern for reporting using the WHO ICD-10 category list. */
-export const ClinicalReporting: Story = {
-  render: () => (
+function ClinicalExample({
+  conditionsOnly = false,
+}: {
+  conditionsOnly?: boolean;
+}) {
+  const m = useMessages();
+  return (
     <CodeLookupProvider
       component={AssessmentDemoLookup}
       indexUrl="/codify"
@@ -578,8 +621,16 @@ export const ClinicalReporting: Story = {
     >
       <div className="mx-auto max-w-3xl">
         <p className="text-muted-foreground mb-1 text-sm">
-          Search for <strong>asthma</strong>, <strong>J45</strong> or{' '}
-          <strong>occupational exposure</strong> and select a concern.
+          {conditionsOnly ? (
+            m(
+              'Try asthma or benzene. Choose a code like J45 or J45.0. The four-character limit excludes the decimal.'
+            )
+          ) : (
+            <>
+              Search for <strong>asthma</strong>, <strong>J45</strong> or{' '}
+              <strong>occupational exposure</strong> and select a concern.
+            </>
+          )}
         </p>
         <p className="text-muted-foreground mb-4 text-xs">
           <a
@@ -593,10 +644,24 @@ export const ClinicalReporting: Story = {
           · First use requires an internet connection. Use fictional examples
           only.
         </p>
-        <InteractiveTemplate assessmentCoding={assessmentDemoCatalog} />
+        <InteractiveTemplate
+          assessmentCoding={assessmentDemoCatalog}
+          conditionsOnly={conditionsOnly}
+        />
       </div>
     </CodeLookupProvider>
-  ),
+  );
+}
+
+/** Select only WHO ICD-10 categories and subcategories, with no free-text or program entries. */
+export const ConditionsOnly: Story = {
+  name: 'Conditions Only (3–4 characters)',
+  render: () => <ClinicalExample conditionsOnly />,
+};
+
+/** Record a concern for reporting using the WHO ICD-10 category list alongside programs and orders. */
+export const ClinicalReporting: Story = {
+  render: () => <ClinicalExample />,
 };
 
 /** Interactive with `billableOnly`: concern searches return only billable
