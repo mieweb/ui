@@ -98,9 +98,18 @@ describe('SidePanel', () => {
     expect(onTabClose).toHaveBeenLastCalledWith('src/app.ts');
   });
 
+  it('offers a close button for the active tab outside the tablist', () => {
+    const { onTabClose } = setup({ activeTabId: 'notes with spaces' });
+    const close = screen.getByRole('button', { name: 'Close Notes' });
+    expect(screen.getByRole('tablist').contains(close)).toBe(false);
+    fireEvent.click(close);
+    expect(onTabClose).toHaveBeenCalledWith('notes with spaces');
+  });
+
   it('gives a non-closable tab no close button and ignores Delete on it', () => {
     const { onTabClose } = setup({ activeTabId: 'pinned' });
     expect(screen.queryByTitle('Close Pinned')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Close Pinned' })).toBeNull();
     expect(screen.getByRole('tab', { name: 'Pinned' })).not.toHaveAttribute(
       'aria-keyshortcuts'
     );

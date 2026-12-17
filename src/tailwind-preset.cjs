@@ -1051,6 +1051,9 @@ module.exports = {
     'group-hover:bg-primary-500',
     'group-focus-visible:bg-primary-600',
     // SidePanel: overlay below md, resizable in-flow column from md.
+    'focus:not-sr-only',
+    'focus:px-2',
+    'focus:py-1',
     'md:border-border',
     'md:relative',
     'md:inset-auto',

@@ -208,6 +208,19 @@ const SidePanel = React.forwardRef<HTMLElement, SidePanelProps>(
         className="border-border flex shrink-0 items-center gap-1 border-b pe-2"
       >
         <div className="min-w-0 flex-1">{tabList}</div>
+        {activeTab && isClosable(activeTab) && (
+          // The tab strip's × is pointer-only and Delete needs a keyboard, so
+          // touch screen-reader users close the active tab here. Visually
+          // hidden until focused.
+          <button
+            type="button"
+            data-slot="side-panel-close-active"
+            onClick={() => closeTab(activeTab.id)}
+            className="bg-background text-foreground hover:bg-muted focus-visible:ring-ring sr-only shrink-0 rounded-md text-sm whitespace-nowrap focus:not-sr-only focus:px-2 focus:py-1 focus-visible:ring-2 focus-visible:outline-none"
+          >
+            {labels.close(activeTab.label)}
+          </button>
+        )}
         {activeTab?.actions}
         {actions}
         <Button
