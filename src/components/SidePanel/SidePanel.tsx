@@ -203,8 +203,13 @@ const SidePanel = React.forwardRef<HTMLElement, SidePanelProps>(
         focused instanceof HTMLElement && !aside.contains(focused)
           ? focused
           : null;
+      // Sibling panels are left alone: two overlays inerting each other would
+      // leave neither reachable.
       const siblings = Array.from(container.children).filter(
-        (child) => child !== aside && canClaimInert(child)
+        (child) =>
+          child !== aside &&
+          !child.matches('[data-slot="side-panel"]') &&
+          canClaimInert(child)
       );
       for (const sibling of siblings) claimInert(sibling);
       if (!aside.contains(document.activeElement)) {

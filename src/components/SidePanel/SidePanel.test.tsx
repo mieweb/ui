@@ -318,6 +318,31 @@ describe('SidePanel', () => {
     );
   });
 
+  it('below md, two open panels in one container do not inert each other', () => {
+    stubViewport(false);
+    render(
+      <div>
+        <main data-testid="primary">Primary</main>
+        <SidePanel
+          tabs={tabs}
+          open
+          onActiveTabChange={() => {}}
+          onOpenChange={() => {}}
+        />
+        <SidePanel
+          tabs={tabs}
+          open
+          onActiveTabChange={() => {}}
+          onOpenChange={() => {}}
+        />
+      </div>
+    );
+    expect(screen.getByTestId('primary')).toHaveAttribute('inert');
+    for (const aside of screen.getAllByRole('complementary')) {
+      expect(aside).not.toHaveAttribute('inert');
+    }
+  });
+
   it('from md, leaves siblings and focus alone', () => {
     const { rerender } = render(<Host open={false} />);
     const opener = screen.getByRole('button', { name: 'Opener' });
