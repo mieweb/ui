@@ -288,6 +288,7 @@ const SidePanel = React.forwardRef<HTMLElement, SidePanelProps>(
         {actions}
         <Button
           ref={hideButtonRef}
+          type="button"
           variant="ghost"
           size="icon-sm"
           aria-label={labels.hide}

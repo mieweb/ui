@@ -218,6 +218,22 @@ describe('SidePanel', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
+  it('does not submit an enclosing form from the hide button', () => {
+    const onSubmit = vi.fn((e: React.FormEvent) => e.preventDefault());
+    render(
+      <form onSubmit={onSubmit}>
+        <SidePanel
+          tabs={tabs}
+          open
+          onActiveTabChange={() => {}}
+          onOpenChange={() => {}}
+        />
+      </form>
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Hide panel' }));
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   it('renders the empty slot when there are no tabs', () => {
     setup({ tabs: [], empty: <p>Nothing open</p> });
     expect(screen.queryByRole('tablist')).toBeNull();
