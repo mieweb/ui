@@ -302,6 +302,7 @@ const SidePanel = React.forwardRef<HTMLElement, SidePanelProps>(
     );
 
     return (
+      // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- keydown only hears Escape bubbling from focusable controls inside, to dismiss the overlay
       <aside
         ref={setAsideRef}
         aria-label={labels.region}
