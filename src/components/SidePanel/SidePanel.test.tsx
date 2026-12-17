@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within, act } from '@testing-library/react';
 import { SidePanel, type SidePanelProps, type SidePanelTab } from './SidePanel';
 
@@ -58,9 +58,52 @@ function stubContainerWidth(width: number) {
     });
 }
 
+/** Stubs matchMedia: `wide` is whether the md breakpoint matches. */
+function stubViewport(wide: boolean) {
+  const listeners = new Set<(e: { matches: boolean }) => void>();
+  let matches = wide;
+  vi.stubGlobal('matchMedia', (media: string) => ({
+    get matches() {
+      return matches;
+    },
+    media,
+    addEventListener: (_: string, l: (e: { matches: boolean }) => void) =>
+      listeners.add(l),
+    removeEventListener: (_: string, l: (e: { matches: boolean }) => void) =>
+      listeners.delete(l),
+  }));
+  return (next: boolean) =>
+    act(() => {
+      matches = next;
+      for (const l of listeners) l({ matches: next });
+    });
+}
+
+beforeEach(() => {
+  stubViewport(true);
+});
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
+
+function Host({ open }: { open: boolean }) {
+  return (
+    <div>
+      <button type="button">Opener</button>
+      <main data-testid="primary">Primary</main>
+      <div data-testid="host-inert" inert>
+        Already inert
+      </div>
+      <SidePanel
+        tabs={tabs}
+        open={open}
+        onActiveTabChange={() => {}}
+        onOpenChange={() => {}}
+      />
+    </div>
+  );
+}
 
 describe('SidePanel', () => {
   it('renders a labelled aside with a tab per item, first active by default', () => {
@@ -243,6 +286,45 @@ describe('SidePanel', () => {
     resizeContainer(400);
     expect(handle).toHaveAttribute('aria-valuemax', '280');
     expect(handle).toHaveAttribute('aria-valuenow', '280');
+  });
+
+  it('below md, inerts siblings and moves focus in while open', () => {
+    const setWide = stubViewport(false);
+    const { rerender } = render(<Host open={false} />);
+    const opener = screen.getByRole('button', { name: 'Opener' });
+    opener.focus();
+    const primary = screen.getByTestId('primary');
+    expect(primary).not.toHaveAttribute('inert');
+
+    rerender(<Host open />);
+    expect(primary).toHaveAttribute('inert');
+    expect(opener).toHaveAttribute('inert');
+    expect(document.activeElement).toBe(
+      screen.getByRole('tab', { name: 'app.ts' })
+    );
+
+    rerender(<Host open={false} />);
+    expect(primary).not.toHaveAttribute('inert');
+    expect(screen.getByTestId('host-inert')).toHaveAttribute('inert');
+    expect(document.activeElement).toBe(opener);
+
+    // Widening past md while open releases the siblings and keeps focus.
+    rerender(<Host open />);
+    expect(primary).toHaveAttribute('inert');
+    setWide(true);
+    expect(primary).not.toHaveAttribute('inert');
+    expect(document.activeElement).toBe(
+      screen.getByRole('tab', { name: 'app.ts' })
+    );
+  });
+
+  it('from md, leaves siblings and focus alone', () => {
+    const { rerender } = render(<Host open={false} />);
+    const opener = screen.getByRole('button', { name: 'Opener' });
+    opener.focus();
+    rerender(<Host open />);
+    expect(screen.getByTestId('primary')).not.toHaveAttribute('inert');
+    expect(document.activeElement).toBe(opener);
   });
 
   it('follows a controlled width', () => {
