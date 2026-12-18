@@ -123,7 +123,7 @@ const SidePanel = React.forwardRef<HTMLElement, SidePanelProps>(
   ) => {
     const labels = { ...defaultSidePanelLabels, ...labelOverrides };
     // Prefix every tab value so two panels on a page never share DOM ids.
-    const instanceId = React.useId().replace(/[^A-Za-z0-9]/g, '');
+    const instanceId = encodeTabId(React.useId());
     const valueOf = React.useCallback(
       (id: string) => `side-panel-${instanceId}-${encodeTabId(id)}`,
       [instanceId]

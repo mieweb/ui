@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { renderToString } from 'react-dom/server';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within, act } from '@testing-library/react';
 import { SidePanel, type SidePanelProps, type SidePanelTab } from './SidePanel';
@@ -556,5 +557,24 @@ describe('SidePanel', () => {
       const panel = document.getElementById(tab.getAttribute('aria-controls')!);
       expect(panel).toHaveAttribute('aria-labelledby', tab.id);
     }
+  });
+
+  it('keeps ids distinct across roots whose prefixes differ by punctuation', () => {
+    const markup = ['app-', 'app_']
+      .map((identifierPrefix) =>
+        renderToString(
+          <SidePanel
+            tabs={tabs}
+            open
+            onActiveTabChange={() => {}}
+            onOpenChange={() => {}}
+          />,
+          { identifierPrefix }
+        )
+      )
+      .join('');
+    const ids = Array.from(markup.matchAll(/ id="([^"]+)"/g), (m) => m[1]);
+    expect(ids.length).toBeGreaterThan(0);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 });
