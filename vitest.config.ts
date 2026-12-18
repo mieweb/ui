@@ -12,6 +12,7 @@ export default defineConfig({
       '.attic/**',
       'packages/datavis/**',
       'packages/esheet/**',
+      'packages/superchat-server/**',
       'artipod-sync/**',
       'tests/visual/**',
       '**/*.spec.ts',

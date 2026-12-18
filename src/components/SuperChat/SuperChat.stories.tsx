@@ -1,6 +1,14 @@
 import * as React from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { RotateCcw } from 'lucide-react';
+import { ServerLifecycleDemo } from './serverStory';
+import {
+  createStandup,
+  editedQuestion,
+  lateReply,
+  correctedAnswer,
+  riley,
+} from './standupStoryData';
 import { DateTime } from 'luxon';
 import { SuperChat, applyMessageEdit } from './index';
 import { getReplyContexts, getReviewedEdit } from './revisions';
@@ -183,7 +191,7 @@ const meta: Meta<typeof SuperChat> = {
 
 **Conversation actions** (rename, share, copy link, delete, a files toggle) go in \`headerActions\`, at the end of the header before Close and beside Back on small screens; \`composerProps.headerSlot\` is for content above the message box instead. Use the standalone panel when your own layout or navigation hosts it; in \`SuperChatInbox\` the same prop keeps the built-in selection and mobile Back. Either way you supply accessible controls and implement what they do. See the Inbox [Header actions](?path=/story/superchat-inbox--header-actions) story.
 
-**Edited questions can change what a reply appears to mean.** In [Revision History — Prevent Bait-and-Switch Gaslighting](?path=/story/superchat-superchat-panel--revision-history), open **Edited** to inspect earlier wording and the history icon beside a reply’s time to compare the two questions. Authors can reconfirm one reply, reconfirm all their affected replies, or edit and save an answer to confirm its new wording. The host saves each previous text in \`revisions\` and each reply's reviewed versions and confirmation time in \`reconfirmation\`. Only pass history the reader is allowed to see. Try [Group Chat — Prevent Bait-and-Switch Gaslighting](?path=/story/superchat-superchat-panel--four-person-edit) to see how someone who first reads the edited question can misunderstand the earlier replies.
+**Edited questions can change what a reply appears to mean.** In [Revision History — Prevent Bait-and-Switch Gaslighting](?path=/story/superchat-superchat-panel--revision-history), open **Edited** to inspect earlier wording and the history icon beside a reply’s time to compare the two questions. Authors can reconfirm one reply, reconfirm all their affected replies, or edit and save an answer to confirm its new wording. The host saves each previous text in \`revisions\` and each reply's reviewed versions and confirmation time in \`reconfirmation\`. Only pass history the reader is allowed to see. Try [Group Chat — Prevent Bait-and-Switch Gaslighting](?path=/story/superchat-superchat-panel--four-person-edit) to see how someone who first reads the edited question can misunderstand the earlier replies. [Server Lifecycle](?path=/story/superchat-superchat-panel--server-lifecycle) runs the optional server package in memory and shows which events and push notifications the host receives.
 
 ### Use it when
 
@@ -656,57 +664,6 @@ export const RevisionHistory: Story = {
   render: (args) => <RevisionHistoryDemo {...args} />,
 };
 
-function createStandup() {
-  // Share a clock across scripted and manual actions. Each event should be
-  // distinguishable even on ordinary bubbles that only show hours and minutes.
-  let time = DateTime.local()
-    .minus({ days: 1 })
-    .set({ hour: 9, minute: 15, second: 0, millisecond: 0 });
-  const nextTime = () => {
-    const current = time.toJSDate();
-    time = time.plus({ minutes: 1 });
-    return current;
-  };
-  const initial: SuperChatConversation = {
-    id: 'standup',
-    title: 'Team chat',
-    participants: [
-      { id: 'alex', name: 'Alex', kind: 'human', color: participants.me.color },
-      {
-        id: 'sam',
-        name: 'Sam',
-        kind: 'human',
-        color: participants.nurse.color,
-      },
-      {
-        id: 'jordan',
-        name: 'Jordan',
-        kind: 'human',
-        color: participants.triage.color,
-      },
-      {
-        id: 'maya',
-        name: 'Maya',
-        kind: 'human',
-        color: participants.coder.color,
-      },
-    ],
-    thread: [
-      ['alex', 'Want to grab coffee after the standup?'],
-      ['sam', 'Absolutely, I’m in!'],
-      ['jordan', 'I’ll cover you this time.'],
-      ['maya', 'Count me out.'],
-    ].map(([participantId, text]) => ({
-      id: `first-${participantId}`,
-      participantId,
-      text,
-      time: nextTime(),
-    })),
-  };
-
-  return { initial, nextTime };
-}
-
 function showStandupReactions(
   convo: SuperChatConversation,
   nextTime: () => Date
@@ -721,16 +678,11 @@ function showStandupReactions(
     ) {
       return message;
     }
-    return applyMessageEdit(
-      message,
-      'I meant coffee. I’m not going to fake an emergency.',
-      nextTime(),
-      {
-        removedMedia: [],
-        removedFiles: [],
-        reconfirmEdits: before.get(message.id)?.map(getReviewedEdit),
-      }
-    );
+    return applyMessageEdit(message, correctedAnswer, nextTime(), {
+      removedMedia: [],
+      removedFiles: [],
+      reconfirmEdits: before.get(message.id)?.map(getReviewedEdit),
+    });
   });
   // Maya sees both the changed question and Sam's correction before confirming.
   const after = getReplyContexts(corrected);
@@ -790,11 +742,7 @@ function GroupEditDemo(args: React.ComponentProps<typeof SuperChat>) {
         ...convo,
         thread: convo.thread.map((message) =>
           message.id === 'first-alex'
-            ? applyMessageEdit(
-                message,
-                'Want to help me fake a medical emergency so I can leave early?',
-                nextTime()
-              )
+            ? applyMessageEdit(message, editedQuestion, nextTime())
             : message
         ),
       });
@@ -802,16 +750,13 @@ function GroupEditDemo(args: React.ComponentProps<typeof SuperChat>) {
     } else if (step === 'edit') {
       setConvo({
         ...convo,
-        participants: [
-          ...convo.participants,
-          { id: 'riley', name: 'Riley', kind: 'human', color: '#b45309' },
-        ],
+        participants: [...convo.participants, riley],
         thread: [
           ...convo.thread,
           {
             id: 'late-reply',
             participantId: 'riley',
-            text: 'I just opened this. Sam, did you really agree to fake an emergency?',
+            text: lateReply,
             time: nextTime(),
           },
         ],
@@ -890,6 +835,20 @@ export const FourPersonEdit: Story = {
     },
   },
   render: (args) => <GroupEditDemo {...args} />,
+};
+
+export const ServerLifecycle: Story = {
+  name: 'Server Lifecycle',
+  parameters: {
+    controls: { disable: true },
+    docs: {
+      description: {
+        story:
+          'Follow a thread from **getThread** through **execute** and **deliverSince**. The server inspector shows every recipient. A real client calls **eventsSince** for its own events or subscribes to **superchat.thread** in Meteor. Use **Edit question**, then **Add late reply** and **Correct answer** to see how the recipient list changes. Reconfirm directly in the panel. The example runs the real server logic with in-memory storage and simulated delivery. See the [server integration guide](?path=/docs/modules-superchat-server-integration--docs) for Meteor, Hono and Fastify.',
+      },
+    },
+  },
+  render: () => <ServerLifecycleDemo />,
 };
 
 /** Rich formatting with the same people and ticket pickers as Playground. */
