@@ -3,7 +3,8 @@ import { expectDocumentDirection, gotoStory } from './helpers';
 
 // SidePanel: from md an in-flow column at the frame's inline end with a
 // resize handle on its inline-start edge; below md an overlay that covers the
-// frame and inerts the primary view, returning focus to the opener on hide.
+// frame and inerts the primary view. Collapsed, it is a rail holding the
+// toggle button at either breakpoint.
 test.use({ locale: 'en-US', timezoneId: 'UTC' });
 
 const STORY = 'navigation-sidepanel--default';
@@ -118,20 +119,46 @@ test.describe('Visual Regression Tests - SidePanel', () => {
       animations: 'disabled',
     });
 
-    // Opening from the toggle moves focus into the panel, and hiding from the
-    // keyboard returns it to the toggle. (The story loads open, with no
-    // opener, so close it first.)
+    // The toggle collapses the overlay to an in-flow rail and keeps focus;
+    // from the keyboard it reopens the overlay and collapses it again.
     const hide = panel.getByRole('button', { name: 'Hide panel' });
     await hide.click();
-    await expect(panel).toBeHidden();
     await expect(main).not.toHaveAttribute('inert');
-    const toggle = main.getByRole('button', { name: 'Panel' });
-    await toggle.focus();
+    await expect(panel.getByRole('tablist')).toBeHidden();
+    const show = panel.getByRole('button', { name: 'Show panel' });
+    const [railBox, mainBox] = await Promise.all([box(panel), box(main)]);
+    expect(railBox.width).toBeLessThan(64);
+    expect(mainBox.x + mainBox.width).toBeLessThanOrEqual(railBox.x + 1);
+    await show.focus();
     await page.keyboard.press('Enter');
-    await expect(panel.getByRole('tab', { selected: true })).toBeFocused();
-    await hide.focus();
+    await expect(main).toHaveAttribute('inert');
+    await expect(hide).toBeFocused();
     await page.keyboard.press('Enter');
-    await expect(panel).toBeHidden();
-    await expect(toggle).toBeFocused();
+    await expect(main).not.toHaveAttribute('inert');
+    await expect(show).toBeFocused();
+  });
+
+  test('SidePanel - Collapsed rail', async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await gotoStory(page, 'navigation-sidepanel--hidden');
+    const panel = page.locator('aside[data-slot="side-panel"]');
+    const show = panel.getByRole('button', { name: 'Show panel' });
+    await expect(show).toBeVisible({ timeout: 15000 });
+
+    // A narrow rail at the inline end holding only the toggle.
+    const frameBox = await box(panel.locator('xpath=..'));
+    const railBox = await box(panel);
+    expect(railBox.width).toBeLessThan(64);
+    expect(railBox.x + railBox.width).toBeCloseTo(
+      frameBox.x + frameBox.width,
+      0
+    );
+    await expect(panel.getByRole('tablist')).toBeHidden();
+    await expect(panel.getByRole('separator')).toHaveCount(0);
+
+    await show.click();
+    await expect(panel.getByRole('tablist')).toBeVisible();
+    expect((await box(panel)).width).toBeCloseTo(384, 0);
   });
 });

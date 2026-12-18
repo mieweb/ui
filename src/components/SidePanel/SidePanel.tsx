@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { PanelRightClose, X } from 'lucide-react';
+import { PanelRightClose, PanelRightOpen, X } from 'lucide-react';
 import { cn } from '../../utils/cn';
 import { canClaimInert, claimInert, releaseInert } from '../../utils/inert';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
@@ -25,8 +25,10 @@ export interface SidePanelLabels {
   region: string;
   /** Accessible name of the tab list. */
   tabList: string;
-  /** Accessible name of the hide button. */
+  /** Accessible name of the toggle button while the panel is open. */
   hide: string;
+  /** Accessible name of the toggle button while the panel is collapsed. */
+  show: string;
   /** Accessible name of a tab's close button. */
   close: (tabLabel: string) => string;
   /** Accessible name of the resize separator. */
@@ -37,6 +39,7 @@ export const defaultSidePanelLabels: SidePanelLabels = {
   region: 'Side panel',
   tabList: 'Open items',
   hide: 'Hide panel',
+  show: 'Show panel',
   close: (tabLabel) => `Close ${tabLabel}`,
   resize: 'Resize panel',
 };
@@ -51,9 +54,12 @@ export interface SidePanelProps extends Omit<
   onActiveTabChange: (id: string) => void;
   /** The panel never removes tabs itself; the host updates `tabs`. */
   onTabClose?: (id: string) => void;
-  /** Controlled visibility. Hidden panels stay mounted. */
+  /**
+   * Controlled visibility. A closed panel collapses to a rail holding only the
+   * toggle button; its tabs and content stay mounted.
+   */
   open: boolean;
-  /** The hide button calls `onOpenChange(false)`. */
+  /** The toggle button calls `onOpenChange(!open)`. */
   onOpenChange: (open: boolean) => void;
   /** Controlled width in px; uncontrolled when undefined. */
   width?: number;
@@ -62,7 +68,7 @@ export interface SidePanelProps extends Omit<
   maxWidth?: number;
   /** Called with the final clamped width after a drag ends or a key press. */
   onWidthChange?: (width: number) => void;
-  /** Panel-level header actions, rendered before the hide button. */
+  /** Panel-level header actions, rendered before the toggle button. */
   actions?: React.ReactNode;
   /** Shown when `tabs` is empty. */
   empty?: React.ReactNode;
@@ -87,8 +93,9 @@ function encodeTabId(id: string): string {
 
 /**
  * A tabbed panel at the inline end of a layout: switchable, closable tabs of
- * host-rendered content, a resize handle on its inline-start edge, and a hide
- * button. Content of every open tab stays mounted, including while hidden.
+ * host-rendered content, a resize handle on its inline-start edge, and a
+ * toggle button that collapses it to a rail. Content of every open tab stays
+ * mounted, including while collapsed.
  */
 const SidePanel = React.forwardRef<HTMLElement, SidePanelProps>(
   (
@@ -260,14 +267,20 @@ const SidePanel = React.forwardRef<HTMLElement, SidePanelProps>(
     // is no longer inert.
     React.useEffect(() => {
       const aside = asideRef.current;
+      // The same element toggles in both states.
+      const toggle = hideButtonRef.current;
       if (!open || !aside) return;
       return () => {
         const current = document.activeElement;
-        // The host already moved focus elsewhere: leave it there.
+        // Focus is on the toggle, which stays visible, or the host already
+        // moved it elsewhere: leave it there.
         const lost =
-          !current || current === document.body || aside.contains(current);
+          !current ||
+          current === document.body ||
+          (aside.contains(current) && current !== toggle);
+        if (!lost) return;
         const opener = openerRef.current;
-        if (lost && opener?.isConnected) opener.focus();
+        (opener?.isConnected ? opener : toggle)?.focus();
       };
     }, [open]);
 
@@ -288,13 +301,24 @@ const SidePanel = React.forwardRef<HTMLElement, SidePanelProps>(
     const isClosable = (tab: SidePanelTab) =>
       tab.closable !== false && onTabClose !== undefined;
 
+    // Everything but the toggle button leaves the layout and the a11y tree
+    // while collapsed, and stays mounted.
+    const collapse = (className: string) => ({
+      hidden: !open,
+      inert: !open || undefined,
+      className: cn(className, !open && 'hidden'),
+    });
+
     const header = (tabList?: React.ReactNode) => (
       <div
         data-slot="side-panel-header"
-        className="border-border flex shrink-0 items-center gap-1 border-b pe-2"
+        className={cn(
+          'border-border flex shrink-0 items-center gap-1 border-b pe-2',
+          !open && 'border-b-0 py-0.5 ps-2'
+        )}
       >
-        <div className="min-w-0 flex-1">{tabList}</div>
-        {activeTab && isClosable(activeTab) && (
+        <div {...collapse('min-w-0 flex-1')}>{tabList}</div>
+        {open && activeTab && isClosable(activeTab) && (
           // The tab strip's × is pointer-only and Delete needs a keyboard, so
           // touch screen-reader users close the active tab here. Visually
           // hidden until focused.
@@ -309,18 +333,24 @@ const SidePanel = React.forwardRef<HTMLElement, SidePanelProps>(
             </span>
           </button>
         )}
-        {activeTab?.actions}
-        {actions}
+        <div {...collapse('contents')}>
+          {activeTab?.actions}
+          {actions}
+        </div>
         <Button
           ref={hideButtonRef}
           type="button"
           variant="ghost"
           size="icon-sm"
-          aria-label={labels.hide}
-          title={labels.hide}
-          onClick={() => onOpenChange(false)}
+          aria-label={open ? labels.hide : labels.show}
+          title={open ? labels.hide : labels.show}
+          onClick={() => onOpenChange(!open)}
         >
-          <PanelRightClose aria-hidden="true" className="rtl:-scale-x-100" />
+          {open ? (
+            <PanelRightClose aria-hidden="true" className="rtl:-scale-x-100" />
+          ) : (
+            <PanelRightOpen aria-hidden="true" className="rtl:-scale-x-100" />
+          )}
         </Button>
       </div>
     );
@@ -331,15 +361,18 @@ const SidePanel = React.forwardRef<HTMLElement, SidePanelProps>(
         ref={setAsideRef}
         aria-label={labels.region}
         data-slot="side-panel"
-        hidden={!open}
-        inert={!open || undefined}
+        data-state={open ? 'open' : 'collapsed'}
         className={cn(
-          // Below md: an overlay filling the host's `relative` container.
-          'bg-background text-foreground absolute inset-0 z-20 flex w-full flex-col',
-          // md+: an in-flow column at the chosen width.
-          'md:border-border md:relative md:inset-auto md:z-auto md:w-[var(--side-panel-width)] md:shrink-0 md:border-s',
-          // `flex` would otherwise beat the `hidden` attribute.
-          !open && 'hidden',
+          'bg-background text-foreground flex flex-col',
+          open
+            ? [
+                // Below md: an overlay filling the host's `relative` container.
+                'absolute inset-0 z-20 w-full',
+                // md+: an in-flow column at the chosen width.
+                'md:border-border md:relative md:inset-auto md:z-auto md:w-[var(--side-panel-width)] md:shrink-0 md:border-s',
+              ]
+            : // Collapsed: an in-flow rail holding the toggle button.
+              'border-border relative shrink-0 border-s',
           className
         )}
         style={
@@ -352,24 +385,26 @@ const SidePanel = React.forwardRef<HTMLElement, SidePanelProps>(
         onKeyDown={(e) => {
           onKeyDown?.(e);
           // Escape dismisses the overlay, unless something inside handled it.
-          if (e.key === 'Escape' && overlay && !e.defaultPrevented) {
+          if (e.key === 'Escape' && open && overlay && !e.defaultPrevented) {
             e.preventDefault();
             onOpenChange(false);
           }
         }}
       >
-        <ResizeHandle
-          width={width}
-          minWidth={minWidth}
-          maxWidth={widest}
-          onResize={resize}
-          onReset={() => resize(defaultWidth, true)}
-          label={labels.resize}
-          side="start"
-          slot="side-panel-resize-handle"
-          // The overlay fills the container below md: nothing to resize.
-          className="absolute inset-y-0 start-0 hidden md:block"
-        />
+        {open && (
+          <ResizeHandle
+            width={width}
+            minWidth={minWidth}
+            maxWidth={widest}
+            onResize={resize}
+            onReset={() => resize(defaultWidth, true)}
+            label={labels.resize}
+            side="start"
+            slot="side-panel-resize-handle"
+            // The overlay fills the container below md: nothing to resize.
+            className="absolute inset-y-0 start-0 hidden md:block"
+          />
+        )}
         {activeTab ? (
           <Tabs
             value={valueOf(activeTab.id)}
@@ -429,24 +464,26 @@ const SidePanel = React.forwardRef<HTMLElement, SidePanelProps>(
                 })}
               </TabsList>
             )}
-            {tabs.map((tab) => (
-              <TabsContent
-                key={tab.id}
-                value={valueOf(tab.id)}
-                forceMount
-                data-slot="side-panel-content"
-                className="mt-0 min-h-0 flex-1 overflow-auto rounded-none"
-              >
-                {tab.content}
-              </TabsContent>
-            ))}
+            <div {...collapse('contents')}>
+              {tabs.map((tab) => (
+                <TabsContent
+                  key={tab.id}
+                  value={valueOf(tab.id)}
+                  forceMount
+                  data-slot="side-panel-content"
+                  className="mt-0 min-h-0 flex-1 overflow-auto rounded-none"
+                >
+                  {tab.content}
+                </TabsContent>
+              ))}
+            </div>
           </Tabs>
         ) : (
           <>
             {header()}
             <div
               data-slot="side-panel-content"
-              className="min-h-0 flex-1 overflow-auto"
+              {...collapse('min-h-0 flex-1 overflow-auto')}
             >
               {empty}
             </div>

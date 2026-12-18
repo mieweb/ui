@@ -204,12 +204,18 @@ describe('SidePanel', () => {
     expect(after.value).toBe('unsaved text');
   });
 
-  it('hides and inerts the aside when closed without unmounting it', () => {
-    const { container } = setup({ open: false });
-    const aside = container.querySelector('[data-slot="side-panel"]');
-    expect(aside).toHaveAttribute('hidden');
-    expect(aside).toHaveAttribute('inert');
+  it('collapses to a rail with only the show button, keeping content mounted', () => {
+    const { container, onOpenChange } = setup({ open: false });
+    const aside = container.querySelector('[data-slot="side-panel"]')!;
+    expect(aside).not.toHaveAttribute('hidden');
     expect(aside).toHaveTextContent('App source');
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.queryByRole('separator')).toBeNull();
+    const content = container.querySelector('[data-slot="side-panel-content"]');
+    expect(content?.closest('[inert]')).not.toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show panel' }));
+    expect(onOpenChange).toHaveBeenCalledWith(true);
   });
 
   it('calls onOpenChange(false) from the hide button', () => {
@@ -352,9 +358,18 @@ describe('SidePanel', () => {
     const opener = screen.getByRole('button', { name: 'Opener' });
     opener.focus();
     rerender(<Host open />);
-    screen.getByRole('button', { name: 'Hide panel' }).focus();
+    screen.getByRole('tab', { name: 'app.ts' }).focus();
     rerender(<Host open={false} />);
     expect(document.activeElement).toBe(opener);
+  });
+
+  it('keeps focus on the toggle when it collapses the panel', () => {
+    const { rerender } = render(<Host open />);
+    const toggle = screen.getByRole('button', { name: 'Hide panel' });
+    toggle.focus();
+    rerender(<Host open={false} />);
+    expect(document.activeElement).toBe(toggle);
+    expect(toggle).toHaveAccessibleName('Show panel');
   });
 
   it('below md, hides on an unhandled Escape', () => {
