@@ -43,6 +43,12 @@ The **modal editor for a condition assertion** — the write side of the concern
 - You only need to **display** conditions — [ProblemList](?path=/docs/clinical-lists-problemlist--docs) (chart) or [PresentingProblems](?path=/docs/clinical-lists-presentingproblems--docs) (encounter relevance); neither needs this editor to render.
 - The task is just picking a code with no assertion semantics — use [CodeLookup](?path=/docs/clinical-lists-codelookup--docs) directly.
 
+### Clinical reporting with WHO ICD-10
+
+For [Assessment · Clinical Reporting](?path=/story/encounter-orders-assessment--clinical-reporting), pass the same \`assessmentCoding\` configuration explicitly to \`ConditionEditor\` when adding, refining or revising a concern. A \`CodeLookupProvider\` supplies the lookup. Omit \`renderCodeSearch\` to use it, or forward \`codingPurpose\` and \`whoIndexUrl\` in a custom renderer as shown below.
+
+New picks must come from the WHO catalog. The system, code and display fields are read-only so a saved coding keeps its identity and catalog version. To change a code, remove the row and select a replacement. Existing codes retain their original system. You can also save a name without a code.
+
 ### Example
 
 \`\`\`tsx
@@ -50,6 +56,7 @@ const [editor, setEditor] = useState<{ mode: ConditionEditorMode; concernId?: st
 const concern = concerns.find((c) => c.concernId === editor?.concernId);
 
 <ConditionEditor
+  assessmentCoding={{ whoIndexUrl: '/catalogs/who/2019-covid-expanded' }}
   mode={editor?.mode ?? 'add'}
   open={editor !== null}
   onOpenChange={(open) => !open && setEditor(null)}
@@ -63,18 +70,28 @@ const concern = concerns.find((c) => c.concernId === editor?.concernId);
   }}
   onRelate={(rel) => addRelationship(editor!.concernId!, rel)}
   onAddObservation={(text) => addObservation(editor!.concernId!, { id: newId(), date: today(), text })}
-  renderCodeSearch={({ placeholder, onPick, onFreeText }) => (
-    <CodeLookup indexUrl="/codify" searchDomains={['condition']} preferCodetypes={['ICD10']} bare placeholder={placeholder} onSelect={onPick} onFreeText={onFreeText} />
+  renderCodeSearch={({ codingPurpose, whoIndexUrl, placeholder, onPick, onFreeText }) => (
+    <CodeLookup
+      indexUrl="/codify"
+      domains={['condition']}
+      codingPurpose={codingPurpose}
+      whoIndexUrl={whoIndexUrl}
+      preferCodetypes={[codingPurpose ? 'ICD10WHO' : 'ICD10']}
+      placeholder={placeholder}
+      onSelect={onPick}
+      onFreeText={onFreeText}
+      bare
+    />
   )}
 />
 \`\`\`
 
-The host owns the concern list, ids and dates; the editor only produces a draft. Omit \`renderCodeSearch\` inside a \`CodeLookupProvider\` to inherit the app-wide lookup.
+The host adds IDs and dates to the draft and updates the concern list. Omit \`assessmentCoding\` for the standard lookup and editable coding fields shown in [Interactive](?path=/story/clinical-lists-conditioneditor--interactive).
 
 ### Limitations
 
 - **Accessibility as implemented.** Built on \`Modal\` (\`size="2xl"\`), so focus trapping, Esc and overlay dismissal are inherited. Fields use \`Input\` / \`Textarea\` / \`Select\` labels; coding rows, uncertainty toggles (\`role="group"\`, \`aria-pressed\`), severity (\`role="group"\`) and remove buttons are individually \`aria-label\`led. The revise warning is \`role="alert"\`; nothing else is announced (a save simply closes the dialog). There is no \`ModalClose\` button — cancel is the footer button, Esc or the overlay.
-- **Clinical safety.** No code validation (any string is accepted as a code), no check that a picked code matches the typed name, no duplicate-concern detection, and the *coding unknown* flag silently drops any codes on save. Injected lookups return whatever the shards contain — see CodeLookup's dataset caveats.
+- **Clinical safety.** The editor accepts only \`ICD10WHO\` picks in clinical mode. It does not validate codes against the catalog, check that a code matches the name or detect duplicate concerns. Marking coding as unknown drops the codes on save.
 - **Progression** is a checkbox that only exists in \`refine\` mode; \`reattribution\` cannot be produced by this editor.
 - **Reseeding** happens on every \`open\` / \`mode\` / \`concern\` change: unsaved edits are lost if the host swaps the concern while open.
 - **Responsive / RTL.** The modal is full-screen on mobile. Coding controls stack with visible field labels below \`sm\`, then align into system / code / display / primary / remove columns; exact and fuzzy onset fields follow the same mobile-first pattern. No RTL-specific handling beyond logical spacing and the underlying inputs.
@@ -98,7 +115,7 @@ The host owns the concern list, ids and dates; the editor only produces a draft.
         {
           type: 'composes with',
           target: 'clinical-lists-codelookup',
-          why: 'renderCodeSearch injects a condition-shard CodeLookup into the coding section; a pick appends an ICD-10 / SNOMED coding row.',
+          why: 'CodeLookup supplies WHO ICD-10 picks for clinical reporting or the standard condition catalog for general editing.',
         },
         {
           type: 'uses',
@@ -701,11 +718,19 @@ function Template() {
         onSave={handleSave}
         onRelate={handleRelate}
         onAddObservation={handleObservation}
-        renderCodeSearch={({ placeholder, onPick, onFreeText }) => (
+        renderCodeSearch={({
+          codingPurpose,
+          whoIndexUrl,
+          placeholder,
+          onPick,
+          onFreeText,
+        }) => (
           <CodeLookup
             indexUrl="/codify"
-            searchDomains={['condition']}
-            preferCodetypes={['ICD10']}
+            domains={['condition']}
+            codingPurpose={codingPurpose}
+            whoIndexUrl={whoIndexUrl}
+            preferCodetypes={[codingPurpose ? 'ICD10WHO' : 'ICD10']}
             onSelect={onPick}
             onFreeText={onFreeText}
             limit={8}
