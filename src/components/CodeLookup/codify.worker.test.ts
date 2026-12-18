@@ -95,21 +95,46 @@ const standard = {
 };
 const urls = new Map<string, string | Buffer>();
 const files = new Map<string, ArrayBuffer>();
+const standardDir = '/codify-cache/%2Fstandard%2Fen/';
+const standardManifest = standardDir + 'manifest.json';
+const manifestUrl = '/standard/en/manifest.json';
+const encode = (manifest: object) =>
+  new TextEncoder().encode(JSON.stringify(manifest)).buffer;
+
 function directory(path: string) {
   return {
+    name: path.split('/').at(-1),
     getDirectoryHandle: (name: string) => directory(path + '/' + name),
+    removeEntry: async (name: string) => files.delete(path + '/' + name),
     getFileHandle: (name: string) => ({
       getFile: () => ({ arrayBuffer: () => files.get(path + '/' + name) }),
+      createWritable: () => {
+        let pending: ArrayBuffer;
+        return {
+          write: (bytes: ArrayBuffer) => {
+            pending = bytes;
+          },
+          close: () => {
+            if (shortWrite === name) throw new Error('Quota exceeded');
+            files.set(path + '/' + name, pending);
+          },
+          abort: async () => {},
+        };
+      },
       createSyncAccessHandle: () => ({
         truncate() {},
         flush() {},
         close() {},
-        write: (bytes: Uint8Array) =>
-          files.set(path + '/' + name, new Uint8Array(bytes).buffer),
+        write: (bytes: Uint8Array) => {
+          const length = shortWrite === name ? bytes.length - 1 : bytes.length;
+          files.set(path + '/' + name, bytes.slice(0, length).buffer);
+          return length;
+        },
       }),
     }),
   };
 }
+let shortWrite: string | undefined;
 const fetchMock = vi.fn(async (url: string) => {
   const value = urls.get(url);
   if (!value) return new Response('', { status: 404 });
@@ -118,6 +143,7 @@ const fetchMock = vi.fn(async (url: string) => {
   );
 });
 beforeEach(() => {
+  shortWrite = undefined;
   urls.clear();
   files.clear();
   urls.set('/who/en/manifest.json', JSON.stringify(whoManifest(who)));
@@ -141,7 +167,11 @@ afterEach(() => {
   fetchMock.mockReset();
 });
 
-async function load(whoBaseUrl?: string, domains?: string[]) {
+async function load(
+  whoBaseUrl?: string,
+  domains?: string[],
+  expectError = false
+) {
   // Simulate the isolated global of a new module worker on every switch.
   vi.resetModules();
   const postMessage = vi.fn();
@@ -152,7 +182,7 @@ async function load(whoBaseUrl?: string, domains?: string[]) {
   send({ type: 'load', baseUrl: '/standard/en', whoBaseUrl, domains });
   await vi.waitFor(() =>
     expect(postMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'ready' })
+      expect.objectContaining({ type: expectError ? 'error' : 'ready' })
     )
   );
   const reply = () => postMessage.mock.calls.at(-1)![0];
@@ -169,6 +199,147 @@ async function load(whoBaseUrl?: string, domains?: string[]) {
 }
 
 describe('clinical catalog worker', () => {
+  const initialBuild = {
+    ...standard,
+    version: 2,
+    builtAt: '2026-12-01T00:00:00Z',
+  };
+  function legacyCache() {
+    files.set(standardManifest, encode(initialBuild));
+    files.set(standardDir + 'condition.mcdx', Uint8Array.from(cm).buffer);
+    files.set(standardDir + 'lab.mcdx', Uint8Array.from(lab).buffer);
+    urls.set(manifestUrl, JSON.stringify(initialBuild));
+  }
+
+  it('keeps legacy diagnoses offline across same-build lab and clinical refreshes', async () => {
+    legacyCache();
+    await load(undefined, ['lab']);
+    await load('/who/en');
+    const requests = fetchMock.mock.calls.map(([url]) => url);
+    expect(requests).not.toContain('/standard/en/condition.mcdx');
+    expect(requests).not.toContain('/standard/en/lab.mcdx');
+    fetchMock.mockRejectedValue(new Error('offline'));
+    const cached = await load();
+    expect(cached.search('J45')[0].fullcode).toBe('J45.20');
+    expect(cached.orders()[0].codetype).toBe('LOINC');
+  });
+
+  it('never substitutes a same-size legacy diagnosis from a different build', async () => {
+    legacyCache();
+    urls.set(
+      manifestUrl,
+      JSON.stringify({ ...initialBuild, builtAt: '2026-12-02T00:00:00Z' })
+    );
+    await load(undefined, ['lab']);
+    fetchMock.mockRejectedValue(new Error('offline'));
+    const result = await load(undefined, ['condition'], true);
+    expect(result.ready.message).toContain('condition.mcdx not cached');
+  });
+
+  it('retires superseded standard files without pruning WHO releases, programs or sibling domains', async () => {
+    legacyCache();
+    await load('/who/en');
+    for (const day of [2, 3, 4]) {
+      urls.set(
+        manifestUrl,
+        JSON.stringify({
+          ...initialBuild,
+          builtAt: `2026-12-0${day}T00:00:00Z`,
+        })
+      );
+      await load(undefined, ['lab']);
+      await load(undefined, ['condition', 'occupational']);
+    }
+    expect(
+      [...files.keys()].filter(
+        (name) => name.startsWith(standardDir) && name.endsWith('.mcdx')
+      )
+    ).toHaveLength(3);
+    fetchMock.mockRejectedValue(new Error('offline'));
+    const clinical = await load('/who/en');
+    expect(clinical.search('J45')[0].codetype).toBe('ICD10WHO');
+    expect(clinical.orders()[0].codetype).toBe('LOINC');
+    expect((await load()).search('J45')[0].fullcode).toBe('J45.20');
+  });
+
+  it.each(['shard', 'manifest'])(
+    'keeps the prior offline build if saving the %s fails',
+    async (file) => {
+      urls.set(manifestUrl, JSON.stringify(initialBuild));
+      await load();
+      const next = { ...initialBuild, builtAt: '2026-12-02T00:00:00Z' };
+      urls.set(manifestUrl, JSON.stringify(next));
+      const prior = [...files.keys()];
+      shortWrite =
+        file === 'manifest'
+          ? 'manifest.json'
+          : encodeURIComponent(`2-${next.builtAt}-lab-${lab.length}-lab.mcdx`);
+      expect((await load(undefined, ['lab'])).search('1234')[0].codetype).toBe(
+        'LOINC'
+      );
+      expect([...files.keys()]).toEqual(prior);
+      fetchMock.mockRejectedValue(new Error('offline'));
+      expect((await load()).search('J45')[0].fullcode).toBe('J45.20');
+    }
+  );
+
+  it('supports a server rollback when no other picker changed the build', async () => {
+    urls.set(
+      manifestUrl,
+      JSON.stringify({ ...initialBuild, builtAt: '2026-12-03T00:00:00Z' })
+    );
+    await load(undefined, ['lab']);
+    urls.set(manifestUrl, JSON.stringify(initialBuild));
+    await load(undefined, ['condition']);
+    fetchMock.mockRejectedValue(new Error('offline'));
+    expect(
+      (await load(undefined, ['condition'])).search('J45')[0].fullcode
+    ).toBe('J45.20');
+  });
+
+  it('keeps an offline build when a downloaded shard contradicts its manifest', async () => {
+    legacyCache();
+    urls.set(
+      manifestUrl,
+      JSON.stringify({
+        ...initialBuild,
+        builtAt: '2026-12-03T00:00:00Z',
+        shards: [{ ...standard.shards[2], docCount: 2 }],
+      })
+    );
+    expect((await load(undefined, ['lab'], true)).ready.message).toContain(
+      'Unexpected index for lab'
+    );
+    fetchMock.mockRejectedValue(new Error('offline'));
+    expect(
+      (await load(undefined, ['condition'])).search('J45')[0].fullcode
+    ).toBe('J45.20');
+  });
+
+  it('does not let a delayed picker replace a newer published manifest', async () => {
+    const newer = { ...initialBuild, builtAt: '2026-12-03T00:00:00Z' };
+    urls.set(manifestUrl, JSON.stringify(newer));
+    await load(undefined, ['condition']);
+    const current = files.get(standardManifest)!;
+    // A new picker publishes while an older one is still downloading.
+    files.delete(standardManifest);
+    urls.set(manifestUrl, JSON.stringify(initialBuild));
+    fetchMock
+      .mockImplementationOnce(
+        async () => new Response(JSON.stringify(initialBuild))
+      )
+      .mockImplementationOnce(async () => {
+        files.set(standardManifest, current);
+        return new Response(Uint8Array.from(lab));
+      });
+    await load(undefined, ['lab']);
+    expect(files.get(standardManifest)).toEqual(current);
+    fetchMock.mockRejectedValue(new Error('offline'));
+    expect(
+      (await load(undefined, ['condition'])).search('J45')[0].fullcode
+    ).toBe('J45.20');
+  });
+
   it('refetches CM after a clinical lookup cached a newer standard manifest without its conditions', async () => {
     const path = '/standard/en/condition.mcdx';
     const next = fixture('condition', 'ICD10', 'J45.21');

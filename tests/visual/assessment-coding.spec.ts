@@ -153,6 +153,38 @@ for (const rtl of [false, true]) {
   });
 }
 
+test('Clinical Add concern shows required orders only inside a program', async ({
+  page,
+}) => {
+  await page.route(archive, (route) => route.abort());
+  await page.goto(clinical);
+  await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible({
+    timeout: 15000,
+  });
+  const input = page.getByRole('combobox', { name: 'Search medical codes' });
+  const list = page.getByRole('listbox');
+  await input.fill('hearing conservation');
+  await expect(list).toContainText('OSHA 1910.95', { timeout: 15000 });
+  await list
+    .getByRole('button', { name: /Show required orders of .*hearing/i })
+    .click();
+  await expect(list).toContainText('LOINC 89015-2');
+  await list.getByRole('option', { name: /HCPCS 92551/ }).click();
+  await expect(
+    page.getByRole('region', { name: 'Orders not linked to a concern' })
+  ).toContainText('HCPCS 92551');
+  await expect(page.getByText('Inspect saved assessment')).toHaveCount(0);
+
+  await input.fill('92551');
+  await expect(list).toContainText('Use “92551” as free text');
+  await expect(list).not.toContainText('HCPCS');
+  await input.fill('bloodborne pathogens');
+  await list
+    .getByRole('button', { name: /Show required orders of .*bloodborne/i })
+    .click();
+  await expect(list).toContainText('CVX 45');
+});
+
 test('a billing form selects ICD-10-CM independently of Assessment', async ({
   page,
 }) => {

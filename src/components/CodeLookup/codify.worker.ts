@@ -23,7 +23,7 @@
  *   https://github.com/mieweb/ui/blob/main/src/components/CodeLookup/README.md
  *   (local: ./README.md)
  */
-/* global FileSystemDirectoryHandle */
+/* global FileSystemDirectoryHandle, LockMode */
 import {
   parseShard,
   searchShards,
@@ -125,9 +125,22 @@ async function writeCachedFile(
   dir: FileSystemDirectoryHandle,
   name: string,
   buf: ArrayBuffer
-): Promise<void> {
+): Promise<boolean> {
   try {
     const handle = await dir.getFileHandle(name, { create: true });
+    // Swap the offline manifest atomically where supported. A failed close
+    // must leave the previously published generation available.
+    if (name.endsWith('manifest.json') && handle.createWritable) {
+      const stream = await handle.createWritable();
+      try {
+        await stream.write(buf);
+        await stream.close();
+        return true;
+      } catch {
+        await stream.abort().catch(() => {});
+        return false;
+      }
+    }
     // createSyncAccessHandle is the most widely supported OPFS write path in
     // dedicated workers (Safari included).
     const access = await (
@@ -137,13 +150,15 @@ async function writeCachedFile(
     ).createSyncAccessHandle();
     try {
       access.truncate(0);
-      access.write(new Uint8Array(buf), { at: 0 });
+      if (access.write(new Uint8Array(buf), { at: 0 }) !== buf.byteLength)
+        return false;
       access.flush();
+      return true;
     } finally {
       access.close();
     }
   } catch {
-    // best-effort cache; ignore quota/permission failures
+    return false; // A cache failure must not block the in-memory search.
   }
 }
 
@@ -154,7 +169,8 @@ async function readCachedManifest(
   const buf = await readCachedFile(dir, name);
   if (!buf) return null;
   try {
-    return JSON.parse(new TextDecoder().decode(buf)) as Manifest;
+    const manifest = JSON.parse(new TextDecoder().decode(buf)) as Manifest;
+    return Array.isArray(manifest?.shards) ? manifest : null;
   } catch {
     return null;
   }
@@ -188,6 +204,106 @@ function standardFilename(manifest: Manifest, sh: ManifestShard) {
   return cacheKey(
     [manifest.version, manifest.builtAt, sh.domain, sh.bytes, sh.file].join('-')
   );
+}
+
+function sameBuild(a: Manifest | null, b: Manifest) {
+  return (
+    !!a &&
+    a.version === b.version &&
+    a.builtAt === b.builtAt &&
+    a.shards.length === b.shards.length &&
+    a.shards.every((sh) =>
+      b.shards.some(
+        (other) =>
+          sh.domain === other.domain &&
+          sh.file === other.file &&
+          sh.bytes === other.bytes &&
+          sh.docCount === other.docCount
+      )
+    )
+  );
+}
+
+// Readers snapshot the manifest and their compressed files together. Never
+// hold a lock during a network request or while parsing a shard.
+async function withCacheLock<T>(
+  dir: FileSystemDirectoryHandle | null,
+  mode: LockMode,
+  action: () => Promise<T>
+): Promise<T> {
+  return dir && navigator.locks
+    ? await navigator.locks.request(
+        'codify-cache/' + dir.name,
+        { mode },
+        action
+      )
+    : action();
+}
+
+async function publishStandard(
+  dir: FileSystemDirectoryHandle,
+  manifest: Manifest,
+  downloads: Map<string, ArrayBuffer>,
+  observedBuild: string | undefined
+) {
+  await withCacheLock(dir, 'exclusive', async () => {
+    // Ignore a stale picker that lost a race to a newer build. A server
+    // rollback is still allowed if the cached build hasn't changed.
+    const previous = await readCachedManifest(dir);
+    if (
+      previous?.builtAt &&
+      previous.builtAt !== observedBuild &&
+      previous.builtAt > (manifest.builtAt ?? '')
+    )
+      return;
+    const unchanged = sameBuild(previous, manifest);
+    const staged: string[] = [];
+    let published = false;
+    try {
+      for (const [name, buf] of downloads) {
+        // A sibling picker may already have populated the same file.
+        if (
+          unchanged &&
+          (await readCachedFile(dir, name))?.byteLength === buf.byteLength
+        )
+          continue;
+        staged.push(name);
+        if (!(await writeCachedFile(dir, name, buf))) return;
+      }
+      // Leave an identical legacy manifest in place. Existing flat files
+      // remain valid and newly downloaded shards have build-specific names.
+      if (unchanged) {
+        published = true;
+        return;
+      }
+      const bytes = new TextEncoder().encode(
+        JSON.stringify({ ...manifest, buildScoped: true })
+      );
+      published = await writeCachedFile(dir, 'manifest.json', bytes.buffer);
+    } finally {
+      if (!published) {
+        for (const name of staged) await dir.removeEntry(name).catch(() => {});
+      }
+    }
+    // Retire only the previous standard generation after publication. Other
+    // pickers may have filled in domains we didn't request for this build.
+    if (!published || !previous) return;
+    const keep = new Set(
+      manifest.shards.map((sh) => standardFilename(manifest, sh))
+    );
+    for (const sh of previous.shards) {
+      const names = [standardFilename(previous, sh)];
+      if (
+        !previous.buildScoped &&
+        sh.file === sh.domain + '.mcdx' &&
+        !sh.file.startsWith('who-')
+      )
+        names.push(sh.file);
+      for (const name of names) {
+        if (!keep.has(name)) await dir.removeEntry(name).catch(() => {});
+      }
+    }
+  });
 }
 
 // =============================================================================
@@ -267,12 +383,13 @@ async function loadWho(baseUrl: string): Promise<boolean> {
     throw new Error('Invalid WHO condition index');
 
   if (dir && response) {
-    if (!fromCache) await writeCachedFile(dir, filename, buf);
-    await writeCachedFile(
-      dir,
-      manifestName,
-      new TextEncoder().encode(JSON.stringify(manifest)).buffer
-    );
+    if (fromCache || (await writeCachedFile(dir, filename, buf))) {
+      await writeCachedFile(
+        dir,
+        manifestName,
+        new TextEncoder().encode(JSON.stringify(manifest)).buffer
+      );
+    }
   }
   parsed.catalogRelease = manifest.catalogRelease;
   shards.set('condition', parsed);
@@ -286,53 +403,71 @@ async function loadStandard(
   omitConditions: boolean
 ) {
   const dir = await getCacheDir(baseUrl, true);
-  const cachedManifest = dir ? await readCachedManifest(dir) : null;
-
-  // Network-first manifest so a server-side rebuild is noticed immediately;
-  // fall back to the cached manifest for offline use.
-  let manifest: Manifest | null = null;
-  let offline = false;
+  const observedBuild = dir
+    ? (await readCachedManifest(dir))?.builtAt
+    : undefined;
+  // Network-first manifest, with a consistent offline snapshot on failure.
+  let fresh: Manifest | null = null;
+  let networkError: unknown;
   try {
     const res = await fetch(`${baseUrl}/manifest.json`, { cache: 'no-cache' });
     if (!res.ok) throw new Error(`manifest: HTTP ${res.status}`);
-    manifest = (await res.json()) as Manifest;
+    fresh = (await res.json()) as Manifest;
   } catch (err) {
-    if (cachedManifest) {
-      manifest = cachedManifest;
-      offline = true;
-    } else {
-      throw err;
-    }
+    networkError = err;
   }
-
-  const wanted = manifest.shards.filter(
-    (sh) =>
-      (!domains || domains.includes(sh.domain)) &&
-      !(omitConditions && sh.domain === 'condition')
+  const offline = !fresh;
+  const { manifest, wanted, cached, unchanged } = await withCacheLock(
+    dir,
+    'shared',
+    async () => {
+      const previous = dir && (await readCachedManifest(dir));
+      const manifest = fresh ?? previous;
+      if (!manifest) throw networkError;
+      const unchanged = sameBuild(previous, manifest);
+      const wanted = manifest.shards.filter(
+        (sh) =>
+          (!domains || domains.includes(sh.domain)) &&
+          !(omitConditions && sh.domain === 'condition')
+      );
+      const cached = new Map<string, ArrayBuffer>();
+      if (dir) {
+        for (const sh of wanted) {
+          const name = standardFilename(manifest, sh);
+          let buf = await readCachedFile(dir, name);
+          if (!buf && unchanged && !previous?.buildScoped) {
+            buf = await readCachedFile(dir, sh.file);
+          }
+          if (buf?.byteLength === sh.bytes) cached.set(name, buf);
+        }
+      }
+      return { manifest, wanted, cached, unchanged };
+    }
   );
+  const downloads = new Map<string, ArrayBuffer>();
   const totalBytes = wanted.reduce((n, sh) => n + sh.bytes, 0);
   let loadedBytes = 0;
   let anyFromNetwork = false;
 
   for (const sh of wanted) {
-    // Existing offline installations can still read their original cache
-    // until the first online refresh switches to build-specific filenames.
-    const filename =
-      offline && !manifest.buildScoped
-        ? sh.file
-        : standardFilename(manifest, sh);
-    let buf = dir && (await readCachedFile(dir, filename));
-    if (buf && buf.byteLength !== sh.bytes) buf = null;
+    const filename = standardFilename(manifest, sh);
+    let buf = cached.get(filename);
+    cached.delete(filename);
     if (!buf) {
       if (offline) throw new Error(`Offline and ${sh.file} not cached`);
       const res = await fetch(`${baseUrl}/${sh.file}`, { cache: 'no-cache' });
       if (!res.ok) throw new Error(`Failed to fetch ${sh.file}: ${res.status}`);
       buf = await res.arrayBuffer();
       anyFromNetwork = true;
-      if (dir) await writeCachedFile(dir, filename, buf);
+      if (dir) downloads.set(filename, buf);
     }
     const parsed = parseShard(await maybeGunzip(buf));
-    if (parsed.domain !== sh.domain) throw new Error('Unexpected index domain');
+    if (
+      buf.byteLength !== sh.bytes ||
+      parsed.domain !== sh.domain ||
+      parsed.docCount !== sh.docCount
+    )
+      throw new Error(`Unexpected index for ${sh.domain}`);
     shards.set(sh.domain, parsed);
     loadedBytes += sh.bytes;
     self.postMessage({
@@ -343,24 +478,8 @@ async function loadStandard(
     });
   }
 
-  // All workers on this build write identical metadata, regardless of
-  // which subset they loaded. The file itself establishes availability.
-  if (
-    dir &&
-    !offline &&
-    (anyFromNetwork ||
-      !cachedManifest?.buildScoped ||
-      cachedManifest.builtAt !== manifest.builtAt ||
-      cachedManifest.version !== manifest.version)
-  ) {
-    const bytes = new TextEncoder().encode(
-      JSON.stringify({ ...manifest, buildScoped: true })
-    );
-    await writeCachedFile(
-      dir,
-      'manifest.json',
-      bytes.buffer.slice(0, bytes.byteLength) as ArrayBuffer
-    );
+  if (dir && !offline && wanted.length && (downloads.size || !unchanged)) {
+    await publishStandard(dir, manifest, downloads, observedBuild);
   }
 
   // Optional programs sidecar (surveillance programs → required orders +

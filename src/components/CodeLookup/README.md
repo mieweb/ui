@@ -30,7 +30,10 @@ Omit `assessmentCoding` to keep the existing Assessment search.
   Searching for benzene excludes surveillance programs. Longer codes are
   never shortened to make them fit.
 - **Assessment → Clinical Reporting** also offers programs and orders. It
-  searches WHO categories in Add concern and Auto.
+  searches WHO categories in Add concern and Auto. When ordering is enabled,
+  Add concern loads the lab, procedure and vaccine indexes so a program can
+  show its required orders. The initial search stays limited to diagnoses
+  and programs. Select a related order to add it to the plan.
   Users select a concern and can continue documenting the visit. Preserve
   the original system, code, display, purpose and version of each pick.
   Historical records and their original wording are unaffected.
@@ -40,9 +43,11 @@ Omit `assessmentCoding` to keep the existing Assessment search.
   leaf-code filter and returns a selection to the billing form. Claim
   eligibility is a separate check. Existing `billableOnly` hosts still work.
 - For a controlled Assessment, pass the configuration to Assessment and
-  its ConditionEditor. Forward `codingPurpose`, `whoIndexUrl` and domain
-  filters from `renderOrderSearch` to CodeLookup and return the result's
-  `catalogRelease`. EncounterVisit handles Assessment selections directly.
+  its ConditionEditor. Forward `codingPurpose` and `whoIndexUrl` from
+  `renderOrderSearch` to CodeLookup. Use `domains={loadDomains ?? domains}`
+  for downloads and `searchDomains={domains}` for visible search results.
+  Return the result's `domain` and `catalogRelease` with the selection.
+  EncounterVisit handles Assessment selections directly.
 - Serve the versioned root with `en/manifest.json` and the compressed
   `en/condition.mcdx` from Codify's `pnpm import:who` and `pnpm build:who`.
   Serve the file as raw bytes without an HTTP gzip content encoding.
@@ -262,10 +267,16 @@ The component spawns a module worker which loads `{indexUrl}/{locale}/`:
 2. In OPFS each standard shard has its own filename keyed by the build
    timestamp, format version, domain, size and source filename. Concurrent
    pickers can download different domains without losing each other's files.
-3. The worker stores the full manifest after loading the requested subset.
-   On a fresh build, a skipped condition shard stays unavailable until its
-   own file downloads. A cached older diagnosis list cannot fill in for it.
-4. When the manifest fetch fails, the worker can search previously loaded
+3. The worker reads legacy files only when their manifest matches the build
+   and all shard descriptors. A lab-only refresh of that build preserves
+   offline access to previously cached diagnoses. On a new build, skipped
+   domains remain unavailable until downloaded.
+4. The worker saves a new standard manifest after the requested files have
+   been parsed and written. It then removes the superseded standard files.
+   Web Locks coordinate reads and publication for the same catalog URL.
+   WHO releases at their own versioned URLs and program metadata are kept
+   separately. Cache storage is best effort if the browser runs out of space.
+5. When the manifest fetch fails, the worker can search previously loaded
    domains from the cached build. The host must also make its application
    and worker scripts available offline. Browsers without OPFS fetch again.
 

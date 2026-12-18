@@ -54,15 +54,13 @@ import { CodeLookup } from '@mieweb/ui/src/components/CodeLookup'; // source imp
   <EncounterPage />
 </CodeLookupProvider>
 
-// Standalone: a condition picker limited to billable ICD-10, with free text for the rest
+// Standalone ICD-10-CM lookup for a billing form
 const [pick, setPick] = useState<CodifyResult | null>(null);
 <CodeLookup
   indexUrl="/codify"
   domains={['condition']}
-  codetypeOptions={[{ label: 'All' }, { label: 'ICD-10', codetypes: ['ICD10'] }, { label: 'SNOMED', codetypes: ['SNOMED US'] }]}
-  billableOnly
+  codingPurpose="billing"
   onSelect={setPick}
-  onFreeText={(text) => setPick({ label: text } as CodifyResult)}
 />
 \`\`\`
 

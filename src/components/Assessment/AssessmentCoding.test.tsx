@@ -34,6 +34,7 @@ function renderAssessment(props: Partial<AssessmentProps> = {}) {
           codetype: 'LOINC',
           fullcode: '4548-4',
           label: 'Hemoglobin A1c',
+          domain: 'lab',
         })
       }
     >
@@ -111,6 +112,22 @@ describe('Assessment diagnosis catalogs', () => {
         label: 'Hearing conservation',
         code: { fullid: 'OSHA|1910.95', codetype: 'OSHA', fullcode: '1910.95' },
       });
+      expect(onAddOrder).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([{ addModes: ['problem'] as const }, { onAddOrder: undefined }])(
+    'keeps concern-only clinical hosts restricted (%j)',
+    (restriction) => {
+      const { lookup, onAddAssessment, onAddOrder } = renderAssessment({
+        assessmentCoding: config,
+        defaultAddMode: 'problem',
+        ...restriction,
+      });
+      expect(lookup().domains).toEqual(['condition', 'occupational']);
+      expect(lookup().loadDomains).toBeUndefined();
+      fireEvent.click(screen.getByText('Pick lab'));
+      expect(onAddAssessment).not.toHaveBeenCalled();
       expect(onAddOrder).not.toHaveBeenCalled();
     }
   );

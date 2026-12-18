@@ -1,9 +1,10 @@
-import { act, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { EncounterAssessmentField } from './EncounterAssessmentField';
 import {
   conditionPick,
   hypertensionConcern,
+  labPick,
   renderClinicalField,
 } from './clinicalFieldTestUtils';
 import type { EncounterAssessmentValue } from './types';
@@ -30,6 +31,23 @@ function editor(initial?: EncounterAssessmentValue) {
 }
 
 describe('Clinical Assessment encounters', () => {
+  it('loads program orders without offering them as concerns', () => {
+    const field = editor();
+    fireEvent.change(screen.getByLabelText('What to add'), {
+      target: { value: 'problem' },
+    });
+    expect(field.lookupProps()).toMatchObject({
+      domains: ['condition', 'occupational', 'lab', 'procedure', 'vaccine'],
+      searchDomains: ['condition', 'occupational'],
+    });
+    act(() => field.lookupProps().onSelect?.(labPick));
+    expect(field.latest<EncounterAssessmentValue>()).toMatchObject({
+      concerns: [],
+      items: [],
+      orders: [{ type: 'lab', code: { fullid: labPick.fullid } }],
+    });
+  });
+
   it('retains WHO wording, release, visit notes and order links when reopened after a catalog update', () => {
     const first = editor();
     expect(first.lookupProps()).toMatchObject({

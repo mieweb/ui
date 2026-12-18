@@ -43,6 +43,7 @@ The visit's **Assessment & Plan**: an ordered list (\`items: AssessmentItem[]\` 
 - For clinical reporting, use [Clinical Reporting](?path=/story/encounter-orders-assessment--clinical-reporting) with a versioned WHO index. Set \`assessmentCoding={{ whoIndexUrl: '/catalogs/who/2019-covid-expanded' }}\` directly or via \`CodeLookupProvider\`. For a dedicated US billing field outside Assessment, use [CodeLookup · Billing Diagnosis](?path=/story/clinical-lists-codelookup--billing-diagnosis).
 - The host owns the encounter's items and orders and can persist link, order and sequence changes; the chart concerns come from the same model \`ProblemList\` renders.
 - Orders should be **coded** at entry — inject \`CodeLookup\` through \`renderOrderSearch\` (or an ambient \`CodeLookupProvider\`); omit both and the add forms degrade to free text.
+- In a custom \`renderOrderSearch\`, pass \`loadDomains ?? domains\` to \`CodeLookup.domains\` for downloads and \`domains\` to \`CodeLookup.searchDomains\` for visible matches. In Clinical Reporting, **Add concern** shows diagnoses and programs. Open an OSHA program to see its required labs, procedures and vaccines. Selecting an order adds it to the unlinked orders list.
 - You need to tailor controls to a workflow: use \`rowActions\`, \`orderActions\`, and \`addModes\` to select from actions the supplied callbacks can execute. Use explicit lists for a restricted workflow; omit them for callback-driven defaults.
 - For a problem-only capture layout, pair \`addModes={['problem']}\` with \`hideSingleAddModeSelector\` and supply \`onAddAssessment\` (see below). Visibility is based on executable modes after callback filtering: \`problem\` requires \`onAddAssessment\`, \`order\` requires \`onAddOrder\`, and \`auto\` requires both. The sole mode still applies automatically when the selector is hidden. The selector remains visible by default or whenever multiple executable modes remain.
 
@@ -79,8 +80,8 @@ const [orderEditing, setOrderEditing] = useState<AssessmentOrder | null>(null);
   onRemoveAssessment={(item) => setItems((prev) => prev.filter((i) => i.concernId !== item.concernId))}
   onReorderItems={(ids) => setItems((prev) => [...prev].sort((a, b) => ids.indexOf(a.concernId) - ids.indexOf(b.concernId)))}
   onReorderOrders={(ids) => setOrders((prev) => [...prev].sort((a, b) => ids.indexOf(a.orderId) - ids.indexOf(b.orderId)))}
-  renderOrderSearch={({ domains, preferDomains, preferCodetypes, billableOnly, codingPurpose, whoIndexUrl, placeholder, onPick, onFreeText }) => (
-    <CodeLookup indexUrl="/codify" bare codingPurpose={codingPurpose} whoIndexUrl={whoIndexUrl} searchDomains={domains} preferDomains={preferDomains} preferCodetypes={preferCodetypes} billableOnly={billableOnly} placeholder={placeholder} onSelect={onPick} onFreeText={onFreeText} />
+  renderOrderSearch={({ domains, loadDomains, preferDomains, preferCodetypes, billableOnly, codingPurpose, whoIndexUrl, placeholder, onPick, onFreeText }) => (
+    <CodeLookup indexUrl="/codify" bare codingPurpose={codingPurpose} whoIndexUrl={whoIndexUrl} domains={loadDomains ?? domains} searchDomains={domains} preferDomains={preferDomains} preferCodetypes={preferCodetypes} billableOnly={billableOnly} placeholder={placeholder} onSelect={onPick} onFreeText={onFreeText} />
   )}
 />
 <ConditionEditor mode={editor?.mode ?? 'refine'} open={editor !== null} onOpenChange={(o) => !o && setEditor(null)} concern={editor?.concern} onSave={appendAssertionAndRepointItem} />
@@ -466,6 +467,7 @@ function InteractiveTemplate({
         }
         renderOrderSearch={({
           domains,
+          loadDomains,
           preferDomains,
           preferCodetypes,
           billableOnly,
@@ -493,7 +495,7 @@ function InteractiveTemplate({
               whoIndexUrl={whoIndexUrl}
               domains={
                 codingPurpose
-                  ? (domains as CodifyDomain[] | undefined)
+                  ? (loadDomains ?? (domains as CodifyDomain[] | undefined))
                   : undefined
               }
               searchDomains={domains as CodifyDomain[] | undefined}
@@ -664,10 +666,11 @@ export const ClinicalReporting: Story = {
   render: () => <ClinicalExample />,
 };
 
-/** Interactive with `billableOnly`: concern searches return only billable
- * (leaf) ICD-10 codes — category roots (E11) and SNOMED synonyms are dropped.
- * Try "diabetes" and compare with the plain Interactive story. */
+/** Legacy Assessment integrations can use `billableOnly` to restrict diagnoses
+ * to billable ICD-10-CM codes. For new billing forms, use
+ * [CodeLookup · Billing Diagnosis](?path=/story/clinical-lists-codelookup--billing-diagnosis). */
 export const BillableOnly: Story = {
+  name: 'Billable Only (legacy)',
   render: () => <InteractiveTemplate billableOnly />,
 };
 

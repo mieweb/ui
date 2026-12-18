@@ -97,6 +97,8 @@ export interface OrderCodePick {
   label: string;
   codetype: string;
   fullcode: string;
+  /** Distinguishes a program's required orders from the program itself. */
+  domain?: string;
   /** Release supplied by the loaded catalog, if known. */
   catalogRelease?: string;
 }
@@ -122,6 +124,8 @@ export interface AssessmentAddPick {
  */
 export type RenderOrderSearch = (args: {
   domains?: string[];
+  /** Shards to load for search and program drill-downs. Keep queries scoped to `domains`. */
+  loadDomains?: CodifyDomain[];
   /** Rank results from these domains first (auto mode: concerns before orders) */
   preferDomains?: string[];
   /** Boost these coding systems (assessments prefer ICD-10 over SNOMED) */
@@ -136,6 +140,9 @@ export type RenderOrderSearch = (args: {
   /** Present when free-text entry is supported in this context */
   onFreeText?: (text: string) => void;
 }) => React.ReactNode;
+
+const CONCERN_DOMAINS: CodifyDomain[] = ['condition', 'occupational'];
+const PROGRAM_ORDER_DOMAINS: CodifyDomain[] = ['lab', 'procedure', 'vaccine'];
 
 /** Infer the order type from the picked code's coding system. */
 export function orderTypeForCodetype(codetype: string): OrderType {
@@ -155,6 +162,7 @@ export function orderTypeForCodetype(codetype: string): OrderType {
 function contextOrderSearch(ctx: CodeLookupProviderConfig): RenderOrderSearch {
   const ContextOrderSearch: RenderOrderSearch = ({
     domains,
+    loadDomains,
     preferDomains,
     preferCodetypes,
     billableOnly,
@@ -165,11 +173,13 @@ function contextOrderSearch(ctx: CodeLookupProviderConfig): RenderOrderSearch {
     onFreeText,
   }) => {
     const Lookup = ctx.component;
+    const queryDomains = domains as CodifyDomain[] | undefined;
     return (
       <Lookup
         indexUrl={ctx.indexUrl}
         locale={ctx.locale}
-        domains={domains as CodifyDomain[] | undefined}
+        domains={loadDomains ?? queryDomains}
+        searchDomains={codingPurpose === 'clinical' ? queryDomains : undefined}
         preferDomains={preferDomains as CodifyDomain[] | undefined}
         preferCodetypes={preferCodetypes}
         billableOnly={billableOnly}
@@ -178,15 +188,7 @@ function contextOrderSearch(ctx: CodeLookupProviderConfig): RenderOrderSearch {
         bare
         clearOnSelect
         placeholder={placeholder}
-        onSelect={(result) =>
-          onPick({
-            fullid: result.fullid,
-            label: result.label,
-            codetype: result.codetype,
-            fullcode: result.fullcode,
-            catalogRelease: result.catalogRelease,
-          })
-        }
+        onSelect={onPick}
         onFreeText={onFreeText}
       />
     );
@@ -982,6 +984,10 @@ export const Assessment = React.forwardRef<HTMLDivElement, AssessmentProps>(
           : codingConfig
             ? 'clinical'
             : undefined;
+    const includeProgramOrders =
+      addMode === 'problem' &&
+      codingPurpose === 'clinical' &&
+      availableAddModes.includes('order');
 
     const concernById = React.useMemo(
       () => new Map(concerns.map((c) => [c.concernId, c])),
@@ -1508,10 +1514,13 @@ export const Assessment = React.forwardRef<HTMLDivElement, AssessmentProps>(
                     effectiveRenderOrderSearch({
                       domains:
                         addMode === 'problem'
-                          ? ['condition', 'occupational']
+                          ? CONCERN_DOMAINS
                           : addMode === 'order'
                             ? ['med', 'lab', 'procedure', 'vaccine']
                             : undefined, // auto: everything — the pick decides
+                      loadDomains: includeProgramOrders
+                        ? [...CONCERN_DOMAINS, ...PROGRAM_ORDER_DOMAINS]
+                        : undefined,
                       // auto: concerns rank ahead of orders — surveillance
                       // programs first (rare, high-value hits like "dot" or
                       // "hearing"), then diagnoses, then meds/labs/procedures.
@@ -1545,8 +1554,11 @@ export const Assessment = React.forwardRef<HTMLDivElement, AssessmentProps>(
                             : 'Add concern or order… (a diagnosis or surveillance program becomes a concern; meds, labs & imaging become orders)'
                       ),
                       onPick: (pick) => {
+                        const programOrder =
+                          includeProgramOrders &&
+                          PROGRAM_ORDER_DOMAINS.some((d) => d === pick.domain);
                         const asProblem =
-                          addMode === 'problem' ||
+                          (addMode === 'problem' && !programOrder) ||
                           (addMode === 'auto' &&
                             isConditionCodetype(pick.codetype) &&
                             Boolean(onAddAssessment));
