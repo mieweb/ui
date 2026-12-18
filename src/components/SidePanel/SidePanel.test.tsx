@@ -445,6 +445,24 @@ describe('SidePanel', () => {
     );
   });
 
+  it('keeps focus on the toggle while the first tab arrives and the last leaves', () => {
+    const renderPanel = (panelTabs: SidePanelTab[]) => (
+      <SidePanel
+        tabs={panelTabs}
+        open
+        onActiveTabChange={() => {}}
+        onOpenChange={() => {}}
+      />
+    );
+    const { rerender } = render(renderPanel([]));
+    const toggle = screen.getByRole('button', { name: 'Hide panel' });
+    toggle.focus();
+    rerender(renderPanel(tabs));
+    expect(document.activeElement).toBe(toggle);
+    rerender(renderPanel([]));
+    expect(document.activeElement).toBe(toggle);
+  });
+
   it('below md, hides on an unhandled Escape', () => {
     const setWide = stubViewport(false);
     const onKeyDown = vi.fn();

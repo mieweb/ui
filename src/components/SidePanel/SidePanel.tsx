@@ -276,13 +276,10 @@ const SidePanel = React.forwardRef<HTMLElement, SidePanelProps>(
     // is no longer inert.
     React.useEffect(() => {
       const aside = asideRef.current;
-      // Read at hide time: the toggle remounts when the panel switches between
-      // empty and tabbed.
-      const toggleRef = hideButtonRef;
+      // The same element toggles in both states.
+      const toggle = hideButtonRef.current;
       if (!open || !aside) return;
       return () => {
-        // The same element toggles in both states.
-        const toggle = toggleRef.current;
         const current = document.activeElement;
         // Focus is on the toggle, which stays visible, or the host already
         // moved it elsewhere: leave it there.
@@ -417,13 +414,15 @@ const SidePanel = React.forwardRef<HTMLElement, SidePanelProps>(
             className="absolute inset-y-0 start-0 hidden md:block"
           />
         )}
-        {activeTab ? (
-          <Tabs
-            value={valueOf(activeTab.id)}
-            onValueChange={handleValueChange}
-            className="flex min-h-0 flex-1 flex-col"
-          >
-            {header(
+        {/* Tabs wraps the empty state too, so the header and its focused
+            toggle stay mounted when the first tab arrives or the last leaves. */}
+        <Tabs
+          value={activeTab ? valueOf(activeTab.id) : ''}
+          onValueChange={handleValueChange}
+          className="flex min-h-0 flex-1 flex-col"
+        >
+          {header(
+            activeTab && (
               <TabsList
                 aria-label={labels.tabList}
                 className="overflow-x-auto border-b-0"
@@ -475,8 +474,10 @@ const SidePanel = React.forwardRef<HTMLElement, SidePanelProps>(
                   );
                 })}
               </TabsList>
-            )}
-            <div {...collapse('contents')}>
+            )
+          )}
+          {activeTab ? (
+            <div key="tabs" {...collapse('contents')}>
               {tabs.map((tab) => (
                 <TabsContent
                   key={tab.id}
@@ -489,18 +490,16 @@ const SidePanel = React.forwardRef<HTMLElement, SidePanelProps>(
                 </TabsContent>
               ))}
             </div>
-          </Tabs>
-        ) : (
-          <>
-            {header()}
+          ) : (
             <div
+              key="empty"
               data-slot="side-panel-content"
               {...collapse('min-h-0 flex-1 overflow-auto')}
             >
               {empty}
             </div>
-          </>
-        )}
+          )}
+        </Tabs>
       </aside>
     );
   }
