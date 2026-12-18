@@ -424,6 +424,26 @@ describe('SidePanel', () => {
     expect(toggle).toHaveAccessibleName('Show panel');
   });
 
+  it('returns focus to the current toggle after the first tab arrives', () => {
+    const renderPanel = (open: boolean, panelTabs: SidePanelTab[]) => (
+      <SidePanel
+        tabs={panelTabs}
+        open={open}
+        onActiveTabChange={() => {}}
+        onOpenChange={() => {}}
+      />
+    );
+    const { rerender } = render(renderPanel(false, []));
+    screen.getByRole('button', { name: 'Show panel' }).focus();
+    rerender(renderPanel(true, []));
+    rerender(renderPanel(true, tabs));
+    screen.getByRole('tab', { name: 'app.ts' }).focus();
+    rerender(renderPanel(false, tabs));
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Show panel' })
+    );
+  });
+
   it('below md, hides on an unhandled Escape', () => {
     const setWide = stubViewport(false);
     const onKeyDown = vi.fn();

@@ -276,10 +276,13 @@ const SidePanel = React.forwardRef<HTMLElement, SidePanelProps>(
     // is no longer inert.
     React.useEffect(() => {
       const aside = asideRef.current;
-      // The same element toggles in both states.
-      const toggle = hideButtonRef.current;
+      // Read at hide time: the toggle remounts when the panel switches between
+      // empty and tabbed.
+      const toggleRef = hideButtonRef;
       if (!open || !aside) return;
       return () => {
+        // The same element toggles in both states.
+        const toggle = toggleRef.current;
         const current = document.activeElement;
         // Focus is on the toggle, which stays visible, or the host already
         // moved it elsewhere: leave it there.
