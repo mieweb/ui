@@ -218,6 +218,20 @@ export function MyInbox({ conversations, currentParticipantId }) {
 
 ---
 
+### Workspace rail (proof of concept)
+
+Set `workspace={{ getGroup }}` on `SuperChatInbox` or
+`SuperChatConversations` for a compact, Slack-style rail. Return `'channel'`
+or `'direct'` from `getGroup(conversation)` using your app's metadata. An
+unclassified conversation stays visible under Conversations, and each group
+keeps the existing last-activity sort. Override group titles with
+`workspace.labels` if needed.
+
+Use the [Workspace rail story](https://ui.mieweb.org/?path=/story/superchat-inbox--workspace-rail)
+to compare this layout with the flat default. The rail does not add transport,
+channel membership, or reply threads; the host still owns conversation state
+and the same SuperChat panel and composer render the selected conversation.
+
 ## Visual layout & anatomy
 
 Every structural region carries a stable `data-slot` attribute (for styling /

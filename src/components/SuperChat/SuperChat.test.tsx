@@ -3341,6 +3341,41 @@ describe('SuperChatConversations', () => {
     expect(screen.getByText('2')).toBeInTheDocument();
   });
 
+  it('groups the rail without changing which conversation is opened', async () => {
+    const onConversationOpened = vi.fn();
+    const { default: userEvent } = await import('@testing-library/user-event');
+    render(
+      <SuperChatInbox
+        conversations={conversations}
+        workspace={{
+          getGroup: (conversation) =>
+            conversation.id === 'c1' ? 'channel' : undefined,
+          labels: { channel: 'Project channels' },
+        }}
+        onConversationOpened={onConversationOpened}
+      />
+    );
+
+    const channels = screen.getByRole('list', { name: 'Project channels' });
+    expect(
+      within(channels).getByRole('button', { name: /Intake/ })
+    ).toHaveAttribute('aria-current', 'true');
+    expect(
+      screen.queryByRole('list', { name: 'Direct messages' })
+    ).not.toBeInTheDocument();
+
+    const fallback = screen.getByRole('list', { name: 'Conversations' });
+    const followUp = within(fallback).getByRole('button', {
+      name: /Follow-up/,
+    });
+    await userEvent.click(followUp);
+    expect(followUp).toHaveAttribute('aria-current', 'true');
+    expect(
+      screen.getByRole('group', { name: 'Chat: Follow-up' })
+    ).toBeInTheDocument();
+    expect(onConversationOpened).toHaveBeenCalledWith(conversations[1]);
+  });
+
   it("keeps the unread badges' screen-reader text inside the scrolling list", () => {
     // sr-only is position: absolute. An unpositioned list lets it escape to
     // the page, so a long list makes the whole document taller than the

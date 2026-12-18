@@ -153,6 +153,12 @@ const meta: Meta<typeof SuperChatInbox> = {
       table: { category: 'Behavior' },
     },
     sidebarWidth: { control: false, table: { category: 'Behavior' } },
+    workspace: {
+      control: false,
+      description:
+        'Opt into a compact rail with host-defined channel and DM groups. Does not provide membership or delivery.',
+      table: { category: 'Appearance' },
+    },
     onSidebarWidthChange: { control: false, table: { category: 'Callbacks' } },
     trustedContent: {
       control: 'boolean',
@@ -453,6 +459,72 @@ export const Playground: Story = {
         createAttachmentPlugin(),
       ]}
       linkBuilder={(ref) => `#/${ref.refType}/${ref.refId}`}
+    />
+  ),
+};
+
+export const WorkspaceRail: Story = {
+  ...Playground,
+  name: 'Workspace rail (POC)',
+  args: {
+    ...Playground.args,
+    defaultActiveConversationId: 'project-updates',
+    listTitle: 'Team workspace',
+    workspace: {
+      getGroup: ({ id }) => (id === 'morgan' ? 'direct' : 'channel'),
+    },
+  },
+  render: (args) => (
+    <InteractiveInbox
+      {...args}
+      initial={[
+        {
+          id: 'project-updates',
+          title: 'project-updates',
+          participants: [
+            { id: 'u1', kind: 'human', name: 'Jamie Park' },
+            { id: 'u2', kind: 'human', name: 'Morgan Lee' },
+          ],
+          thread: [
+            {
+              id: 'kickoff',
+              participantId: 'u2',
+              text: 'The **workspace preview** is ready. Could you try switching between a channel and a direct message?',
+              time: '2026-06-07T09:00:00Z',
+            },
+            {
+              id: 'reply',
+              participantId: 'u1',
+              text: 'I’ll check the desktop and phone layouts before the demo.',
+              time: '2026-06-07T09:04:00Z',
+            },
+          ],
+        },
+        {
+          id: 'releases',
+          title: 'releases',
+          participants: [{ id: 'u1', kind: 'human', name: 'Jamie Park' }],
+          thread: [],
+          unread: 2,
+        },
+        {
+          id: 'morgan',
+          title: 'Morgan Lee',
+          participants: [
+            { id: 'u1', kind: 'human', name: 'Jamie Park' },
+            { id: 'u2', kind: 'human', name: 'Morgan Lee' },
+          ],
+          thread: [
+            {
+              id: 'dm',
+              participantId: 'u2',
+              text: 'Do you have time to compare notes after the demo?',
+              time: '2026-06-07T09:06:00Z',
+            },
+          ],
+        },
+      ]}
+      renderPlugins={[createAttachmentPlugin()]}
     />
   ),
 };

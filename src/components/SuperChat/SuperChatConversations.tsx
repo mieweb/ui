@@ -12,6 +12,7 @@
  */
 
 import * as React from 'react';
+import { Hash, MessageCircle } from 'lucide-react';
 import { cn } from '../../utils/cn';
 import { useMessages } from '../../utils/messages';
 import { Animated, AnimatedPresence } from '../../motion';
@@ -58,6 +59,14 @@ export interface SuperChatConversationsProps {
   listHeader?: React.ReactNode;
   /** Adds a search box to the header. See {@link SuperChatConversationsSearch}. */
   search?: SuperChatConversationsSearch;
+  /** Opt into a compact workspace rail. Grouping is presentation only. */
+  workspace?: {
+    /** Conversations not classified by the host appear under Conversations. */
+    getGroup: (
+      conversation: SuperChatConversation
+    ) => 'channel' | 'direct' | undefined;
+    labels?: Partial<Record<'channel' | 'direct' | 'other', string>>;
+  };
   /** Additional class name. */
   className?: string;
   /**
@@ -83,6 +92,7 @@ export function SuperChatConversations({
   listTitle,
   listHeader,
   search,
+  workspace,
   className,
   listFooter,
   mediaLabels,
@@ -119,12 +129,77 @@ export function SuperChatConversations({
     onConversationOpened?.(c);
   };
 
+  const groups = {
+    channel: [] as SuperChatConversation[],
+    direct: [] as SuperChatConversation[],
+    other: [] as SuperChatConversation[],
+  };
+  if (workspace) {
+    for (const conversation of sortedConversations) {
+      groups[workspace.getGroup(conversation) ?? 'other'].push(conversation);
+    }
+  }
+  const groupLabels = {
+    channel: workspace?.labels?.channel ?? m('Channels'),
+    direct: workspace?.labels?.direct ?? m('Direct messages'),
+    other: workspace?.labels?.other ?? m('Conversations'),
+  };
+
+  const renderConversation = (c: SuperChatConversation) => {
+    const last = lastMessageByTime(c.thread);
+    const preview = last
+      ? messagePreview(
+          last,
+          mediaLabels?.attachmentsPreview ?? previewOfAttachments
+        )
+      : '';
+    const isActive = c.id === activeId;
+    return (
+      <div key={c.id} role="listitem">
+        <button
+          type="button"
+          aria-current={isActive ? 'true' : undefined}
+          onClick={() => selectConversation(c)}
+          className={cn(
+            sidebarItem({ active: isActive }),
+            workspace && 'py-1.5'
+          )}
+        >
+          <span className="flex-1 truncate">
+            <span className="block truncate font-medium">{c.title}</span>
+            {preview && (
+              <span className="block truncate text-xs text-neutral-600 dark:text-neutral-400">
+                {preview}
+              </span>
+            )}
+          </span>
+          <AnimatedPresence initial={hasMounted}>
+            {!!c.unread && (
+              <Animated
+                key="unread"
+                as="span"
+                preset="pop"
+                mode="presence"
+                data-slot="superchat-unread-badge"
+                className="bg-primary-600 ms-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-semibold text-white"
+              >
+                {c.unread}
+                <span className="sr-only"> unread messages</span>
+              </Animated>
+            )}
+          </AnimatedPresence>
+        </button>
+      </div>
+    );
+  };
+
   return (
     <aside
       data-slot="superchat-conversations"
       aria-label={m('Conversations')}
       className={cn(
         'flex w-64 shrink-0 flex-col border-e border-neutral-200 dark:border-neutral-700',
+        workspace && 'bg-muted',
         className
       )}
     >
@@ -199,58 +274,42 @@ export function SuperChatConversations({
       )}
       <div
         data-slot="superchat-conversation-list"
-        role="list"
+        role={workspace ? undefined : 'list'}
         // Positioned so the unread badges' sr-only text (position: absolute)
         // is placed and clipped here. Without it the text is placed against
         // the page and a long list makes the whole document scroll.
         className="relative flex-1 space-y-1 overflow-y-auto px-2 pb-2"
       >
-        {sortedConversations.map((c) => {
-          const last = lastMessageByTime(c.thread);
-          const preview = last
-            ? messagePreview(
-                last,
-                mediaLabels?.attachmentsPreview ?? previewOfAttachments
-              )
-            : '';
-          const isActive = c.id === activeId;
-          return (
-            <div key={c.id} role="listitem">
-              <button
-                type="button"
-                aria-current={isActive ? 'true' : undefined}
-                onClick={() => selectConversation(c)}
-                className={sidebarItem({ active: isActive })}
-              >
-                <span className="flex-1 truncate">
-                  <span className="block truncate font-medium">{c.title}</span>
-                  {preview && (
-                    <span className="block truncate text-xs text-neutral-600 dark:text-neutral-400">
-                      {preview}
-                    </span>
-                  )}
-                </span>
-                <AnimatedPresence initial={hasMounted}>
-                  {!!c.unread && (
-                    <Animated
-                      key="unread"
-                      as="span"
-                      preset="pop"
-                      mode="presence"
-                      data-slot="superchat-unread-badge"
-                      className="bg-primary-600 ms-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[10px] font-semibold text-white"
-                    >
-                      {c.unread}
-                      <span className="sr-only"> unread messages</span>
-                    </Animated>
-                  )}
-                </AnimatedPresence>
-              </button>
-            </div>
-          );
-        })}
+        {workspace
+          ? (['channel', 'direct', 'other'] as const).map((group) => {
+              if (!groups[group].length) return null;
+              const label = groupLabels[group];
+              const Icon =
+                group === 'channel'
+                  ? Hash
+                  : group === 'direct'
+                    ? MessageCircle
+                    : null;
+              return (
+                <div key={group} className="pb-2">
+                  <div className="text-muted-foreground flex items-center gap-2 px-3 py-2 text-xs font-semibold">
+                    {Icon && (
+                      <Icon aria-hidden="true" className="size-4 shrink-0" />
+                    )}
+                    <span className="min-w-0 break-words">{label}</span>
+                  </div>
+                  <div role="list" aria-label={label}>
+                    {groups[group].map(renderConversation)}
+                  </div>
+                </div>
+              );
+            })
+          : sortedConversations.map(renderConversation)}
         {listFooter && (
-          <div role="listitem" data-slot="superchat-conversation-list-footer">
+          <div
+            role={workspace ? undefined : 'listitem'}
+            data-slot="superchat-conversation-list-footer"
+          >
             {listFooter}
           </div>
         )}

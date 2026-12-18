@@ -145,6 +145,8 @@ export interface SuperChatInboxProps extends SuperChatPanelPassthroughProps {
    * `listConversations`. See {@link SuperChatConversationsProps.search}.
    */
   search?: SuperChatConversationsProps['search'];
+  /** Opt into a compact conversation rail with host-defined channel and DM grouping. */
+  workspace?: SuperChatConversationsProps['workspace'];
   /**
    * The conversations the list shows, e.g. search or filter results. Defaults
    * to `conversations`. The panel still opens from `conversations`, so
@@ -251,6 +253,7 @@ export function SuperChatInbox({
   listTitle,
   listHeader,
   search,
+  workspace,
   listConversations,
   listFooter,
   defaultMobileView = 'list',
@@ -398,6 +401,7 @@ export function SuperChatInbox({
           listTitle={listTitle}
           listHeader={listHeader}
           search={search}
+          workspace={workspace}
           listFooter={listFooter}
           className={cn(
             'w-full sm:w-[var(--superchat-sidebar-width)]',
