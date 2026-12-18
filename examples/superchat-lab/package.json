@@ -1,0 +1,16 @@
+{
+  "name": "superchat-lab",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "test": "node --test test/*.test.mjs",
+    "start": "node server.mjs",
+    "smoke": "node smoke.mjs"
+  },
+  "dependencies": {
+    "@mieweb/superchat-server": "file:../../packages/superchat-server",
+    "hono": "5.0.3",
+    "fastify": "5.12.10"
+  }
+}

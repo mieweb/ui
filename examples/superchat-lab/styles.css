@@ -1,0 +1,35 @@
+@import '../../src/styles/base.css';
+@source "../../src/components";
+@source './main.jsx';
+
+@layer components {
+  .lab-button {
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-wait disabled:opacity-60;
+  }
+  .lab-switch {
+    @apply flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-md px-3 text-sm font-medium text-slate-600 hover:text-slate-950 aria-pressed:bg-white aria-pressed:text-slate-950 aria-pressed:shadow-sm;
+  }
+  .lab-heading {
+    @apply flex items-center gap-2 text-sm font-semibold tracking-tight text-slate-900;
+  }
+}
+#root :focus-visible {
+  outline: 2px solid var(--color-primary-700);
+  outline-offset: 2px;
+}
+#root button:enabled,
+#root select {
+  cursor: pointer;
+}
+#root > main {
+  height: 100dvh;
+}
+@media (min-width: 64rem) {
+  .lab-panels {
+    grid-template-columns: clamp(15rem, 20vw, 19rem) minmax(0, 1fr) clamp(
+        18rem,
+        24vw,
+        23rem
+      );
+  }
+}
