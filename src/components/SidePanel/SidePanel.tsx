@@ -191,6 +191,15 @@ const SidePanel = React.forwardRef<HTMLElement, SidePanelProps>(
       const pending = pendingFocus.current;
       if (!pending || tabs.some((t) => t.id === pending.closed)) return;
       pendingFocus.current = null;
+      // The host or user may have moved focus elsewhere before removing it.
+      const current = document.activeElement;
+      if (
+        current &&
+        current !== document.body &&
+        !asideRef.current?.contains(current)
+      ) {
+        return;
+      }
       const next =
         pending.next !== undefined
           ? document.getElementById(`tab-${valueOf(pending.next)}`)
@@ -313,7 +322,7 @@ const SidePanel = React.forwardRef<HTMLElement, SidePanelProps>(
       <div
         data-slot="side-panel-header"
         className={cn(
-          'border-border flex shrink-0 items-center gap-1 border-b pe-2',
+          'flex shrink-0 items-center gap-1 border-b border-border pe-2',
           !open && 'border-b-0 py-0.5 ps-2'
         )}
       >
@@ -326,7 +335,7 @@ const SidePanel = React.forwardRef<HTMLElement, SidePanelProps>(
             type="button"
             data-slot="side-panel-close-active"
             onClick={() => closeTab(activeTab.id)}
-            className="bg-background text-foreground hover:bg-muted focus-visible:ring-ring sr-only min-w-0 rounded-md text-sm focus:not-sr-only focus:px-2 focus:py-1 focus-visible:ring-2 focus-visible:outline-none"
+            className="sr-only min-w-0 rounded-md bg-background text-sm text-foreground hover:bg-muted focus:not-sr-only focus:px-2 focus:py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <span className="block truncate">
               {labels.close(activeTab.label)}
@@ -363,16 +372,16 @@ const SidePanel = React.forwardRef<HTMLElement, SidePanelProps>(
         data-slot="side-panel"
         data-state={open ? 'open' : 'collapsed'}
         className={cn(
-          'bg-background text-foreground flex flex-col',
+          'flex flex-col bg-background text-foreground',
           open
             ? [
                 // Below md: an overlay filling the host's `relative` container.
                 'absolute inset-0 z-20 w-full',
                 // md+: an in-flow column at the chosen width.
-                'md:border-border md:relative md:inset-auto md:z-auto md:w-[var(--side-panel-width)] md:shrink-0 md:border-s',
+                'md:relative md:inset-auto md:z-auto md:w-[var(--side-panel-width)] md:shrink-0 md:border-s md:border-border',
               ]
             : // Collapsed: an in-flow rail holding the toggle button.
-              'border-border relative shrink-0 border-s',
+              'relative shrink-0 border-s border-border',
           className
         )}
         style={
@@ -454,7 +463,7 @@ const SidePanel = React.forwardRef<HTMLElement, SidePanelProps>(
                           title={labels.close(tab.label)}
                           tabIndex={-1}
                           onClick={() => closeTab(tab.id)}
-                          className="text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring me-1 inline-flex size-6 shrink-0 items-center justify-center rounded-md focus-visible:ring-2 focus-visible:outline-none"
+                          className="me-1 inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                           <X aria-hidden="true" className="size-3.5" />
                         </button>

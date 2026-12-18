@@ -141,6 +141,58 @@ describe('SidePanel', () => {
     expect(onTabClose).toHaveBeenLastCalledWith('src/app.ts');
   });
 
+  it('moves focus to a neighbour once the host removes the closed tab', () => {
+    const closable = tabs.slice(0, 2);
+    function ClosingHost() {
+      const [open, setOpen] = React.useState(closable);
+      return (
+        <SidePanel
+          tabs={open}
+          open
+          onActiveTabChange={() => {}}
+          onOpenChange={() => {}}
+          onTabClose={(id) => setOpen((t) => t.filter((x) => x.id !== id))}
+        />
+      );
+    }
+    render(<ClosingHost />);
+    const first = screen.getByRole('tab', { name: 'app.ts' });
+    first.focus();
+    fireEvent.keyDown(first, { key: 'Delete' });
+    expect(document.activeElement).toBe(
+      screen.getByRole('tab', { name: 'Notes' })
+    );
+
+    // Closing the last tab leaves the toggle as the only place to land.
+    fireEvent.keyDown(document.activeElement!, { key: 'Delete' });
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Hide panel' })
+    );
+  });
+
+  it('leaves focus outside the panel when the host removes a tab later', () => {
+    const renderPanel = (panelTabs: SidePanelTab[]) => (
+      <div>
+        <button type="button">Primary action</button>
+        <SidePanel
+          tabs={panelTabs}
+          open
+          onActiveTabChange={() => {}}
+          onOpenChange={() => {}}
+          onTabClose={() => {}}
+        />
+      </div>
+    );
+    const { rerender } = render(renderPanel(tabs));
+    const tab = screen.getByRole('tab', { name: 'app.ts' });
+    tab.focus();
+    fireEvent.keyDown(tab, { key: 'Delete' });
+    const primary = screen.getByRole('button', { name: 'Primary action' });
+    primary.focus();
+    rerender(renderPanel(tabs.slice(1)));
+    expect(document.activeElement).toBe(primary);
+  });
+
   it('offers a close button for the active tab outside the tablist', () => {
     const { onTabClose } = setup({ activeTabId: 'notes with spaces' });
     const close = screen.getByRole('button', { name: 'Close Notes' });
