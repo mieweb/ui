@@ -215,13 +215,34 @@ const SidePanel = React.forwardRef<HTMLElement, SidePanelProps>(
       if (!open || !overlay || !aside || !container) return;
       // Sibling panels are left alone: two overlays inerting each other would
       // leave neither reachable.
-      const siblings = Array.from(container.children).filter(
-        (child) =>
-          child !== aside &&
-          !child.matches('[data-slot="side-panel"]') &&
-          canClaimInert(child)
-      );
-      for (const sibling of siblings) claimInert(sibling);
+      const claimed = new Set<Element>();
+      const claim = (child: Element) => {
+        if (
+          child === aside ||
+          claimed.has(child) ||
+          child.matches('[data-slot="side-panel"]') ||
+          !canClaimInert(child)
+        ) {
+          return;
+        }
+        claimInert(child);
+        claimed.add(child);
+      };
+      for (const child of Array.from(container.children)) claim(child);
+      // The host may add or swap siblings while the panel stays open.
+      const observer = new MutationObserver((records) => {
+        for (const record of records) {
+          for (const node of Array.from(record.removedNodes)) {
+            if (node instanceof Element && claimed.delete(node)) {
+              releaseInert(node);
+            }
+          }
+          for (const node of Array.from(record.addedNodes)) {
+            if (node instanceof Element) claim(node);
+          }
+        }
+      });
+      observer.observe(container, { childList: true });
       if (!aside.contains(document.activeElement)) {
         const target =
           aside.querySelector<HTMLElement>(
@@ -230,7 +251,8 @@ const SidePanel = React.forwardRef<HTMLElement, SidePanelProps>(
         target?.focus();
       }
       return () => {
-        for (const sibling of siblings) releaseInert(sibling);
+        observer.disconnect();
+        for (const child of claimed) releaseInert(child);
       };
     }, [open, overlay]);
 

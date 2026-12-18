@@ -379,6 +379,30 @@ describe('SidePanel', () => {
     expect(onOpenChange).not.toHaveBeenCalled();
   });
 
+  it('below md, inerts a sibling the host adds while the panel is open', async () => {
+    stubViewport(false);
+    const Swapping = ({ view }: { view: string }) => (
+      <div>
+        <main key={view} data-testid={view}>
+          {view}
+        </main>
+        <SidePanel
+          tabs={tabs}
+          open
+          onActiveTabChange={() => {}}
+          onOpenChange={() => {}}
+        />
+      </div>
+    );
+    const { rerender } = render(<Swapping view="first" />);
+    expect(screen.getByTestId('first')).toHaveAttribute('inert');
+
+    rerender(<Swapping view="second" />);
+    // MutationObserver callbacks run as a microtask.
+    await act(async () => {});
+    expect(screen.getByTestId('second')).toHaveAttribute('inert');
+  });
+
   it('below md, two open panels in one container do not inert each other', () => {
     stubViewport(false);
     render(
