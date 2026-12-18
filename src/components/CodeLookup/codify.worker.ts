@@ -334,7 +334,14 @@ async function loadWho(baseUrl: string): Promise<boolean> {
   } catch {
     // A network failure may use a previously verified offline release.
   }
-  if (response && !response.ok) throw new Error('WHO manifest unavailable');
+  if (response && !response.ok) {
+    // Only transient HTTP failures may reuse this URL's verified release.
+    // An access denial or an explicitly withdrawn catalog remains unavailable.
+    const { status } = response;
+    if (status < 500 && status !== 408 && status !== 429)
+      throw new Error('WHO manifest unavailable');
+    response = undefined;
+  }
   const manifest: Manifest | null = response
     ? await response.json()
     : dir && (await readCachedManifest(dir, manifestName));

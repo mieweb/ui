@@ -385,6 +385,30 @@ describe('clinical catalog worker', () => {
     expect(files.get(standardManifest)).toEqual(encode(initialBuild));
   });
 
+  it('revalidates a cached WHO release during a temporary HTTP outage', async () => {
+    await load('/who/en', ['condition']);
+    const unavailable = () => new Response(null, { status: 503 });
+    fetchMock.mockResolvedValueOnce(unavailable());
+    const cached = await load('/who/en', ['condition']);
+    expect(cached.ready).toMatchObject({
+      whoUnavailable: false,
+      fromCache: true,
+    });
+    expect(cached.search('J45')[0].catalogRelease).toBe('fixture-release');
+
+    // Never serve unverified bytes or bypass explicit access denial.
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 403 }));
+    expect((await load('/who/en', ['condition'])).ready.whoUnavailable).toBe(
+      true
+    );
+    const shard = [...files.keys()].find((key) => key.endsWith('.mcdx'))!;
+    files.set(shard, Uint8Array.from(cm).buffer);
+    fetchMock.mockResolvedValueOnce(unavailable());
+    const corrupt = await load('/who/en', ['condition']);
+    expect(corrupt.ready.whoUnavailable).toBe(true);
+    expect(corrupt.search('J45')).toEqual([]);
+  });
+
   it('refetches CM after a clinical lookup cached a newer standard manifest without its conditions', async () => {
     const path = '/standard/en/condition.mcdx';
     const next = fixture('condition', 'ICD10', 'J45.21');

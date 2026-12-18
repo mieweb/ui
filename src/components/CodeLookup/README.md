@@ -278,9 +278,12 @@ The component spawns a module worker which loads `{indexUrl}/{locale}/`:
    separately. Cache storage is best effort if the browser runs out of space.
 5. If some requested files are missing, available domains stay searchable.
    The lookup names the unavailable catalogs and offers **Retry**. A verified
-   WHO release works even if the standard manifest is unavailable. The host
-   must make its application and worker scripts available offline. Browsers
-   without OPFS fetch again.
+   WHO release works even if the standard manifest is unavailable. A network
+   failure or HTTP 408, 429 or 5xx from the WHO manifest endpoint permits
+   reuse of the cached release at that URL after checksum validation. Access
+   denials and withdrawn releases stay unavailable. The host must make its
+   application and worker scripts available offline. Browsers without OPFS
+   fetch again.
 
 `progress` events drive the UI percentage; `ready` reports `fromCache`.
 Shards stay in worker memory (~80 MB for all five `en` domains; load only the
