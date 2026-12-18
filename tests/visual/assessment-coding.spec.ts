@@ -211,6 +211,33 @@ test('Clinical Add concern shows required orders only inside a program', async (
   await expect(list).toContainText('CVX 45');
 });
 
+test('legacy Billable Only keeps required orders available in Add concern', async ({
+  page,
+}) => {
+  await page.goto(
+    '/iframe.html?id=encounter-orders-assessment--billable-only&viewMode=story'
+  );
+  await page
+    .getByRole('combobox', { name: 'What to add' })
+    .selectOption('problem');
+  const input = page.getByRole('combobox', { name: 'Search medical codes' });
+  const list = page.getByRole('listbox');
+  await input.fill('hearing conservation');
+  await list
+    .getByRole('button', { name: /Show required orders of .*hearing/i })
+    .click({ timeout: 15000 });
+  await expect(list).toContainText('LOINC 89015-2');
+  await list.getByRole('option', { name: /HCPCS 92551/ }).click();
+  await expect(
+    page.getByRole('region', { name: 'Orders not linked to a concern' })
+  ).toContainText('HCPCS 92551');
+  await input.fill('92551');
+  await expect(list).toContainText('Use “92551” as free text');
+  await expect(list).not.toContainText('HCPCS');
+  await input.fill('J45.20');
+  await expect(list).toContainText('J45.20');
+});
+
 test('a billing form selects ICD-10-CM independently of Assessment', async ({
   page,
 }) => {

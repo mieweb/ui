@@ -179,7 +179,7 @@ function contextOrderSearch(ctx: CodeLookupProviderConfig): RenderOrderSearch {
         indexUrl={ctx.indexUrl}
         locale={ctx.locale}
         domains={loadDomains ?? queryDomains}
-        searchDomains={codingPurpose === 'clinical' ? queryDomains : undefined}
+        searchDomains={queryDomains}
         preferDomains={preferDomains as CodifyDomain[] | undefined}
         preferCodetypes={preferCodetypes}
         billableOnly={billableOnly}
@@ -985,9 +985,7 @@ export const Assessment = React.forwardRef<HTMLDivElement, AssessmentProps>(
             ? 'clinical'
             : undefined;
     const includeProgramOrders =
-      addMode === 'problem' &&
-      codingPurpose === 'clinical' &&
-      availableAddModes.includes('order');
+      addMode === 'problem' && availableAddModes.includes('order');
 
     const concernById = React.useMemo(
       () => new Map(concerns.map((c) => [c.concernId, c])),

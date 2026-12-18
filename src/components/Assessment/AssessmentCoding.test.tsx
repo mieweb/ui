@@ -116,6 +116,23 @@ describe('Assessment diagnosis catalogs', () => {
     }
   );
 
+  it.each([true, false])(
+    'adds a required program test to the plan in legacy Add concern (billableOnly=%s)',
+    (billableOnly) => {
+      const { lookup, onAddAssessment, onAddOrder } = renderAssessment({
+        defaultAddMode: 'problem',
+        billableOnly,
+      });
+      expect(lookup().domains).toEqual(['condition', 'occupational']);
+      fireEvent.click(screen.getByText('Pick lab'));
+      expect(onAddAssessment).not.toHaveBeenCalled();
+      expect(onAddOrder).toHaveBeenCalledWith(
+        null,
+        expect.objectContaining({ type: 'lab', display: 'Hemoglobin A1c' })
+      );
+    }
+  );
+
   it.each([{ addModes: ['problem'] as const }, { onAddOrder: undefined }])(
     'keeps concern-only clinical hosts restricted (%j)',
     (restriction) => {

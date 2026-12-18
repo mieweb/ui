@@ -44,8 +44,9 @@ Omit `assessmentCoding` to keep the existing Assessment search.
   eligibility is a separate check. Existing `billableOnly` hosts still work.
 - For a controlled Assessment, pass the configuration to Assessment and
   its ConditionEditor. Forward `codingPurpose` and `whoIndexUrl` from
-  `renderOrderSearch` to CodeLookup. Use `domains={loadDomains ?? domains}`
-  for downloads and `searchDomains={domains}` for visible search results.
+  `renderOrderSearch` to CodeLookup. Use `searchDomains={domains}` for visible
+  matches. Set `domains={loadDomains ?? domains}` for clinical downloads only.
+  Legacy billing examples load all domains so program orders remain available.
   Return the result's `domain` and `catalogRelease` with the selection.
   EncounterVisit handles Assessment selections directly.
 - Serve the versioned root with `en/manifest.json` and the compressed
