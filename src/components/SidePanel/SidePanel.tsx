@@ -302,9 +302,11 @@ const SidePanel = React.forwardRef<HTMLElement, SidePanelProps>(
             type="button"
             data-slot="side-panel-close-active"
             onClick={() => closeTab(activeTab.id)}
-            className="bg-background text-foreground hover:bg-muted focus-visible:ring-ring sr-only shrink-0 rounded-md text-sm whitespace-nowrap focus:not-sr-only focus:px-2 focus:py-1 focus-visible:ring-2 focus-visible:outline-none"
+            className="bg-background text-foreground hover:bg-muted focus-visible:ring-ring sr-only min-w-0 rounded-md text-sm focus:not-sr-only focus:px-2 focus:py-1 focus-visible:ring-2 focus-visible:outline-none"
           >
-            {labels.close(activeTab.label)}
+            <span className="block truncate">
+              {labels.close(activeTab.label)}
+            </span>
           </button>
         )}
         {activeTab?.actions}

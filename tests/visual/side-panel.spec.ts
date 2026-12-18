@@ -80,6 +80,24 @@ test.describe('Visual Regression Tests - SidePanel', () => {
       await expect(frame).toHaveScreenshot(`side-panel-desktop${name}.png`, {
         animations: 'disabled',
       });
+
+      // A long close label, once focused, truncates instead of pushing the
+      // hide button out of the panel.
+      const closeActive = panel.locator(
+        '[data-slot="side-panel-close-active"]'
+      );
+      await closeActive.focus();
+      await closeActive.evaluate((button) => {
+        const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
+        walker.nextNode()!.nodeValue = `Close ${'very-long-file-name-'.repeat(20)}.ts`;
+      });
+      const hideBox = await box(
+        panel.getByRole('button', { name: 'Hide panel' })
+      );
+      expect(hideBox.x).toBeGreaterThanOrEqual(panelBox.x);
+      expect(hideBox.x + hideBox.width).toBeLessThanOrEqual(
+        panelBox.x + panelBox.width
+      );
     });
   }
 
