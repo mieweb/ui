@@ -60,6 +60,34 @@ const cm = {
 const ready = { type: 'ready', docCount: 4 };
 
 describe('CodeLookup diagnosis catalogs', () => {
+  it('names unavailable catalogs and keeps WHO results selectable during a partial outage', async () => {
+    const onSelect = vi.fn();
+    render(
+      <CodeLookup
+        {...base}
+        codingPurpose="clinical"
+        initialQuery="J45"
+        onSelect={onSelect}
+      />
+    );
+    const worker = TestWorker.instances[0];
+    worker.respond({ ...ready, unavailableDomains: ['lab', 'occupational'] });
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('lab tests and occupational programs');
+    expect(alert).not.toHaveTextContent('WHO ICD-10 diagnoses are unavailable');
+    await waitFor(() => expect(worker.request('search')).toBeDefined());
+    worker.respond({
+      type: 'results',
+      id: worker.request('search').id,
+      results: [root],
+    });
+    fireEvent.click(screen.getByRole('option'));
+    expect(onSelect).toHaveBeenCalledWith(root);
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    TestWorker.instances[1].respond(ready);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('keeps the query through a switch and rejects a late response from the prior worker', async () => {
     const onSelect = vi.fn();
     const props = { ...base, onSelect, initialQuery: 'J45.20' };

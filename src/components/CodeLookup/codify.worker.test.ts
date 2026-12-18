@@ -340,6 +340,51 @@ describe('clinical catalog worker', () => {
     ).toBe('J45.20');
   });
 
+  it('returns every available domain when an offline picker needs more than the cached subset', async () => {
+    await load('/who/en', ['condition', 'lab']);
+    fetchMock.mockRejectedValue(new Error('offline'));
+    const clinical = await load('/who/en');
+    expect(clinical.ready).toMatchObject({
+      domains: expect.arrayContaining(['condition', 'lab']),
+      unavailableDomains: ['occupational'],
+      whoUnavailable: false,
+    });
+    expect(clinical.search('J45')[0].codetype).toBe('ICD10WHO');
+    expect(clinical.search('1234')[0].codetype).toBe('LOINC');
+    const ordinary = await load();
+    expect(ordinary.ready.unavailableDomains).toEqual([
+      'condition',
+      'occupational',
+    ]);
+    expect(ordinary.search('1234')[0].codetype).toBe('LOINC');
+    expect(ordinary.search('J45')).toEqual([]);
+  });
+
+  it('keeps verified WHO diagnoses searchable even without a standard manifest', async () => {
+    await load('/who/en', ['condition']);
+    fetchMock.mockRejectedValue(new Error('offline'));
+    const offline = await load('/who/en', ['condition', 'occupational', 'lab']);
+    expect(offline.ready).toMatchObject({
+      domains: ['condition'],
+      unavailableDomains: ['occupational', 'lab'],
+      whoUnavailable: false,
+    });
+    expect(offline.search('J45')[0].codetype).toBe('ICD10WHO');
+  });
+
+  it('continues past a failed download and keeps the last good offline manifest', async () => {
+    legacyCache();
+    urls.set(
+      manifestUrl,
+      JSON.stringify({ ...initialBuild, builtAt: '2026-12-03T00:00:00Z' })
+    );
+    urls.delete('/standard/en/occupational.mcdx');
+    const partial = await load('/who/en');
+    expect(partial.ready.unavailableDomains).toEqual(['occupational']);
+    expect(partial.search('1234')[0].codetype).toBe('LOINC');
+    expect(files.get(standardManifest)).toEqual(encode(initialBuild));
+  });
+
   it('refetches CM after a clinical lookup cached a newer standard manifest without its conditions', async () => {
     const path = '/standard/en/condition.mcdx';
     const next = fixture('condition', 'ICD10', 'J45.21');

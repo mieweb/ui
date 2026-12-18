@@ -189,13 +189,29 @@ export interface CodeLookupProps extends Omit<
 
 type Status =
   | { state: 'loading'; pct: number }
-  | { state: 'ready'; docCount: number; whoUnavailable?: boolean }
+  | {
+      state: 'ready';
+      docCount: number;
+      whoUnavailable?: boolean;
+      unavailableDomains?: (CodifyDomain | 'standard')[];
+    }
   | { state: 'error'; message: string };
 
 /** Inverse of the domains-array → key encoding ('' = explicitly none). */
 function keyToDomains(key: string | null): string[] | undefined {
   return key === null ? undefined : key === '' ? [] : key.split(',');
 }
+
+const DOMAIN_NAMES: Record<CodifyDomain | 'standard', string> = {
+  condition: 'diagnoses',
+  med: 'medications',
+  lab: 'lab tests',
+  procedure: 'procedures',
+  vaccine: 'vaccines',
+  occupational: 'occupational programs',
+  quality: 'quality measures',
+  standard: 'the standard code catalog',
+};
 
 const DOMAIN_TEXT: Record<string, string> = {
   condition: 'text-primary-600 dark:text-primary-400',
@@ -468,6 +484,7 @@ export const CodeLookup = React.forwardRef<HTMLDivElement, CodeLookupProps>(
             state: 'ready',
             docCount: msg.docCount,
             whoUnavailable: msg.whoUnavailable,
+            unavailableDomains: msg.unavailableDomains,
           });
         } else if (msg.type === 'memory') {
           if (msg.id === memoryIdRef.current) setMemoryEntries(msg.results);
@@ -1022,21 +1039,36 @@ export const CodeLookup = React.forwardRef<HTMLDivElement, CodeLookupProps>(
       </div>
     );
 
-    const unavailable = status.state === 'ready' && status.whoUnavailable && (
-      <div
-        role="alert"
-        className="flex items-center gap-2 text-xs text-amber-700 dark:text-amber-400"
-      >
-        {m('WHO ICD-10 diagnoses are unavailable.')}
-        <button
-          type="button"
-          className="underline"
-          onClick={() => setRetry((n) => n + 1)}
+    const missing =
+      status.state === 'ready' ? status.unavailableDomains : undefined;
+    const missingCatalogs = missing?.length
+      ? new Intl.ListFormat(locale).format(
+          missing.map((domain) => m(DOMAIN_NAMES[domain] ?? domain))
+        )
+      : undefined;
+    const unavailable = status.state === 'ready' &&
+      (status.whoUnavailable || missingCatalogs) && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-2 text-xs text-amber-700 dark:text-amber-400"
         >
-          {m('Retry')}
-        </button>
-      </div>
-    );
+          {status.whoUnavailable && (
+            <span>{m('WHO ICD-10 diagnoses are unavailable.')}</span>
+          )}
+          {missingCatalogs && (
+            <span>
+              {m('Could not load {catalogs}.', { catalogs: missingCatalogs })}
+            </span>
+          )}
+          <button
+            type="button"
+            className="underline"
+            onClick={() => setRetry((n) => n + 1)}
+          >
+            {m('Retry')}
+          </button>
+        </div>
+      );
 
     if (bare) {
       return (
@@ -1079,12 +1111,14 @@ export const CodeLookup = React.forwardRef<HTMLDivElement, CodeLookupProps>(
                 Loading offline index… {status.pct}%
               </>
             )}
-            {status.state === 'ready' && tookMs === null && (
-              <>
-                Offline index ready — {status.docCount.toLocaleString()}{' '}
-                entries.
-              </>
-            )}
+            {status.state === 'ready' &&
+              tookMs === null &&
+              status.docCount > 0 && (
+                <>
+                  Offline index ready — {status.docCount.toLocaleString()}{' '}
+                  entries.
+                </>
+              )}
             {status.state === 'ready' && tookMs !== null && (
               <>
                 {list.length} results in {tookMs.toFixed(1)} ms (local) · ↑↓

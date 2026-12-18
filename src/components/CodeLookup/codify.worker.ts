@@ -8,7 +8,7 @@
  *   { type: 'search', id: number, query: string, limit?: number, domains?: string[] }
  * Messages out:
  *   { type: 'progress', domain, loadedBytes, totalBytes }
- *   { type: 'ready', domains: string[], docCount: number, fromCache: boolean, whoUnavailable?: boolean }
+ *   { type: 'ready', domains: string[], docCount: number, fromCache: boolean, whoUnavailable?: boolean, unavailableDomains?: string[] }
  *   { type: 'results', id, query, results, tookMs }
  *   { type: 'error', message }
  *
@@ -448,27 +448,37 @@ async function loadStandard(
   const totalBytes = wanted.reduce((n, sh) => n + sh.bytes, 0);
   let loadedBytes = 0;
   let anyFromNetwork = false;
+  const unavailableDomains: string[] = [];
+  let firstError: unknown;
 
   for (const sh of wanted) {
-    const filename = standardFilename(manifest, sh);
-    let buf = cached.get(filename);
-    cached.delete(filename);
-    if (!buf) {
-      if (offline) throw new Error(`Offline and ${sh.file} not cached`);
-      const res = await fetch(`${baseUrl}/${sh.file}`, { cache: 'no-cache' });
-      if (!res.ok) throw new Error(`Failed to fetch ${sh.file}: ${res.status}`);
-      buf = await res.arrayBuffer();
-      anyFromNetwork = true;
-      if (dir) downloads.set(filename, buf);
+    try {
+      const filename = standardFilename(manifest, sh);
+      let buf = cached.get(filename);
+      cached.delete(filename);
+      if (!buf) {
+        if (offline) throw new Error(`Offline and ${sh.file} not cached`);
+        const res = await fetch(`${baseUrl}/${sh.file}`, { cache: 'no-cache' });
+        if (!res.ok)
+          throw new Error(`Failed to fetch ${sh.file}: ${res.status}`);
+        buf = await res.arrayBuffer();
+        anyFromNetwork = true;
+        if (dir) downloads.set(filename, buf);
+      }
+      const parsed = parseShard(await maybeGunzip(buf));
+      if (
+        buf.byteLength !== sh.bytes ||
+        parsed.domain !== sh.domain ||
+        parsed.docCount !== sh.docCount
+      )
+        throw new Error(`Unexpected index for ${sh.domain}`);
+      shards.set(sh.domain, parsed);
+    } catch (error) {
+      // One missing or corrupt file must not hide unrelated cached domains.
+      firstError ??= error;
+      unavailableDomains.push(sh.domain);
+      continue;
     }
-    const parsed = parseShard(await maybeGunzip(buf));
-    if (
-      buf.byteLength !== sh.bytes ||
-      parsed.domain !== sh.domain ||
-      parsed.docCount !== sh.docCount
-    )
-      throw new Error(`Unexpected index for ${sh.domain}`);
-    shards.set(sh.domain, parsed);
     loadedBytes += sh.bytes;
     self.postMessage({
       type: 'progress',
@@ -478,7 +488,20 @@ async function loadStandard(
     });
   }
 
-  if (dir && !offline && wanted.length && (downloads.size || !unchanged)) {
+  if (
+    firstError &&
+    unavailableDomains.length === wanted.length &&
+    !omitConditions
+  )
+    throw firstError;
+  // Never replace a working offline build with a failed refresh.
+  if (
+    dir &&
+    !offline &&
+    !unavailableDomains.length &&
+    wanted.length &&
+    (downloads.size || !unchanged)
+  ) {
     await publishStandard(dir, manifest, downloads, observedBuild);
   }
 
@@ -525,7 +548,7 @@ async function loadStandard(
     programs = null;
   }
 
-  return !anyFromNetwork;
+  return { fromCache: !anyFromNetwork, unavailableDomains };
 }
 
 // A host-owned worker entry point can supply a different verified source.
@@ -550,10 +573,20 @@ async function load(
   const clinical =
     whoBaseUrl !== undefined && (!domains || domains.includes('condition'));
   let whoUnavailable = false;
-  const [standardCached, whoCached] = await Promise.all([
+  const [standard, whoCached] = await Promise.all([
     clinical && domains?.every((domain) => domain === 'condition')
-      ? true
-      : loadStandard(baseUrl, domains, programsUrl, clinical),
+      ? { fromCache: true, unavailableDomains: [] }
+      : loadStandard(baseUrl, domains, programsUrl, clinical).catch((error) => {
+          // WHO can be verified independently even on a device that has
+          // never downloaded the standard manifest.
+          if (!clinical) throw error;
+          return {
+            fromCache: false,
+            unavailableDomains: domains?.filter(
+              (domain) => domain !== 'condition'
+            ) ?? ['standard'],
+          };
+        }),
     clinical
       ? loadClinical(whoBaseUrl).catch(() => {
           whoUnavailable = true;
@@ -565,7 +598,8 @@ async function load(
     type: 'ready',
     domains: [...shards.keys()],
     docCount: [...shards.values()].reduce((n, s) => n + s.docCount, 0),
-    fromCache: standardCached && whoCached,
+    fromCache: standard.fromCache && whoCached,
+    unavailableDomains: standard.unavailableDomains,
     whoUnavailable,
     catalogRelease: shards.get('condition')?.catalogRelease,
   });

@@ -22,6 +22,32 @@ async function serveClinicalArchive(page: Page) {
   );
 }
 
+test('offline Clinical Reporting reuses a WHO-only cache and names the missing catalogs', async ({
+  page,
+}) => {
+  await serveClinicalArchive(page);
+  const input = page.getByRole('combobox', { name: 'Search medical codes' });
+  const list = page.getByRole('listbox');
+  await page.goto(conditionsOnly);
+  await input.fill('J45');
+  await expect(list).toContainText('J45.9', { timeout: 15000 });
+  await page.route(archive, (route) => route.abort());
+  await page.route('**/codify/**', (route) => route.abort());
+  await page.goto(clinical);
+  await expect(page.getByRole('alert')).toContainText('occupational programs', {
+    timeout: 15000,
+  });
+  await input.fill('J45');
+  await expect(list).toContainText('J45.9');
+  await list.getByText('Asthma', { exact: true }).click();
+  await expect(page.getByText('Inspect saved assessment')).toBeVisible();
+  await page.unroute('**/codify/**');
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await input.fill('hearing conservation');
+  await expect(list).toContainText('OSHA 1910.95', { timeout: 15000 });
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
 test('Conditions Only offers retry without falling back to programs or free text', async ({
   page,
 }) => {

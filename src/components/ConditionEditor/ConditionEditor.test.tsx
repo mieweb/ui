@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderWithDarkTheme, renderWithTheme } from '../../test/test-utils';
@@ -155,6 +155,79 @@ describe('ConditionEditor', () => {
       expect.objectContaining({ code: '59621000', primary: true }),
     ]);
   });
+
+  it.each([
+    {
+      assessmentCoding: { whoIndexUrl: ' /who ' },
+      whoIndexUrl: '/who',
+      purpose: 'clinical',
+      codetype: 'ICD10WHO',
+      system: 'ICD10WHO',
+      version: '2019-covid-expanded',
+    },
+    {
+      assessmentCoding: undefined,
+      whoIndexUrl: undefined,
+      purpose: undefined,
+      codetype: 'ICD10',
+      system: 'ICD-10-CM',
+      version: undefined,
+    },
+  ])(
+    'uses the same $system lookup before and after naming a new problem',
+    ({ assessmentCoding, whoIndexUrl, purpose, codetype, system, version }) => {
+      const Lookup = vi.fn<CodeLookupComponent>(() => null);
+      const onSave = vi.fn();
+      renderWithTheme(
+        <CodeLookupProvider component={Lookup} indexUrl="/codify">
+          <ConditionEditor
+            mode="add"
+            open
+            onOpenChange={vi.fn()}
+            onSave={onSave}
+            assessmentCoding={assessmentCoding}
+          />
+        </CodeLookupProvider>
+      );
+      const lookup = () => Lookup.mock.calls.at(-1)![0];
+      const catalog = {
+        domains: ['condition'],
+        preferCodetypes: [codetype],
+        codingPurpose: purpose,
+        whoIndexUrl,
+      };
+      const initialLookup = lookup();
+      expect(initialLookup).toMatchObject(catalog);
+      act(() =>
+        initialLookup.onSelect?.({
+          fullid: `${codetype}|I10`,
+          codetype,
+          fullcode: 'I10',
+          label: 'Essential hypertension',
+          catalogRelease: version,
+          domain: 'condition',
+          score: 1,
+          viaAlias: false,
+        })
+      );
+      expect(screen.getByLabelText(/Problem name/)).toHaveValue(
+        'Essential hypertension'
+      );
+      expect(lookup()).not.toBe(initialLookup);
+      expect(lookup()).toMatchObject(catalog);
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      expect(onSave.mock.calls[0][0].coding).toEqual([
+        {
+          system,
+          code: 'I10',
+          display: 'Essential hypertension',
+          primary: true,
+          purpose,
+          version,
+        },
+      ]);
+    }
+  );
 
   it('refines a clinical assessment using only WHO search and preserves its prior codings', () => {
     const onSave = vi.fn();
@@ -337,7 +410,7 @@ describe('ConditionEditor', () => {
 });
 
 describe('ConditionEditor message localization', () => {
-  it('translates controls and status labels while retaining clinical text, terminology and enum values', () => {
+  it('translates controls and status labels while retaining clinical text, terminology and enum values', async () => {
     const onSave = vi.fn();
     renderWithTheme(
       <MessagesProvider
@@ -369,7 +442,7 @@ describe('ConditionEditor message localization', () => {
     expect(screen.getByRole('group', { name: 'Gravité' })).toBeInTheDocument();
     expect(screen.getByLabelText('Statut')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Léger' }));
-    const note = screen.getByLabelText('Remarque');
+    const note = await screen.findByLabelText('Remarque');
     note.innerHTML = '<p>Patient-authored English note.</p>';
     fireEvent.input(note);
     fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));

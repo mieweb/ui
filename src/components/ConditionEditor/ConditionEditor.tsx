@@ -118,7 +118,7 @@ export interface ConditionEditorProps {
    * `false` for manual code entry only.
    */
   renderCodeSearch?: RenderConditionCodeSearch | false;
-  /** Supply the same catalog when refining a WHO-enabled Assessment. */
+  /** Supply the same catalog when adding or editing a WHO-enabled Assessment concern. */
   assessmentCoding?: AssessmentCodingConfig;
   /** Additional CSS classes for the dialog content */
   className?: string;
@@ -471,6 +471,12 @@ export function ConditionEditor({
     });
   };
 
+  const codeSearchProps = {
+    codingPurpose: assessmentCoding ? 'clinical' : undefined,
+    whoIndexUrl: assessmentCoding?.whoIndexUrl.trim(),
+    onPick: handleCodePick,
+  } as const;
+
   const handleSave = () => {
     if (mode === 'relate') {
       if (!relTarget) return;
@@ -629,10 +635,10 @@ export function ConditionEditor({
                     </span>
                   </span>
                   {effectiveRenderCodeSearch({
+                    ...codeSearchProps,
                     placeholder: m(
                       'Search conditions — or type a name and press Enter…'
                     ),
-                    onPick: handleCodePick,
                     onFreeText: (t) => setText(t.trim()),
                   })}
                   <p className="text-muted-foreground text-xs">
@@ -703,14 +709,10 @@ export function ConditionEditor({
                   !(mode === 'add' && !text.trim()) && (
                     <div>
                       {effectiveRenderCodeSearch({
+                        ...codeSearchProps,
                         placeholder: assessmentCoding
                           ? m('Search ICD-10 (WHO) diagnoses…')
                           : m('Search codes — ICD-10-CM / SNOMED…'),
-                        codingPurpose: assessmentCoding
-                          ? 'clinical'
-                          : undefined,
-                        whoIndexUrl: assessmentCoding?.whoIndexUrl.trim(),
-                        onPick: handleCodePick,
                         onFreeText: (t) => setText((prev) => prev || t),
                       })}
                     </div>

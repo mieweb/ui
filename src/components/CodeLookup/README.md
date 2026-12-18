@@ -276,9 +276,11 @@ The component spawns a module worker which loads `{indexUrl}/{locale}/`:
    Web Locks coordinate reads and publication for the same catalog URL.
    WHO releases at their own versioned URLs and program metadata are kept
    separately. Cache storage is best effort if the browser runs out of space.
-5. When the manifest fetch fails, the worker can search previously loaded
-   domains from the cached build. The host must also make its application
-   and worker scripts available offline. Browsers without OPFS fetch again.
+5. If some requested files are missing, available domains stay searchable.
+   The lookup names the unavailable catalogs and offers **Retry**. A verified
+   WHO release works even if the standard manifest is unavailable. The host
+   must make its application and worker scripts available offline. Browsers
+   without OPFS fetch again.
 
 `progress` events drive the UI percentage; `ready` reports `fromCache`.
 Shards stay in worker memory (~80 MB for all five `en` domains; load only the
