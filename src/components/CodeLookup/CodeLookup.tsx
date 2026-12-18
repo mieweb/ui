@@ -24,7 +24,7 @@ import {
   StarIcon,
 } from '../Icons';
 import type { CodifyResult } from './engine';
-import { familyKey, familyTerm } from './engine';
+import { codeQueryKey, familyKey, familyTerm } from './engine';
 import { useCodeLookupConfig, type CodingPurpose } from './context';
 import {
   recordUse,
@@ -642,13 +642,9 @@ export const CodeLookup = React.forwardRef<HTMLDivElement, CodeLookupProps>(
 
     /** While typing, matching remembered codes rank ahead of index hits. */
     const rankedResults = React.useMemo<CodifyResult[]>(() => {
-      // A remembered label containing e.g. "B12" must not displace an
-      // explicitly typed diagnosis code or its more specific categories.
-      if (
-        codingPurpose &&
-        results.some((r) => r.domain === 'condition' && r.viaCode)
-      )
-        return results;
+      // Check the query before the worker replies. A label such as "Vitamin
+      // B12 deficiency" must never be selectable from memory for code B12.
+      if (codingPurpose && codeQueryKey(query)) return results;
       const matches = matchMemory(memoryResults, query.trim());
       if (matches.length === 0) return results;
       const seen = new Set(matches.map((m) => m.fullid));

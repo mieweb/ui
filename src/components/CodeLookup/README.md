@@ -411,7 +411,9 @@ tunes that default — or turns one box off:
 - **While typing** — remembered codes matching the query (same word-prefix
   rule as the index) are pinned above the index hits and marked with a ☆ and
   their pick count, so typing `f` keeps *Flonase* on top instead of dropping
-  it for the generic matches.
+  it for the generic matches. In clinical and billing mode, a code-shaped
+  query such as `B12` uses only catalog results, even while the search is
+  pending. Typing `vitamin B12` still matches remembered labels.
 
 Storybook's **Signed in as** / **Device** toolbar globals feed exactly these
 two gates through the ambient provider in `.storybook/preview.tsx`, which

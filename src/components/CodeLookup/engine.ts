@@ -525,7 +525,7 @@ function codeKey(s: string): string {
 
 /** A query "looks like a code" when it is a single word containing a digit
  * (e.g. "I50.9", "j45", "2345-7"). Returns the normalized key, else null. */
-function codeQueryKey(query: string): string | null {
+export function codeQueryKey(query: string): string | null {
   const trimmed = query.trim();
   if (trimmed === '' || /\s/.test(trimmed)) return null;
   const key = codeKey(trimmed);

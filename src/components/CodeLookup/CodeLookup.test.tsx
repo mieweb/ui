@@ -181,6 +181,61 @@ describe('CodeLookup diagnosis catalogs', () => {
     expect(onSelect).toHaveBeenCalledWith(root);
   });
 
+  it.each(['clinical', 'billing'] as const)(
+    'does not select a remembered label while a %s code search is pending',
+    async (codingPurpose) => {
+      const memory = { userId: 'clinician', context: 'assessment' };
+      const catalog = codingPurpose === 'clinical' ? root : cm;
+      const entry = {
+        ...catalog,
+        fullid: catalog.codetype + '|D51.9',
+        fullcode: 'D51.9',
+        label: 'Vitamin B12 deficiency anaemia',
+      };
+      await recordUse(
+        { ...memory, context: 'assessment:' + codingPurpose },
+        entry
+      );
+      const onSelect = vi.fn();
+      render(
+        <CodeLookup
+          {...base}
+          codingPurpose={codingPurpose}
+          memory={memory}
+          onSelect={onSelect}
+        />
+      );
+      const worker = TestWorker.instances[0];
+      worker.respond(ready);
+      await waitFor(() => expect(worker.request('memory')).toBeDefined());
+      worker.respond({
+        type: 'memory',
+        id: worker.request('memory').id,
+        results: [{ ...entry, viaMemory: true }],
+      });
+      const input = screen.getByRole('combobox');
+      fireEvent.focus(input);
+      expect(screen.getByRole('option')).toHaveTextContent(entry.label);
+
+      fireEvent.change(input, { target: { value: 'B12' } });
+      fireEvent.keyDown(input, { key: 'ArrowDown' });
+      fireEvent.keyDown(input, { key: 'Enter' });
+      expect(onSelect).not.toHaveBeenCalled();
+      await waitFor(() => expect(worker.request('search')).toBeDefined());
+      expect(screen.queryByRole('option')).not.toBeInTheDocument();
+      worker.respond({
+        type: 'results',
+        id: worker.request('search').id,
+        results: [],
+      });
+      expect(screen.queryByRole('option')).not.toBeInTheDocument();
+
+      fireEvent.change(input, { target: { value: 'vitamin b12' } });
+      fireEvent.keyDown(input, { key: 'ArrowDown' });
+      expect(screen.getByRole('option')).toHaveTextContent(entry.label);
+    }
+  );
+
   it('uses only revalidated memory on focus, during typing and after a mode change', async () => {
     const memory = { userId: 'clinician', context: 'assessment' };
     await recordUse({ ...memory, context: 'assessment:clinical' }, root);
