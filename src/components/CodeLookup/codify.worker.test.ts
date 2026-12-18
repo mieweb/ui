@@ -372,6 +372,34 @@ describe('clinical catalog worker', () => {
     expect(offline.search('J45')[0].codetype).toBe('ICD10WHO');
   });
 
+  it('repairs a corrupt same-size standard file and reuses the replacement offline', async () => {
+    await load(undefined, ['condition', 'lab']);
+    const path = [...files.keys()].find((name) =>
+      name.endsWith('condition.mcdx')
+    )!;
+    const damaged = new ArrayBuffer(cm.length);
+    files.set(path, damaged);
+    fetchMock.mockClear();
+    urls.delete('/standard/en/condition.mcdx');
+    const partial = await load(undefined, ['condition', 'lab']);
+    expect(partial.ready.unavailableDomains).toEqual(['condition']);
+    expect(partial.search('1234')[0].codetype).toBe('LOINC');
+    expect(files.get(path)).toBe(damaged);
+
+    urls.set('/standard/en/condition.mcdx', cm);
+    const repaired = await load(undefined, ['condition', 'lab']);
+    expect(repaired.ready.unavailableDomains).toEqual([]);
+    expect(repaired.search('J45')[0].fullcode).toBe('J45.20');
+    expect(fetchMock.mock.calls.map(([url]) => url)).not.toContain(
+      '/standard/en/lab.mcdx'
+    );
+
+    fetchMock.mockRejectedValue(new Error('offline'));
+    const offline = await load(undefined, ['condition', 'lab']);
+    expect(offline.search('J45')[0].fullcode).toBe('J45.20');
+    expect(offline.search('1234')[0].codetype).toBe('LOINC');
+  });
+
   it('continues past a failed download and keeps the last good offline manifest', async () => {
     legacyCache();
     urls.set(

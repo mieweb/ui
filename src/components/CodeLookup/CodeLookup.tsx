@@ -732,7 +732,7 @@ export const CodeLookup = React.forwardRef<HTMLDivElement, CodeLookupProps>(
       status.state === 'loading'
         ? `Loading offline index… ${status.pct}%`
         : status.state === 'error'
-          ? 'Code index unavailable'
+          ? m('Code index unavailable')
           : placeholder;
 
     // Single source of truth for dropdown visibility — also drives aria-expanded
@@ -1042,29 +1042,37 @@ export const CodeLookup = React.forwardRef<HTMLDivElement, CodeLookupProps>(
           missing.map((domain) => m(DOMAIN_NAMES[domain] ?? domain))
         )
       : undefined;
-    const unavailable = status.state === 'ready' &&
-      (status.whoUnavailable || missingCatalogs) && (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center gap-2 text-xs text-amber-700 dark:text-amber-400"
+    const whoUnavailable = status.state === 'ready' && status.whoUnavailable;
+    const unavailable = (status.state === 'error' ||
+      whoUnavailable ||
+      missingCatalogs) && (
+      <div
+        role="alert"
+        className="flex flex-wrap items-center gap-2 text-xs text-amber-700 dark:text-amber-400"
+      >
+        {status.state === 'error' && (
+          <>
+            <AlertCircleIcon size={12} />
+            <span>{m('Code index unavailable')}</span>
+          </>
+        )}
+        {whoUnavailable && (
+          <span>{m('WHO ICD-10 diagnoses are unavailable.')}</span>
+        )}
+        {missingCatalogs && (
+          <span>
+            {m('Could not load {catalogs}.', { catalogs: missingCatalogs })}
+          </span>
+        )}
+        <button
+          type="button"
+          className="underline"
+          onClick={() => setRetry((n) => n + 1)}
         >
-          {status.whoUnavailable && (
-            <span>{m('WHO ICD-10 diagnoses are unavailable.')}</span>
-          )}
-          {missingCatalogs && (
-            <span>
-              {m('Could not load {catalogs}.', { catalogs: missingCatalogs })}
-            </span>
-          )}
-          <button
-            type="button"
-            className="underline"
-            onClick={() => setRetry((n) => n + 1)}
-          >
-            {m('Retry')}
-          </button>
-        </div>
-      );
+          {m('Retry')}
+        </button>
+      </div>
+    );
 
     if (bare) {
       return (
@@ -1123,8 +1131,7 @@ export const CodeLookup = React.forwardRef<HTMLDivElement, CodeLookupProps>(
             )}
             {status.state === 'error' && (
               <span className="flex items-center gap-1.5 text-amber-700 dark:text-amber-400">
-                <AlertCircleIcon size={12} />
-                Index unavailable: {status.message}. See{' '}
+                {status.message}. See{' '}
                 <code className="font-mono">
                   src/components/CodeLookup/README.md
                 </code>{' '}

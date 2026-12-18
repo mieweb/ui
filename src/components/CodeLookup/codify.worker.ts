@@ -240,10 +240,15 @@ async function withCacheLock<T>(
     : action();
 }
 
+interface StandardDownload {
+  buf: ArrayBuffer;
+  repair: boolean;
+}
+
 async function publishStandard(
   dir: FileSystemDirectoryHandle,
   manifest: Manifest,
-  downloads: Map<string, ArrayBuffer>,
+  downloads: Map<string, StandardDownload>,
   observedBuild: string | undefined
 ) {
   await withCacheLock(dir, 'exclusive', async () => {
@@ -260,9 +265,11 @@ async function publishStandard(
     const staged: string[] = [];
     let published = false;
     try {
-      for (const [name, buf] of downloads) {
-        // A sibling picker may already have populated the same file.
+      for (const [name, { buf, repair }] of downloads) {
+        // A sibling picker may already have populated the same file. Size
+        // alone cannot rule out a cached copy that failed validation.
         if (
+          !repair &&
           unchanged &&
           (await readCachedFile(dir, name))?.byteLength === buf.byteLength
         )
@@ -403,6 +410,15 @@ async function loadWho(baseUrl: string): Promise<boolean> {
   return fromCache;
 }
 
+async function parseStandardShard(sh: ManifestShard, buf: ArrayBuffer) {
+  if (buf.byteLength !== sh.bytes)
+    throw new Error(`Unexpected index size for ${sh.domain}`);
+  const parsed = parseShard(await maybeGunzip(buf));
+  if (parsed.domain !== sh.domain || parsed.docCount !== sh.docCount)
+    throw new Error(`Unexpected index for ${sh.domain}`);
+  return parsed;
+}
+
 async function loadStandard(
   baseUrl: string,
   domains: string[] | undefined,
@@ -451,7 +467,7 @@ async function loadStandard(
       return { manifest, wanted, cached, unchanged };
     }
   );
-  const downloads = new Map<string, ArrayBuffer>();
+  const downloads = new Map<string, StandardDownload>();
   const totalBytes = wanted.reduce((n, sh) => n + sh.bytes, 0);
   let loadedBytes = 0;
   let anyFromNetwork = false;
@@ -461,24 +477,28 @@ async function loadStandard(
   for (const sh of wanted) {
     try {
       const filename = standardFilename(manifest, sh);
-      let buf = cached.get(filename);
+      const prior = cached.get(filename);
       cached.delete(filename);
-      if (!buf) {
+      let parsed;
+      if (prior) {
+        try {
+          parsed = await parseStandardShard(sh, prior);
+        } catch (error) {
+          if (offline) throw error;
+          // A matching file size does not guarantee the cache is readable.
+          // With a fresh manifest we can repair just this domain.
+        }
+      }
+      if (!parsed) {
         if (offline) throw new Error(`Offline and ${sh.file} not cached`);
         const res = await fetch(`${baseUrl}/${sh.file}`, { cache: 'no-cache' });
         if (!res.ok)
           throw new Error(`Failed to fetch ${sh.file}: ${res.status}`);
-        buf = await res.arrayBuffer();
+        const buf = await res.arrayBuffer();
+        parsed = await parseStandardShard(sh, buf);
         anyFromNetwork = true;
-        if (dir) downloads.set(filename, buf);
+        if (dir) downloads.set(filename, { buf, repair: Boolean(prior) });
       }
-      const parsed = parseShard(await maybeGunzip(buf));
-      if (
-        buf.byteLength !== sh.bytes ||
-        parsed.domain !== sh.domain ||
-        parsed.docCount !== sh.docCount
-      )
-        throw new Error(`Unexpected index for ${sh.domain}`);
       shards.set(sh.domain, parsed);
     } catch (error) {
       // One missing or corrupt file must not hide unrelated cached domains.

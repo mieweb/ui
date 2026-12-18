@@ -88,6 +88,33 @@ describe('CodeLookup diagnosis catalogs', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
+  it.each([true, false])(
+    'lets users retry a failed index without losing their query (bare=%s)',
+    async (bare) => {
+      render(
+        <CodeLookup
+          {...base}
+          bare={bare}
+          codingPurpose="billing"
+          initialQuery="J45.20"
+        />
+      );
+      const worker = TestWorker.instances[0];
+      worker.respond({ type: 'error', message: 'Offline' });
+      const input = screen.getByRole('combobox');
+      expect(input).toBeDisabled();
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+      const retry = TestWorker.instances[1];
+      retry.respond(ready);
+      expect(input).toBeEnabled();
+      expect(input).toHaveValue('J45.20');
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      await waitFor(() =>
+        expect(retry.request('search')?.query).toBe('J45.20')
+      );
+    }
+  );
+
   it('keeps the query through a switch and rejects a late response from the prior worker', async () => {
     const onSelect = vi.fn();
     const props = { ...base, onSelect, initialQuery: 'J45.20' };
