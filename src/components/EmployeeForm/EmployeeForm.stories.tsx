@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react';
-import { EmployeeForm } from './EmployeeForm';
+
+import { EmployeeForm, usesUsAddressFormat } from './EmployeeForm';
 
 const meta: Meta<typeof EmployeeForm> = {
   component: EmployeeForm,
@@ -8,6 +10,12 @@ const meta: Meta<typeof EmployeeForm> = {
   tags: ['autodocs', 'scope:product-specific', 'maturity:stable'],
   parameters: {
     layout: 'padded',
+    docs: {
+      description: {
+        component:
+          'Use a two-letter state code when Country is blank or set to the United States. For other countries the form accepts the full province or region name and postal codes with letters. The host checks postal codes before saving.',
+      },
+    },
   },
   argTypes: {
     onSubmit: { action: 'submitted' },
@@ -119,6 +127,16 @@ export const UserLinked: Story = {
 };
 
 /**
+ * Create a new employee when the current user cannot send invitations.
+ */
+export const InvitationsDisabled: Story = {
+  args: {
+    departments: sampleDepartments,
+    allowInvite: false,
+  },
+};
+
+/**
  * Form with an inactive employee.
  */
 export const InactiveEmployee: Story = {
@@ -144,7 +162,7 @@ export const WithCustomFields: Story = {
     isNew: true,
     mode: 'create',
     customFields: (
-      <div className="bg-muted border-border rounded-lg border p-4">
+      <div className="border-border bg-muted rounded-lg border p-4">
         <h4 className="mb-2 font-medium">Custom Fields Section</h4>
         <p className="text-muted-foreground text-sm">
           Additional custom fields can be injected here.
@@ -243,6 +261,53 @@ export const FullFeatured: Story = {
       dob: '1988-07-14',
       title: 'Product Manager',
       phones: [{ number: '', type: 'cell' }],
+    },
+  },
+};
+
+/**
+ * Async postal-code validation: the host app can plug in a ZIP dataset check
+ * (bluehive-api GET /zipcodes/:zip). Try 12345 (rejected) or 46514 (accepted).
+ * Submit twice during the check to verify one save. Edit any field during the
+ * check to discard the old submission, then save again to use the correction.
+ */
+export const WithPostalCodeValidation: Story = {
+  render: function PostalExample(args) {
+    const [saves, setSaves] = useState(0);
+    return (
+      <>
+        <EmployeeForm
+          {...args}
+          onSubmit={() => setSaves((count) => count + 1)}
+        />
+        <output>Saved changes: {saves}</output>
+      </>
+    );
+  },
+  args: {
+    departments: sampleDepartments,
+    isNew: true,
+    validatePostalCode: async (postalCode, country) => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      if (!usesUsAddressFormat(country)) return null;
+      if (!/^\d{5}(?:[-\s]\d{4})?$/.test(postalCode)) {
+        return 'Enter a 5-digit ZIP code (or ZIP+4).';
+      }
+      return postalCode.startsWith('12345')
+        ? 'We do not recognise that ZIP code.'
+        : null;
+    },
+    initialData: {
+      firstName: 'Ada',
+      lastName: 'Example',
+      dob: '1990-01-01',
+      email: 'ada@example.com',
+      address: {
+        street1: '1 Main St',
+        city: 'Elkhart',
+        state: 'IN',
+        postalCode: '12345',
+      },
     },
   },
 };

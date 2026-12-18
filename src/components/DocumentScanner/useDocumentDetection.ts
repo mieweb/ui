@@ -258,20 +258,41 @@ export function useDocumentDetection(
   stopDetection: () => void;
   resetDetection: () => void;
 } {
+  const {
+    minFocusScore,
+    minBrightness,
+    maxBrightness,
+    minDocumentCoverage,
+    maxDocumentCoverage,
+    stabilityDuration,
+    captureCountdown,
+    detectionFps,
+    enableAutoCapture,
+  } = config;
   const mergedConfig = useMemo(
-    () => ({ ...DEFAULT_CONFIG, ...config }),
-    // Intentionally depend on individual properties to avoid unnecessary re-renders
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    () => ({
+      minFocusScore: minFocusScore ?? DEFAULT_CONFIG.minFocusScore,
+      minBrightness: minBrightness ?? DEFAULT_CONFIG.minBrightness,
+      maxBrightness: maxBrightness ?? DEFAULT_CONFIG.maxBrightness,
+      minDocumentCoverage:
+        minDocumentCoverage ?? DEFAULT_CONFIG.minDocumentCoverage,
+      maxDocumentCoverage:
+        maxDocumentCoverage ?? DEFAULT_CONFIG.maxDocumentCoverage,
+      stabilityDuration: stabilityDuration ?? DEFAULT_CONFIG.stabilityDuration,
+      captureCountdown: captureCountdown ?? DEFAULT_CONFIG.captureCountdown,
+      detectionFps: detectionFps ?? DEFAULT_CONFIG.detectionFps,
+      enableAutoCapture: enableAutoCapture ?? DEFAULT_CONFIG.enableAutoCapture,
+    }),
     [
-      config.minFocusScore,
-      config.minBrightness,
-      config.maxBrightness,
-      config.minDocumentCoverage,
-      config.maxDocumentCoverage,
-      config.stabilityDuration,
-      config.captureCountdown,
-      config.detectionFps,
-      config.enableAutoCapture,
+      minFocusScore,
+      minBrightness,
+      maxBrightness,
+      minDocumentCoverage,
+      maxDocumentCoverage,
+      stabilityDuration,
+      captureCountdown,
+      detectionFps,
+      enableAutoCapture,
     ]
   );
 

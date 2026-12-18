@@ -1263,6 +1263,8 @@ const preview: Preview = {
           [
             'Data display',
             ['Overview', '*'],
+            'Identity',
+            ['Overview', '*'],
             'Grids',
             ['Overview', '*'],
             'Feedback',
@@ -1332,6 +1334,8 @@ const preview: Preview = {
             'Billing',
             ['Overview', '*'],
             'Providers',
+            ['Overview', '*'],
+            'Provider discovery',
             ['Overview', '*'],
             'Services',
             ['Overview', '*'],

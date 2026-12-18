@@ -33,6 +33,20 @@ function renderInScroller(searchable = false) {
 }
 
 describe('Dropdown', () => {
+  it('closes an action menu when an item opens another interface', async () => {
+    const user = userEvent.setup();
+    const onClick = vi.fn();
+    renderWithTheme(
+      <Dropdown trigger={<Button>Actions</Button>}>
+        <DropdownItem onClick={onClick}>Edit role</DropdownItem>
+      </Dropdown>
+    );
+    await user.click(screen.getByRole('button', { name: 'Actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Edit role' }));
+    expect(onClick).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
   afterEach(() => vi.restoreAllMocks());
 
   it('closes when what holds its trigger scrolls, not for a scroll inside the menu', async () => {
@@ -562,5 +576,51 @@ describe('Dropdown', () => {
     expect(
       screen.getByRole('menuitemcheckbox', { name: 'Select all' })
     ).toHaveAttribute('aria-checked', 'mixed');
+  });
+});
+
+describe('keyboard action menus', () => {
+  it('opens at either end, skips disabled items, wraps and restores the trigger', async () => {
+    const user = userEvent.setup();
+    const edit = vi.fn();
+    renderWithTheme(
+      <>
+        <Dropdown focusOnOpen trigger={<Button>Options</Button>}>
+          <DropdownItem onClick={edit}>Edit</DropdownItem>
+          <DropdownItem disabled>Hidden action</DropdownItem>
+          <DropdownSeparator />
+          <DropdownItem>Remove</DropdownItem>
+        </Dropdown>
+        <Button>After</Button>
+      </>
+    );
+    const trigger = screen.getByRole('button', { name: 'Options' });
+    trigger.focus();
+    await user.keyboard('{ArrowUp}');
+    await waitFor(() =>
+      expect(screen.getByRole('menuitem', { name: 'Remove' })).toHaveFocus()
+    );
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getByRole('menuitem', { name: 'Edit' })).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getByRole('menuitem', { name: 'Remove' })).toHaveFocus();
+    await user.keyboard('{Home}{End}{Escape}');
+    expect(trigger).toHaveFocus();
+    await user.keyboard('{Enter}');
+    await waitFor(() =>
+      expect(screen.getByRole('menuitem', { name: 'Edit' })).toHaveFocus()
+    );
+    await user.keyboard('{Enter}');
+    expect(edit).toHaveBeenCalledOnce();
+    expect(trigger).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    await waitFor(() =>
+      expect(screen.getByRole('menuitem', { name: 'Edit' })).toHaveFocus()
+    );
+    // The browser continues from this point. Playwright checks the next tab stop.
+    const editAction = screen.getByRole('menuitem', { name: 'Edit' });
+    expect(fireEvent.keyDown(editAction, { key: 'Tab' })).toBe(true);
+    expect(trigger).toHaveFocus();
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
   });
 });

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react';
 import { NotificationCenter, type Notification } from './NotificationCenter';
 
@@ -33,7 +34,9 @@ const { notifications, markRead, markAllRead, dismiss } = useNotifications();
 <NotificationCenter
   notifications={notifications}
   maxVisible={8}
-  onNotificationClick={(n) => { markRead(n.id); if (n.actionUrl) navigate(n.actionUrl); }}
+  seeAllVisibility="always"
+  onNotificationClick={(n) => { if (n.actionUrl) navigate(n.actionUrl); }}
+  onMarkRead={markRead}
   onMarkAllRead={markAllRead}
   onDismiss={dismiss}
   onSeeAll={() => navigate('/notifications')}
@@ -42,10 +45,10 @@ const { notifications, markRead, markAllRead, dismiss } = useNotifications();
 
 ### Limitations
 
-- Each item is a clickable card (\`role="button"\`, \`tabIndex=0\`) that also contains buttons; this intentional nested-interactive pattern is excluded from the automated a11y rule here. Keep inner actions few and give them clear \`aria-label\`s.
-- Timestamps are rendered as given — format and localise them before passing.
-- Fixed max height with internal scroll (\`max-h-[400px]\`); wrap in your own popover or \`Sheet\`.
-- \`emptyMessage\` and button labels default to English.`,
+- The title button opens the item with Enter or Space. Its hit area covers the row. The separate dismiss button never opens or marks an entry read. Rows without an action remain readable text. After dismissal, keyboard focus follows the next available control. An update never pulls focus back from another panel.
+- Supply a verified destination in the host. Avoid storing patient details, tokens or clinical results in titles and messages.
+- The list scrolls after 400px. A narrow header wraps its actions. Use a popover or a Sheet for the container.
+- Supply \`locale\` and \`labels\` for translated text, dates and relative time. Pass \`emptyMessage\` for the no-results state. If the host loads only one page, pass \`unreadCount\` for the full authorized count. Set \`seeAllVisibility\` to \`always\` to keep a route to inbox history even when the current list fits.`,
       },
     },
     catalog: {
@@ -54,7 +57,7 @@ const { notifications, markRead, markAllRead, dismiss } = useNotifications();
         {
           type: 'alternative to',
           target: 'feedback-toast',
-          why: 'Toast for the moment; NotificationCenter for the history users return to.',
+          why: 'Use Toast for immediate feedback and NotificationCenter for history.',
         },
         {
           type: 'uses',
@@ -67,14 +70,6 @@ const { notifications, markRead, markAllRead, dismiss } = useNotifications();
           why: 'Header and footer actions.',
         },
       ],
-    },
-    a11y: {
-      config: {
-        // NotificationCenter uses a clickable card pattern (onClick on card)
-        // with inner action buttons — this is an intentional UX pattern that
-        // triggers nested-interactive. Not fixable without architectural change.
-        rules: [{ id: 'nested-interactive', enabled: false }],
-      },
     },
   },
   argTypes: {
@@ -277,4 +272,77 @@ export const Mobile: Story = {
   parameters: {
     viewport: { defaultViewport: 'mobile1' },
   },
+};
+
+export const Localized: Story = {
+  args: {
+    notifications: [
+      {
+        id: 'notice',
+        type: 'message',
+        title: 'Nuevo mensaje sobre una orden',
+        message: 'Abra la conversación para leerlo.',
+        isRead: false,
+        priority: 'high',
+        timestamp: new Date(Date.now() - 600000),
+      },
+      {
+        id: 'notice-2',
+        type: 'order',
+        title: 'Orden actualizada',
+        message: '',
+        isRead: false,
+        timestamp: new Date(),
+      },
+    ],
+    locale: 'es',
+    labels: {
+      title: 'Notificaciones',
+      markAllRead: 'Marcar todo como leído',
+      clearAll: 'Borrar todas',
+      dismiss: 'Descartar notificación',
+      seeAll: 'Ver todas las notificaciones',
+      unread: 'Sin leer',
+      high: 'Alta',
+      urgent: 'Urgente',
+      loading: 'Cargando notificaciones',
+      justNow: 'Ahora',
+    },
+    unreadCount: 16,
+    seeAllVisibility: 'always',
+    emptyMessage: 'No hay notificaciones',
+  },
+  parameters: { viewport: { defaultViewport: 'mobile1' } },
+};
+
+function InteractiveInbox() {
+  const [items, setItems] = useState(mockNotifications.slice(0, 2));
+  const [opened, setOpened] = useState('');
+  return (
+    <div className="max-w-sm">
+      <NotificationCenter
+        notifications={items}
+        onNotificationClick={({ title }) => setOpened(title)}
+        onMarkRead={(id) =>
+          setItems((rows) =>
+            rows.map((row) => (row.id === id ? { ...row, isRead: true } : row))
+          )
+        }
+        onDismiss={(id) =>
+          setItems((rows) => rows.filter((row) => row.id !== id))
+        }
+        onMarkAllRead={() =>
+          setItems((rows) => rows.map((row) => ({ ...row, isRead: true })))
+        }
+        onSeeAll={() => setOpened('History')}
+        seeAllVisibility="always"
+      />
+      <output className="mt-3 block">{opened}</output>
+    </div>
+  );
+}
+
+export const KeyboardActions: Story = {
+  args: { notifications: [] },
+  render: () => <InteractiveInbox />,
 };

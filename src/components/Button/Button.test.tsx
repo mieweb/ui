@@ -1,6 +1,8 @@
-import { describe, it, expect, vi } from 'vitest';
-import { screen, fireEvent } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Plus } from 'lucide-react';
+import { describe, expect, it, vi } from 'vitest';
+
 import { renderWithTheme } from '../../test/test-utils';
 import { Button } from './Button';
 
@@ -120,6 +122,53 @@ describe('Button', () => {
     expect(screen.getByTestId('left-icon')).toBeInTheDocument();
     expect(screen.getByTestId('right-icon')).toBeInTheDocument();
     expect(screen.getByText('Button Text')).toBeInTheDocument();
+  });
+
+  it('keeps inline icon children visible and clickable', () => {
+    const handleClick = vi.fn();
+    renderWithTheme(
+      <Button onClick={handleClick}>
+        <Plus data-testid="inline-icon" aria-hidden="true" />
+        Add Employee
+      </Button>
+    );
+
+    const button = screen.getByRole('button', { name: 'Add Employee' });
+    const icon = screen.getByTestId('inline-icon');
+    expect(button).toContainElement(icon);
+    expect(icon.closest('[data-slot="button-label"]')).toHaveClass(
+      '[&_svg]:inline-block'
+    );
+    fireEvent.click(icon);
+    expect(handleClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('preserves wrapped icons and text supplied through a fragment', () => {
+    renderWithTheme(
+      <Button>
+        <>
+          <span data-testid="icon-slot" aria-hidden="true">
+            <Plus />
+          </span>
+          Order Testing
+        </>
+      </Button>
+    );
+
+    const button = screen.getByRole('button', { name: 'Order Testing' });
+    expect(button).toContainElement(screen.getByTestId('icon-slot'));
+  });
+
+  it('retains truncation for text labels with explicit icon props', () => {
+    renderWithTheme(
+      <Button leftIcon={<Plus aria-hidden="true" />}>A long label</Button>
+    );
+
+    const button = screen.getByRole('button', { name: 'A long label' });
+    const label = button.querySelector('[data-slot="button-label"]');
+    expect(label).toHaveClass('truncate');
+    expect(label).toHaveTextContent('A long label');
+    expect(label?.querySelector('svg')).toBeNull();
   });
 
   it('injects critical structural styles exactly once', () => {

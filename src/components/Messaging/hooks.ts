@@ -1,10 +1,11 @@
 import * as React from 'react';
+
 import type {
   Message,
   MessageParticipant,
   MessageStatus,
-  TypingState,
   NewMessage,
+  TypingState,
 } from './types';
 
 // ============================================================================
@@ -427,44 +428,67 @@ export function useReadReceipts(options: UseReadReceiptsOptions) {
   const { currentUserId, onMarkRead, threshold = 0.5 } = options;
 
   const observerRef = React.useRef<IntersectionObserver | null>(null);
-  const observedMessagesRef = React.useRef<Set<string>>(new Set());
+  const targets = React.useRef(new Map<string, HTMLElement>());
+  const sent = React.useRef(new Set<string>());
 
-  React.useEffect(() => {
-    observerRef.current = new IntersectionObserver(
+  React.useLayoutEffect(() => {
+    sent.current.clear();
+  }, [currentUserId]);
+
+  React.useLayoutEffect(() => {
+    if (!onMarkRead || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
       (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            const messageId = entry.target.getAttribute('data-message-id');
-            if (messageId && !observedMessagesRef.current.has(messageId)) {
-              observedMessagesRef.current.add(messageId);
-              onMarkRead?.(messageId);
-            }
-          }
-        });
+        for (const entry of entries) {
+          // disconnect() does not withdraw callbacks already in the queue.
+          if (observerRef.current !== observer) return;
+          if (!entry.isIntersecting || entry.intersectionRatio < threshold)
+            continue;
+          const id = entry.target.getAttribute('data-message-id');
+          if (
+            !id ||
+            targets.current.get(id) !== entry.target ||
+            sent.current.has(id)
+          )
+            continue;
+          sent.current.add(id);
+          observer.unobserve(entry.target);
+          onMarkRead(id);
+        }
       },
       { threshold }
     );
-
+    observerRef.current = observer;
+    // Callback refs attach before this effect on the first render.
+    for (const [id, node] of targets.current) {
+      if (!sent.current.has(id)) observer.observe(node);
+    }
     return () => {
-      observerRef.current?.disconnect();
+      observerRef.current = null;
+      observer.disconnect();
     };
-  }, [onMarkRead, threshold]);
+  }, [currentUserId, onMarkRead, threshold]);
 
   const observeMessage = React.useCallback(
     (element: HTMLElement | null, message: Message) => {
-      if (!element || !observerRef.current) return;
-
-      // Only observe unread incoming messages
-      if (
-        message.sender.id !== currentUserId &&
-        message.status !== 'read' &&
-        !observedMessagesRef.current.has(message.id)
-      ) {
-        element.setAttribute('data-message-id', message.id);
-        observerRef.current.observe(element);
+      const { id, sender, status } = message;
+      const previous = targets.current.get(id);
+      if (previous) {
+        observerRef.current?.unobserve(previous);
+        targets.current.delete(id);
       }
+      if (
+        !element ||
+        !onMarkRead ||
+        sender.id === currentUserId ||
+        status === 'read'
+      )
+        return;
+      element.setAttribute('data-message-id', id);
+      targets.current.set(id, element);
+      if (!sent.current.has(id)) observerRef.current?.observe(element);
     },
-    [currentUserId]
+    [currentUserId, onMarkRead]
   );
 
   return { observeMessage };

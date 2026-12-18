@@ -12,6 +12,25 @@ import { Button } from '../Button/Button';
 import { Input } from '../Input/Input';
 import { Select } from '../Select/Select';
 
+const defaultLabels = {
+  title: 'Invite User',
+  invitingTo: 'Inviting user to',
+  email: 'Email Address',
+  emailExample: 'user@example.com',
+  firstName: 'First Name',
+  firstNameExample: 'John',
+  lastName: 'Last Name',
+  lastNameExample: 'Smith',
+  role: 'Role',
+  selectRole: 'Select a role…',
+  message: 'Personal Message (optional)',
+  messageHint: 'Add a personal message to the invitation…',
+  info: 'The recipient will receive an email invitation. They can sign in or create an account to accept.',
+  cancel: 'Cancel',
+  sending: 'Sending…',
+  send: 'Send Invitation',
+};
+
 export interface Role {
   id: string;
   name: string;
@@ -33,6 +52,14 @@ export interface InviteUserModalProps {
   }) => void;
   /** Available roles to assign */
   roles: Role[];
+  /** Omit fields that the destination does not use. */
+  showNameFields?: boolean;
+  messageMaxLength?: number;
+  labels?: Partial<typeof defaultLabels>;
+  /** Extra controls, rendered after the role picker in the form. */
+  children?: React.ReactNode;
+  /** Whether the caller's extra fields are valid. Defaults to true. */
+  canSubmit?: boolean;
   /** Default role ID */
   defaultRoleId?: string;
   /** Whether submission is in progress */
@@ -55,6 +82,11 @@ export function InviteUserModal({
   onOpenChange,
   onSubmit,
   roles,
+  labels,
+  children,
+  canSubmit = true,
+  messageMaxLength,
+  showNameFields = true,
   defaultRoleId,
   isSubmitting = false,
   entityName: _entityName = 'provider',
@@ -62,6 +94,8 @@ export function InviteUserModal({
   errorMessage,
   successMessage,
 }: InviteUserModalProps) {
+  const text = { ...defaultLabels, ...labels };
+  const messageId = React.useId();
   const [email, setEmail] = React.useState('');
   const [firstName, setFirstName] = React.useState('');
   const [lastName, setLastName] = React.useState('');
@@ -79,36 +113,52 @@ export function InviteUserModal({
     }
   }, [open, defaultRoleId]);
 
+  const selectedRole = roles.find((role) => role.id && role.id === roleId);
+  const isValid =
+    !!email.trim() && !!selectedRole && !isSubmitting && canSubmit;
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email || !roleId || !onSubmit) return;
+    if (!isValid || !onSubmit) return;
 
     onSubmit({
-      email,
-      firstName: firstName || undefined,
-      lastName: lastName || undefined,
+      email: email.trim(),
+      ...(showNameFields && {
+        firstName: firstName || undefined,
+        lastName: lastName || undefined,
+      }),
       roleId,
       message: message || undefined,
     });
   };
 
-  const isValid = email && roleId;
-
   return (
-    <Modal open={open} onOpenChange={onOpenChange} size="lg">
-      <form onSubmit={handleSubmit}>
-        <ModalHeader>
-          <ModalTitle>Invite User</ModalTitle>
-        </ModalHeader>
+    <Modal
+      open={open}
+      onOpenChange={onOpenChange}
+      closeOnEscape={!isSubmitting}
+      closeOnOverlayClick={!isSubmitting}
+      size="lg"
+    >
+      <ModalHeader>
+        <ModalTitle>{text.title}</ModalTitle>
+      </ModalHeader>
 
-        <ModalBody className="space-y-4" data-slot="invite-user-body">
+      <form
+        className="flex min-h-0 flex-col"
+        onSubmit={handleSubmit}
+        aria-busy={isSubmitting}
+      >
+        <ModalBody
+          className="space-y-4 [overflow-wrap:anywhere]"
+          data-slot="invite-user-body"
+        >
           {entityDisplayName && (
             <div
               className="bg-muted rounded-lg p-3"
               data-slot="invite-user-entity"
             >
               <p className="text-muted-foreground text-sm">
-                Inviting user to:{' '}
+                {text.invitingTo}{' '}
                 <span className="text-foreground font-medium">
                   {entityDisplayName}
                 </span>
@@ -121,6 +171,7 @@ export function InviteUserModal({
             <div
               className="rounded-lg border border-green-200 bg-green-50 p-3 dark:border-green-800 dark:bg-green-900/20"
               data-slot="invite-user-success"
+              role="status"
             >
               <div className="flex items-center gap-2">
                 <svg
@@ -149,6 +200,7 @@ export function InviteUserModal({
             <div
               className="rounded-lg border border-red-200 bg-red-50 p-3 dark:border-red-800 dark:bg-red-900/20"
               data-slot="invite-user-error"
+              role="alert"
             >
               <div className="flex items-center gap-2">
                 <svg
@@ -174,67 +226,77 @@ export function InviteUserModal({
 
           {/* Email */}
           <Input
-            label="Email Address"
+            label={text.email}
+            disabled={isSubmitting}
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="user@example.com"
+            placeholder={text.emailExample}
             required
             // eslint-disable-next-line jsx-a11y/no-autofocus
             autoFocus
           />
 
-          {/* Name fields */}
-          <div
-            className="grid grid-cols-2 gap-4"
-            data-slot="invite-user-name-grid"
-          >
-            <Input
-              label="First Name"
-              type="text"
-              value={firstName}
-              onChange={(e) => setFirstName(e.target.value)}
-              placeholder="John"
-            />
-            <Input
-              label="Last Name"
-              type="text"
-              value={lastName}
-              onChange={(e) => setLastName(e.target.value)}
-              placeholder="Smith"
-            />
-          </div>
+          {showNameFields && (
+            <div
+              className="grid grid-cols-2 gap-4"
+              data-slot="invite-user-name-grid"
+            >
+              <Input
+                label={text.firstName}
+                disabled={isSubmitting}
+                type="text"
+                value={firstName}
+                onChange={(e) => setFirstName(e.target.value)}
+                placeholder={text.firstNameExample}
+              />
+              <Input
+                label={text.lastName}
+                disabled={isSubmitting}
+                type="text"
+                value={lastName}
+                onChange={(e) => setLastName(e.target.value)}
+                placeholder={text.lastNameExample}
+              />
+            </div>
+          )}
 
           {/* Role Selection */}
           <Select
-            label="Role"
-            value={roleId}
+            label={text.role}
+            required
+            disabled={isSubmitting}
+            value={selectedRole?.id ?? ''}
             onValueChange={setRoleId}
-            placeholder="Select a role..."
+            placeholder={text.selectRole}
             options={roles.map((role) => ({
               value: role.id,
               label: role.name,
             }))}
-            helperText={roles.find((r) => r.id === roleId)?.description}
+            helperText={selectedRole?.description}
           />
+
+          {children}
 
           {/* Personal Message */}
           <div data-slot="invite-user-message">
             <label
-              htmlFor="invite-message"
+              htmlFor={messageId}
               className="text-foreground mb-1 block text-sm font-medium"
               data-slot="invite-user-label"
             >
-              Personal Message (optional)
+              {text.message}
             </label>
             <textarea
-              id="invite-message"
+              id={messageId}
+              disabled={isSubmitting}
+              maxLength={messageMaxLength}
               data-slot="invite-user-textarea"
               className="border-input bg-background text-foreground focus:ring-primary w-full rounded-md border px-3 py-2 shadow-sm focus:ring-2 focus:outline-none"
               rows={3}
               value={message}
               onChange={(e) => setMessage(e.target.value)}
-              placeholder={`Add a personal message to the invitation...`}
+              placeholder={text.messageHint}
             />
           </div>
 
@@ -243,9 +305,7 @@ export function InviteUserModal({
             className="text-muted-foreground text-xs"
             data-slot="invite-user-info"
           >
-            An email invitation will be sent to this address. If the user
-            doesn&apos;t have an account, they&apos;ll be prompted to create
-            one.
+            {text.info}
           </p>
         </ModalBody>
 
@@ -256,9 +316,9 @@ export function InviteUserModal({
             onClick={() => onOpenChange(false)}
             disabled={isSubmitting}
           >
-            Cancel
+            {text.cancel}
           </Button>
-          <Button type="submit" disabled={!isValid || isSubmitting}>
+          <Button type="submit" disabled={!isValid}>
             {isSubmitting ? (
               <>
                 <svg
@@ -282,10 +342,10 @@ export function InviteUserModal({
                     d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
                   />
                 </svg>
-                Sending...
+                {text.sending}
               </>
             ) : (
-              'Send Invitation'
+              text.send
             )}
           </Button>
         </ModalFooter>

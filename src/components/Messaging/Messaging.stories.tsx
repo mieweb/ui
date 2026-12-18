@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react';
 import * as React from 'react';
+import { Button } from '../Button/Button';
 import {
   MessageBubble,
   MessageList,
@@ -482,6 +483,47 @@ export const MessageListStory: StoryObj<typeof MessageList> = {
       />
     </div>
   ),
+};
+
+export const VisibleReceipts: StoryObj<typeof MessageList> = {
+  name: 'Visible message receipts',
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'The counter uses a local callback. Enable receipts while the incoming message is visible. The counter should advance once. Pausing and resuming must not report the same message again. Only supply onReadReceipt when the viewer may acknowledge messages.',
+      },
+    },
+  },
+  render: function ReceiptExample() {
+    const [enabled, setEnabled] = React.useState(false);
+    const [count, setCount] = React.useState(0);
+    const receive = React.useCallback(() => setCount((n) => n + 1), []);
+    return (
+      <div className="flex w-full max-w-sm flex-col gap-3">
+        <div className="h-52 overflow-hidden rounded-lg border">
+          <MessageList
+            currentUser={currentUser}
+            messages={[
+              {
+                id: 'clinic',
+                content: 'Please confirm the appointment time.',
+                sender: { id: 'staff', name: 'Test Clinic' },
+                status: 'delivered',
+                timestamp: '2026-10-20T14:00:00Z',
+                type: 'text',
+              },
+            ]}
+            onReadReceipt={enabled ? receive : undefined}
+          />
+        </div>
+        <output>Receipts recorded {count}</output>
+        <Button onClick={() => setEnabled((value) => !value)}>
+          {enabled ? 'Pause receipts' : 'Enable receipts'}
+        </Button>
+      </div>
+    );
+  },
 };
 
 export const MessageListLoading: StoryObj<typeof MessageList> = {

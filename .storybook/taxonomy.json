@@ -52,6 +52,7 @@
       "scope": "scope:general-purpose",
       "families": [
         "Data display",
+        "Identity",
         "Grids",
         "Feedback",
         "Loading",
@@ -97,6 +98,7 @@
         "Employers",
         "Billing",
         "Providers",
+        "Provider discovery",
         "Services",
         "Users & integrations",
         "Operations"

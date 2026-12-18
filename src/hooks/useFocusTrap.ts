@@ -1,4 +1,5 @@
-import { useEffect, useRef, type RefObject } from 'react';
+import { type RefObject, useEffect, useRef } from 'react';
+
 import { isStorybookDocsMode } from '../utils/environment';
 
 const CANDIDATES =
@@ -83,6 +84,7 @@ function tabStops(container: HTMLElement): HTMLElement[] {
  * @param options - `initialFocus`: focus the first focusable element when the
  *   trap turns on (default `true`). Pass `false` when the caller moves focus
  *   itself, e.g. to a selected item.
+ *   Set `restoreFocus` to return to the opening control when this trap closes.
  * @returns ref to attach to the container element
  *
  * @example
@@ -100,9 +102,9 @@ function tabStops(container: HTMLElement): HTMLElement[] {
  */
 export function useFocusTrap<T extends HTMLElement>(
   enabled = true,
-  options: { initialFocus?: boolean } = {}
+  options: { initialFocus?: boolean; restoreFocus?: boolean } = {}
 ): RefObject<T | null> {
-  const { initialFocus = true } = options;
+  const { initialFocus = true, restoreFocus = false } = options;
   const containerRef = useRef<T>(null);
 
   useEffect(() => {
@@ -111,6 +113,7 @@ export function useFocusTrap<T extends HTMLElement>(
 
     const container = containerRef.current;
 
+    const trigger = restoreFocus ? document.activeElement : null;
     // Focus the first element when trap is enabled
     if (initialFocus) tabbablesIn(container)[0]?.focus();
 
@@ -165,8 +168,16 @@ export function useFocusTrap<T extends HTMLElement>(
       activeTraps.delete(container);
       container.removeEventListener('keydown', handleKeyDown);
       document.removeEventListener('keydown', handleOutsideKeyDown);
+      if (
+        trigger instanceof HTMLElement &&
+        trigger.isConnected &&
+        (document.activeElement === document.body ||
+          container.contains(document.activeElement))
+      ) {
+        trigger.focus({ preventScroll: true });
+      }
     };
-  }, [enabled, initialFocus]);
+  }, [enabled, initialFocus, restoreFocus]);
 
   return containerRef;
 }

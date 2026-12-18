@@ -1,8 +1,11 @@
 import * as React from 'react';
+import { hasEmailShape } from '../../utils/email';
 import { cn } from '../../utils/cn';
 import { Input } from '../Input';
-import { Textarea } from '../Textarea';
+import { PhoneInput } from '../PhoneInput';
+import { TextAreaPlain } from '../TextAreaPlain';
 import { Switch } from '../Switch';
+import { Spinner } from '../Spinner';
 import { Select } from '../Select';
 
 // ============================================================================
@@ -21,6 +24,15 @@ export interface EmployeePhone {
   number: string;
   /** Phone type */
   type: 'cell' | 'landline' | 'home' | 'work' | 'fax';
+}
+
+// Keep the default and country aliases consistent with the ZIP lookup.
+export function usesUsAddressFormat(country?: string): boolean {
+  const value = country?.trim().toLowerCase();
+  return (
+    !value ||
+    ['us', 'usa', 'united states', 'united states of america'].includes(value)
+  );
 }
 
 export interface EmployeeAddress {
@@ -72,14 +84,46 @@ export interface EmployeeFormProps {
   isNew?: boolean;
   /** Whether user is already linked to an account */
   isUserLinked?: boolean;
+  /** Allow an invitation for a new, unlinked employee. Defaults to true. */
+  allowInvite?: boolean;
   /** Mode: create employee or start order */
   mode?: 'create' | 'order';
-  /** Callback when form is submitted */
+  /** Return the save promise to keep the submit button disabled until it settles. */
   onSubmit: (data: EmployeeFormData) => void;
   /** Callback when cancelled */
   onCancel?: () => void;
   /** Custom fields component */
   customFields?: React.ReactNode;
+  /**
+   * Require Address Line 1, City, State (2 letters) and Postal Code on every
+   * save, with required markers and inline errors. Defaults to `true`; pass
+   * `false` for flows where the address is genuinely optional.
+   */
+  requireAddress?: boolean;
+  /**
+   * Optional async postal-code check (e.g. against a ZIP dataset). Runs when the
+   * field loses focus and again on submit; return an error message to block
+   * saving, or `null` when the code is acceptable. Non-US countries can be
+   * skipped by the callback itself.
+   */
+  validatePostalCode?: (
+    postalCode: string,
+    country?: string
+  ) => Promise<string | null>;
+  /**
+   * Replace the Address Line 1 input, e.g. with an app-level address
+   * autocomplete. Call `onAddressSelect` to fill the remaining address fields.
+   */
+  renderAddressLine1?: (field: {
+    label: string;
+    value: string;
+    onChange: (value: string) => void;
+    onAddressSelect: (address: EmployeeAddress) => void;
+    /** Inline validation error for Address Line 1. */
+    error?: string;
+    /** Whether Address Line 1 is required (see `requireAddress`). */
+    required?: boolean;
+  }) => React.ReactNode;
   /** Labels for i18n */
   labels?: {
     required?: string;
@@ -103,7 +147,20 @@ export interface EmployeeFormProps {
     firstNameRequired?: string;
     lastNameRequired?: string;
     emailRequired?: string;
+    emailInvalid?: string;
     dobRequired?: string;
+    addressLine1?: string;
+    addressLine2?: string;
+    city?: string;
+    state?: string;
+    country?: string;
+    addressLine1Required?: string;
+    cityRequired?: string;
+    stateRequired?: string;
+    stateInvalid?: string;
+    postalCodeRequired?: string;
+    postalCode?: string;
+    checkingPostalCode?: string;
   };
   /** Custom className */
   className?: string;
@@ -144,10 +201,14 @@ export function EmployeeForm({
   departments = [],
   isNew = true,
   isUserLinked = false,
+  allowInvite = true,
   mode = 'create',
   onSubmit,
   onCancel,
   customFields,
+  requireAddress = true,
+  validatePostalCode,
+  renderAddressLine1,
   labels = {},
   className,
 }: EmployeeFormProps) {
@@ -173,7 +234,20 @@ export function EmployeeForm({
     firstNameRequired = 'First name is required',
     lastNameRequired = 'Last name is required',
     emailRequired = 'Email is required',
+    emailInvalid = 'Enter a valid email address',
     dobRequired = 'Date of birth is required',
+    addressLine1: addressLine1Label = 'Address Line 1',
+    addressLine2: addressLine2Label = 'Address Line 2',
+    city: cityLabel = 'City',
+    state: stateLabel = 'State',
+    country: countryLabel = 'Country',
+    addressLine1Required = 'Address line 1 is required',
+    cityRequired = 'City is required',
+    stateRequired = 'State is required',
+    stateInvalid = 'Use the 2-letter state code',
+    postalCodeRequired = 'Postal code is required',
+    postalCode: postalCodeLabel = 'Postal Code',
+    checkingPostalCode = 'Checking…',
   } = labels;
 
   // Form state
@@ -188,6 +262,7 @@ export function EmployeeForm({
   const [address, setAddress] = React.useState<EmployeeAddress>(
     initialData.address ?? {}
   );
+  const usAddress = usesUsAddressFormat(address.country);
   const [phones, setPhones] = React.useState<EmployeePhone[]>(
     initialData.phones ?? [{ number: '', type: 'cell' }]
   );
@@ -195,45 +270,153 @@ export function EmployeeForm({
   const [additionalInfo, setAdditionalInfo] = React.useState(
     initialData.additionalInfo ?? ''
   );
-  const [sendInvite, setSendInvite] = React.useState(false);
+  const showInvite = allowInvite && isNew && !isUserLinked;
+  // The switch owns its visual state. A hidden or remounted switch must
+  // discard any previous choice, even during asynchronous ZIP validation.
+  const inviteChoice = React.useRef<boolean | undefined>(undefined);
+  React.useLayoutEffect(() => {
+    inviteChoice.current = showInvite ? false : undefined;
+  }, [showInvite]);
 
   // Validation errors
   const [errors, setErrors] = React.useState<Record<string, string>>({});
+  const [checkingZip, setCheckingZip] = React.useState(false);
+  const [submitting, setSubmitting] = React.useState(false);
+  const saving = React.useRef(false);
+  const revision = React.useRef(0);
+  // A save started before a field edit or dismissal must never write the
+  // previous draft. Invitation availability is read separately at submit time.
+  React.useLayoutEffect(
+    () => () => {
+      revision.current++;
+    },
+    [
+      firstName,
+      lastName,
+      email,
+      dob,
+      selectedDepartments,
+      title,
+      address,
+      phones,
+      isActive,
+      additionalInfo,
+      requireAddress,
+    ]
+  );
 
-  const validate = (): boolean => {
+  const zipCheck = React.useRef<Promise<string | null> | null>(null);
+  React.useLayoutEffect(() => {
+    setCheckingZip(false);
+    setErrors((prev) => {
+      if (!prev.postalCode) return prev;
+      const next = { ...prev };
+      delete next.postalCode;
+      return next;
+    });
+    return () => {
+      zipCheck.current = null;
+    };
+  }, [address.postalCode, address.country]);
+
+  function checkPostalCode(): Promise<string | null> {
+    const value = (address.postalCode ?? '').trim();
+    if (!validatePostalCode || !value) return Promise.resolve(null);
+    // Clicking Save blurs the postal field. Share its in-flight lookup.
+    if (zipCheck.current) return zipCheck.current;
+    setCheckingZip(true);
+    const pending = (async () => {
+      try {
+        return await validatePostalCode(value, address.country);
+      } catch {
+        return null; // Preserve advisory validation during a network outage.
+      }
+    })();
+    zipCheck.current = pending;
+    void pending.then((message) => {
+      if (zipCheck.current !== pending) return;
+      zipCheck.current = null;
+      setCheckingZip(false);
+      setErrors((prev) => {
+        const next = { ...prev };
+        if (message) next.postalCode = message;
+        else delete next.postalCode;
+        return next;
+      });
+    });
+    return pending;
+  }
+
+  const validate = (postalCodeError: string | null): boolean => {
     const newErrors: Record<string, string> = {};
 
     if (!firstName.trim()) newErrors.firstName = firstNameRequired;
     if (!lastName.trim()) newErrors.lastName = lastNameRequired;
     if (!email.trim()) newErrors.email = emailRequired;
+    else if (!hasEmailShape(email.trim())) newErrors.email = emailInvalid;
     if (!dob) newErrors.dob = dobRequired;
+
+    const street1 = (address.street1 ?? '').trim();
+    const city = (address.city ?? '').trim();
+    const state = (address.state ?? '').trim();
+    const postal = (address.postalCode ?? '').trim();
+    if (requireAddress) {
+      if (!street1) newErrors.street1 = addressLine1Required;
+      if (!city) newErrors.city = cityRequired;
+      if (!state) newErrors.state = stateRequired;
+      if (!postal) newErrors.postalCode = postalCodeRequired;
+    }
+    if (usAddress && state && !/^[A-Za-z]{2}$/.test(state))
+      newErrors.state = stateInvalid;
+    if (postalCodeError) newErrors.postalCode = postalCodeError;
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!validate()) return;
+    if (saving.current) return;
+    saving.current = true;
+    setSubmitting(true);
+    const draft = revision.current;
+    try {
+      const zipError = await checkPostalCode();
+      if (draft !== revision.current || !validate(zipError)) return;
 
-    onSubmit({
-      firstName,
-      lastName,
-      email,
-      dob,
-      departments:
-        selectedDepartments.length > 0 ? selectedDepartments : undefined,
-      title: title || undefined,
-      address: Object.values(address).some(Boolean) ? address : undefined,
-      phones:
-        phones.filter((p) => p.number).length > 0
-          ? phones.filter((p) => p.number)
+      const populatedPhones = phones.filter((phone) => phone.number);
+      await onSubmit({
+        firstName,
+        lastName,
+        email: email.trim(),
+        dob,
+        departments: selectedDepartments.length
+          ? selectedDepartments
           : undefined,
-      isActive,
-      additionalInfo: additionalInfo || undefined,
-      sendInvite: isNew && !isUserLinked ? sendInvite : undefined,
-    });
+        title: title || undefined,
+        address: Object.values(address).some(Boolean) ? address : undefined,
+        phones: populatedPhones.length ? populatedPhones : undefined,
+        isActive,
+        additionalInfo: additionalInfo || undefined,
+        sendInvite: inviteChoice.current,
+      });
+    } finally {
+      saving.current = false;
+      setSubmitting(false);
+    }
+  };
+
+  /** Update one address field and drop its stale inline error. */
+  const updateAddress = (field: keyof EmployeeAddress, value: string) => {
+    setAddress((prev) => ({ ...prev, [field]: value }));
+    if (errors[field]) {
+      setErrors((prev) => {
+        const next = { ...prev };
+        delete next[field];
+        return next;
+      });
+    }
   };
 
   const updatePhone = (
@@ -257,8 +440,11 @@ export function EmployeeForm({
   };
 
   return (
+    // noValidate: required/format checks run in `validate` so every problem
+    // shows inline at once instead of one native browser bubble at a time.
     <form
       onSubmit={handleSubmit}
+      noValidate
       className={cn('space-y-6', className)}
       data-slot="employee-form"
     >
@@ -354,51 +540,75 @@ export function EmployeeForm({
         </h3>
 
         <div className="space-y-4" data-slot="employee-form-address">
+          {renderAddressLine1 ? (
+            renderAddressLine1({
+              label: addressLine1Label,
+              value: address.street1 ?? '',
+              onChange: (street1) => updateAddress('street1', street1),
+              onAddressSelect: (selected) => {
+                const filled = Object.fromEntries(
+                  Object.entries(selected).filter(
+                    ([, value]) => value !== undefined
+                  )
+                );
+                setAddress((prev) => ({ ...prev, ...filled }));
+                setErrors((prev) => {
+                  const next = { ...prev };
+                  Object.keys(filled).forEach((key) => delete next[key]);
+                  return next;
+                });
+              },
+              error: errors.street1,
+              required: requireAddress,
+            })
+          ) : (
+            <Input
+              label={addressLine1Label}
+              value={address.street1 ?? ''}
+              onChange={(e) => updateAddress('street1', e.target.value)}
+              error={errors.street1}
+              required={requireAddress}
+            />
+          )}
           <Input
-            label="Address Line 1"
-            value={address.street1 ?? ''}
-            onChange={(e) =>
-              setAddress((prev) => ({ ...prev, street1: e.target.value }))
-            }
-          />
-          <Input
-            label="Address Line 2"
+            label={addressLine2Label}
             value={address.street2 ?? ''}
-            onChange={(e) =>
-              setAddress((prev) => ({ ...prev, street2: e.target.value }))
-            }
+            onChange={(e) => updateAddress('street2', e.target.value)}
           />
           <div
             className="grid grid-cols-2 gap-4 sm:grid-cols-4"
             data-slot="employee-form-grid"
           >
             <Input
-              label="City"
+              label={cityLabel}
               value={address.city ?? ''}
-              onChange={(e) =>
-                setAddress((prev) => ({ ...prev, city: e.target.value }))
-              }
+              onChange={(e) => updateAddress('city', e.target.value)}
+              error={errors.city}
+              required={requireAddress}
             />
             <Input
-              label="State"
+              label={stateLabel}
               value={address.state ?? ''}
-              onChange={(e) =>
-                setAddress((prev) => ({ ...prev, state: e.target.value }))
-              }
+              onChange={(e) => updateAddress('state', e.target.value)}
+              error={errors.state}
+              required={requireAddress}
+              autoComplete="address-level1"
             />
             <Input
-              label="Postal Code"
+              label={postalCodeLabel}
               value={address.postalCode ?? ''}
-              onChange={(e) =>
-                setAddress((prev) => ({ ...prev, postalCode: e.target.value }))
-              }
+              onChange={(e) => updateAddress('postalCode', e.target.value)}
+              onBlur={() => void checkPostalCode()}
+              error={errors.postalCode}
+              aria-busy={checkingZip || undefined}
+              required={requireAddress}
+              inputMode={usAddress ? 'numeric' : 'text'}
+              autoComplete="postal-code"
             />
             <Input
-              label="Country"
+              label={countryLabel}
               value={address.country ?? ''}
-              onChange={(e) =>
-                setAddress((prev) => ({ ...prev, country: e.target.value }))
-              }
+              onChange={(e) => updateAddress('country', e.target.value)}
             />
           </div>
         </div>
@@ -421,11 +631,11 @@ export function EmployeeForm({
               data-slot="employee-form-phone-row"
             >
               <div className="flex-1">
-                <Input
+                <PhoneInput
                   label={index === 0 ? 'Phone Number' : undefined}
+                  aria-label={index > 0 ? 'Phone number' : undefined}
                   value={phone.number}
-                  onChange={(e) => updatePhone(index, 'number', e.target.value)}
-                  placeholder="(555) 555-5555"
+                  onChange={(digits) => updatePhone(index, 'number', digits)}
                 />
               </div>
               <div className="w-32">
@@ -479,7 +689,7 @@ export function EmployeeForm({
       </div>
 
       {/* Additional Information */}
-      <Textarea
+      <TextAreaPlain
         label={additionalInformation}
         value={additionalInfo}
         onChange={(e) => setAdditionalInfo(e.target.value)}
@@ -496,14 +706,15 @@ export function EmployeeForm({
       >
         {/* Invite Option */}
         <div>
-          {isNew && !isUserLinked && (
+          {showInvite && (
             <div
               className="flex items-center gap-3"
               data-slot="employee-form-invite"
             >
               <Switch
-                checked={sendInvite}
-                onCheckedChange={setSendInvite}
+                onCheckedChange={(checked) => {
+                  inviteChoice.current = checked;
+                }}
                 id="invite-employee"
               />
               <label
@@ -522,6 +733,15 @@ export function EmployeeForm({
           className="flex justify-end gap-3"
           data-slot="employee-form-actions"
         >
+          {/* A new line under the postal field on blur moves Save between
+              pointer down and pointer up, losing the click. */}
+          {checkingZip && (
+            <Spinner
+              size="sm"
+              label={checkingPostalCode}
+              className="self-center"
+            />
+          )}
           {onCancel && (
             <button
               type="button"
@@ -534,7 +754,9 @@ export function EmployeeForm({
           )}
           <button
             type="submit"
-            className="bg-primary-800 hover:bg-primary-900 rounded-md px-4 py-2 text-sm text-white"
+            disabled={submitting}
+            aria-busy={submitting}
+            className="bg-primary-800 hover:bg-primary-900 rounded-md px-4 py-2 text-sm text-white disabled:opacity-50"
             data-slot="employee-form-submit"
           >
             {mode === 'order' ? startOrder : save}

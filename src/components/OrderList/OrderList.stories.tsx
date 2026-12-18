@@ -19,7 +19,7 @@ const meta: Meta<typeof OrderList> = {
     docs: {
       description: {
         component:
-          'A tabbed list view for orders with filtering, search, and customizable rendering. Supports loading states, empty states, and custom actions.',
+          'Filter a collection of order summaries. Use OrderCard to render each row and OrderSidebar to inspect a selection. Choose a data grid for dense sortable columns. Supply translated tab labels, region names and a search description. The application owns search, loading and permissions.',
       },
       canvas: {
         sourceState: 'shown',

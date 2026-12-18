@@ -19,6 +19,7 @@ export interface DropdownProps {
   /** The trigger element (usually a button) */
   trigger: React.ReactElement<{
     onClick?: () => void;
+    onKeyDown?: React.KeyboardEventHandler<HTMLElement>;
     disabled?: boolean;
     'aria-haspopup'?: string;
     'aria-expanded'?: boolean;
@@ -26,6 +27,10 @@ export interface DropdownProps {
   }>;
   /** Dropdown content */
   children: React.ReactNode;
+  /** For simple action lists, focus the first enabled item, support
+   * arrow keys and return focus on Escape or selection. Search boxes
+   * and multi-select panels retain their own focus behavior. */
+  focusOnOpen?: boolean;
   /** Controlled open state */
   open?: boolean;
   /** Callback when open state changes */
@@ -103,7 +108,12 @@ const menuTransformOrigin: Record<AnchoredSide, string> = {
  */
 const DROPDOWN_FALLBACK_ANIMATION = 'animate-fade-in';
 
+// The global reduced-motion duration can make descendants transition from
+// visibility:hidden after positioning. Keyboard focus then misses the item.
+const menuVisibility = 'motion-reduce:[&_*]:transition-none';
+
 interface DropdownContextValue {
+  close: () => void;
   multiSelect: boolean;
   selectedValues: string[];
   toggleSelectedValue: (value: string) => void;
@@ -365,6 +375,28 @@ function getSelectableValues(children: React.ReactNode): string[] {
   });
 }
 
+function focusAction(menu: HTMLElement | null, key: string) {
+  if (!menu) return;
+  const items = Array.from(
+    menu.querySelectorAll<HTMLElement>(
+      '[role="menuitem"]:not(:disabled):not([aria-disabled="true"])'
+    )
+  );
+  if (!items.length) return;
+  const current = items.findIndex(
+    (item) => item === menu.ownerDocument.activeElement
+  );
+  const index =
+    key === 'Home'
+      ? 0
+      : key === 'End'
+        ? items.length - 1
+        : key === 'ArrowUp'
+          ? (current + items.length - 1) % items.length
+          : (current + 1) % items.length;
+  items[index].focus();
+}
+
 /**
  * An accessible dropdown menu component.
  *
@@ -382,6 +414,7 @@ function Dropdown({
   trigger,
   children,
   open: controlledOpen,
+  focusOnOpen = false,
   onOpenChange,
   placement = 'bottom-start',
   className,
@@ -469,18 +502,6 @@ function Dropdown({
     []
   );
 
-  const dropdownContext = React.useMemo<DropdownContextValue>(
-    () => ({
-      multiSelect,
-      selectedValues,
-      toggleSelectedValue,
-      registerOutsideRef,
-    }),
-    [multiSelect, selectedValues, toggleSelectedValue, registerOutsideRef]
-  );
-
-  useEscapeKey(handleClose, isOpen);
-
   // The trigger's computed direction, not the document's: a dropdown inside
   // a local `dir` island must position and render to the island's direction.
   // Resolved from the trigger's own DOM node (the wrapper's only rendered
@@ -498,6 +519,33 @@ function Dropdown({
     }),
     []
   );
+  const keyboardMenu = focusOnOpen && !searchable && !multiSelect;
+  const actionList = React.useRef<HTMLDivElement>(null);
+  const openAtEnd = React.useRef(false);
+  const closeFromAction = React.useCallback(() => {
+    if (keyboardMenu) triggerDomRef.current?.focus({ preventScroll: true });
+    handleClose();
+  }, [handleClose, keyboardMenu, triggerDomRef]);
+
+  const dropdownContext = React.useMemo<DropdownContextValue>(
+    () => ({
+      multiSelect,
+      selectedValues,
+      toggleSelectedValue,
+      registerOutsideRef,
+      close: closeFromAction,
+    }),
+    [
+      multiSelect,
+      selectedValues,
+      toggleSelectedValue,
+      registerOutsideRef,
+      closeFromAction,
+    ]
+  );
+
+  useEscapeKey(closeFromAction, isOpen);
+
   const direction = useDirection(triggerDomRef);
 
   // `-start`/`-end` on the vertical placements are logical. The positioning
@@ -592,9 +640,48 @@ function Dropdown({
     }
   }, [isOpen, searchable]);
 
+  React.useEffect(() => {
+    if (!isOpen || !keyboardMenu) return;
+    const frame = requestAnimationFrame(() => {
+      focusAction(actionList.current, openAtEnd.current ? 'End' : 'Home');
+      openAtEnd.current = false;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [isOpen, keyboardMenu]);
+
+  const handleTriggerKey: React.KeyboardEventHandler<HTMLElement> = (event) => {
+    trigger.props.onKeyDown?.(event);
+    if (
+      event.defaultPrevented ||
+      disabled ||
+      trigger.props.disabled ||
+      !['ArrowDown', 'ArrowUp'].includes(event.key)
+    )
+      return;
+    event.preventDefault();
+    if (isOpen)
+      focusAction(actionList.current, event.key === 'ArrowUp' ? 'End' : 'Home');
+    else {
+      openAtEnd.current = event.key === 'ArrowUp';
+      setOpen(true);
+    }
+  };
+  const handleMenuKey: React.KeyboardEventHandler<HTMLDivElement> = (event) => {
+    if (event.defaultPrevented) return;
+    if (event.key === 'Tab') {
+      // Resume the natural tab sequence next to the trigger. A menu
+      // rendered through a portal sits at the end of the document.
+      closeFromAction();
+    } else if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
+      event.preventDefault();
+      focusAction(event.currentTarget, event.key);
+    }
+  };
+
   // Clone trigger to add event handlers
   const triggerElement = React.cloneElement(trigger, {
     onClick: handleToggle,
+    ...(keyboardMenu && { onKeyDown: handleTriggerKey }),
     'aria-haspopup': 'menu',
     'aria-expanded': isOpen,
     'aria-controls': isOpen ? menuId : undefined,
@@ -676,6 +763,7 @@ function Dropdown({
                     'dark:border-neutral-700 dark:bg-neutral-800',
                     // Anchors the scale to the trigger. Static per side and never
                     // animated, so CSS owns it rather than the preset.
+                    menuVisibility,
                     menuTransformOrigin[actualSide],
                     className
                   )}
@@ -706,8 +794,15 @@ function Dropdown({
                   )}
                   <div
                     id={menuId}
+                    ref={actionList}
+                    tabIndex={keyboardMenu ? -1 : undefined}
+                    onKeyDown={keyboardMenu ? handleMenuKey : undefined}
                     role="menu"
-                    className="min-h-0 overflow-y-auto"
+                    className={cn(
+                      'min-h-0 overflow-y-auto',
+                      keyboardMenu &&
+                        '[&_[role=menuitem]:focus-visible]:ring-2 [&_[role=menuitem]:focus-visible]:ring-current [&_[role=menuitem]:focus-visible]:ring-inset'
+                    )}
                   >
                     {multiSelect &&
                       showSelectAll &&
@@ -967,6 +1062,7 @@ const DropdownItem = React.forwardRef<HTMLButtonElement, DropdownItemProps>(
           onCheckedChange?.(!isChecked);
         }
 
+        if (!disabled && !isMultiSelectItem) dropdownContext?.close();
         onClick?.(event);
       },
       [
@@ -1241,6 +1337,7 @@ function DropdownSubmenu({
                   'rounded-xl border border-neutral-200 bg-white shadow-lg',
                   'dark:border-neutral-700 dark:bg-neutral-800',
                   // Anchors the scale to the trigger, as on the root menu.
+                  menuVisibility,
                   menuTransformOrigin[actualSide]
                 )}
                 fallbackClassName={DROPDOWN_FALLBACK_ANIMATION}

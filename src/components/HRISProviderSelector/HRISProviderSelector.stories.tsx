@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react';
+import { fn } from 'storybook/test';
 import {
   HRISProviderSelector,
   type HRISProvider,
@@ -97,12 +98,23 @@ const meta: Meta<typeof HRISProviderSelector> = {
   id: 'users-integrations-hrisproviderselector',
   title: 'BlueHive/Users & integrations/HRISProviderSelector',
   component: HRISProviderSelector,
+  parameters: {
+    docs: {
+      description: {
+        component:
+          'Choose a payroll integration or show its current connection. Use the [CSV column mapper](/?path=/docs/composite-forms-csvcolumnmapper--docs) for a file. Pass only authorized actions. Set the provider status message and labels for manual imports and localize the last sync with locale.',
+      },
+    },
+  },
   tags: ['autodocs', 'scope:product-specific', 'maturity:stable'],
   args: {
     providers: sampleProviders,
     loading: false,
     showCSVOption: true,
-    searchQuery: '',
+    onRefreshSync: fn(),
+    onDisconnect: fn(),
+    onCSVImport: fn(),
+    onProviderSelect: fn(),
   },
   argTypes: {
     providers: {
@@ -172,6 +184,48 @@ export const ConnectedPendingSync: Story = {
       connected: true,
       lastSync: undefined,
     },
+  },
+};
+
+export const DepartmentImport: Story = {
+  args: {
+    currentProvider: {
+      ...connectedProvider,
+      lastSync: undefined,
+      statusMessage:
+        'Import employees in your departments. Ask an administrator to change the connection.',
+    },
+    onDisconnect: undefined,
+    labels: {
+      refreshSync: 'Import employees',
+      lastSync: 'Last import',
+      syncPending: '',
+      never: 'No imports yet',
+    },
+  },
+};
+
+export const ReadOnly: Story = {
+  args: {
+    currentProvider: {
+      ...connectedProvider,
+      statusMessage: 'Contacta al administrador para cambiar esta conexión.',
+    },
+    onDisconnect: undefined,
+    onRefreshSync: undefined,
+    locale: 'es-MX',
+    labels: { lastSync: 'Última importación' },
+  },
+};
+
+export const Updating: Story = {
+  args: {
+    currentProvider: {
+      ...connectedProvider,
+      statusMessage: 'Importing employees. Keep this window open.',
+    },
+    loading: true,
+    labels: { refreshSync: 'Importing…' },
   },
 };
 

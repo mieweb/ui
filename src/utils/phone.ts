@@ -10,9 +10,10 @@
  * - 11 digits w/ `1`   → `+1 (XXX) XXX-XXXX` (E.164 US/Canada)
  * - 12+ digits         → `+CC (XXX) XXX-XXXX...` (best-effort intl)
  * - partial (typing)   → progressive `(`, `(XXX`, `(XXX) X`, etc.
+ * - input beyond 15 digits (the E.164 maximum) is dropped
  */
 export function formatPhoneNumber(value: string): string {
-  const allDigits = value.replace(/\D/g, '');
+  const allDigits = value.replace(/\D/g, '').slice(0, 15);
   if (allDigits.length === 0) return '';
 
   // E.164 with US/Canada country code (1XXXXXXXXXX). Show the country code
@@ -58,4 +59,17 @@ export function isValidPhoneNumber(value: string): boolean {
  */
 export function isPhoneNumberEmpty(value: string): boolean {
   return unformatPhoneNumber(value).length === 0;
+}
+
+/**
+ * Drops the US/Canada `+1` country code from an 11-digit number so a saved
+ * E.164-style value (`+1 555 123 4567`, `15551234567`) fills the 10-digit
+ * `(XXX) XXX-XXXX` input mask and is re-saved as 10 digits. Any other value is
+ * returned unchanged.
+ */
+export function stripUSCountryCode(value: string): string {
+  const digits = unformatPhoneNumber(value ?? '');
+  return digits.length === 11 && digits.startsWith('1')
+    ? digits.slice(1)
+    : value;
 }

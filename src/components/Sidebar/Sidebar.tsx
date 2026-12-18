@@ -7,6 +7,8 @@ import React, {
   useEffect,
 } from 'react';
 import { cn } from '../../utils/cn';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useDirection } from '../../hooks/useDirection';
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
 import { Animated, AnimatedPresence } from '../../motion';
@@ -144,7 +146,15 @@ export function Sidebar({
   // document would disagree with that under a local `dir="rtl"` subtree and
   // spring the drawer off the wrong edge — so the two paths must resolve
   // direction the same way.
-  const navRef = useRef<HTMLElement>(null);
+  const drawerOpen = isMobileViewport && isMobileOpen;
+  const navRef = useFocusTrap<HTMLElement>(drawerOpen, { restoreFocus: true });
+  useEscapeKey(closeMobile, drawerOpen, navRef);
+  useEffect(() => {
+    if (drawerOpen)
+      navRef.current
+        ?.querySelector<HTMLElement>('[data-slot="sidebar-close"]')
+        ?.focus();
+  }, [drawerOpen, navRef]);
   const isRtl = useDirection(navRef) === 'rtl';
 
   // Determine effective width
@@ -192,6 +202,8 @@ export function Sidebar({
         enabled={isMobileViewport}
         open={isMobileOpen}
         custom={isRtl}
+        inert={isMobileViewport && !isMobileOpen ? true : undefined}
+        aria-hidden={isMobileViewport && !isMobileOpen ? true : undefined}
         data-slot="sidebar"
         data-testid={testId}
         className={cn(
@@ -271,6 +283,8 @@ export function SidebarHeader({
       </div>
       {showMobileClose && isMobileViewport && (
         <button
+          type="button"
+          data-slot="sidebar-close"
           onClick={closeMobile}
           // See the backdrop in `Sidebar`: `isMobileViewport` already gates
           // this, so a hardcoded `lg:hidden` would only ever contradict a
@@ -374,6 +388,8 @@ export interface SidebarNavGroupProps {
   children: ReactNode;
   /** Whether the group starts expanded (for controlled accordion) */
   defaultExpanded?: boolean;
+  /** Reveal a new active descendant without remounting this group or resetting a manual collapse on rerender. */
+  revealItemKey?: string;
   /** Group identifier for accordion behavior */
   groupId?: string;
   /** Additional CSS classes */
@@ -404,6 +420,7 @@ export function SidebarNavGroup({
   icon,
   children,
   defaultExpanded = false,
+  revealItemKey,
   groupId,
   className,
   forceMount,
@@ -423,6 +440,9 @@ export function SidebarNavGroup({
   // Local state for uncontrolled behavior
   const [localExpanded, setLocalExpanded] = useState(defaultExpanded);
   const effectiveExpanded = groupId ? isExpanded : localExpanded;
+  useEffect(() => {
+    if (!groupId && revealItemKey !== undefined) setLocalExpanded(true);
+  }, [groupId, revealItemKey]);
 
   /*
    * Whether the items are actually reachable right now.
@@ -679,14 +699,31 @@ export function SidebarNavItem({
   const { isCollapsed, isMobileViewport, closeMobile } = useSidebar();
   const showCollapsed = !isMobileViewport && isCollapsed;
 
-  const handleClick = useCallback(() => {
-    if (disabled) return;
-    onClick?.();
-    // Close mobile sidebar on navigation
-    if (isMobileViewport) {
-      closeMobile();
-    }
-  }, [disabled, onClick, isMobileViewport, closeMobile]);
+  const handleClick = useCallback(
+    (event: React.MouseEvent<HTMLAnchorElement | HTMLButtonElement>) => {
+      if (disabled) return;
+
+      const isModifiedClick =
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey;
+
+      if (href && onClick && isModifiedClick) return;
+
+      if (href && onClick) {
+        event.preventDefault();
+      }
+
+      onClick?.();
+      // Close mobile sidebar on navigation
+      if (isMobileViewport) {
+        closeMobile();
+      }
+    },
+    [disabled, href, onClick, isMobileViewport, closeMobile]
+  );
 
   const content = (
     <>
@@ -761,6 +798,7 @@ export function SidebarNavItem({
       <a
         data-slot="sidebar-nav-item"
         href={href}
+        aria-current={isActive ? 'page' : undefined}
         onClick={handleClick}
         data-testid={testId}
         className={baseClasses}

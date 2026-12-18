@@ -1,12 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/react';
 import * as React from 'react';
+
+import { Button } from '../Button';
+import { Card } from '../Card';
 import {
+  ProviderContact,
   ResultsEntryForm,
   ResultsEntryModal,
-  ProviderContact,
 } from './ResultsEntryForm';
-import { Card } from '../Card';
-import { Button } from '../Button';
 
 // Sample provider contacts
 const sampleContacts: ProviderContact[] = [
@@ -67,6 +68,10 @@ const meta: Meta<typeof ResultsEntryForm> = {
     showApplyToAll: {
       control: 'boolean',
       description: 'Whether to show "apply to all services" checkbox',
+    },
+    showSentToLab: {
+      control: 'boolean',
+      description: 'Whether to offer the preliminary "Sent to Lab" result',
     },
     providerContacts: {
       control: 'object',
@@ -180,6 +185,25 @@ export const FullFeatured: Story = {
   ],
 };
 
+// Preliminary "Sent to Lab" option (provider portal parity)
+export const WithSentToLab: Story = {
+  args: {
+    serviceName: 'Drug Screen - 10 Panel',
+    employeeFirstName: 'Maria',
+    employeeLastName: 'Lopez',
+    showFileUpload: true,
+    showSentToLab: true,
+    providerContacts: [],
+  },
+  decorators: [
+    (Story) => (
+      <Card className="max-w-2xl p-6">
+        <Story />
+      </Card>
+    ),
+  ],
+};
+
 // With initial data
 export const WithInitialData: Story = {
   args: {
@@ -240,10 +264,7 @@ function ModalVariantStory() {
         employeeLastName="Anderson"
         providerContacts={sampleContacts}
         showFileUpload
-        onSubmit={(data) => {
-          console.log('Submitted:', data);
-          setOpen(false);
-        }}
+        onSubmit={() => setOpen(false)}
       />
     </div>
   );
@@ -279,7 +300,14 @@ export const CustomLabels: Story = {
       providerRecommendations: 'Recomendaciones del Proveedor',
       results: 'Resultados',
       browseFiles: 'Examinar',
+      selectedFiles: 'Archivos de resultados',
+      noFiles: 'Ningún archivo seleccionado',
+      removeFile: 'Quitar archivo',
+      contactUnavailable:
+        'Un contacto seleccionado ya no está disponible. Revisa la selección.',
+      removeUnavailable: 'Quitar contactos no disponibles',
       provider: 'Proveedor',
+      providerDescription: 'Selecciona al profesional que realizó el servicio.',
       selectProvider: 'Por favor seleccione proveedor',
       submit: 'Enviar',
       close: 'Cerrar',

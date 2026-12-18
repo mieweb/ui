@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { screen, fireEvent } from '@testing-library/react';
 import { renderWithTheme } from '../../test/test-utils';
-import { SidebarNavGroup } from './Sidebar';
+import { SidebarNavGroup, SidebarNavItem } from './Sidebar';
 import { SidebarProvider, useSidebar } from './SidebarProvider';
 
 function renderGroup(props: Record<string, unknown> = {}) {
@@ -319,5 +319,43 @@ describe('SidebarNavGroup', () => {
 
       expect(document.activeElement).toBe(trigger);
     });
+  });
+});
+
+function renderNavItem(onClick: () => void) {
+  renderWithTheme(
+    <SidebarProvider persistCollapsed={false}>
+      <SidebarNavItem label="Orders" href="#orders" onClick={onClick} />
+    </SidebarProvider>
+  );
+
+  return screen.getByRole('link', { name: 'Orders' });
+}
+
+describe('SidebarNavItem', () => {
+  it('prevents document navigation when a normal click is handled by the client', () => {
+    const onClick = vi.fn();
+    const link = renderNavItem(onClick);
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true });
+
+    fireEvent(link, event);
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('preserves native link behavior for modified clicks', () => {
+    const onClick = vi.fn();
+    const link = renderNavItem(onClick);
+    const event = new MouseEvent('click', {
+      bubbles: true,
+      cancelable: true,
+      metaKey: true,
+    });
+
+    fireEvent(link, event);
+
+    expect(event.defaultPrevented).toBe(false);
+    expect(onClick).not.toHaveBeenCalled();
   });
 });

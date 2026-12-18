@@ -338,3 +338,69 @@ describe('BusinessHoursEditor variant="days"', () => {
     expect(slotsOf(emitted, 6)).toEqual([]);
   });
 });
+
+describe('daily hours with more than one opening period', () => {
+  const shifts = (): DaySchedule[] => [
+    {
+      day: 1,
+      hours: [
+        { start: '07:30', end: '11:45', description: 'Walk-ins' },
+        { start: '13:00', end: '16:15' },
+      ],
+    },
+  ];
+
+  it('names each interval and leaves caller-owned schedules untouched', () => {
+    const original = shifts();
+    const onChange = vi.fn();
+    renderWithTheme(
+      <BusinessHoursEditor value={original} onChange={onChange} />
+    );
+    fireEvent.change(screen.getByLabelText('Mon start time 2'), {
+      target: { value: '13:45' },
+    });
+    expect(slotsOf(onChange.mock.calls[0][0], 1)).toEqual([
+      { start: '07:30', end: '11:45' },
+      { start: '13:45', end: '16:15' },
+    ]);
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Remove Mon time slot 1' })
+    );
+    expect(slotsOf(onChange.mock.calls[1][0], 1)).toEqual([
+      { start: '13:00', end: '16:15' },
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: 'Add Hours · Monday' }));
+    expect(slotsOf(onChange.mock.calls[2][0], 1)).toHaveLength(3);
+    expect(original).toEqual(shifts());
+  });
+
+  it('keeps local day labels and control names together when the week starts on Monday', () => {
+    renderWithTheme(
+      <BusinessHoursEditor
+        value={shifts()}
+        onChange={vi.fn()}
+        weekStartsOn={1}
+        weekdayLocale="es"
+        addHoursLabel="Agregar horario"
+        labels={{
+          startTime: 'inicio',
+          endTime: 'fin',
+          closed: 'Cerrado',
+          removeSlot: 'Quitar horario',
+          copy: 'Copiar',
+        }}
+      />
+    );
+    expect(screen.getAllByRole('heading')[0].textContent).toBe('lunes');
+    expect(screen.getByLabelText(/lun.* inicio 1/)).toBeTruthy();
+    expect(screen.getByLabelText(/lun.* fin 2/)).toBeTruthy();
+    expect(screen.getAllByText('Cerrado')).toHaveLength(6);
+    expect(
+      screen.getByRole('button', { name: 'Quitar horario · lunes 2' })
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Agregar horario · domingo' })
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Copiar · lunes' })).toBeTruthy();
+  });
+});

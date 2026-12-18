@@ -1,4 +1,3 @@
-/* global ImageData */
 import { BarcodeFormat, QRCodeWriter } from '@zxing/library';
 import { describe, expect, it } from 'vitest';
 import { createBarcodeReader } from './browserContactRecognition';

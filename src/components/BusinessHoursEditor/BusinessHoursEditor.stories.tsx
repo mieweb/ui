@@ -1,11 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react';
 import { useEffect, useState } from 'react';
+
 import {
   BusinessHoursEditor,
-  DaySchedule,
-  createDefaultSchedule,
   create24HourSchedule,
+  createDefaultSchedule,
   createWeekdaySchedule,
+  DaySchedule,
 } from './BusinessHoursEditor';
 import { BusinessHours } from '../BusinessHours';
 
@@ -215,6 +216,35 @@ export const MondayStart: Story = {
   args: {
     value: createDefaultSchedule(),
     weekStartsOn: 1,
+  },
+};
+
+export const SpanishSplitShift: Story = {
+  render: (args) => <BusinessHoursEditorWrapper {...args} />,
+  args: {
+    value: [
+      {
+        day: 1,
+        hours: [
+          { start: '07:30', end: '11:45', description: 'Sin cita' },
+          { start: '13:00', end: '16:15', description: 'Con cita' },
+        ],
+      },
+    ],
+    weekStartsOn: 1,
+    weekdayLocale: 'es',
+    addHoursLabel: 'Agregar horario',
+    labels: {
+      copy: 'Copiar',
+      copyToAllDays: 'Copiar a todos los días',
+      copyToWeekdays: 'Copiar de lunes a viernes',
+      closed: 'Cerrado',
+      startTime: 'inicio',
+      endTime: 'fin',
+      description: 'descripción',
+      descriptionPlaceholder: 'Descripción (opcional)',
+      removeSlot: 'Quitar horario',
+    },
   },
 };
 

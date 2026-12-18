@@ -191,7 +191,9 @@ function Modal({
 
   // Focus trap. Typed as `HTMLElement` because the content element is supplied
   // by `Animated`, which is element-agnostic.
-  const focusTrapRef = useFocusTrap<HTMLElement>(isGuarded);
+  const focusTrapRef = useFocusTrap<HTMLElement>(isGuarded, {
+    restoreFocus: true,
+  });
 
   // Handle escape key — exclusive, so a stacked overlay above this modal
   // (nested modal, linked-section resolver) owns Escape and only the topmost

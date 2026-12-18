@@ -105,20 +105,20 @@ const [open, setOpen] = useState(false);
 <Dropdown open={open} onOpenChange={setOpen} placement="bottom-end"
   trigger={<Button variant="ghost" aria-label="Order actions">⋯</Button>}>
   <DropdownContent>
-    <DropdownItem icon={<PencilIcon />} onClick={() => { setOpen(false); edit(order); }}>Edit</DropdownItem>
-    <DropdownItem onClick={() => { setOpen(false); duplicate(order); }}>Duplicate</DropdownItem>
+    <DropdownItem icon={<PencilIcon />} onClick={() => edit(order)}>Edit</DropdownItem>
+    <DropdownItem onClick={() => duplicate(order)}>Duplicate</DropdownItem>
     <DropdownSeparator />
-    <DropdownItem variant="danger" onClick={() => { setOpen(false); remove(order); }}>Delete</DropdownItem>
+    <DropdownItem variant="danger" onClick={() => remove(order)}>Delete</DropdownItem>
   </DropdownContent>
 </Dropdown>
 \`\`\`
 
-Choosing an item does **not** close the menu by itself — close it from \`onClick\` (as above) or leave it open for \`multiSelect\`.
+An action closes the menu before its click handler runs. A checkable item in a \`multiSelect\` menu stays open so the user can choose more values.
 
 ### Limitations
 
 - Accessibility: \`role="menu"\` with \`role="menuitem"\` / \`role="menuitemcheckbox"\` (\`aria-checked\`, \`"mixed"\` for indeterminate) buttons; the trigger gets \`aria-haspopup="menu"\`, \`aria-expanded\`, \`aria-controls\`. **No arrow-key navigation, Home/End or typeahead** — items are reached with Tab; Escape and outside click close (via \`useEscapeKey\` / \`useClickOutside\`). Focus is not moved into the menu on open unless \`searchable\` (then the search input is focused) and is not returned to the trigger on close.
-- Selecting an item does not close the menu; the consumer must call \`onOpenChange(false)\` or control \`open\`.
+- A controlled menu must apply changes from \`onOpenChange\` to its \`open\` prop.
 - Scrolling a container that holds the trigger (a thread, a list) closes the menu, which would otherwise float on over whatever scrolled under. It stays open for a scroll inside the menu, the page's own scroll, and the scroll iOS makes as its keyboard opens for the search field.
 - \`searchable\` filtering inspects rendered children (\`getNodeText\` + \`searchText\`) — it only understands \`DropdownItem\`, \`DropdownContent\`, \`DropdownSeparator\`, \`DropdownLabel\`, \`DropdownHeader\` and fragments; arbitrary wrappers are filtered by their nested children.
 - Not a form control: no \`name\`, nothing submits; \`multiSelect\` values live in state only.
@@ -484,4 +484,19 @@ export const Motion: Story = {
       },
     },
   },
+};
+
+/** Use the arrow keys to open at either end. Escape returns to the button. */
+export const KeyboardActions: Story = {
+  render: () => (
+    <div className="flex items-start gap-2 pb-40">
+      <Dropdown focusOnOpen trigger={<Button>Team actions</Button>}>
+        <DropdownItem>Edit role</DropdownItem>
+        <DropdownItem disabled>Resend invitation</DropdownItem>
+        <DropdownSeparator />
+        <DropdownItem variant="danger">Remove</DropdownItem>
+      </Dropdown>
+      <Button variant="outline">Invite a colleague</Button>
+    </div>
+  ),
 };

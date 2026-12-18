@@ -20,6 +20,11 @@ export const buttonVariants = cva(
           'hover:bg-primary-900',
           'active:bg-primary-950',
         ],
+        brand: [
+          'bg-gradient-brand text-white shadow-glow',
+          'hover:-translate-y-0.5 hover:shadow-glow-hover',
+          'active:translate-y-0 active:shadow-glow',
+        ],
         secondary: [
           'bg-neutral-200 text-neutral-900',
           'hover:bg-neutral-300',
@@ -47,6 +52,11 @@ export const buttonVariants = cva(
           // every brand palette. See issue #511.
           'dark:hover:bg-primary-950 dark:hover:text-primary-200',
           'dark:active:bg-primary-900 dark:active:text-primary-100',
+        ],
+        warning: [
+          'bg-warning-300 text-neutral-950',
+          'hover:bg-warning-400',
+          'active:bg-warning-500',
         ],
         danger: [
           'bg-red-600 text-white',

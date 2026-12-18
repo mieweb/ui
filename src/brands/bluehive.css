@@ -78,6 +78,24 @@
     0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
   --mieweb-shadow-modal:
     0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+
+  /* Primary RGB channels — for translucent glows, tints & focus rings */
+  --mieweb-primary-rgb: 39 170 225;
+
+  /* Brand Gradients */
+  --mieweb-gradient-brand: linear-gradient(135deg, #0f749c 0%, #086285 100%);
+  --mieweb-gradient-brand-strong: linear-gradient(
+    135deg,
+    #086285 0%,
+    #00506e 100%
+  );
+
+  /* Elevation & Glow Shadows */
+  --mieweb-shadow-elevated: 0 10px 40px -4px rgb(0 0 0 / 0.12);
+  --mieweb-shadow-elevated-hover: 0 18px 50px -6px rgb(0 0 0 / 0.18);
+  --mieweb-shadow-glow: 0 4px 14px -2px rgb(var(--mieweb-primary-rgb) / 0.35);
+  --mieweb-shadow-glow-hover: 0 8px 24px -4px
+    rgb(var(--mieweb-primary-rgb) / 0.45);
 }
 
 /* Dark Mode */
@@ -92,8 +110,8 @@
   --mieweb-border: #404040;
   --mieweb-input: #404040;
   --mieweb-ring: #27aae1;
-  --mieweb-destructive: #dc2626;
-  --mieweb-destructive-foreground: #fafafa;
+  --mieweb-destructive: #fca5a5;
+  --mieweb-destructive-foreground: #171717;
   --mieweb-success: #16a34a;
   --mieweb-success-foreground: #fafafa;
   --mieweb-warning: #d97706;
@@ -101,6 +119,15 @@
   --mieweb-info: #0284c7;
   --mieweb-info-foreground: #fafafa;
   --mieweb-secondary-foreground: #fafafa;
+
+  /* Deepen the hero gradient & strengthen ambient shadow for dark surfaces */
+  --mieweb-gradient-brand-strong: linear-gradient(
+    135deg,
+    #00506e 0%,
+    #00384d 100%
+  );
+  --mieweb-shadow-elevated: 0 10px 40px -4px rgb(0 0 0 / 0.5);
+  --mieweb-shadow-elevated-hover: 0 18px 50px -6px rgb(0 0 0 / 0.6);
 
   /* Chart */
   --mieweb-chart-1: #38bdf8;

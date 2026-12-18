@@ -15,6 +15,20 @@ Compatibility re-exports for MIE's **datavis** engine, exported from a **separat
 
 The implementation lives in `packages/datavis/src/components/DataVisNitro.tsx` and `DataVisNitroGraph.tsx`. [DataVisNITRO.tsx](DataVisNITRO.tsx) and [DataVisNitroGraph.tsx](DataVisNitroGraph.tsx) preserve local import compatibility by re-exporting those public DataVis components.
 
+### Host language and exports
+
+Import `setDataVisLanguage`, `useView`, `DataVisNitroContext` and the grid from
+`@mieweb/ui/datavis`. This entry bundles the DataVis engine. A second copy of
+the package can create a separate language store and a separate context.
+When a host changes languages, call `await setDataVisLanguage('es-MX')` for
+the shared controls and pass `locale="es-MX"` for number and date formatting.
+The same entry exports the view and preference types for saved perspectives.
+
+To check a change, open the language example, select a date format from a
+column menu, then compare the displayed calendar date with **Download CSV**
+and **Copy to Clipboard**. Both exports use the chosen format. The exporter
+preserves formula-like text as literal text and retains numeric values.
+
 ## Prefer NITRO over AGGrid
 
 NITRO DataVis is the **default** choice for tables and data grids. It's lighter

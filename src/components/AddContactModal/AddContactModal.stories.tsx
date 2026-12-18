@@ -93,7 +93,6 @@ function InteractiveWrapper({
   };
 
   const handleSave = (contact: ContactFormData) => {
-    console.log('Saved contact:', contact);
     setSavedContact(contact);
     setOpen(false);
     onSave?.(contact);
@@ -132,6 +131,7 @@ export const EditMode: Story = {
   render: (args) => <InteractiveWrapper {...args} />,
   args: {
     title: 'Edit Contact',
+    showCounty: true,
     contact: {
       id: '123',
       firstName: 'Jane',
@@ -147,6 +147,7 @@ export const EditMode: Story = {
         city: 'Fort Wayne',
         state: 'IN',
         postalCode: '46802',
+        county: 'Allen',
       },
       customFields: [
         { name: 'Extension', value: '1234' },
@@ -203,6 +204,8 @@ export const ProviderContact: Story = {
   render: (args) => <InteractiveWrapper {...args} />,
   args: {
     title: 'Provider Contact',
+    showCounty: true,
+    maxCustomFields: 50,
   },
 };
 
@@ -211,6 +214,38 @@ export const Mobile: Story = {
   parameters: {
     viewport: {
       defaultViewport: 'mobile1',
+    },
+  },
+};
+
+/** Translate validation and navigation along with the visible field labels. */
+export const Spanish: Story = {
+  render: (args) => <InteractiveWrapper {...args} />,
+  args: {
+    title: 'Agregar contacto',
+    showAddress: false,
+    showCustomFields: false,
+    labels: {
+      firstName: 'Nombre',
+      lastName: 'Apellido',
+      firstNameRequired: 'Escribe el nombre',
+      lastNameRequired: 'Escribe el apellido',
+      emailRequired: 'Escribe el correo electrónico',
+      emailInvalid: 'Revisa el correo electrónico',
+      sex: 'Sexo',
+      female: 'Femenino',
+      male: 'Masculino',
+      undisclosed: 'Sin especificar',
+      select: 'Seleccionar…',
+      positionTitle: 'Cargo',
+      positionExample: 'Ej. Gerente de oficina',
+      degree: 'Título',
+      degreeExample: 'Ej. MD, RN, PA',
+      phone: 'Teléfono',
+      email: 'Correo electrónico',
+      save: 'Guardar contacto',
+      saving: 'Guardando…',
+      cancel: 'Cancelar',
     },
   },
 };

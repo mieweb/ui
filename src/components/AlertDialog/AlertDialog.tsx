@@ -150,15 +150,6 @@ function AlertDialog({
       ?.setAttribute('role', 'alertdialog');
   }, [open]);
 
-  // Layout effect so the opener is captured before Modal's trap moves focus.
-  React.useLayoutEffect(() => {
-    if (!open) return;
-    const opener = document.activeElement;
-    return () => {
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
-    };
-  }, [open]);
-
   // Parent effects run after Modal's, so this overrides its first-element focus.
   React.useEffect(() => {
     if (!open || isStorybookDocsMode()) return;

@@ -1,4 +1,3 @@
-/* global ImageData */
 /** Only advertise local OCR when the host has published its same-origin assets. */
 export function canUseBusinessCardOcr(assetRoot?: string): boolean {
   if (

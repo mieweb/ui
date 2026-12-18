@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { Checkbox } from '../Checkbox/Checkbox';
 import type { Meta, StoryObj } from '@storybook/react';
 import { InviteUserModal } from './InviteUserModal';
 
@@ -31,19 +33,8 @@ const meta: Meta<typeof InviteUserModal> = {
   tags: ['autodocs', 'scope:product-specific', 'maturity:stable'],
   parameters: {
     layout: 'fullscreen',
+    docs: { story: { inline: false, iframeHeight: 700 } },
   },
-  decorators: [
-    (Story) => (
-      // Container with transform creates a new containing block for position:fixed
-      // This keeps the modal within this container in docs view
-      <div
-        className="flex min-h-[700px] items-center justify-center"
-        style={{ transform: 'translateZ(0)' }}
-      >
-        <Story />
-      </div>
-    ),
-  ],
   args: {
     open: true,
     roles: sampleRoles,
@@ -137,5 +128,33 @@ export const MinimalRoles: Story = {
       { id: 'admin', name: 'Admin' },
       { id: 'user', name: 'User' },
     ],
+  },
+};
+
+/** The caller only collects email, a role and an optional message.
+ * Explicitly select from the current choices before sending. */
+export const EmailAndRole: Story = {
+  args: {
+    entityDisplayName: 'Acme Corporation',
+    showNameFields: false,
+    messageMaxLength: 1500,
+    roles: sampleRoles.slice(1),
+  },
+};
+
+/** A caller can require confirmation after a user chooses a role. */
+export const WithAccessConfirmation: Story = {
+  args: { showNameFields: false, defaultRoleId: 'viewer' },
+  render: function ConfirmInvite(args) {
+    const [confirmed, setConfirmed] = useState(false);
+    return (
+      <InviteUserModal {...args} canSubmit={confirmed}>
+        <Checkbox
+          label="I reviewed this person's access"
+          checked={confirmed}
+          onChange={(event) => setConfirmed(event.target.checked)}
+        />
+      </InviteUserModal>
+    );
   },
 };

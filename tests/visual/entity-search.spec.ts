@@ -116,6 +116,9 @@ for (const [width, height] of [
     );
     await expectThumbReach(page);
     const more = page.getByRole('button', { name: 'More options' });
+    // At 320px a font swap can unwrap a line once the last result comes
+    // into view. Measure menu behavior after that layout has settled.
+    await page.evaluate(() => document.fonts.ready);
     const scrollTop = await list.evaluate((el) => el.scrollTop);
     await more.focus();
     await more.press('Enter');

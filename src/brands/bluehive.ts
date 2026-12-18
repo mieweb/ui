@@ -65,8 +65,8 @@ export const bluehiveBrand: BrandConfig = {
       border: '#404040',
       input: '#404040',
       ring: '#27aae1',
-      destructive: '#dc2626',
-      destructiveForeground: '#fafafa',
+      destructive: '#fca5a5',
+      destructiveForeground: '#171717',
       success: '#16a34a',
       successForeground: '#fafafa',
       warning: '#d97706',
@@ -96,6 +96,24 @@ export const bluehiveBrand: BrandConfig = {
     dropdown:
       '0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)',
     modal: '0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)',
+    // Soft, high-blur elevation for floating surfaces (auth cards, popovers)
+    elevated: '0 10px 40px -4px rgb(0 0 0 / 0.12)',
+    elevatedHover: '0 18px 50px -6px rgb(0 0 0 / 0.18)',
+    // Brand-tinted glow for primary/hero actions (BlueHive Blue #27aae1)
+    glow: '0 4px 14px -2px rgb(39 170 225 / 0.35)',
+    glowHover: '0 8px 24px -4px rgb(39 170 225 / 0.45)',
+    // Dark mode needs deeper ambient shadow to read against #171717
+    elevatedDark: '0 10px 40px -4px rgb(0 0 0 / 0.5)',
+    elevatedHoverDark: '0 18px 50px -6px rgb(0 0 0 / 0.6)',
+  },
+
+  gradients: {
+    // Both endpoints (800 → 900) support white labels at normal text sizes.
+    brand: 'linear-gradient(135deg, #0f749c 0%, #086285 100%)',
+    // Portal panels use 900 → 950 behind white text and translucent highlights.
+    brandStrong: 'linear-gradient(135deg, #086285 0%, #00506e 100%)',
+    // Deepened for dark mode so it doesn't glare against a dark page.
+    brandStrongDark: 'linear-gradient(135deg, #00506e 0%, #00384d 100%)',
   },
 };
 

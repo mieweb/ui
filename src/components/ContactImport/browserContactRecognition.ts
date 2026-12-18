@@ -1,4 +1,3 @@
-/* global ImageData */
 import {
   BinaryBitmap,
   ChecksumException,

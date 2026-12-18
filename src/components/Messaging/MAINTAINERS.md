@@ -3,6 +3,14 @@
 Short notes on the invariants that are easy to break. User-facing docs live in
 [Messaging.stories.tsx](./Messaging.stories.tsx).
 
+## Read receipts
+
+The caller decides whether to supply `onReadReceipt`. The list registers
+unread incoming rows before starting its observer. It reports a message only
+once for the current viewer and only when the visible fraction reaches the
+configured threshold. Dropping the callback, replacing the viewer or unmounting
+must invalidate queued observations. Keep authorization checks on the server.
+
 ## MessageThread mounts ChatComposer
 
 [MessageThread.tsx](./MessageThread.tsx) mounts the shared `ChatComposer`

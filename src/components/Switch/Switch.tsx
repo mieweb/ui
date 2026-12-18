@@ -1,5 +1,6 @@
-import * as React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
+import * as React from 'react';
+
 import { cn } from '../../utils/cn';
 
 const switchTrackVariants = cva(
@@ -10,7 +11,7 @@ const switchTrackVariants = cva(
     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
     'disabled:cursor-not-allowed disabled:opacity-50',
     'bg-neutral-200 dark:bg-neutral-700',
-    'data-[state=checked]:bg-primary-800',
+    'data-[state=checked]:bg-primary-800 dark:data-[state=checked]:bg-primary-800',
   ],
   {
     variants: {
@@ -206,4 +207,4 @@ const Switch = React.forwardRef<HTMLButtonElement, SwitchProps>(
 
 Switch.displayName = 'Switch';
 
-export { Switch, switchTrackVariants, switchThumbVariants };
+export { Switch, switchThumbVariants, switchTrackVariants };
