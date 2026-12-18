@@ -13,7 +13,7 @@
 import * as React from 'react';
 import { cn } from '../../utils/cn';
 import { useChatTimelineSwipe } from '../ChatComposer/useChatTimelineSwipe';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, CheckCheck } from 'lucide-react';
 import { Animated, AnimatedPresence } from '../../motion';
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
 import { controlledElements, useFocusTrap } from '../../hooks/useFocusTrap';
@@ -44,7 +44,11 @@ import {
   isInPictureInPicture,
   PIP_EVENTS,
 } from '../MediaPlayer/pictureInPicture';
-import { getConversationMediaItems, previewOfAttachments } from './media';
+import {
+  getConversationMediaItems,
+  messagePreview,
+  previewOfAttachments,
+} from './media';
 import { linkifyCaption } from './captionLinks';
 import type { MessageMention, NewMessage } from '../Messaging/types';
 import { createMarkdownRenderer } from './render/createMarkdownRenderer';
@@ -58,6 +62,13 @@ import {
   DEFAULT_ATTACHMENT_LABELS,
 } from './parts';
 import { VirtualThread, type VirtualThreadLayout } from './VirtualThread';
+import { getReplyContexts, isReplyReconfirmed } from './revisions';
+import { useReplyConfirmations } from './useReplyConfirmations';
+import {
+  DEFAULT_MESSAGE_LABELS,
+  RevisionDialog,
+  type RevisionView,
+} from './RevisionDialog';
 import type {
   AIRenderTextContent,
   AttachmentKind,
@@ -77,6 +88,7 @@ import type {
   SuperChatRenderMessageFooter,
   SuperChatRenderPlugin,
   SuperChatMessageEdits,
+  SuperChatReplyReview,
 } from './types';
 
 // ============================================================================
@@ -294,15 +306,26 @@ export interface SuperChatProps {
   /**
    * Fired when the local user saves an edit to one of their own messages.
    * Providing this enables the inline "Edit" affordance on self-authored
-   * messages (the host owns state, so apply the new `text` to the message and
-   * typically stamp `editedAt`). The editor lists the message's attachments
+   * messages. Use `applyMessageEdit` to retain previous wording and apply
+   * the edit to host state. The editor lists the message's attachments
    * too: `removedMedia` / `removedFiles` are the ones the author took off.
+   * Saving an affected reply also acknowledges the versions in `reconfirmEdits`.
    */
   onMessageEdited?: (
     messageId: string,
     text: string,
     meta: { conversation: SuperChatConversation } & SuperChatMessageEdits
   ) => void;
+  /**
+   * Enables individual and bulk reconfirmation of the author's affected replies.
+   * Reconfirm all invokes this once per reply, with the same conversation snapshot.
+   * Persist the versions reviewed and confirmation time on the reply. The
+   * warning remains until the host supplies that record. Reject to retry.
+   */
+  onMessageReconfirmed?: (
+    messageId: string,
+    meta: { conversation: SuperChatConversation } & SuperChatReplyReview
+  ) => void | Promise<void>;
   onConversationClosed?: (conversation: SuperChatConversation) => void;
   onReferenceClick?: (ref: SuperChatRef) => void;
   /**
@@ -484,6 +507,7 @@ export function SuperChat({
   renderMessageFooter,
   onMessageSent,
   onMessageEdited,
+  onMessageReconfirmed,
   onConversationClosed,
   onReferenceClick,
   onBack,
@@ -521,7 +545,11 @@ export function SuperChat({
       playMedia,
     };
   }, [hostLabels]);
-  const scheduledLabel = messageLabels?.scheduled ?? 'Scheduled';
+  const hostMessageLabels = useShallowStable(messageLabels);
+  const rowLabels = React.useMemo(
+    () => ({ ...DEFAULT_MESSAGE_LABELS, ...hostMessageLabels }),
+    [hostMessageLabels]
+  );
   const mediaItems = React.useMemo(() => {
     const items = getConversationMediaItems(conversation);
     return order === 'desc' ? items.reverse() : items;
@@ -1112,10 +1140,49 @@ export function SuperChat({
     return map;
   }, [conversation]);
 
-  const orderedThread = React.useMemo(() => {
+  // A streamed token replaces the thread, but normally leaves earlier edits
+  // intact. Reuse each unchanged source list so memoized rows can skip it.
+  const previousContexts = React.useRef(new Map<string, SuperChatMessage[]>());
+  const { orderedThread, replyContexts } = React.useMemo(() => {
     const sorted = [...conversation.thread].sort(byTime);
-    return order === 'desc' ? sorted.reverse() : sorted;
-  }, [conversation, order]);
+    const replyContexts = getReplyContexts(sorted, previousContexts.current);
+    return {
+      orderedThread: order === 'desc' ? sorted.reverse() : sorted,
+      replyContexts,
+    };
+  }, [conversation.thread, order]);
+  React.useLayoutEffect(() => {
+    previousContexts.current = replyContexts;
+  }, [replyContexts]);
+
+  const confirmations = useReplyConfirmations(
+    { conversation, currentParticipantId, readOnly, onMessageReconfirmed },
+    replyContexts
+  );
+
+  // Keep the dialog outside the virtualizer. A row can scroll out of view
+  // while its author is reviewing the conversation.
+  const [revisionView, setRevisionView] = React.useState<RevisionView>();
+  React.useEffect(() => {
+    if (!revisionView) return;
+    const thread = threadRef.current;
+    return () => {
+      const { trigger } = revisionView;
+      (trigger.isConnected ? trigger : thread)?.focus({
+        preventScroll: true,
+      });
+    };
+  }, [revisionView, threadRef]);
+  const revisionMessage =
+    revisionView &&
+    orderedThread.find((message) => message.id === revisionView.messageId);
+  const reviewSources =
+    revisionView?.mode === 'review'
+      ? replyContexts.get(revisionView.messageId)
+      : undefined;
+  React.useEffect(() => {
+    setRevisionView(undefined);
+  }, [conversation.id, activeView, currentParticipantId]);
 
   const turnIndex = React.useMemo(
     () =>
@@ -1125,32 +1192,46 @@ export function SuperChat({
     [orderedThread, turnStartId, order]
   );
 
-  const renderMessageRow = (m: SuperChatMessage) => (
-    <MessageRow
-      key={m.id}
-      message={m}
-      participant={participantById.get(m.participantId)}
-      isSelf={
-        !!currentParticipantId && m.participantId === currentParticipantId
-      }
-      renderText={renderText}
-      linkBuilder={linkBuilder}
-      onReferenceClick={onReferenceClick}
-      editable={editable}
-      onMessageEdited={handleMessageEdited}
-      defaultCopyFormat={defaultCopyFormat}
-      onOpenMedia={handleOpenMedia}
-      openMediaLabel={labels.openMedia}
-      playMediaLabel={labels.playMedia}
-      attachmentLabels={labels}
-      mediaErrorLabel={mediaFeedProps?.labels?.mediaError}
-      mediaRetryLabel={mediaFeedProps?.labels?.retry}
-      scheduledLabel={scheduledLabel}
-      renderMessageMedia={renderMessageMedia}
-      mediaMaxSize={mediaBox}
-      toolCallGroup={stableToolCallGroup}
-    />
-  );
+  const renderMessageRow = (m: SuperChatMessage) => {
+    const sources = replyContexts.get(m.id);
+    const isSelf =
+      !!currentParticipantId && m.participantId === currentParticipantId;
+    return (
+      <MessageRow
+        key={JSON.stringify([conversation.id, currentParticipantId, m.id])}
+        message={m}
+        participant={participantById.get(m.participantId)}
+        isSelf={isSelf}
+        renderText={renderText}
+        linkBuilder={linkBuilder}
+        onReferenceClick={onReferenceClick}
+        editable={editable}
+        onMessageEdited={handleMessageEdited}
+        defaultCopyFormat={defaultCopyFormat}
+        onOpenMedia={handleOpenMedia}
+        openMediaLabel={labels.openMedia}
+        playMediaLabel={labels.playMedia}
+        attachmentLabels={labels}
+        mediaErrorLabel={mediaFeedProps?.labels?.mediaError}
+        mediaRetryLabel={mediaFeedProps?.labels?.retry}
+        messageLabels={rowLabels}
+        onShowRevisions={setRevisionView}
+        replySources={editable && isSelf ? sources : undefined}
+        confirmation={confirmations.byId.get(m.id)}
+        onEditingChange={confirmations.onEditingChange}
+        replyStatus={
+          sources
+            ? isReplyReconfirmed(m, sources)
+              ? 'reconfirmed'
+              : 'tentative'
+            : undefined
+        }
+        renderMessageMedia={renderMessageMedia}
+        mediaMaxSize={mediaBox}
+        toolCallGroup={stableToolCallGroup}
+      />
+    );
+  };
 
   // Stable edit handler so memoized rows don't re-render when the conversation
   // changes. Latest `onMessageEdited`/`conversation` are read from refs.
@@ -1441,6 +1522,41 @@ export function SuperChat({
   );
 
   const hasHeaderActions = headerActions != null && headerActions !== false;
+  const count = confirmations.byId.size;
+  const compactBulk = !showHeader || hasHeaderActions;
+  const bulkLabel =
+    count === 1 ? rowLabels.retryReconfirm : rowLabels.reconfirmAll(count);
+  const bulkButton = activeView !== 'media' &&
+    (count > 1 || confirmations.bulkFailed) && (
+      <>
+        <span className="sr-only" role="status">
+          {confirmations.bulkFailed
+            ? rowLabels.bulkReconfirmFailed
+            : rowLabels.yourEarlierReplies}
+        </span>
+        <Button
+          type="button"
+          size="sm"
+          variant={confirmations.bulkFailed ? 'primary' : 'secondary'}
+          className="max-w-[42vw] gap-1 px-2 text-xs"
+          aria-label={bulkLabel}
+          title={
+            confirmations.bulkFailed
+              ? `${rowLabels.bulkReconfirmFailed} ${bulkLabel}`
+              : bulkLabel
+          }
+          leftIcon={<CheckCheck size={16} aria-hidden="true" />}
+          isLoading={confirmations.saving}
+          onClick={(event) => {
+            if (event.detail === 0)
+              threadRef.current?.focus({ preventScroll: true });
+            void confirmations.confirmAll();
+          }}
+        >
+          {compactBulk && count > 1 ? count.toLocaleString() : bulkLabel}
+        </Button>
+      </>
+    );
   const closeButton = onConversationClosed && (
     <button
       type="button"
@@ -1518,7 +1634,7 @@ export function SuperChat({
                   'mt-0.5 flex items-center gap-1',
                   // Only clip when actions share the row's space; without
                   // them the avatars may use the gap before Close, as before.
-                  hasHeaderActions && 'overflow-hidden'
+                  (hasHeaderActions || bulkButton) && 'overflow-hidden'
                 )}
               >
                 {conversation.participants.slice(0, 6).map((p) => (
@@ -1529,13 +1645,14 @@ export function SuperChat({
               </div>
             </div>
           </div>
-          {(hasHeaderActions || closeButton) && (
+          {(hasHeaderActions || bulkButton || closeButton) && (
             // Close keeps the same parent whether or not actions are shown, so
             // it never remounts (and drops focus) when they load or go away.
             <div
               data-slot="superchat-header-end"
               className="flex shrink-0 items-center gap-1"
             >
+              {bulkButton}
               {hasHeaderActions && (
                 // Host actions sit before Close, so the tab order runs
                 // Back → actions → Close on every screen size.
@@ -1679,24 +1796,7 @@ export function SuperChat({
             {virtualized ? (
               <VirtualThread
                 items={orderedThread}
-                participantById={participantById}
-                currentParticipantId={currentParticipantId}
-                renderText={renderText}
-                linkBuilder={linkBuilder}
-                onReferenceClick={onReferenceClick}
-                editable={editable}
-                onMessageEdited={handleMessageEdited}
-                defaultCopyFormat={defaultCopyFormat}
-                onOpenMedia={handleOpenMedia}
-                openMediaLabel={labels.openMedia}
-                playMediaLabel={labels.playMedia}
-                attachmentLabels={labels}
-                mediaErrorLabel={mediaFeedProps?.labels?.mediaError}
-                mediaRetryLabel={mediaFeedProps?.labels?.retry}
-                scheduledLabel={scheduledLabel}
-                renderMessageMedia={renderMessageMedia}
-                mediaMaxSize={mediaBox}
-                toolCallGroup={stableToolCallGroup}
+                renderMessageRow={renderMessageRow}
                 scrollRef={threadRef}
                 contentRef={threadContentRef}
                 layoutRef={threadLayoutRef}
@@ -1764,6 +1864,32 @@ export function SuperChat({
           </AnimatedPresence>
         </div>
       )}
+
+      {revisionView &&
+        revisionMessage &&
+        (reviewSources || revisionView.mode === 'history') && (
+          <RevisionDialog
+            message={revisionMessage}
+            sources={reviewSources}
+            replyPreview={
+              reviewSources && !revisionMessage.text
+                ? messagePreview(revisionMessage, labels.attachmentsPreview)
+                : undefined
+            }
+            participants={participantById}
+            labels={rowLabels}
+            onClose={() =>
+              setRevisionView((view) =>
+                view === revisionView ? undefined : view
+              )
+            }
+            confirmation={
+              reviewSources
+                ? confirmations.byId.get(revisionMessage.id)
+                : undefined
+            }
+          />
+        )}
 
       <ChatComposer
         ref={composerRef}
@@ -1850,6 +1976,16 @@ export function SuperChat({
           ) : undefined
         }
         {...composerProps}
+        leadingSlot={
+          !showHeader && bulkButton ? (
+            <>
+              {bulkButton}
+              {composerProps?.leadingSlot}
+            </>
+          ) : (
+            composerProps?.leadingSlot
+          )
+        }
         micBehavior={dictationActive ? 'always' : composerProps?.micBehavior}
         mentionOptions={mentionOptions}
         // A host may disable a writable composer, never enable a read-only one.

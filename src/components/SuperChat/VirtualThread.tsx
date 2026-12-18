@@ -14,19 +14,7 @@
 
 import * as React from 'react';
 import { useVirtualizer, type VirtualItem } from '@tanstack/react-virtual';
-import { MessageRow } from './parts';
-import type { MCPToolCallGroupOptions } from '../AI/MCPToolCallGroup';
-import type {
-  AIRenderTextContent,
-  Participant,
-  SuperChatCopyFormat,
-  SuperChatLinkBuilder,
-  SuperChatMessage,
-  SuperChatRef,
-  SuperChatRenderMessageMedia,
-  SuperChatAttachmentLabels,
-  SuperChatMessageEdits,
-} from './types';
+import type { SuperChatMessage } from './types';
 
 /** What a remounted thread needs to come back on the same rows. */
 export interface VirtualThreadLayout {
@@ -39,45 +27,8 @@ export interface VirtualThreadLayout {
 export interface VirtualThreadProps {
   /** The messages to render, already sorted in display order. */
   items: SuperChatMessage[];
-  /** Lookup from participant id to participant. */
-  participantById: Map<string, Participant>;
-  /** The local user id (drives self-alignment). */
-  currentParticipantId?: string;
-  /** Text renderer (Markdown pipeline). */
-  renderText: AIRenderTextContent;
-  /** Build hrefs for `ref` items. */
-  linkBuilder?: SuperChatLinkBuilder;
-  /** Fired when a reference chip is activated. */
-  onReferenceClick?: (ref: SuperChatRef) => void;
-  /** Whether self-authored text messages expose an inline "Edit" affordance. */
-  editable?: boolean;
-  /** Save handler for an inline message edit (bound to the message's id). */
-  onMessageEdited?: (
-    messageId: string,
-    text: string,
-    edits: SuperChatMessageEdits
-  ) => void;
-  /** Format for a message's default copy action (Ctrl/Cmd-click on copy). */
-  defaultCopyFormat?: SuperChatCopyFormat;
-  onOpenMedia?: (
-    messageId: string,
-    attachmentId: string,
-    play?: boolean
-  ) => void;
-  openMediaLabel?: string;
-  playMediaLabel?: string;
-  attachmentLabels?: SuperChatAttachmentLabels;
-  /** Localized preview load-error/retry text, forwarded to each row. */
-  mediaErrorLabel?: string;
-  mediaRetryLabel?: string;
-  /** Prefix of a scheduled message's indicator, forwarded to each row. */
-  scheduledLabel?: string;
-  /** The host's card for an attachment, forwarded to each row. */
-  renderMessageMedia?: SuperChatRenderMessageMedia;
-  /** The attachment cards' box, a CSS length, forwarded to each row. */
-  mediaMaxSize?: string;
-  /** Tool-call grouping options, forwarded to each row. */
-  toolCallGroup?: MCPToolCallGroupOptions;
+  /** Use the ordinary thread's row, including its revision and action state. */
+  renderMessageRow: (message: SuperChatMessage) => React.ReactNode;
   /**
    * Host-owned ref for the scroll container. {@link SuperChat} owns all
    * scroll anchoring (bottom-pinning, jump-to-bottom) through this ref.
@@ -105,24 +56,7 @@ export interface VirtualThreadProps {
 
 export function VirtualThread({
   items,
-  participantById,
-  currentParticipantId,
-  renderText,
-  linkBuilder,
-  onReferenceClick,
-  editable,
-  onMessageEdited,
-  defaultCopyFormat,
-  onOpenMedia,
-  openMediaLabel,
-  playMediaLabel,
-  attachmentLabels,
-  mediaErrorLabel,
-  mediaRetryLabel,
-  scheduledLabel,
-  renderMessageMedia,
-  mediaMaxSize,
-  toolCallGroup,
+  renderMessageRow,
   scrollRef,
   contentRef,
   layoutRef,
@@ -184,32 +118,7 @@ export function VirtualThread({
             >
               {/* Bottom padding stands in for the non-virtual `space-y-4` gap
                   and is included in the measured height. */}
-              <div className="pb-4">
-                <MessageRow
-                  message={message}
-                  participant={participantById.get(message.participantId)}
-                  isSelf={
-                    !!currentParticipantId &&
-                    message.participantId === currentParticipantId
-                  }
-                  renderText={renderText}
-                  linkBuilder={linkBuilder}
-                  onReferenceClick={onReferenceClick}
-                  editable={editable}
-                  onMessageEdited={onMessageEdited}
-                  defaultCopyFormat={defaultCopyFormat}
-                  onOpenMedia={onOpenMedia}
-                  openMediaLabel={openMediaLabel}
-                  playMediaLabel={playMediaLabel}
-                  attachmentLabels={attachmentLabels}
-                  mediaErrorLabel={mediaErrorLabel}
-                  mediaRetryLabel={mediaRetryLabel}
-                  scheduledLabel={scheduledLabel}
-                  renderMessageMedia={renderMessageMedia}
-                  mediaMaxSize={mediaMaxSize}
-                  toolCallGroup={toolCallGroup}
-                />
-              </div>
+              <div className="pb-4">{renderMessageRow(message)}</div>
             </div>
           );
         })}

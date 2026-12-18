@@ -182,6 +182,22 @@ removal alone). The host drops those ids from `media` / `files`. The text
 saved is the trimmed draft, so clearing it is an edit while attachments stay;
 Save is disabled when the edit would leave neither text nor an attachment.
 
+**Revision history.** [revisions.ts](revisions.ts) snapshots previous text
+on host saves and identifies replies affected by earlier edits. Compute these
+relationships once in send order, before reversing or windowing the rows.
+Ordinary and virtualized threads share `renderMessageRow`.
+[useReplyConfirmations.ts](useReplyConfirmations.ts) shares eligibility
+and pending saves across the row, dialog and bulk action. The bulk count
+excludes open editors. Each editor captures `reconfirmEdits` when it opens
+so saving an edit cannot acknowledge a later change.
+[RevisionDialog.tsx](RevisionDialog.tsx)
+lives outside the window and compares the version in effect at reply time
+with each source's current text. Historical text must stay outside the copy
+target and the plugin pipeline. A live edit invalidates an open review.
+An acknowledged version is identified by message id and edit timestamp,
+so an old save arriving late cannot acknowledge newer wording.
+See [the host contract](README.md#revision-history-and-reply-confirmation).
+
 **Previews.** The conversation list previews the last message as plain text
 (markdown stripped) or, with no text, by what it carries
 (`mediaLabels.attachmentsPreview`: "Photo", "2 photos", a file's name).

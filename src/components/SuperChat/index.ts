@@ -28,6 +28,7 @@ export {
 export { SuperChatInbox, type SuperChatInboxProps } from './SuperChatInbox';
 
 export { getConversationMediaItems } from './media';
+export { applyMessageEdit } from './revisions';
 
 export {
   createMarkdownRenderer,
@@ -49,6 +50,10 @@ export type {
   // conversation / thread
   SuperChatConversation,
   SuperChatMessage,
+  SuperChatMessageEdits,
+  SuperChatMessageRevision,
+  SuperChatReviewedEdit,
+  SuperChatReplyReview,
   SuperChatMediaAttachment,
   SuperChatFileAttachment,
   SuperChatMediaItem,

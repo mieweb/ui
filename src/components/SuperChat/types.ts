@@ -226,14 +226,61 @@ export interface SuperChatMediaLabels {
 export interface SuperChatMessageLabels {
   /** Prefix of a scheduled message's indicator, before its time. */
   scheduled: string;
+  /** Revision history and reply review. */
+  edited?: string;
+  revisionHistory?: string;
+  original?: string;
+  previous?: string;
+  current?: string;
+  noHistory?: string;
+  noText?: string;
+  sentBeforeEdit?: string;
+  reviewChanges?: string;
+  atReplyTime?: string;
+  reply?: string;
+  reconfirmPrompt?: string;
+  reconfirm?: string;
+  reconfirmAll?: (count: number) => string;
+  yourEarlierReplies?: string;
+  bulkReconfirmFailed?: string;
+  retryReconfirm?: string;
+  reconfirmReply?: string;
+  reconfirmed?: string;
+  reconfirmFailed?: string;
+  reviewChanged?: string;
+  close?: string;
+  /** Defaults to the reader's local date and time, including seconds. */
+  formatRevisionTime?: (time: Date | string) => string;
 }
 
-/** What an edit changed besides the text: attachments the author removed. */
+/** A saved text version and the time it first appeared in the thread. */
+export interface SuperChatMessageRevision {
+  text: string;
+  time: Date | string;
+}
+
+/** The exact version of an earlier message that a reply author reviewed. */
+export interface SuperChatReviewedEdit {
+  messageId: string;
+  /** Each edit of the same message must have a distinct, increasing time. */
+  editedAt: Date | string;
+}
+
+/** The reply and earlier message versions seen together in a review. */
+export interface SuperChatReplyReview {
+  /** The reply's editedAt, or its send time if unchanged. */
+  replyVersion: Date | string;
+  edits: SuperChatReviewedEdit[];
+}
+
+/** Attachment removals and any earlier edits acknowledged by saving a reply. */
 export interface SuperChatMessageEdits {
   /** Ids of `media` attachments to take off the message. */
   removedMedia: string[];
   /** Ids of `files` to take off the message. */
   removedFiles: string[];
+  /** Versions of earlier messages visible when the author began editing. */
+  reconfirmEdits?: SuperChatReviewedEdit[];
 }
 
 /** The media labels a thread's attachment tiles use. */
@@ -284,10 +331,14 @@ export interface SuperChatMessage {
   /** Timestamp; the thread is append-only and ordered by `time`. */
   time: Date | string;
   /**
-   * Timestamp of the most recent edit, if the message has been edited. When
-   * set, surfaces an "(edited)" indicator next to the message time.
+   * Timestamp of the most recent edit. Opens the history from "(edited)"
+   * and flags later replies that predate this change.
    */
   editedAt?: Date | string;
+  /** Past text versions, oldest first. The current text stays on the message. */
+  revisions?: SuperChatMessageRevision[];
+  /** The reply author's confirmation, recorded by the host after review. */
+  reconfirmation?: SuperChatReplyReview & { time: Date | string };
   /** Delivery/generation status. */
   status?: AIMessageStatus;
   /**

@@ -2435,11 +2435,19 @@ describe('SuperChat', () => {
       }
     });
 
-    it('refreshes footers without re-rendering unchanged message bodies', () => {
+    it('refreshes footers without re-rendering unchanged message bodies', async () => {
       const renderTextContent = vi.fn((text: string) => <p>{text}</p>);
+      const question = {
+        id: 'question',
+        participantId: 'a1',
+        text: 'Do you need help?',
+        time: '2026-06-07T08:59:00Z',
+        editedAt: '2026-06-07T09:00:15Z',
+      };
       const withReply = (text: string): SuperChatConversation => ({
         ...conversation,
         thread: [
+          question,
           ...conversation.thread,
           {
             id: 'm3',
@@ -2450,22 +2458,29 @@ describe('SuperChat', () => {
           },
         ],
       });
+      const onMessageEdited = vi.fn();
       const { rerender } = render(
         <SuperChat
           conversation={withReply('Thin')}
           currentParticipantId="u1"
           renderTextContent={renderTextContent}
+          onMessageEdited={onMessageEdited}
+          onMessageReconfirmed={vi.fn()}
           renderMessageFooter={(message) => `v1 ${message.id}`}
         />
       );
       renderTextContent.mockClear();
 
-      // A streamed token for m3, with a fresh inline footer renderer.
+      // Only m3 changes. The host supplies fresh footer and save callbacks.
+      const latest = withReply('Thinking');
+      const save = vi.fn();
       rerender(
         <SuperChat
-          conversation={withReply('Thinking')}
+          conversation={latest}
           currentParticipantId="u1"
           renderTextContent={renderTextContent}
+          onMessageEdited={onMessageEdited}
+          onMessageReconfirmed={save}
           renderMessageFooter={(message) => `v2 ${message.id}`}
         />
       );
@@ -2478,6 +2493,16 @@ describe('SuperChat', () => {
       expect(screen.getByText('v2 m1')).toBeInTheDocument();
       expect(screen.getByText('v2 m2')).toBeInTheDocument();
       expect(screen.getByText('v2 m3')).toBeInTheDocument();
+
+      // The memoized row still saves against the latest conversation.
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Reconfirm' }));
+      });
+      expect(save).toHaveBeenCalledWith('m1', {
+        conversation: latest,
+        replyVersion: conversation.thread[0].time,
+        edits: [{ messageId: question.id, editedAt: question.editedAt }],
+      });
     });
   });
 
