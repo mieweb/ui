@@ -30,6 +30,7 @@ import {
 } from '../../hooks/useDragReorder';
 import { RowActionToolbar, RowIconButton } from '../RowActionToolbar';
 import { useLiveAnnouncement } from '../../hooks/useLiveAnnouncement';
+import type { CodingPurpose } from '../CodeLookup/context';
 
 // =============================================================================
 // Types — shared condition (concern/assertion) model
@@ -38,9 +39,13 @@ import { useLiveAnnouncement } from '../../hooks/useLiveAnnouncement';
 /** A single coding on a condition assertion (ICD-10 / ICD-11 / SNOMED). */
 export interface ConditionCoding {
   /** Coding system, e.g. 'ICD-10-CM', 'ICD-11', 'SNOMED' */
-  system: 'ICD-10-CM' | 'ICD-11' | 'SNOMED' | string;
+  system: 'ICD10WHO' | 'ICD-10-CM' | 'ICD-11' | 'SNOMED' | string;
   code: string;
   display?: string;
+  /** Catalog release at selection time, when supplied by the source. */
+  version?: string;
+  /** Clinical reporting or billing context of an explicit diagnosis selection. */
+  purpose?: CodingPurpose;
   /** Which coding is authoritative for this assertion */
   primary?: boolean;
   /** Provenance when derived via a crosswalk (e.g. SNOMED→ICD-10 map) */
@@ -365,8 +370,11 @@ export function CodingChips({ coding }: { coding?: ConditionCoding[] }) {
         <span className="flex flex-col gap-0.5">
           {coding.map((c) => (
             <span key={`${c.system}:${c.code}`}>
-              {c.system} {c.code}
+              {c.system === 'ICD10WHO' ? 'ICD-10 (WHO)' : c.system} {c.code}
               {c.display ? ` — ${c.display}` : ''}
+              {c.version ? ` · ${c.version}` : ''}
+              {c.purpose === 'clinical' && ` · ${m('Clinical / Reporting')}`}
+              {c.purpose === 'billing' && ` · ${m('Billing')}`}
               {c.primary ? m(' · primary') : ''}
               {c.mappedFrom
                 ? m(' · mapped from {source}', { source: c.mappedFrom })

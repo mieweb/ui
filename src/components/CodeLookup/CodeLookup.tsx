@@ -11,6 +11,7 @@
 import * as React from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from '../../utils/cn';
+import { useMessages } from '../../utils/messages';
 import { useAnchoredPosition } from '../../hooks/useAnchoredPosition';
 import { isRtl } from '../../hooks/useDirection';
 import { Card, CardContent } from '../Card/Card';
@@ -23,8 +24,8 @@ import {
   StarIcon,
 } from '../Icons';
 import type { CodifyResult } from './engine';
-import { familyKey, familyTerm } from './engine';
-import { useCodeLookupConfig } from './context';
+import { codeQueryKey, familyKey, familyTerm } from './engine';
+import { useCodeLookupConfig, type CodingPurpose } from './context';
 import {
   recordUse,
   scheduleFlush,
@@ -85,6 +86,12 @@ export interface CodeLookupProps extends Omit<
 > {
   /** Base URL where per-locale index directories are served */
   indexUrl: string;
+  /** Optional host-built module worker implementing the Codify protocol. */
+  createWorker?: () => Worker;
+  /** Optional release-specific base URL for the English WHO condition catalog. */
+  whoIndexUrl?: string;
+  /** Override diagnoses only. Omit to retain the standard catalog and filters. */
+  codingPurpose?: CodingPurpose;
   /**
    * Locale of the shard set to load: shards are fetched from
    * `{indexUrl}/{locale}/manifest.json`. Non-en locales may be sample
@@ -182,13 +189,30 @@ export interface CodeLookupProps extends Omit<
 
 type Status =
   | { state: 'loading'; pct: number }
-  | { state: 'ready'; docCount: number }
+  | {
+      state: 'ready';
+      docCount: number;
+      domains: string[];
+      whoUnavailable?: boolean;
+      unavailableDomains?: (CodifyDomain | 'standard')[];
+    }
   | { state: 'error'; message: string };
 
 /** Inverse of the domains-array → key encoding ('' = explicitly none). */
 function keyToDomains(key: string | null): string[] | undefined {
   return key === null ? undefined : key === '' ? [] : key.split(',');
 }
+
+const DOMAIN_NAMES: Record<CodifyDomain | 'standard', string> = {
+  condition: 'diagnoses',
+  med: 'medications',
+  lab: 'lab tests',
+  procedure: 'procedures',
+  vaccine: 'vaccines',
+  occupational: 'occupational programs',
+  quality: 'quality measures',
+  standard: 'the standard code catalog',
+};
 
 const DOMAIN_TEXT: Record<string, string> = {
   condition: 'text-primary-600 dark:text-primary-400',
@@ -244,12 +268,15 @@ export const CodeLookup = React.forwardRef<HTMLDivElement, CodeLookupProps>(
   (
     {
       indexUrl,
+      createWorker,
+      whoIndexUrl,
+      codingPurpose,
       locale = 'en',
       domains,
       searchDomains,
       preferDomains,
       preferCodetypes,
-      billableOnly = false,
+      billableOnly: legacyBillableOnly = false,
       searchCodetypes,
       codetypeOptions,
       programsUrl,
@@ -268,6 +295,17 @@ export const CodeLookup = React.forwardRef<HTMLDivElement, CodeLookupProps>(
     },
     ref
   ) => {
+    const m = useMessages();
+    const billableOnly = codingPurpose
+      ? codingPurpose === 'billing'
+      : legacyBillableOnly;
+    const whoBaseUrl =
+      codingPurpose === 'clinical'
+        ? whoIndexUrl
+          ? `${whoIndexUrl.replace(/\/+$/, '')}/en`
+          : ''
+        : undefined;
+    const [retry, setRetry] = React.useState(0);
     const [status, setStatus] = React.useState<Status>({
       state: 'loading',
       pct: 0,
@@ -285,6 +323,7 @@ export const CodeLookup = React.forwardRef<HTMLDivElement, CodeLookupProps>(
     const workerRef = React.useRef<Worker | null>(null);
     const searchIdRef = React.useRef(0);
     const drillIdRef = React.useRef(0);
+    const memoryIdRef = React.useRef(0);
     /** Parent of the in-flight drill-down search (for family filtering) */
     const drillParentRef = React.useRef<CodifyResult | null>(null);
     /** billableOnly for the stable openDrill callback */
@@ -341,43 +380,81 @@ export const CodeLookup = React.forwardRef<HTMLDivElement, CodeLookupProps>(
     const memUserId = memOff
       ? null
       : (memCfg?.userId ?? providerMemory?.userId ?? null);
-    const memContext = memOff
+    const baseContext = memOff
       ? null
       : (memCfg?.context ?? providerMemory?.context ?? domainsKey ?? 'all');
+    const memContext =
+      codingPurpose && baseContext
+        ? `${baseContext}:${codingPurpose}`
+        : baseContext;
     const memServerUrl = memOff
       ? undefined
       : (memCfg?.serverUrl ?? providerMemory?.serverUrl);
     const memLimit = memCfg?.limit || 8;
     const memStorage = providerMemory?.storage ?? 'session';
-    const [memoryEntries, setMemoryEntries] = React.useState<MemoryEntry[]>([]);
+    const [memoryEntries, setMemoryEntries] = React.useState<CodifyResult[]>(
+      []
+    );
+    const [memoryRevision, setMemoryRevision] = React.useState(0);
+    const loadedDomains = status.state === 'ready' ? status.domains : undefined;
+    const memoryResults = React.useMemo(() => {
+      const allowedDomains = keyToDomains(searchDomainsKey);
+      const allowedSystems = keyToDomains(codetypesKey);
+      return memoryEntries.filter(
+        (r) =>
+          loadedDomains?.includes(r.domain) &&
+          (!allowedDomains || allowedDomains.includes(r.domain)) &&
+          (!allowedSystems || allowedSystems.includes(r.codetype))
+      );
+    }, [memoryEntries, loadedDomains, searchDomainsKey, codetypesKey]);
     /** Mirror for effects that must not re-run when entries refresh. */
     const memoryCountRef = React.useRef(0);
-    memoryCountRef.current = memoryEntries.length;
+    memoryCountRef.current = memoryResults.length;
 
     // Declared first so the store knows the device's trust level before the
     // effect below reads or writes anything.
-    React.useEffect(() => {
+    React.useLayoutEffect(() => {
       setMemoryStorage(memStorage);
     }, [memStorage]);
 
-    React.useEffect(() => {
-      if (!memUserId || !memContext) {
-        setMemoryEntries([]);
-        return;
-      }
+    React.useLayoutEffect(() => {
+      const id = ++memoryIdRef.current;
+      setMemoryEntries([]);
+      if (!memUserId || !memContext || status.state !== 'ready') return;
       let cancelled = false;
       const scope = { userId: memUserId, context: memContext };
       void (async () => {
         if (memServerUrl) await syncFromServer(scope, memServerUrl);
         const top = await getTopCodes(scope, memLimit);
-        if (!cancelled) setMemoryEntries(top);
+        if (cancelled || !top.length) return;
+        const entries = top.map(toMemoryResult);
+        if (codingPurpose || billableOnly) {
+          workerRef.current?.postMessage({
+            type: 'memory',
+            id,
+            entries,
+            billableOnly,
+          });
+        } else {
+          setMemoryEntries(entries);
+        }
       })();
       return () => {
         cancelled = true;
       };
-    }, [memUserId, memContext, memServerUrl, memLimit, memStorage]);
+    }, [
+      memUserId,
+      memContext,
+      memServerUrl,
+      memLimit,
+      memStorage,
+      memoryRevision,
+      status.state,
+      codingPurpose,
+      billableOnly,
+    ]);
 
-    React.useEffect(() => {
+    React.useLayoutEffect(() => {
       // A new worker starts from scratch — reset all search state so a stale
       // "ready" status (from the previous worker) can't trigger searches
       // against the still-loading index or show leftover results.
@@ -387,14 +464,18 @@ export const CodeLookup = React.forwardRef<HTMLDivElement, CodeLookupProps>(
       setActiveIndex(-1);
       setOpen(false);
       setDrill(null);
-      const worker = new Worker(
-        new URL('./codify.worker.ts', import.meta.url),
-        {
-          type: 'module',
-        }
-      );
+      setMemoryEntries([]);
+      drillParentRef.current = null;
+      ++searchIdRef.current;
+      --drillIdRef.current;
+      const worker = createWorker
+        ? createWorker()
+        : new Worker(new URL('./codify.worker.ts', import.meta.url), {
+            type: 'module',
+          });
       workerRef.current = worker;
       worker.onmessage = (e: MessageEvent) => {
+        if (workerRef.current !== worker) return;
         const msg = e.data;
         if (msg.type === 'progress') {
           setStatus({
@@ -402,7 +483,15 @@ export const CodeLookup = React.forwardRef<HTMLDivElement, CodeLookupProps>(
             pct: Math.round((msg.loadedBytes / msg.totalBytes) * 100),
           });
         } else if (msg.type === 'ready') {
-          setStatus({ state: 'ready', docCount: msg.docCount });
+          setStatus({
+            state: 'ready',
+            docCount: msg.docCount,
+            domains: msg.domains,
+            whoUnavailable: msg.whoUnavailable,
+            unavailableDomains: msg.unavailableDomains,
+          });
+        } else if (msg.type === 'memory') {
+          if (msg.id === memoryIdRef.current) setMemoryEntries(msg.results);
         } else if (msg.type === 'error') {
           setStatus({ state: 'error', message: msg.message });
         } else if (msg.type === 'results') {
@@ -444,12 +533,31 @@ export const CodeLookup = React.forwardRef<HTMLDivElement, CodeLookupProps>(
         baseUrl: `${indexUrl.replace(/\/+$/, '')}/${locale}`,
         domains: keyToDomains(domainsKey),
         programsUrl,
+        whoBaseUrl,
       });
-      return () => worker.terminate();
-    }, [indexUrl, locale, domainsKey, programsUrl]);
+      return () => {
+        workerRef.current = null;
+        worker.terminate();
+      };
+    }, [
+      createWorker,
+      indexUrl,
+      locale,
+      domainsKey,
+      programsUrl,
+      whoBaseUrl,
+      retry,
+    ]);
 
     // debounced search-as-you-type
-    React.useEffect(() => {
+    React.useLayoutEffect(() => {
+      // Invalidate in-flight searches and drills immediately, before debounce.
+      const id = ++searchIdRef.current;
+      --drillIdRef.current;
+      drillParentRef.current = null;
+      setActiveIndex(-1);
+      setDrill(null);
+      setResults([]);
       if (status.state !== 'ready') return;
       if (skipSearchRef.current) {
         skipSearchRef.current = false;
@@ -457,16 +565,13 @@ export const CodeLookup = React.forwardRef<HTMLDivElement, CodeLookupProps>(
       }
       const q = query.trim();
       if (!q) {
-        setResults([]);
         setTookMs(null);
-        setDrill(null);
         // With memory entries the empty-query dropdown shows the "Frequently
         // used" picklist instead of closing (open stays as-is: focus opens it).
         if (memoryCountRef.current === 0) setOpen(false);
         return;
       }
       const t = setTimeout(() => {
-        const id = ++searchIdRef.current;
         workerRef.current?.postMessage({
           type: 'search',
           id,
@@ -491,10 +596,12 @@ export const CodeLookup = React.forwardRef<HTMLDivElement, CodeLookupProps>(
       preferCodetypesKey,
       codetypesKey,
       billableOnly,
+      codingPurpose,
     ]);
 
     /** A row that can be drilled into (→) to list its family members */
-    const isDrillable = (r: CodifyResult) => r.domain in DETAIL_NOUN;
+    const isDrillable = (r: CodifyResult) =>
+      r.codetype !== 'ICD10WHO' && r.domain in DETAIL_NOUN;
 
     const openDrill = React.useCallback((parent: CodifyResult) => {
       drillParentRef.current = parent;
@@ -528,28 +635,25 @@ export const CodeLookup = React.forwardRef<HTMLDivElement, CodeLookupProps>(
     }, []);
 
     const closeDrill = () => {
+      --drillIdRef.current;
+      drillParentRef.current = null;
       setDrill(null);
       setActiveIndex(-1);
     };
 
-    /** Frequently-used picklist rows, shown for a true empty-query dropdown. */
-    const memoryResults = React.useMemo<CodifyResult[]>(
-      () => memoryEntries.map(toMemoryResult),
-      [memoryEntries]
-    );
     const showMemory =
       !drill && query.trim() === '' && memoryResults.length > 0;
 
     /** While typing, matching remembered codes rank ahead of index hits. */
     const rankedResults = React.useMemo<CodifyResult[]>(() => {
-      const matches = matchMemory(memoryEntries, query.trim());
+      // Check the query before the worker replies. A label such as "Vitamin
+      // B12 deficiency" must never be selectable from memory for code B12.
+      if (codingPurpose && codeQueryKey(query)) return results;
+      const matches = matchMemory(memoryResults, query.trim());
       if (matches.length === 0) return results;
       const seen = new Set(matches.map((m) => m.fullid));
-      return [
-        ...matches.map(toMemoryResult),
-        ...results.filter((r) => !seen.has(r.fullid)),
-      ];
-    }, [memoryEntries, query, results]);
+      return [...matches, ...results.filter((r) => !seen.has(r.fullid))];
+    }, [codingPurpose, memoryResults, query, results]);
 
     const list: CodifyResult[] = drill
       ? (drill.results ?? [])
@@ -562,7 +666,7 @@ export const CodeLookup = React.forwardRef<HTMLDivElement, CodeLookupProps>(
         const scope = { userId: memUserId, context: memContext };
         void recordUse(scope, r).then(() => {
           if (memServerUrl) scheduleFlush(scope, memServerUrl);
-          return getTopCodes(scope, memLimit).then(setMemoryEntries);
+          setMemoryRevision((revision) => revision + 1);
         });
       }
       onSelect?.(r);
@@ -632,7 +736,7 @@ export const CodeLookup = React.forwardRef<HTMLDivElement, CodeLookupProps>(
       status.state === 'loading'
         ? `Loading offline index… ${status.pct}%`
         : status.state === 'error'
-          ? 'Code index unavailable'
+          ? m('Code index unavailable')
           : placeholder;
 
     // Single source of truth for dropdown visibility — also drives aria-expanded
@@ -868,7 +972,9 @@ export const CodeLookup = React.forwardRef<HTMLDivElement, CodeLookupProps>(
                           DOMAIN_TEXT[r.domain]
                         )}
                       >
-                        {r.codetype}{' '}
+                        {r.codetype === 'ICD10WHO'
+                          ? 'ICD-10 (WHO)'
+                          : r.codetype}{' '}
                         <span className="font-mono">{r.fullcode}</span>
                       </span>
                     </button>
@@ -933,6 +1039,45 @@ export const CodeLookup = React.forwardRef<HTMLDivElement, CodeLookupProps>(
       </div>
     );
 
+    const missing =
+      status.state === 'ready' ? status.unavailableDomains : undefined;
+    const missingCatalogs = missing?.length
+      ? new Intl.ListFormat(locale).format(
+          missing.map((domain) => m(DOMAIN_NAMES[domain] ?? domain))
+        )
+      : undefined;
+    const whoUnavailable = status.state === 'ready' && status.whoUnavailable;
+    const unavailable = (status.state === 'error' ||
+      whoUnavailable ||
+      missingCatalogs) && (
+      <div
+        role="alert"
+        className="flex flex-wrap items-center gap-2 text-xs text-amber-700 dark:text-amber-400"
+      >
+        {status.state === 'error' && (
+          <>
+            <AlertCircleIcon size={12} />
+            <span>{m('Code index unavailable')}</span>
+          </>
+        )}
+        {whoUnavailable && (
+          <span>{m('WHO ICD-10 diagnoses are unavailable.')}</span>
+        )}
+        {missingCatalogs && (
+          <span>
+            {m('Could not load {catalogs}.', { catalogs: missingCatalogs })}
+          </span>
+        )}
+        <button
+          type="button"
+          className="underline"
+          onClick={() => setRetry((n) => n + 1)}
+        >
+          {m('Retry')}
+        </button>
+      </div>
+    );
+
     if (bare) {
       return (
         <div
@@ -943,6 +1088,7 @@ export const CodeLookup = React.forwardRef<HTMLDivElement, CodeLookupProps>(
         >
           {codetypeToggle}
           {searchBox}
+          {unavailable}
         </div>
       );
     }
@@ -959,6 +1105,7 @@ export const CodeLookup = React.forwardRef<HTMLDivElement, CodeLookupProps>(
         <CardContent className="space-y-2 px-4 py-4">
           {codetypeToggle}
           {searchBox}
+          {unavailable}
 
           {/* status line */}
           <div
@@ -972,12 +1119,14 @@ export const CodeLookup = React.forwardRef<HTMLDivElement, CodeLookupProps>(
                 Loading offline index… {status.pct}%
               </>
             )}
-            {status.state === 'ready' && tookMs === null && (
-              <>
-                Offline index ready — {status.docCount.toLocaleString()}{' '}
-                entries.
-              </>
-            )}
+            {status.state === 'ready' &&
+              tookMs === null &&
+              status.docCount > 0 && (
+                <>
+                  Offline index ready — {status.docCount.toLocaleString()}{' '}
+                  entries.
+                </>
+              )}
             {status.state === 'ready' && tookMs !== null && (
               <>
                 {list.length} results in {tookMs.toFixed(1)} ms (local) · ↑↓
@@ -986,8 +1135,7 @@ export const CodeLookup = React.forwardRef<HTMLDivElement, CodeLookupProps>(
             )}
             {status.state === 'error' && (
               <span className="flex items-center gap-1.5 text-amber-700 dark:text-amber-400">
-                <AlertCircleIcon size={12} />
-                Index unavailable: {status.message}. See{' '}
+                {status.message}. See{' '}
                 <code className="font-mono">
                   src/components/CodeLookup/README.md
                 </code>{' '}

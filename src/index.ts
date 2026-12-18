@@ -48,6 +48,8 @@ export * from './components/Checkbox';
 export {
   CodeLookupProvider,
   useCodeLookupConfig,
+  type AssessmentCodingConfig,
+  type CodingPurpose,
   type CodeLookupComponent,
   type CodeLookupMemoryDefaults,
   type CodeLookupProviderConfig,

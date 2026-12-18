@@ -43,9 +43,12 @@ import {
 import { useLiveAnnouncement } from '../../hooks/useLiveAnnouncement';
 import {
   useCodeLookupConfig,
+  type AssessmentCodingConfig,
+  type CodingPurpose,
   type CodeLookupProviderConfig,
 } from '../CodeLookup/context';
 import type { CodifyDomain } from '../CodeLookup/CodeLookup';
+import { normalizeConditionCodingSystem } from '../ProblemList/conditionCoding';
 
 // =============================================================================
 // Types
@@ -94,13 +97,23 @@ export interface OrderCodePick {
   label: string;
   codetype: string;
   fullcode: string;
+  /** Distinguishes a program's required orders from the program itself. */
+  domain?: string;
+  /** Release supplied by the loaded catalog, if known. */
+  catalogRelease?: string;
 }
 
 /** What the unified add row hands back: a coded pick or free text. */
 export interface AssessmentAddPick {
   label: string;
   /** Absent for free-text entries */
-  code?: { fullid: string; codetype: string; fullcode: string };
+  code?: {
+    fullid: string;
+    codetype: string;
+    fullcode: string;
+    version?: string;
+    purpose?: CodingPurpose;
+  };
 }
 
 /**
@@ -111,17 +124,25 @@ export interface AssessmentAddPick {
  */
 export type RenderOrderSearch = (args: {
   domains?: string[];
+  /** Shards to load for search and program drill-downs. Keep queries scoped to `domains`. */
+  loadDomains?: CodifyDomain[];
   /** Rank results from these domains first (auto mode: concerns before orders) */
   preferDomains?: string[];
   /** Boost these coding systems (assessments prefer ICD-10 over SNOMED) */
   preferCodetypes?: string[];
   /** Restrict condition results to billable (leaf) ICD-10 codes */
   billableOnly?: boolean;
+  /** Applied only to diagnosis results. Omitted for order lookups. */
+  codingPurpose?: CodingPurpose;
+  whoIndexUrl?: string;
   placeholder: string;
   onPick: (pick: OrderCodePick) => void;
   /** Present when free-text entry is supported in this context */
   onFreeText?: (text: string) => void;
 }) => React.ReactNode;
+
+const CONCERN_DOMAINS: CodifyDomain[] = ['condition', 'occupational'];
+const PROGRAM_ORDER_DOMAINS: CodifyDomain[] = ['lab', 'procedure', 'vaccine'];
 
 /** Infer the order type from the picked code's coding system. */
 export function orderTypeForCodetype(codetype: string): OrderType {
@@ -141,33 +162,33 @@ export function orderTypeForCodetype(codetype: string): OrderType {
 function contextOrderSearch(ctx: CodeLookupProviderConfig): RenderOrderSearch {
   const ContextOrderSearch: RenderOrderSearch = ({
     domains,
+    loadDomains,
     preferDomains,
     preferCodetypes,
     billableOnly,
+    codingPurpose,
+    whoIndexUrl,
     placeholder,
     onPick,
     onFreeText,
   }) => {
     const Lookup = ctx.component;
+    const queryDomains = domains as CodifyDomain[] | undefined;
     return (
       <Lookup
         indexUrl={ctx.indexUrl}
         locale={ctx.locale}
-        domains={domains as CodifyDomain[] | undefined}
+        domains={loadDomains ?? queryDomains}
+        searchDomains={queryDomains}
         preferDomains={preferDomains as CodifyDomain[] | undefined}
         preferCodetypes={preferCodetypes}
         billableOnly={billableOnly}
+        codingPurpose={codingPurpose}
+        whoIndexUrl={whoIndexUrl}
         bare
         clearOnSelect
         placeholder={placeholder}
-        onSelect={(result) =>
-          onPick({
-            fullid: result.fullid,
-            label: result.label,
-            codetype: result.codetype,
-            fullcode: result.fullcode,
-          })
-        }
+        onSelect={onPick}
         onFreeText={onFreeText}
       />
     );
@@ -175,19 +196,22 @@ function contextOrderSearch(ctx: CodeLookupProviderConfig): RenderOrderSearch {
   return ContextOrderSearch;
 }
 
-/** Coding systems that represent a diagnosis/problem rather than an order.
- * Occupational surveillance programs (OSHA/FMCSA/NFPA/FAA) are concerns too —
- * a program joins the problem list and its required orders link under it. */
+function isProgram(codetype: string): boolean {
+  return ['OSHA', 'FMCSA', 'NFPA', 'FAA'].includes(codetype.toUpperCase());
+}
+
+/** Occupational surveillance programs are also concerns. Their required
+ * orders link to the program on the problem list. */
 export function isConditionCodetype(codetype: string): boolean {
   const ct = codetype.toUpperCase();
   return (
     ct === 'ICD10' ||
+    ct === 'ICD10WHO' ||
+    ct === 'ICD-10-CM' ||
+    ct === 'ICD10CM' ||
     ct === 'ICD9' ||
     ct === 'SNOMED US' ||
-    ct === 'OSHA' ||
-    ct === 'FMCSA' ||
-    ct === 'NFPA' ||
-    ct === 'FAA'
+    isProgram(ct)
   );
 }
 
@@ -271,6 +295,8 @@ export interface AssessmentProps extends Omit<
    * via the unified add row. Enables it together with renderOrderSearch.
    */
   onAddAssessment?: (pick: AssessmentAddPick) => void;
+  /** Use WHO categories for clinical diagnoses. Billing-only lookups retain ICD-10-CM. */
+  assessmentCoding?: AssessmentCodingConfig;
   /**
    * Render a code-lookup search for the add-order / add-problem forms
    * (dependency-injected so the library build doesn't bundle the lookup's
@@ -874,6 +900,7 @@ export const Assessment = React.forwardRef<HTMLDivElement, AssessmentProps>(
       onRemoveAssessment,
       onAddOrder,
       onAddAssessment,
+      assessmentCoding,
       onLinkOrder,
       onEditOrderStart,
       onEditOrder,
@@ -945,6 +972,20 @@ export const Assessment = React.forwardRef<HTMLDivElement, AssessmentProps>(
           (ambientCodeLookup
             ? contextOrderSearch(ambientCodeLookup)
             : undefined));
+
+    // The host chooses the workflow. Order forms never receive a diagnosis catalog.
+    const codingConfig =
+      assessmentCoding ?? ambientCodeLookup?.assessmentCoding;
+    const codingPurpose: CodingPurpose | undefined =
+      addMode === 'order'
+        ? undefined
+        : billableOnly
+          ? 'billing'
+          : codingConfig
+            ? 'clinical'
+            : undefined;
+    const includeProgramOrders =
+      addMode === 'problem' && availableAddModes.includes('order');
 
     const concernById = React.useMemo(
       () => new Map(concerns.map((c) => [c.concernId, c])),
@@ -1471,10 +1512,13 @@ export const Assessment = React.forwardRef<HTMLDivElement, AssessmentProps>(
                     effectiveRenderOrderSearch({
                       domains:
                         addMode === 'problem'
-                          ? ['condition', 'occupational']
+                          ? CONCERN_DOMAINS
                           : addMode === 'order'
                             ? ['med', 'lab', 'procedure', 'vaccine']
                             : undefined, // auto: everything — the pick decides
+                      loadDomains: includeProgramOrders
+                        ? [...CONCERN_DOMAINS, ...PROGRAM_ORDER_DOMAINS]
+                        : undefined,
                       // auto: concerns rank ahead of orders — surveillance
                       // programs first (rare, high-value hits like "dot" or
                       // "hearing"), then diagnoses, then meds/labs/procedures.
@@ -1487,8 +1531,19 @@ export const Assessment = React.forwardRef<HTMLDivElement, AssessmentProps>(
                             : undefined,
                       // assessments code in ICD-10: boost it over SNOMED
                       preferCodetypes:
-                        addMode !== 'order' ? ['ICD10'] : undefined,
+                        addMode === 'order'
+                          ? undefined
+                          : [
+                              codingPurpose === 'clinical'
+                                ? 'ICD10WHO'
+                                : 'ICD10',
+                            ],
                       billableOnly: addMode !== 'order' && billableOnly,
+                      codingPurpose,
+                      whoIndexUrl:
+                        codingPurpose === 'clinical'
+                          ? codingConfig?.whoIndexUrl.trim()
+                          : undefined,
                       placeholder: m(
                         addMode === 'problem'
                           ? 'Search diagnoses & programs… (try "chf" or "hearing conservation")'
@@ -1497,18 +1552,38 @@ export const Assessment = React.forwardRef<HTMLDivElement, AssessmentProps>(
                             : 'Add concern or order… (a diagnosis or surveillance program becomes a concern; meds, labs & imaging become orders)'
                       ),
                       onPick: (pick) => {
+                        const programOrder =
+                          includeProgramOrders &&
+                          PROGRAM_ORDER_DOMAINS.some((d) => d === pick.domain);
                         const asProblem =
-                          addMode === 'problem' ||
+                          (addMode === 'problem' && !programOrder) ||
                           (addMode === 'auto' &&
                             isConditionCodetype(pick.codetype) &&
                             Boolean(onAddAssessment));
                         if (asProblem) {
+                          const purpose = isProgram(pick.codetype)
+                            ? undefined
+                            : codingPurpose;
+                          // A custom renderer must not mix diagnosis catalogs.
+                          if (
+                            purpose &&
+                            normalizeConditionCodingSystem(pick.codetype) !==
+                              (purpose === 'clinical'
+                                ? 'ICD10WHO'
+                                : 'ICD-10-CM')
+                          )
+                            return;
                           onAddAssessment?.({
                             label: pick.label,
                             code: {
                               fullid: pick.fullid,
                               codetype: pick.codetype,
                               fullcode: pick.fullcode,
+                              ...(purpose && { purpose }),
+                              ...(purpose &&
+                                pick.catalogRelease && {
+                                  version: pick.catalogRelease,
+                                }),
                             },
                           });
                         } else {

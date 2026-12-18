@@ -321,6 +321,9 @@ importers:
       fake-indexeddb:
         specifier: ^6.2.5
         version: 6.2.5
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
       http-server:
         specifier: 14.1.1
         version: 14.1.1
@@ -387,6 +390,9 @@ importers:
       sass:
         specifier: 1.100.0
         version: 1.100.0
+      saxes:
+        specifier: 6.0.0
+        version: 6.0.0
       sortablejs:
         specifier: ^1.15.7
         version: 1.15.7
