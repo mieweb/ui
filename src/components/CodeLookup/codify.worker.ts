@@ -224,19 +224,16 @@ function sameBuild(a: Manifest | null, b: Manifest) {
   );
 }
 
-// Readers snapshot the manifest and their compressed files together. Never
-// hold a lock during a network request or while parsing a shard.
+// Standard readers snapshot the manifest and compressed files together.
+// WHO uses a separate lock so release checks never block standard lookups.
 async function withCacheLock<T>(
   dir: FileSystemDirectoryHandle | null,
   mode: LockMode,
-  action: () => Promise<T>
+  action: () => Promise<T>,
+  namespace = 'codify-cache/'
 ): Promise<T> {
   return dir && navigator.locks
-    ? await navigator.locks.request(
-        'codify-cache/' + dir.name,
-        { mode },
-        action
-      )
+    ? await navigator.locks.request(namespace + dir.name, { mode }, action)
     : action();
 }
 
@@ -334,6 +331,20 @@ async function digestMatches(
 async function loadWho(baseUrl: string): Promise<boolean> {
   if (!baseUrl) throw new Error('WHO index URL missing');
   const dir = await getCacheDir(baseUrl, true);
+  // Serialize checks for this release URL: an older in-flight download must
+  // not republish its manifest after a sibling has observed a withdrawal.
+  return withCacheLock(
+    dir,
+    'exclusive',
+    () => loadWhoRelease(baseUrl, dir),
+    'codify-who/'
+  );
+}
+
+async function loadWhoRelease(
+  baseUrl: string,
+  dir: FileSystemDirectoryHandle | null
+): Promise<boolean> {
   const manifestName = 'who-manifest.json';
   let response: Response | undefined;
   try {
@@ -345,6 +356,11 @@ async function loadWho(baseUrl: string): Promise<boolean> {
     // Only transient HTTP failures may reuse this URL's verified release.
     // An access denial or an explicitly withdrawn catalog remains unavailable.
     const { status } = response;
+    if (dir && [401, 403, 404, 410].includes(status)) {
+      // Offline loads require this pointer. The digest-keyed bytes alone do
+      // not authorize reuse; a later valid online manifest can restore it.
+      await dir.removeEntry(manifestName);
+    }
     if (status < 500 && status !== 408 && status !== 429)
       throw new Error('WHO manifest unavailable');
     response = undefined;

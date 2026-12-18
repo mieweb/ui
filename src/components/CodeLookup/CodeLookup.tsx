@@ -192,6 +192,7 @@ type Status =
   | {
       state: 'ready';
       docCount: number;
+      domains: string[];
       whoUnavailable?: boolean;
       unavailableDomains?: (CodifyDomain | 'standard')[];
     }
@@ -395,15 +396,17 @@ export const CodeLookup = React.forwardRef<HTMLDivElement, CodeLookupProps>(
       []
     );
     const [memoryRevision, setMemoryRevision] = React.useState(0);
+    const loadedDomains = status.state === 'ready' ? status.domains : undefined;
     const memoryResults = React.useMemo(() => {
       const allowedDomains = keyToDomains(searchDomainsKey);
       const allowedSystems = keyToDomains(codetypesKey);
       return memoryEntries.filter(
         (r) =>
+          loadedDomains?.includes(r.domain) &&
           (!allowedDomains || allowedDomains.includes(r.domain)) &&
           (!allowedSystems || allowedSystems.includes(r.codetype))
       );
-    }, [memoryEntries, searchDomainsKey, codetypesKey]);
+    }, [memoryEntries, loadedDomains, searchDomainsKey, codetypesKey]);
     /** Mirror for effects that must not re-run when entries refresh. */
     const memoryCountRef = React.useRef(0);
     memoryCountRef.current = memoryResults.length;
@@ -483,6 +486,7 @@ export const CodeLookup = React.forwardRef<HTMLDivElement, CodeLookupProps>(
           setStatus({
             state: 'ready',
             docCount: msg.docCount,
+            domains: msg.domains,
             whoUnavailable: msg.whoUnavailable,
             unavailableDomains: msg.unavailableDomains,
           });

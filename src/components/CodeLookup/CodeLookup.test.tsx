@@ -57,9 +57,65 @@ const cm = {
   score: 1,
   viaAlias: false,
 };
-const ready = { type: 'ready', docCount: 4 };
+const ready = { type: 'ready', docCount: 4, domains: ['condition'] };
 
 describe('CodeLookup diagnosis catalogs', () => {
+  it('only offers remembered codes from loaded domains, including after retry', async () => {
+    const memory = { userId: 'clinician', context: 'assessment' };
+    const lab = {
+      domain: 'lab',
+      fullid: 'LOINC|4548-4',
+      codetype: 'LOINC',
+      fullcode: '4548-4',
+      label: 'Hemoglobin A1c',
+    };
+    await recordUse(memory, cm);
+    await recordUse(memory, lab);
+    const onSelect = vi.fn();
+    render(
+      <CodeLookup
+        {...base}
+        domains={['lab', 'condition']}
+        memory={memory}
+        onSelect={onSelect}
+      />
+    );
+    const input = screen.getByRole('combobox');
+    TestWorker.instances[0].respond({
+      ...ready,
+      domains: ['lab'],
+      unavailableDomains: ['condition'],
+    });
+    await waitFor(() => {
+      fireEvent.focus(input);
+      expect(screen.getByRole('option', { name: /Hemoglobin/ })).toBeVisible();
+    });
+    expect(
+      screen.queryByRole('option', { name: /asthma/i })
+    ).not.toBeInTheDocument();
+    fireEvent.change(input, { target: { value: 'intermittent' } });
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onSelect).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { value: 'hemoglobin' } });
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    await act(async () => {
+      fireEvent.keyDown(input, { key: 'Enter' });
+    });
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining(lab));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    TestWorker.instances[1].respond({
+      ...ready,
+      domains: ['lab', 'condition'],
+    });
+    await waitFor(() => {
+      fireEvent.focus(input);
+      expect(screen.getByRole('option', { name: /asthma/i })).toBeVisible();
+    });
+  });
+
   it('names unavailable catalogs and keeps WHO results selectable during a partial outage', async () => {
     const onSelect = vi.fn();
     render(

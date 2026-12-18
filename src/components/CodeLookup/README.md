@@ -278,6 +278,9 @@ The component spawns a module worker which loads `{indexUrl}/{locale}/`:
    WHO releases at their own versioned URLs and program metadata are kept
    separately. Cache storage is best effort if the browser runs out of space.
 5. If some requested files are missing, available domains stay searchable.
+  Frequently used suggestions, including matches while typing, are limited
+  to loaded domains. Retry makes stored picks available again when their
+  catalog is restored.
    The lookup names the unavailable catalogs and offers **Retry**, even when
    the entire index fails to load. Retry preserves the query. With a fresh
    manifest, the worker downloads a replacement for any standard file that
@@ -285,7 +288,9 @@ The component spawns a module worker which loads `{indexUrl}/{locale}/`:
    A verified WHO release works even if the standard manifest is unavailable.
    If the WHO manifest request fails over the network or returns HTTP 408,
    429 or 5xx, the worker can reuse the cached release at that URL after
-   checksum validation. Access denials and withdrawn releases stay unavailable.
+  checksum validation. A WHO manifest response of 401, 403, 404 or 410
+  invalidates that URL's offline manifest. The release stays unavailable
+  through offline restarts and transient outages until verified online again.
    The host must make its application and worker scripts available offline.
    Browsers without OPFS fetch again.
 

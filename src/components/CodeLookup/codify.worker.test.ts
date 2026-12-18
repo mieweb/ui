@@ -424,11 +424,7 @@ describe('clinical catalog worker', () => {
     });
     expect(cached.search('J45')[0].catalogRelease).toBe('fixture-release');
 
-    // Never serve unverified bytes or bypass explicit access denial.
-    fetchMock.mockResolvedValueOnce(new Response(null, { status: 403 }));
-    expect((await load('/who/en', ['condition'])).ready.whoUnavailable).toBe(
-      true
-    );
+    // Transient failures never make unverified bytes usable.
     const shard = [...files.keys()].find((key) => key.endsWith('.mcdx'))!;
     files.set(shard, Uint8Array.from(cm).buffer);
     fetchMock.mockResolvedValueOnce(unavailable());
@@ -436,6 +432,25 @@ describe('clinical catalog worker', () => {
     expect(corrupt.ready.whoUnavailable).toBe(true);
     expect(corrupt.search('J45')).toEqual([]);
   });
+
+  it.each([401, 403, 404, 410])(
+    'keeps a WHO release unavailable after HTTP %i until verified again',
+    async (status) => {
+      const reopen = () => load('/who/en', ['condition']);
+      expect((await reopen()).search('J45')).toHaveLength(1);
+      fetchMock.mockResolvedValueOnce(new Response(null, { status }));
+      expect((await reopen()).ready.whoUnavailable).toBe(true);
+
+      fetchMock.mockRejectedValueOnce(new Error('offline'));
+      expect((await reopen()).search('J45')).toEqual([]);
+      fetchMock.mockResolvedValueOnce(new Response(null, { status: 503 }));
+      expect((await reopen()).ready.whoUnavailable).toBe(true);
+
+      expect((await reopen()).search('J45')).toHaveLength(1);
+      fetchMock.mockRejectedValueOnce(new Error('offline'));
+      expect((await reopen()).search('J45')).toHaveLength(1);
+    }
+  );
 
   it('refetches CM after a clinical lookup cached a newer standard manifest without its conditions', async () => {
     const path = '/standard/en/condition.mcdx';
