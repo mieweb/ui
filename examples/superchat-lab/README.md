@@ -6,10 +6,28 @@ Open the [lab](https://superchat-lab.os.mieweb.org/) or start on
 [Meteor](https://superchat-meteor.os.mieweb.org/). The four addresses use the
 same browser app. The lab starts on Hono. All four URLs work without signing in.
 
-**Use synthetic text only.** Every load creates an unlisted, random thread.
-Anyone with the thread ID can act as any sample participant.
-Data is held in memory, with up to 100 recently written threads per engine.
-Export before reloading, resetting, switching samples or leaving the page.
+**Use synthetic text only.** Anyone with a shared link can read the entire
+history and choose any demo participant. Roles are for testing and can be changed.
+
+## Share a live chat
+
+1. Open a sample or import a chat. Select **Share live chat** in the top bar.
+2. Choose your guest's starting role and backend, then **Copy link**. For example,
+   stay as Sam on Hono and invite Alex on Meteor. Each invite points to the same
+   room, so you can invite a third person on Fastify too.
+3. Ask Alex to edit the opening question. Sam sees the change and can reconfirm
+   without reloading. Alex sees the confirmation immediately. Switch backends
+   or reload the page to keep working in that room.
+4. The **Live** button reopens the invitation. The exit button by the participant
+   picker opens a separate copy. Other people stay in the room.
+
+Sharing keeps the chat's original times, history and confirmations. The unlisted
+link carries a random room ID and starting role and backend in its URL fragment.
+The lab keeps up to 100 recently written rooms in memory, separate from the
+100 standalone threads per engine. A restart or eviction expires the link.
+**Export** to keep a replay of your experiment.
+
+## Explore standalone samples
 
 1. Open **Coffee after standup** as Sam. Open the edited question and compare
    the original coffee invitation with what Riley saw after arriving late.
@@ -40,8 +58,11 @@ and React. A new transport only needs three asynchronous operations.
 
 [Hono and Fastify](adapters.mjs) use their actual HTTP routers in process.
 The [Meteor bridge](meteor-client.mjs) authenticates a separate private DDP
-connection for each operation. Each backend owns a separate [store](store.mjs).
-The inspector reads events on each request. There is no device push delivery.
+connection for each operation. Standalone samples and **Compare all** use
+separate [stores](store.mjs). In a live room, all three adapters use the same
+conditional-write store. Hono and Fastify reach it in process. Meteor uses a
+[private loopback connection](room-store.mjs). Each backend still checks
+versions and filters the events for the selected role. There is no device push delivery.
 
 ```mermaid
 sequenceDiagram
@@ -71,6 +92,35 @@ Use `/load` with `{archive, actorId?}`, `/view` with `{threadId, actorId}`, or
 IDs and derives versions during replay. Demo personas and permissive
 authorization belong only in the lab. A real host must authenticate people,
 authorize access, persist data and handle notification delivery.
+
+### Live updates
+
+Call `/share` with `{threadId, actorId, expectedVersion}` to create a room from
+the current thread. It returns a session with a new room ID. Use that ID with
+`/view` and `/act` on any backend. The gateway serializes operations within
+a room and rejects stale commands with HTTP 409. It never automatically
+reconfirms a reply against a newer edit.
+
+```mermaid
+sequenceDiagram
+    participant Sam as Sam on Hono
+    participant Gateway as Lab gateway
+    participant Alex as Alex on Meteor
+    Sam->>Gateway: POST /api/hono/watch with room ID and last version
+    Alex->>Gateway: POST /api/meteor/act with an edit
+    Gateway->>Gateway: Commit the edit and its event batch
+    Gateway-->>Alex: Updated session for Alex
+    Gateway-->>Sam: New version only
+    Sam->>Gateway: POST /api/hono/view as Sam
+    Gateway-->>Sam: Snapshot and Sam's events
+    Sam->>Gateway: Watch from the new version
+```
+
+The [watch endpoint](watch.mjs) takes `{threadId, after}` and holds the request
+for up to 20 seconds. It returns `{version}` immediately when a write commits
+or a client reconnects behind the current version. A timeout renews the watch.
+The browser requests a new view only when the version advances. This keeps
+other participants' private review notices out of the shared notification.
 
 ## Portable replay format
 
@@ -138,7 +188,11 @@ Meteor on loopback port 4103 and pass the same private
 `SC_LAB_METEOR_SECRET` to the gateway. Run `npm run smoke` from the example
 directory against the running gateway. It compares every participant in
 every sample, confirms five replies in one write, rejects an outdated version
-and checks a Meteor → Fastify → Hono transfer.
+and checks a Meteor → Fastify → Hono transfer. It also exercises cross-backend
+room edits, reconnects and reconfirmation. With Playwright Chromium installed
+in the repository, run `npm run test:live` to verify two isolated browsers.
+Both commands accept a gateway URL, for example
+`npm run test:live -- http://127.0.0.1:8080/`.
 
 ## Deployment
 
@@ -147,7 +201,7 @@ contains `dist/`, the example's production `node_modules/`, `package.json`
 and the top-level `.mjs` files. Run `node server.mjs` from that directory
 with `BIND_IP=0.0.0.0` behind four public HTTPS routes. Run the
 [private Meteor bundle](meteor/README.md) on its matching Node runtime.
-Keep the shared secret outside both releases. Restarting services clears
+Keep ports 4103 and 4104 on loopback and the shared secret outside both releases. Restarting services clears
 their memory. Check `/api/config` on each port and run `node smoke.mjs`
 inside the guest. Open all four URLs in a fresh browser session and verify
 that a sample loads without a sign-in prompt.

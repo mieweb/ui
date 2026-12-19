@@ -4,6 +4,7 @@ import { Meteor } from 'meteor/meteor';
 import { createSuperChatServer } from '@mieweb/superchat-server';
 import { registerSuperChat } from '@mieweb/superchat-server/meteor';
 import { labStore } from './lab-store.mjs';
+import { roomStoreClient } from './room-store-client.mjs';
 
 // Only the local lab gateway can select a synthetic participant. Never expose
 // this process on a public port or include its secret in a client bundle.
@@ -29,7 +30,7 @@ Meteor.methods({
 });
 
 const chat = createSuperChatServer({
-  store: labStore(),
+  store: labStore(roomStoreClient(process.env.SC_LAB_METEOR_SECRET)),
   // The gateway scopes each lab run to its own thread and authorizes the actor.
   authorize: (actorId) => Boolean(actorId),
 });

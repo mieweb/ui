@@ -1,6 +1,7 @@
 @import '../../src/styles/base.css';
 @source "../../src/components";
 @source './main.jsx';
+@source './LiveRoom.jsx';
 
 @layer components {
   .lab-button {

@@ -6,10 +6,17 @@ connection per operation. It authenticates with the deployment secret and
 selects the simulated participant before calling the package's registered
 SuperChat methods. Only the gateway should be reachable from the browser.
 
-The server shares [the lab store](../store.mjs) through the
+The server imports [the lab store](../store.mjs) through the
 `server/lab-store.mjs` symlink because Meteor bundles files inside its app
-directory. The 100 most recently written threads live in memory. Restarting
-Meteor clears them. No MongoDB daemon or connection string is needed.
+directory. Meteor keeps up to 100 recently written standalone chats in memory.
+Restarting Meteor clears those chats. No MongoDB daemon is needed.
+
+For live rooms, all three adapters share the gateway's in-memory store.
+The [Meteor store client](server/room-store-client.mjs) sends reads and
+conditional writes for `room-` threads to the [private HTTP listener](../room-store.mjs)
+on `127.0.0.1:4104`. The gateway checks the deployment secret and commits
+each version atomically, including its events. If the gateway is unavailable,
+room operations fail. Restarting the gateway clears all live rooms.
 
 ## Build for Linux x64
 
@@ -33,7 +40,7 @@ installation.
 Generate a secret once per deployment and pass it privately to both the gateway
 and Meteor. For a local smoke test, run the following from the repository root
 on the Linux host. Keep the Meteor process and gateway in the same network
-namespace, and never publish the DDP port.
+namespace. Keep both DDP port 4103 and store port 4104 private.
 
 ```sh
 export SC_LAB_METEOR_SECRET="$(openssl rand -hex 32)"
@@ -47,5 +54,10 @@ node examples/superchat-lab/meteor/tests/ddp.mjs
 
 The test writes to a unique disposable thread and checks authentication,
 author permissions, stale edits, recipient-specific events and reconfirmation.
+It runs without a gateway. To check the store bridge separately, run
+`node --test examples/superchat-lab/test/room-store.test.mjs`. For live rooms,
+start the [lab gateway](../README.md#run-locally) with the same secret and
+run `node examples/superchat-lab/smoke.mjs` against it. This checks that
+an edit through Fastify and a reconfirmation through Meteor reach Hono.
 The server refuses to start without the loopback bind address or a secret of
 at least 32 bytes. Never put this secret in browser settings, URLs or logs.

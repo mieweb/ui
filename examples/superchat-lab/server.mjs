@@ -6,21 +6,30 @@ import { createServer } from 'node:http';
 import { createAdapters } from './adapters.mjs';
 import { meteorClient } from './meteor-client.mjs';
 import { createSessions } from './sessions.mjs';
+import { serveRoomStore } from './room-store.mjs';
+import { labStore } from './store.mjs';
+import { roomWatches } from './watch.mjs';
 
 const {
   BIND_IP = '127.0.0.1',
   PORT = '8080',
   SC_LAB_METEOR_SECRET,
 } = process.env;
-const adapters = createAdapters();
+const roomStore = labStore();
+const adapters = createAdapters({ roomStore });
 const meteor =
   SC_LAB_METEOR_SECRET &&
   meteorClient('http://127.0.0.1:4103', SC_LAB_METEOR_SECRET);
-const run = createSessions({
-  hono: adapters.hono,
-  fastify: adapters.fastify,
-  meteor,
-});
+if (meteor) serveRoomStore(roomStore, SC_LAB_METEOR_SECRET);
+const run = createSessions(
+  {
+    hono: adapters.hono,
+    fastify: adapters.fastify,
+    meteor,
+  },
+  roomStore
+);
+const rooms = roomWatches(run.roomVersion);
 const types = { html: 'text/html', js: 'text/javascript', css: 'text/css' };
 let active = 0;
 
@@ -40,7 +49,8 @@ function handler(defaultEngine) {
     try {
       if (req.method === 'GET') {
         const path = req.url.split('?')[0];
-        if (path === '/api/config') return json(200, { defaultEngine });
+        if (path === '/api/config')
+          return json(200, { defaultEngine, hasMeteor: !!meteor });
         const file = path === '/' ? '/index.html' : path;
         if (
           file === '/index.html' ||
@@ -56,9 +66,10 @@ function handler(defaultEngine) {
           return res.end(data);
         }
       }
-      const route = /^\/api\/(hono|fastify|meteor)\/(load|view|act)$/.exec(
-        req.url
-      );
+      const route =
+        /^\/api\/(hono|fastify|meteor)\/(load|view|act|share|watch)$/.exec(
+          req.url
+        );
       if (req.method !== 'POST' || !route)
         return json(404, { error: 'Unknown route.' });
       if (
@@ -82,7 +93,11 @@ function handler(defaultEngine) {
           chunks.push(chunk);
         }
         const body = JSON.parse(Buffer.concat(chunks).toString());
-        return json(200, await run(route[1], route[2], body));
+        // A waiting viewer must never occupy a slot needed by a writer.
+        if (route[2] === 'watch') return rooms.watch(body, res, json);
+        const result = await run(route[1], route[2], body);
+        if (route[2] === 'act') rooms.changed(result.snapshot);
+        return json(200, result);
       } finally {
         active--;
       }

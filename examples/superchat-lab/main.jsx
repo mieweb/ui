@@ -12,6 +12,8 @@ import {
   Flame,
   GitCompareArrows,
   Languages,
+  Link2,
+  LogOut,
   LibraryBig,
   MessageCircle,
   MessagesSquare,
@@ -26,6 +28,7 @@ import { SuperChat } from '../../dist/components/SuperChat/index.js';
 import { samples } from './samples.mjs';
 import { compareSessions } from './compare.mjs';
 import { labels } from './labels.mjs';
+import { Invite, useLiveRoom } from './LiveRoom.jsx';
 import './styles.css';
 
 const engines = {
@@ -60,8 +63,9 @@ const formatDate = (value) =>
   });
 const plainText = (text) => text;
 
-async function request(engine, op, body) {
+async function request(engine, op, body, signal) {
   const response = await fetch('/api/' + engine + '/' + op, {
+    signal,
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -69,7 +73,10 @@ async function request(engine, op, body) {
   if (!response.headers.get('content-type')?.includes('application/json'))
     throw new Error(t.failed);
   const result = await response.json();
-  if (!response.ok) throw new Error(engines[engine][0] + ' · ' + result.error);
+  if (!response.ok)
+    throw Object.assign(new Error(engines[engine][0] + ' · ' + result.error), {
+      status: response.status,
+    });
   return result;
 }
 
@@ -284,6 +291,9 @@ function App() {
   const [busy, setBusy] = useState('load');
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
+  const [inviting, setInviting] = useState(false);
+  const [hasMeteor, setHasMeteor] = useState(false);
+  const live = useLiveRoom(session, busy, request, setSession, setResult);
 
   async function perform(operation, task) {
     if (inFlight.current) {
@@ -297,7 +307,13 @@ function App() {
     try {
       await task();
     } catch (err) {
-      setError(err instanceof TypeError ? t.failed : err.message);
+      setError(
+        err.status === 404 && operation === 'join'
+          ? t.expired
+          : err instanceof TypeError
+            ? t.failed
+            : err.message
+      );
       if (operation === 'act') throw err;
     } finally {
       inFlight.current = false;
@@ -316,17 +332,53 @@ function App() {
     });
   }
 
+  function join(engine, threadId, actorId) {
+    return perform('join', async () => {
+      const current = await request(engine, 'view', { threadId, actorId });
+      setSession(current);
+      setEngine(engine);
+      setOriginal(null);
+      setPanel('chat');
+    });
+  }
+
+  function share() {
+    if (live) return setInviting(true);
+    perform('share', async () => {
+      const { threadId, version } = session.snapshot;
+      setSession(
+        await request(engine, 'share', {
+          threadId,
+          actorId: session.actorId,
+          expectedVersion: version,
+        })
+      );
+      setInviting(true);
+    });
+  }
+
   useEffect(() => {
+    // A second invite can open in the same tab with only the fragment changed.
+    const reopen = () => location.reload();
+    window.addEventListener('hashchange', reopen);
     fetch('/api/config')
       .then((res) => res.json())
-      .then(({ defaultEngine }) => {
-        setEngine(defaultEngine);
-        return load(samples[0], defaultEngine);
+      .then(({ defaultEngine, hasMeteor }) => {
+        setHasMeteor(hasMeteor);
+        const params = new URLSearchParams(location.hash.slice(1));
+        const room = params.get('room');
+        const requested = params.get('engine');
+        const start =
+          room && Object.hasOwn(engines, requested) ? requested : defaultEngine;
+        setEngine(start);
+        if (room) return join(start, room, params.get('as') || undefined);
+        return load(samples[0], start);
       })
       .catch(() => {
         setError(t.failed);
         setBusy('');
       });
+    return () => window.removeEventListener('hashchange', reopen);
   }, []);
 
   function compare() {
@@ -395,7 +447,12 @@ function App() {
               disabled={!!busy}
               aria-pressed={engine === key}
               onClick={() => {
-                if (key !== engine || !session)
+                if (key === engine && session) return;
+                if (live) join(key, session.snapshot.threadId, session.actorId);
+                else if (!session && location.hash) {
+                  const params = new URLSearchParams(location.hash.slice(1));
+                  join(key, params.get('room'), params.get('as') || undefined);
+                } else
                   load(session?.archive ?? original, key, session?.actorId);
               }}
             >
@@ -404,15 +461,71 @@ function App() {
             </button>
           ))}
         </div>
-        <button
-          disabled={!!busy || !session}
-          onClick={compare}
-          className="lab-button border-slate-900 bg-slate-900 text-white hover:bg-slate-700"
-        >
-          <GitCompareArrows size={17} />
-          {busy === 'compare' ? t.comparing : t.compare}
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            disabled={!!busy || !session || live === 'expired'}
+            onClick={share}
+            title={t.share}
+            aria-label={t.share}
+            className="lab-button px-2 sm:px-3"
+          >
+            <Link2 size={17} />
+            {live ? (
+              <span
+                role="status"
+                className={
+                  live === 'live'
+                    ? 'flex items-center gap-1.5 text-emerald-700'
+                    : 'text-amber-800'
+                }
+              >
+                <span className="size-2 rounded-full bg-current" />
+                {live === 'live' ? (
+                  t.live
+                ) : (
+                  <span className="sr-only">{t[live]}</span>
+                )}
+              </span>
+            ) : (
+              <>
+                <span className="hidden md:inline">{t.share}</span>
+                <span className="hidden min-[365px]:inline md:hidden">
+                  {t.shareShort}
+                </span>
+              </>
+            )}
+          </button>
+          <button
+            disabled={!!busy || !session}
+            aria-label={t.compare}
+            title={t.compare}
+            onClick={compare}
+            className="lab-button border-slate-900 bg-slate-900 text-white hover:bg-slate-700"
+          >
+            <GitCompareArrows size={17} />
+            <span className="hidden min-[470px]:inline">
+              {busy === 'compare' ? t.comparing : t.compare}
+            </span>
+          </button>
+        </div>
       </header>
+      {inviting && session && (
+        <Invite
+          session={session}
+          engines={engines}
+          hasMeteor={hasMeteor}
+          t={t}
+          onClose={() => setInviting(false)}
+        />
+      )}
+      {live && live !== 'live' && (
+        <div
+          role="status"
+          className="bg-amber-50 p-2 text-center text-sm text-amber-900"
+        >
+          {t[live]}
+        </div>
+      )}
       <nav className="flex gap-1 border-b border-slate-200 bg-slate-100 p-1 lg:hidden">
         {['samples', 'chat', 'inspector'].map((key) => (
           <button
@@ -432,8 +545,8 @@ function App() {
         >
           {error}
           {!session && (
-            <button className="lab-button" onClick={() => load(original)}>
-              {t.retry}
+            <button className="lab-button" onClick={() => load(samples[0])}>
+              {t.fresh}
             </button>
           )}
         </div>
@@ -466,6 +579,7 @@ function App() {
                 thread: session.snapshot.messages,
               }}
               currentParticipantId={session.actorId}
+              readOnly={live === 'expired'}
               allowAttachments={false}
               renderTextContent={plainText}
               messageLabels={{ formatRevisionTime: formatDate }}
@@ -490,11 +604,17 @@ function App() {
                   <button
                     disabled={!!busy}
                     className="lab-button border-transparent px-2"
-                    title={t.reset}
-                    aria-label={t.reset}
-                    onClick={() => load(original)}
+                    title={live ? t.leave : t.reset}
+                    aria-label={live ? t.leave : t.reset}
+                    onClick={() =>
+                      live ? load(session.archive, engine) : load(original)
+                    }
                   >
-                    <RotateCcw size={16} />
+                    {live ? (
+                      <LogOut size={16} className="rtl:-scale-x-100" />
+                    ) : (
+                      <RotateCcw size={16} />
+                    )}
                   </button>
                 </>
               }

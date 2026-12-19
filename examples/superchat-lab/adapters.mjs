@@ -33,9 +33,13 @@ function client(request) {
   };
 }
 
-export function createAdapters({ now } = {}) {
+export function createAdapters({ now, roomStore } = {}) {
   const chat = () =>
-    createSuperChatServer({ store: labStore(), authorize: () => true, now });
+    createSuperChatServer({
+      store: labStore(roomStore),
+      authorize: () => true,
+      now,
+    });
   const hono = superChatHono(chat(), (c) => c.req.header(actorHeader));
   const fastify = Fastify();
   fastify.register(superChatFastify, {

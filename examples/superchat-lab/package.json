@@ -6,7 +6,8 @@
     "build": "vite build",
     "test": "node --test test/*.test.mjs",
     "start": "node server.mjs",
-    "smoke": "node smoke.mjs"
+    "smoke": "node smoke.mjs",
+    "test:live": "node test/live-browser.mjs"
   },
   "dependencies": {
     "@mieweb/superchat-server": "file:../../packages/superchat-server",

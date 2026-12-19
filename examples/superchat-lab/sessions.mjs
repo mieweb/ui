@@ -1,8 +1,17 @@
 import { randomUUID } from 'node:crypto';
+import { createSuperChatServer } from '@mieweb/superchat-server';
 import { parseArchive } from './archive.mjs';
 
 function fail(status, message) {
   throw Object.assign(new Error(message), { status });
+}
+
+function expired() {
+  fail(404, 'Thread expired. Load the conversation again.');
+}
+
+function conflict() {
+  fail(409, 'Thread changed. Review the latest version.');
 }
 
 function validate(input) {
@@ -18,70 +27,118 @@ function defaultActor(people) {
   return (people.find(({ id }) => id === 'sam') ?? people[1] ?? people[0]).id;
 }
 
-export function createSessions(backends) {
+// Each action produces a public event. A single edit can also emit a
+// confirmation and private notices with the same version and timestamp.
+async function roomWriter(backend, store, sourceId, actorId, archive) {
+  const events = await backend.eventsSince(actorId, sourceId, 0);
+  const clock = new Map(
+    events
+      .filter((e) => !e.recipientId)
+      .map((e) => [e.version, Date.parse(e.time)])
+  );
+  if (clock.size !== archive.actions.length) expired();
+  let version = 0;
+  return createSuperChatServer({
+    store,
+    authorize: () => true,
+    now: () => clock.get(++version),
+  });
+}
+
+export function createSessions(backends, roomStore) {
   const sessions = new Map(
     ['hono', 'fastify', 'meteor'].map((name) => [name, new Map()])
   );
-  return async (engine, operation, body) => {
-    const threads = sessions.get(engine);
-    if (!threads || !backends[engine]) fail(404, 'Unknown lab engine.');
+  const rooms = new Map();
+  const pending = new Map();
+
+  async function run(engine, operation, body) {
+    if (!sessions.has(engine) || !backends[engine])
+      fail(404, 'Unknown lab engine.');
     if (
-      !['load', 'view', 'act'].includes(operation) ||
+      !['load', 'view', 'act', 'share'].includes(operation) ||
       !body ||
       Object.getPrototypeOf(body) !== Object.prototype
     ) {
       fail(400, 'Invalid lab request.');
     }
-    const backend = backends[engine];
-    const loading = operation === 'load';
-    const threadId = loading ? randomUUID() : body.threadId;
+    const threadId = operation === 'load' ? randomUUID() : body.threadId;
     if (typeof threadId !== 'string' || !threadId)
       fail(400, 'A thread ID is required.');
+
+    // A fast adapter could otherwise observe the slower adapter's committed
+    // snapshot before it has saved the matching archive. Other rooms run freely.
+    const next = () => handle(engine, operation, body, threadId);
+    const previous = pending.get(threadId);
+    const current = previous ? previous.then(next, next) : next();
+    pending.set(threadId, current);
+    try {
+      return await current;
+    } finally {
+      if (pending.get(threadId) === current) pending.delete(threadId);
+    }
+  }
+
+  async function handle(engine, operation, body, threadId) {
+    const backend = backends[engine];
+    const loading = operation === 'load';
+    const shared = threadId.startsWith('room-');
+    let threads = shared ? rooms : sessions.get(engine);
     const saved = threads.get(threadId);
     let archive = loading ? validate(body.archive) : saved;
-    if (!archive) fail(404, 'Thread expired. Load the conversation again.');
+    if (!archive) expired();
     const actorId =
-      loading && body.actorId === undefined
+      (loading || (shared && operation === 'view')) &&
+      body.actorId === undefined
         ? defaultActor(archive.participants)
         : body.actorId;
     if (!archive.participants.some(({ id }) => id === actorId)) {
       fail(400, 'Choose a participant in this conversation.');
     }
 
-    if (operation === 'act') {
-      const { expectedVersion, command } = body;
+    if (operation === 'act' || operation === 'share') {
+      const { expectedVersion } = body;
       if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 0)
         fail(400, 'Invalid thread version.');
-      if (expectedVersion !== saved.actions.length)
-        fail(409, 'Thread changed. Review the latest version.');
+      if (expectedVersion !== saved.actions.length) conflict();
+    }
+    if (operation === 'act') {
       archive = validate({
         ...saved,
-        actions: [...saved.actions, { actorId, command }],
+        actions: [...saved.actions, { actorId, command: body.command }],
       });
     }
+    const promote = operation === 'share' && !shared;
+    let writer = backend;
+    if (promote) {
+      if (!roomStore) fail(404, 'Sharing is unavailable.');
+      writer = await roomWriter(backend, roomStore, threadId, actorId, archive);
+      threadId = 'room-' + randomUUID();
+      threads = rooms;
+    }
 
-    // Replay only the new actions. The backend checks each version atomically,
-    // so two callers acting on the same version cannot both update the archive.
     let snapshot;
-    for (let i = saved?.actions.length ?? 0; i < archive.actions.length; i++) {
+    const start = loading || promote ? 0 : saved.actions.length;
+    for (let i = start; i < archive.actions.length; i++) {
       const action = archive.actions[i];
-      snapshot = await backend.execute(action.actorId, threadId, {
+      snapshot = await writer.execute(action.actorId, threadId, {
         ...action.command,
         expectedVersion: i,
       });
     }
     snapshot ??= await backend.getThread(actorId, threadId);
-    if (snapshot.version === 0 && archive.actions.length)
-      fail(404, 'Thread expired. Load the conversation again.');
-    if (snapshot.version !== archive.actions.length)
-      fail(409, 'Thread changed. Review the latest version.');
+    if (shared && !rooms.has(threadId)) expired();
+    if (snapshot.version === 0 && archive.actions.length) {
+      threads.delete(threadId);
+      expired();
+    }
+    if (snapshot.version !== archive.actions.length) conflict();
 
-    if (operation !== 'view') {
+    if (loading || promote || operation === 'act') {
       threads.delete(threadId);
       threads.set(threadId, archive);
       if (threads.size > 100) threads.delete(threads.keys().next().value);
     }
-    // A second writer may commit between reading the snapshot and its events.
     const events = await backend.eventsSince(actorId, threadId, 0);
     return {
       engine,
@@ -90,5 +147,8 @@ export function createSessions(backends) {
       actorId,
       events: events.filter((event) => event.version <= snapshot.version),
     };
-  };
+  }
+
+  run.roomVersion = (id) => rooms.get(id)?.actions.length ?? expired();
+  return run;
 }
