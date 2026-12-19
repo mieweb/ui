@@ -18,9 +18,11 @@ The module ships **three composable components** from one import path:
 | **`SuperChat`**              | A single-conversation **panel**: header, message thread, composer.       | You manage conversation selection yourself, or only ever show one conversation.         |
 | **`SuperChatConversations`** | The conversation **list** (sidebar).                                     | You want the switcher on its own, or a custom layout pairing it with `SuperChat`.       |
 
-`SuperChatInbox` is simply `SuperChatConversations` + `SuperChat` composed
-together, so anything the inbox does you can rebuild from the two parts.
+`SuperChatInbox` pairs `SuperChatConversations` with `SuperChat`. The panel
+can show the message thread or the same conversation's media. A draft stays
+in the composer while you watch a clip.
 
+- [From conversation to playback](#from-conversation-to-playback)
 - [Install & entry points](#install--entry-points)
 - [Quick start](#quick-start)
 - [Visual layout & anatomy](#visual-layout--anatomy)
@@ -30,6 +32,55 @@ together, so anything the inbox does you can rebuild from the two parts.
 - [Rich Markdown plugins](#rich-markdown-plugins)
 - [Accessibility](#accessibility)
 - [Related chat surfaces](#related-chat-surfaces) — how SuperChat compares to the AI, Messaging, and standalone chat modules
+
+---
+
+## From conversation to playback
+
+In the [Inbox Playground](https://ui.mieweb.org/?path=/story/superchat-inbox--playground),
+start a reply in **Intake review**. Play **Intake recording**, move to
+**Rhythm detail**, then choose **Back to conversation**. SuperChat restores
+your place in the thread and returns focus to the first card. Your draft
+is still in the composer.
+
+In TimeHuddle, `PulseVideoPlayer` shows a video card in the thread. When you
+tap **Play**, `SuperChat` switches from the thread to `MediaFeed`. The shared
+`MediaPlayer` from `@mieweb/ui` plays the selected clip. Dashed boxes mark
+TimeHuddle components.
+
+```mermaid
+flowchart TD
+    accTitle: SuperChat video playback in TimeHuddle
+    accDescr: Huddle renders SuperChatInbox and its SuperChat panel. The panel shows a PulseVideoPlayer card in the thread or a MediaFeed with a shared MediaPlayer in the media view.
+    huddle[Huddle] --> inbox[SuperChatInbox] --> panel[SuperChat]
+    panel --> card[PulseVideoPlayer]
+    panel --> feed[MediaFeed]
+    feed --> player[MediaPlayer]
+    player --> video["#60;video#62;"]
+    player --> controls[MediaControls]
+    classDef host stroke-width:2px,stroke-dasharray:6 3
+    class huddle,card host
+```
+
+| Component                                                                | Responsibility                                                                                                        |
+| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| **Huddle**                                                               | Supplies the conversations and uses `renderMessageMedia` to show a Pulse card in the thread.                          |
+| **SuperChatInbox**                                                       | Shows the conversation list and passes the selected conversation to `SuperChat`.                                      |
+| **SuperChat**                                                            | Opens the selected attachment, keeps the composer mounted and brings the reader back to the thread.                   |
+| **PulseVideoPlayer**                                                     | Shows the thumbnail, Play button and video menu. Play calls `open(true)` to request playback.                         |
+| [MediaFeed](https://ui.mieweb.org/?path=/docs/media-mediafeed--docs)     | Moves between clips and photos, manages autoplay and remembers each native clip's position while the feed is mounted. |
+| [MediaPlayer](https://ui.mieweb.org/?path=/docs/media-mediaplayer--docs) | Renders the native `<video>` with browser controls or the shared overlay controls.                                    |
+| **MediaControls**                                                        | Provides play, pause, seeking, mute, speed, fullscreen and picture-in-picture in the overlay, where supported.        |
+
+For native video, `MediaFeed` uses two internal components, `FeedMedia` and
+`NativeFeedMedia`, to render `MediaPlayer`. TimeHuddle sets `mediaFeedProps.layout`
+to `'overlay'`. The overlay lets you mute and unmute the video. Use the device's
+volume controls to adjust the sound level.
+
+The [Host media card](https://ui.mieweb.org/?path=/story/superchat-inbox--host-media-card)
+example shows how to customize the thumbnail and keep the same playback path.
+Put `data-media-launch-id={launchId}` on the Play button so Back can restore
+focus. Disable the button when `open` is unavailable during an edit.
 
 ---
 
@@ -517,6 +568,9 @@ The conversation switcher. Supports controlled or uncontrolled selection.
 
 ## Conversation media
 
+See [From conversation to playback](#from-conversation-to-playback) for the
+component hierarchy and an interactive example.
+
 A message's pictures, clips and recordings are `media` records
 (`SuperChatMediaAttachment`) and its documents are `files`
 (`SuperChatFileAttachment`). You upload what the composer hands you and write
@@ -535,11 +589,11 @@ and if the promise rejects the text and files go back into the composer. To
 show the message while it uploads, give it `status: 'pending'` and `progress`
 (0–1): its tiles dim and "Sending… 45%" shows under them.
 
-**The media view.** Opening an attachment replaces the thread with the
+**The media view.** Opening a photo or video replaces the thread with the
 conversation's media, every picture and clip in time order, starting at the
-one chosen. The header stays above it and the message box below, so people can
-reply while they watch; **Back to conversation** (or Escape) returns them to
-where they were reading. Links in a caption are tappable, as in the thread.
+one chosen. The message box stays below the media so people can reply while
+they watch. **Back to conversation** (or Escape) returns them to where they
+were reading. Links in a caption are tappable, as in the thread.
 Documents never appear there. Use `view` / `onViewChange` to drive it from your
 own navigation.
 

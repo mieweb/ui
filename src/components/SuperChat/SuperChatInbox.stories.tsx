@@ -33,7 +33,12 @@ import type {
   SuperChatConversation,
   SuperChatMessage,
 } from './index';
-import { richConversation, secondConversation, registry } from './storyData';
+import {
+  inboxConversation,
+  richConversation,
+  secondConversation,
+  registry,
+} from './storyData';
 import { Badge } from '../Badge';
 import { Button } from '../Button';
 import { ButtonGroup } from '../ButtonGroup';
@@ -215,11 +220,15 @@ const meta: Meta<typeof SuperChatInbox> = {
       description: {
         component: `### What it's for
 
-**The complete multi-participant inbox: \`SuperChatConversations\` on the left, the active \`SuperChat\` panel on the right, with selection and the small-screen master/detail switch handled for you.** \`SuperChatInbox\` takes the full \`conversations: SuperChatConversation[]\`, resolves the active one from \`activeConversationId\` (controlled) or \`defaultActiveConversationId\` (uncontrolled; first conversation by default), and forwards every panel prop — \`currentParticipantId\`, \`renderPlugins\`, \`renderTextContent\`, \`trustedContent\`, \`readOnly\`, \`acceptedFileTypes\`, \`maxFileSize\`, \`onComposerError\`, \`mediaMaxSize\`, \`renderMessageMedia\`, \`order\`, \`virtualized\`, \`linkBuilder\`, \`onMessageSent\`, \`onMessageEdited\`, \`onMessageReconfirmed\`, \`onConversationClosed\`, \`onReferenceClick\` — plus the list's \`onConversationOpened\` and \`onNewConversation\`. \`showSidebar={false}\` hides the list. Below the \`sm\` breakpoint only one pane is visible: opening a conversation shows the panel, whose Back button (\`onBack\`) returns to the list. Root is \`div role="group" aria-label="Chat: <title>"\` (\`data-slot="superchat-inbox"\`), rounded and bordered, filling its container's height. It is the drop-in for the standalone \`mieweb/chat-component\` (same conversation/thread/\`linkBuilder\`/callback shape; \`senderId\` → \`participantId\`).
+**SuperChatInbox brings messages and media into one conversation.** It pairs the \`SuperChatConversations\` list with the active \`SuperChat\` panel and handles the switch between them on small screens.
+
+**Watch a video without losing your place.** In the [Playground](?path=/story/superchat-inbox--playground), start a reply in **Intake review**, play a recording, then switch clips and choose **Back to conversation**. Your draft stays put. Explore the [component hierarchy](?path=/docs/modules-superchat-overview--docs#from-conversation-to-playback) and the [Host media card](?path=/story/superchat-inbox--host-media-card) example to learn how a custom thumbnail opens [MediaFeed](?path=/docs/media-mediafeed--docs), which uses [MediaPlayer](?path=/docs/media-mediaplayer--docs) for playback.
+
+\`SuperChatInbox\` takes the full \`conversations: SuperChatConversation[]\`, resolves the active one from \`activeConversationId\` (controlled) or \`defaultActiveConversationId\` (uncontrolled; first conversation by default), and forwards every panel prop — \`currentParticipantId\`, \`renderPlugins\`, \`renderTextContent\`, \`trustedContent\`, \`readOnly\`, \`acceptedFileTypes\`, \`maxFileSize\`, \`onComposerError\`, \`mediaMaxSize\`, \`renderMessageMedia\`, \`order\`, \`virtualized\`, \`linkBuilder\`, \`onMessageSent\`, \`onMessageEdited\`, \`onMessageReconfirmed\`, \`onConversationClosed\`, \`onReferenceClick\` — plus the list's \`onConversationOpened\` and \`onNewConversation\`. \`showSidebar={false}\` hides the list. Below the \`sm\` breakpoint only one pane is visible: opening a conversation shows the panel, whose Back button (\`onBack\`) returns to the list. Root is \`div role="group" aria-label="Chat: <title>"\` (\`data-slot="superchat-inbox"\`), rounded and bordered, filling its container's height. It is the drop-in for the standalone \`mieweb/chat-component\` (same conversation/thread/\`linkBuilder\`/callback shape; \`senderId\` → \`participantId\`).
 
 **Conversation actions** (rename, share, copy link, delete, a files toggle) go in \`headerActions\`: they sit at the end of the panel header before Close, and beside Back on small screens, so you add them without giving up the inbox's selection and mobile Back. Use \`composerProps.headerSlot\` instead for content above the message box (a reply quote, a status strip). Either way you supply accessible controls and implement what they do. See [Header actions](?path=/story/superchat-inbox--header-actions).
 
-Messages can also carry explicit \`media: SuperChatMediaAttachment[]\` records (stable attachment ID, kind and source, with optional title/caption/poster). The thread opens by default. Press **Play** on an attachment to open that clip in the media feed; **Back to conversation** returns to the same reading position and draft. There is no header view toggle. \`view\` / \`onViewChange\` let the host control this navigation, and \`defaultView\` supplies the initial choice. The media view composes [MediaFeed](?path=/docs/media-mediafeed--docs), derives items through \`getConversationMediaItems\`, and keeps the conversation header and composer mounted (the header hides on a phone in the overlay layout). Both views address the same messages and participants. \`mediaFeedProps\` supplies feed playback configuration, labels, custom media and action slots; \`mediaLabels\` localizes the return control and attachment actions. Attachment upload and persistence still belong to the host. With \`mediaFeedProps.layout: 'overlay'\` the media view is mobile-first: each clip fills it edge to edge under touch-first controls, and on a phone, upright or sideways, it fills the screen above the message box, as a dialog (Escape goes back). Mount \`useKeyboardInset()\` once in the app shell for it: the panel sizes itself from the visible viewport that hook publishes, so the iOS keyboard doesn't cover the message box (with its \`native\` source, pad the composer by \`--mieweb-keyboard-inset\` as for any ChatComposer). \`renderMessageMedia\` lets the host draw its own card for an attachment in the thread. Open the **Media Conversation** stories for local examples, and **Attachment groups**, **Attachments sending** and **Editing attachments** for the thread's tiles: galleries, documents, labels, a message mid-send and taking attachments off in an edit.
+Messages can also carry explicit \`media: SuperChatMediaAttachment[]\` records (stable attachment ID, kind and source, with optional title/caption/poster). The thread opens by default. **Play** opens the selected clip and **Back to conversation** restores the reading position. \`view\` / \`onViewChange\` let the host control this navigation, and \`defaultView\` supplies the initial choice. The media view composes [MediaFeed](?path=/docs/media-mediafeed--docs), derives items through \`getConversationMediaItems\`, and keeps the conversation header and composer mounted (the header hides on a phone in the overlay layout). Both views address the same messages and participants. \`mediaFeedProps\` supplies feed playback configuration, labels, custom media and action slots; \`mediaLabels\` localizes the return control and attachment actions. Attachment upload and persistence still belong to the host. With \`mediaFeedProps.layout: 'overlay'\` the media view is mobile-first: each clip fills it edge to edge under touch-first controls, and on a phone, upright or sideways, it fills the screen above the message box, as a dialog (Escape goes back). Mount \`useKeyboardInset()\` once in the app shell for it: the panel sizes itself from the visible viewport that hook publishes, so the iOS keyboard doesn't cover the message box (with its \`native\` source, pad the composer by \`--mieweb-keyboard-inset\` as for any ChatComposer). \`renderMessageMedia\` lets the host draw its own card for an attachment in the thread. Open the **Media Conversation** stories for local examples, and **Attachment groups**, **Attachments sending** and **Editing attachments** for the thread's tiles: galleries, documents, labels, a message mid-send and taking attachments off in an edit.
 
 **Revision history** works in the active conversation. Save edits with \`applyMessageEdit\` and supply \`onMessageReconfirmed\` so reply authors can confirm that their answer still applies. See the panel's [Revision History — Prevent Bait-and-Switch Gaslighting](?path=/story/superchat-superchat-panel--revision-history) example to try both sides of an exchange. [Reconfirming attachments](?path=/story/superchat-inbox--reconfirming-attachments) shows how to review replies that contain only a photo or file.
 
@@ -325,6 +334,7 @@ function InteractiveInbox(
 ) {
   const { initial, ...rest } = props;
   const [conversations, setConversations] = React.useState(initial);
+  useKeyboardInset({ enabled: rest.mediaFeedProps?.layout === 'overlay' });
 
   const updateMessage = (
     conversationId: string,
@@ -369,12 +379,19 @@ function InteractiveInbox(
       }}
       onMessageSent={(text, meta) => {
         const now = new Date().toISOString();
+        // In the host-card demo, a video you send joins the same feed as the
+        // sample recordings. The plugin demos keep their Markdown attachments.
+        const videos = rest.renderMessageMedia
+          ? meta.attachments.filter((att) => att.type.startsWith('video/'))
+          : [];
         const images = meta.attachments
           .filter((att) => att.type.startsWith('image/'))
           .map((att) => `![${att.name}](${att.dataUrl})`)
           .join('\n\n');
         const files = meta.attachments
-          .filter((att) => !att.type.startsWith('image/'))
+          .filter(
+            (att) => !att.type.startsWith('image/') && !videos.includes(att)
+          )
           .map((att) => {
             void attachmentCache.put({
               id: att.id,
@@ -395,6 +412,12 @@ function InteractiveInbox(
           id: `m-${Date.now()}`,
           participantId: props.currentParticipantId ?? 'u1',
           text: body,
+          media: videos.map(({ id, name, dataUrl }) => ({
+            id,
+            kind: 'video',
+            title: name,
+            src: dataUrl,
+          })),
           time: now,
         });
         // Simulate each mentioned agent replying shortly after.
@@ -428,7 +451,7 @@ export const Playground: Story = {
     resizableSidebar: true,
     readOnly: false,
     trustedContent: false,
-    defaultActiveConversationId: 'c1',
+    defaultActiveConversationId: inboxConversation.id,
   },
   // Page-level inbox: fill the canvas height (#504). SourcesAndGuards below is
   // a scrolling reference page, so the decorator is per-story, not meta-level.
@@ -437,12 +460,20 @@ export const Playground: Story = {
     composerEditor: 'plain',
     githubSourceFooter: false,
     mobilePreview: { mode: 'standalone' },
+    docs: {
+      description: {
+        story:
+          'Play either simulated recording in Intake review, browse the other clip, then return to your draft. Attach a video of your own to add it to this conversation’s media feed.',
+      },
+    },
   },
   render: (args) => (
     <InteractiveInbox
       {...args}
       className="w-full"
-      initial={[richConversation, secondConversation]}
+      initial={[inboxConversation, secondConversation]}
+      renderMessageMedia={renderHostMedia}
+      mediaFeedProps={{ layout: 'overlay' }}
       renderPlugins={[
         createCodePlugin(),
         createMathPlugin(),
@@ -453,6 +484,26 @@ export const Playground: Story = {
         createAttachmentPlugin(),
       ]}
       linkBuilder={(ref) => `#/${ref.refType}/${ref.refId}`}
+    />
+  ),
+};
+
+export const HostMediaCard: Story = {
+  name: 'Host media card',
+  decorators: [fullHeightChat],
+  parameters: {
+    docs: {
+      description: {
+        story:
+          "`renderMessageMedia` draws the host's own card for an attachment. Put `launchId` on its control as `data-media-launch-id`, so Back returns focus there; `open(true)` plays it in the media view, and is left out while the message is being edited (leaving would lose the draft), so draw the control disabled then. The card shows the attachment's `poster` (a thumbnail, so nothing of the video loads until it's played) in the clip's shape, upright or wide, and sits in its own tile below the message's text, on the author's side, with the bubble's corners. Why not [VideoCard](?path=/docs/media-videocard--docs)? It is a 16:9 thumbnail that links out or runs a click; this card keeps the clip's own shape (an upright clip stays upright), falls back to the video's first frame with no poster, and carries `data-media-launch-id`. Use VideoCard for a video library or a YouTube link; draw a card like this one for attachments that open the media view.",
+      },
+    },
+  },
+  render: () => (
+    <MediaConversationDemo
+      layout="overlay"
+      posters
+      renderMessageMedia={renderHostMedia}
     />
   ),
 };
@@ -1547,6 +1598,12 @@ export const MediaConversationPhoneLandscape: Story = {
   render: () => <MediaConversationDemo layout="overlay" />,
 };
 
+function renderHostMedia(props: SuperChatMessageMediaRenderProps) {
+  return props.attachment.kind === 'video' ? (
+    <HostCard {...props} />
+  ) : undefined;
+}
+
 /**
  * A host's own card for a thread attachment: the clip's first frame and a
  * Play, in the clip's own shape, upright or wide.
@@ -1596,7 +1653,7 @@ function HostCard({
       ) : (
         // No thumbnail: the clip's first frame stands in for one.
         <video
-          src={attachment.src}
+          src={attachment.src || undefined}
           muted
           playsInline
           preload="metadata"
@@ -1616,28 +1673,6 @@ function HostCard({
   );
 }
 
-export const HostMediaCard: Story = {
-  name: 'Host media card',
-  decorators: [fullHeightChat],
-  parameters: {
-    docs: {
-      description: {
-        story:
-          "`renderMessageMedia` draws the host's own card for an attachment. Put `launchId` on its control as `data-media-launch-id`, so Back returns focus there; `open(true)` plays it in the media view, and is left out while the message is being edited (leaving would lose the draft), so draw the control disabled then. The card shows the attachment's `poster` (a thumbnail, so nothing of the video loads until it's played) in the clip's shape, upright or wide, and sits in its own tile below the message's text, on the author's side, with the bubble's corners. Why not [VideoCard](?path=/docs/media-videocard--docs)? It is a 16:9 thumbnail that links out or runs a click; this card keeps the clip's own shape (an upright clip stays upright), falls back to the video's first frame with no poster, and carries `data-media-launch-id`. Use VideoCard for a video library or a YouTube link; draw a card like this one for attachments that open the media view.",
-      },
-    },
-  },
-  render: () => (
-    <MediaConversationDemo
-      layout="overlay"
-      posters
-      renderMessageMedia={(props) =>
-        props.attachment.kind === 'video' ? <HostCard {...props} /> : undefined
-      }
-    />
-  ),
-};
-
 export const HostMediaCardNoPosters: Story = {
   name: 'Host media card, no posters',
   decorators: [fullHeightChat],
@@ -1652,9 +1687,7 @@ export const HostMediaCardNoPosters: Story = {
   render: () => (
     <MediaConversationDemo
       layout="overlay"
-      renderMessageMedia={(props) =>
-        props.attachment.kind === 'video' ? <HostCard {...props} /> : undefined
-      }
+      renderMessageMedia={renderHostMedia}
     />
   ),
 };
