@@ -5,10 +5,7 @@ import { useMediaTransport } from '../../hooks/useMediaTransport';
 import { MediaControls } from './MediaControls';
 import { MediaPlayer, type MediaPlayerRef } from './MediaPlayer';
 import { getSampleAudio } from '../AudioPlayer/sampleAudio';
-import {
-  getSampleVideo,
-  type SampleVideoShape,
-} from '../AudioPlayer/sampleVideo';
+import { getSampleVideo } from '../AudioPlayer/sampleVideo';
 import { Button } from '../Button';
 
 // ============================================================================
@@ -138,17 +135,17 @@ export default meta;
 type Story = StoryObj<typeof MediaPlayer>;
 
 /** The synthetic video sample's URL, once it has been generated. */
-function useSampleVideo(shape: SampleVideoShape) {
+function useSampleVideo() {
   const [src, setSrc] = React.useState<string | null>(null);
   React.useEffect(() => {
     let active = true;
-    void getSampleVideo(shape).then((url) => {
+    void getSampleVideo().then((url) => {
       if (active) setSrc(url);
     });
     return () => {
       active = false;
     };
-  }, [shape]);
+  }, []);
   return src;
 }
 
@@ -157,13 +154,10 @@ const generatingSample = (
 );
 
 /** Resolves the async synthetic video sample before rendering. */
-function VideoSample({
-  shape = 'landscape',
-  ...props
-}: Omit<React.ComponentProps<typeof MediaPlayer>, 'src'> & {
-  shape?: SampleVideoShape;
-}) {
-  const src = useSampleVideo(shape);
+function VideoSample(
+  props: Omit<React.ComponentProps<typeof MediaPlayer>, 'src'>
+) {
+  const src = useSampleVideo();
   if (!src) return generatingSample;
   return <MediaPlayer {...props} src={src} />;
 }
@@ -221,7 +215,7 @@ export const OverlayControlsSmall: Story = {
 function HostVideoControls() {
   const transport = useMediaTransport();
   const boxRef = React.useRef<HTMLDivElement>(null);
-  const src = useSampleVideo('landscape');
+  const src = useSampleVideo();
   if (!src) return generatingSample;
   return (
     <div
@@ -342,36 +336,82 @@ export const OverlayControlsWithCaptions: Story = {
   ),
 };
 
-/** On a phone held upright, an upright clip fills the screen; the narrow
- * player gives the seek bar a row of its own. */
-export const OverlayControlsPhonePortrait: Story = {
-  name: 'Overlay controls, phone portrait',
-  globals: { viewport: { value: 'mobile2', isRotated: false } },
-  parameters: { layout: 'fullscreen' },
-  args: { controlsStyle: 'overlay' },
-  render: (args) => (
-    <div className="h-dvh w-full">
-      <VideoSample
-        {...args}
-        shape="portrait"
-        kind="video"
-        aria-label="Sample recording"
-      />
-    </div>
-  ),
+// A fixed Storybook device viewport can be larger than the phone displaying
+// it, putting the timeline offscreen. Bound the demo inside the actual canvas.
+const phoneParameters = {
+  layout: 'fullscreen',
+  githubSourceFooter: false,
+  mobilePreview: { mode: 'standalone' },
+  docs: {
+    description: {
+      story:
+        'Play the simulated intake recording, pause, then drag from either end of the timeline to review a beat. See the [SuperChat Inbox Playground](?path=/story/superchat-inbox--playground) to open the recording from a conversation and return to a draft.',
+    },
+  },
 };
 
-/** The same phone turned sideways, with a wide clip. */
+// Prefer H.264 on iOS and keep WebM for browsers without an AVC decoder.
+const recordingFormat =
+  typeof document !== 'undefined' &&
+  document.createElement('video').canPlayType('video/mp4; codecs="avc1.4D401F"')
+    ? 'mp4'
+    : 'webm';
+
+function PhoneRecording({
+  portrait,
+  ...args
+}: React.ComponentProps<typeof MediaPlayer> & { portrait?: boolean }) {
+  return (
+    <div
+      className={
+        portrait
+          ? 'mx-auto flex h-dvh max-h-[56rem] w-full max-w-[26rem] flex-col'
+          : 'mx-auto flex h-dvh max-h-[26rem] w-full max-w-[56rem] flex-col'
+      }
+    >
+      <div className="min-h-0 flex-1">
+        <MediaPlayer
+          {...args}
+          preload="metadata"
+          kind="video"
+          aria-label="Intake recording, simulated ECG"
+        />
+      </div>
+      {/* Leave room for Storybook's floating assistant below the controls. */}
+      <div className="bg-background text-foreground px-4 py-2 text-center text-sm landscape:py-5">
+        <p>Drag the timeline to review a beat.</p>
+        <a
+          className="text-primary-900 focus-visible:ring-ring dark:text-primary-200 inline-block min-h-6 rounded-sm font-medium underline underline-offset-2 focus-visible:ring-2"
+          href="./?path=/story/superchat-inbox--playground"
+          target="_top"
+        >
+          Open SuperChat Inbox
+        </a>
+      </div>
+    </div>
+  );
+}
+
+export const OverlayControlsPhonePortrait: Story = {
+  name: 'Overlay controls, phone portrait',
+  parameters: phoneParameters,
+  args: {
+    controlsStyle: 'overlay',
+    src: `/superchat/intake-portrait.${recordingFormat}`,
+    poster: '/superchat/intake-portrait.webp',
+  },
+  render: (args) => <PhoneRecording {...args} portrait />,
+};
+
 export const OverlayControlsPhoneLandscape: Story = {
   name: 'Overlay controls, phone landscape',
-  globals: { viewport: { value: 'mobile2', isRotated: true } },
-  parameters: { layout: 'fullscreen' },
-  args: { controlsStyle: 'overlay' },
-  render: (args) => (
-    <div className="h-dvh w-full">
-      <VideoSample {...args} kind="video" aria-label="Sample recording" />
-    </div>
-  ),
+  parameters: phoneParameters,
+  args: {
+    controlsStyle: 'overlay',
+    src: `/superchat/rhythm-strip.${recordingFormat}`,
+    poster: '/superchat/intake-landscape.webp',
+  },
+  render: (args) => <PhoneRecording {...args} />,
 };
 
 export const CardVariant: Story = {

@@ -395,10 +395,12 @@ test.describe('MediaPlayer - overlay controls', () => {
         await expect(speed).toBeHidden();
       }
       await page.evaluate(() => document.fonts.ready);
-      // Video frames aren't deterministic; the controls around them are.
+      // Keep the phone story's static poster visible. The other examples
+      // generate video frames at runtime, so compare only their controls.
       await expect(page).toHaveScreenshot(`mediaplayer-overlay-${name}.png`, {
         animations: 'disabled',
-        stylePath: 'tests/visual/hide-video.css',
+        stylePath:
+          name === 'phone-portrait' ? undefined : 'tests/visual/hide-video.css',
       });
     });
   }
