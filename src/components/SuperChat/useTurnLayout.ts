@@ -50,12 +50,15 @@ export function useTurnLayout(turnId: string | null) {
         // page coordinates so Safari's client rects don't double-count a pan.
         let top = viewport.getBoundingClientRect().top;
         for (const frame of frames) {
+          // Each frame clips its contents at its own top edge, even when
+          // that edge is lower than the top of the outer page.
+          inset = Math.max(inset, -top);
           top += frame.getBoundingClientRect().top + frame.clientTop;
         }
         const pageTop = top - doc.documentElement.getBoundingClientRect().top;
         inset = Math.min(
           height,
-          Math.max(0, Math.round(visual.pageTop - pageTop))
+          Math.round(Math.max(inset, visual.pageTop - pageTop))
         );
       }
       // Resize the reply space with the log, leaving its p-4 padding intact.

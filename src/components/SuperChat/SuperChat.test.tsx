@@ -3141,6 +3141,8 @@ describe('SuperChat', () => {
         mockMetrics(thread);
         mockMetrics(viewport);
         const rect = vi.spyOn(viewport, 'getBoundingClientRect');
+        // A frame below the page top still clips its own scrolled content.
+        frame.getBoundingClientRect = () => new window.DOMRect(0, 60);
         rerender(
           <SuperChat conversation={appended('u1')} currentParticipantId="u1" />
         );
