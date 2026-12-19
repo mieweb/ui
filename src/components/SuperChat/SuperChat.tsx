@@ -1810,12 +1810,10 @@ export function SuperChat({
                 // Focusable so keyboard-only users can scroll the message history.
                 // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
                 tabIndex={0}
-                className="flex-1 overflow-y-auto p-4"
-                style={{
-                  marginBlockStart: turnLayout?.inset || undefined,
-                  // The anchor reads the new scroll range before paint.
-                  transitionProperty: 'none',
-                }}
+                // The log and the turn must resize in the same frame, even
+                // with the global reduced-motion transition duration.
+                className="flex-1 overflow-y-auto p-4 motion-reduce:transition-none"
+                style={{ marginBlockStart: turnLayout?.inset || undefined }}
               >
                 <div ref={threadContentRef} className="space-y-4">
                   {(turnIndex === -1
@@ -1825,7 +1823,7 @@ export function SuperChat({
                   {turnIndex !== -1 && (
                     <div
                       data-slot="superchat-turn"
-                      className="space-y-4"
+                      className="space-y-4 motion-reduce:transition-none"
                       style={{ minHeight: turnLayout?.minHeight }}
                     >
                       {orderedThread.slice(turnIndex).map(renderMessageRow)}
