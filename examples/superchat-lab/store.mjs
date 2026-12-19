@@ -1,5 +1,5 @@
 /* global structuredClone */
-// Keep the 100 most recently written threads in each disposable lab engine.
+export const threadLimit = 100;
 export function labStore(sharedRooms) {
   const threads = new Map();
   return {
@@ -17,7 +17,8 @@ export function labStore(sharedRooms) {
       const record = structuredClone(next);
       threads.delete(threadId);
       threads.set(threadId, record);
-      if (threads.size > 100) threads.delete(threads.keys().next().value);
+      if (threads.size > threadLimit)
+        threads.delete(threads.keys().next().value);
       return true;
     },
   };

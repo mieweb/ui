@@ -2,9 +2,9 @@ import { Buffer } from 'node:buffer';
 import { timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 
-// Meteor runs in another process. Keep the conditional write in the gateway
-// so all three adapters compete for the same room version.
-export function serveRoomStore(store, secret, port = 4104) {
+// Meteor runs in another process. Keep the database credentials in the gateway
+// and expose only the store operations over authenticated loopback HTTP.
+export function serveRoomStore(store, secret, port = 4104, persistent = false) {
   if (typeof secret !== 'string' || Buffer.byteLength(secret) < 32)
     throw new Error('A private lab secret is required.');
   const auth = Buffer.from(`Bearer ${secret}`);
@@ -32,7 +32,11 @@ export function serveRoomStore(store, secret, port = 4104) {
       }
       const body = JSON.parse(Buffer.concat(chunks).toString());
       const threadId = read ? body?.threadId : body?.next?.threadId;
-      if (typeof threadId !== 'string' || !threadId.startsWith('room-'))
+      if (
+        typeof threadId !== 'string' ||
+        (!threadId.startsWith('room-') &&
+          !(persistent && /^[a-f0-9-]{36}$/.test(threadId)))
+      )
         return reply(400);
       if (read) return reply(200, await store.read(threadId));
 

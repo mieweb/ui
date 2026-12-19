@@ -9,27 +9,39 @@ import { createSessions } from './sessions.mjs';
 import { serveRoomStore } from './room-store.mjs';
 import { labStore } from './store.mjs';
 import { roomWatches } from './watch.mjs';
+import { openDatabases } from './databases.mjs';
 
 const {
   BIND_IP = '127.0.0.1',
   PORT = '8080',
   SC_LAB_METEOR_SECRET,
 } = process.env;
-const roomStore = labStore();
-const adapters = createAdapters({ roomStore });
+const rooms = roomWatches((id) => run.roomVersion(id));
+const storage = await openDatabases(process.env, rooms.changed);
+const databases = storage
+  ? { hono: 'SQLite', fastify: 'ChimeraDB', meteor: 'MongoDB' }
+  : { hono: 'Memory', fastify: 'Memory', meteor: 'Memory' };
+const roomStore = storage ? null : labStore();
+const adapters = createAdapters({ roomStore, stores: storage?.stores });
 const meteor =
   SC_LAB_METEOR_SECRET &&
   meteorClient('http://127.0.0.1:4103', SC_LAB_METEOR_SECRET);
-if (meteor) serveRoomStore(roomStore, SC_LAB_METEOR_SECRET);
+if (meteor)
+  serveRoomStore(
+    storage?.stores.meteor ?? roomStore,
+    SC_LAB_METEOR_SECRET,
+    4104,
+    !!storage
+  );
 const run = createSessions(
   {
     hono: adapters.hono,
     fastify: adapters.fastify,
     meteor,
   },
-  roomStore
+  roomStore,
+  storage
 );
-const rooms = roomWatches(run.roomVersion);
 const types = { html: 'text/html', js: 'text/javascript', css: 'text/css' };
 let active = 0;
 
@@ -50,7 +62,7 @@ function handler(defaultEngine) {
       if (req.method === 'GET') {
         const path = req.url.split('?')[0];
         if (path === '/api/config')
-          return json(200, { defaultEngine, hasMeteor: !!meteor });
+          return json(200, { defaultEngine, hasMeteor: !!meteor, databases });
         const file = path === '/' ? '/index.html' : path;
         if (
           file === '/index.html' ||
@@ -96,7 +108,7 @@ function handler(defaultEngine) {
         // A waiting viewer must never occupy a slot needed by a writer.
         if (route[2] === 'watch') return rooms.watch(body, res, json);
         const result = await run(route[1], route[2], body);
-        if (route[2] === 'act') rooms.changed(result.snapshot);
+        if (!storage && route[2] === 'act') rooms.changed(result.snapshot);
         return json(200, result);
       } finally {
         active--;
