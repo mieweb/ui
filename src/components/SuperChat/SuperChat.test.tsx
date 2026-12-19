@@ -3068,9 +3068,9 @@ describe('SuperChat', () => {
       expect(thread.scrollTop).not.toBe(thread.scrollHeight);
     });
 
-    it('keeps the turn visible through a Safari keyboard pan without scrolling the reader again', () => {
+    it.each([0, 300])('anchors a turn at keyboard offset %i', (offsetTop) => {
       const visual = Object.assign(new window.EventTarget(), {
-        offsetTop: 300,
+        offsetTop,
         pageTop: 300,
         scale: 1,
       });
@@ -3084,8 +3084,8 @@ describe('SuperChat', () => {
         const viewport = thread.parentElement!;
         mockMetrics(thread);
         mockMetrics(viewport);
-        // The thread starts 100px down the page. Safari already subtracts
-        // the 300px keyboard pan from both client rectangles.
+        // The browser can scroll the document or pan the visual viewport.
+        // Both put the visible top 200px past the start of the thread.
         root.mockImplementation(() => new window.DOMRect(0, -visual.pageTop));
         viewport.getBoundingClientRect = () =>
           new window.DOMRect(0, 100 - visual.pageTop);
@@ -3102,7 +3102,8 @@ describe('SuperChat', () => {
         fireEvent.scroll(thread);
         visual.offsetTop = visual.pageTop = 0;
         act(() => {
-          visual.dispatchEvent(new Event('resize'));
+          if (offsetTop) visual.dispatchEvent(new Event('resize'));
+          else window.dispatchEvent(new Event('scroll'));
         });
         expect(thread.style.marginBlockStart).toBe('');
         expect(turn.style.minHeight).toBe('368px');

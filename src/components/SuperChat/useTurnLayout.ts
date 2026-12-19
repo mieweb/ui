@@ -26,15 +26,16 @@ export function useTurnLayout(turnId: string | null) {
       frames.push(frame);
       doc = frame.ownerDocument;
     }
-    const visual = doc.defaultView?.visualViewport;
+    const outerWindow = doc.defaultView;
+    const visual = outerWindow?.visualViewport;
 
     const measure = () => {
       const height = viewport.clientHeight;
       let inset = 0;
       // Panning a pinch-zoomed page should leave the log's size alone.
-      if (visual?.offsetTop && Math.abs(visual.scale - 1) <= 0.01) {
-        // Safari's client rects already include the pan. Comparing page
-        // coordinates avoids counting the same displacement twice.
+      if (visual && Math.abs(visual.scale - 1) <= 0.01) {
+        // Focus can scroll the document while offsetTop stays zero. Compare
+        // page coordinates so Safari's client rects don't double-count a pan.
         let top = viewport.getBoundingClientRect().top;
         for (const frame of frames) {
           top += frame.getBoundingClientRect().top + frame.clientTop;
@@ -62,10 +63,12 @@ export function useTurnLayout(turnId: string | null) {
         ? new globalThis.ResizeObserver(measure)
         : undefined;
     observer?.observe(viewport);
+    outerWindow?.addEventListener('scroll', measure);
     visual?.addEventListener('resize', measure);
     visual?.addEventListener('scroll', measure);
     return () => {
       observer?.disconnect();
+      outerWindow?.removeEventListener('scroll', measure);
       visual?.removeEventListener('resize', measure);
       visual?.removeEventListener('scroll', measure);
     };
