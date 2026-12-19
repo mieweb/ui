@@ -50,6 +50,24 @@ const renderOverlay = () => {
   return { ...view, video };
 };
 
+function setupScrub() {
+  const { video } = renderOverlay();
+  loadMetadata(video, 8);
+  const track = screen.getByRole('slider', { name: 'Seek' });
+  // jsdom has no pointer capture or layout. Give each pixel 20 ms of video.
+  track.setPointerCapture = vi.fn();
+  track.hasPointerCapture = () => true;
+  track.releasePointerCapture = vi.fn();
+  vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(
+    new globalThis.DOMRect(0, 0, 400, 24)
+  );
+  const pointer = (type: string, clientX: number) =>
+    fireEvent(track, new MouseEvent(type, { bubbles: true, clientX }));
+  const seeking = vi.spyOn(video, 'seeking', 'get');
+  const writes = vi.spyOn(video, 'currentTime', 'set');
+  return { video, track, pointer, seeking, writes };
+}
+
 beforeEach(() => {
   mockPlayback();
 });
@@ -121,6 +139,81 @@ describe('MediaPlayer overlay controls', () => {
     fireEvent.keyDown(seek, { key: 'End' });
     expect(video.currentTime).toBe(83);
     expect(seek).toHaveAttribute('aria-valuetext', '1:23');
+  });
+
+  it('keeps the thumb and time on the latest target while a frame decodes', () => {
+    const { video, track, pointer, seeking, writes } = setupScrub();
+    pointer('pointerdown', 50);
+    expect(writes).toHaveBeenLastCalledWith(1);
+    seeking.mockReturnValue(true);
+    pointer('pointermove', 370);
+    pointer('pointermove', 253);
+    fireEvent.timeUpdate(video);
+    expect(writes).toHaveBeenCalledTimes(1);
+    expect(track).toHaveAttribute('aria-valuenow', '5060');
+    expect(screen.getByText('0:05 / 0:08')).toBeInTheDocument();
+
+    seeking.mockReturnValue(false);
+    fireEvent.seeked(video);
+    expect(writes).toHaveBeenLastCalledWith(5.06);
+    pointer('pointermove', 253);
+    pointer('pointerup', 253);
+    expect(writes).toHaveBeenCalledTimes(2);
+    expect(video.paused).toBe(true);
+  });
+
+  it('commits a release immediately and never replays a queued preview', () => {
+    const { video, track, pointer, seeking, writes } = setupScrub();
+    act(() => void video.play());
+    pointer('pointerdown', 100);
+    seeking.mockReturnValue(true);
+    pointer('pointermove', 305);
+    pointer('pointermove', 0);
+    expect(video.currentTime).toBe(2);
+    pointer('pointerup', 0);
+    expect(video.currentTime).toBe(0);
+    fireEvent.lostPointerCapture(track);
+    fireEvent.keyDown(track, { key: 'ArrowRight' });
+    expect(video.currentTime).toBe(0.16);
+    seeking.mockReturnValue(false);
+    fireEvent.seeked(video);
+    expect(writes.mock.calls).toEqual([[2], [0], [0.16]]);
+    expect(video.paused).toBe(false);
+  });
+
+  it('discards an unfinished drag when the video source is emptied', () => {
+    const { video, track, pointer, seeking, writes } = setupScrub();
+    pointer('pointerdown', 100);
+    seeking.mockReturnValue(true);
+    pointer('pointermove', 300);
+    fireEvent.emptied(video);
+    seeking.mockReturnValue(false);
+    fireEvent.seeked(video);
+    expect(writes).toHaveBeenCalledTimes(1);
+    expect(track).toHaveAttribute('aria-valuenow', '2000');
+  });
+
+  it('returns to the held position if playback advances before release', () => {
+    const { video, pointer } = setupScrub();
+    act(() => void video.play());
+    pointer('pointerdown', 100);
+    video.currentTime = 3;
+    fireEvent.timeUpdate(video);
+    pointer('pointerup', 100);
+    expect(video.currentTime).toBe(2);
+    expect(video.paused).toBe(false);
+  });
+
+  it('keeps a reversal even when both moves occur before the next render', () => {
+    const { video, pointer, seeking } = setupScrub();
+    pointer('pointerdown', 100);
+    seeking.mockReturnValue(true);
+    act(() => {
+      pointer('pointermove', 300);
+      pointer('pointermove', 100);
+    });
+    pointer('pointerup', 100);
+    expect(video.currentTime).toBe(2);
   });
 
   it('leaves speed to a larger player when it is small, keeping play and mute', () => {
