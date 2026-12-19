@@ -62,6 +62,7 @@ import {
   DEFAULT_ATTACHMENT_LABELS,
 } from './parts';
 import { VirtualThread, type VirtualThreadLayout } from './VirtualThread';
+import { useTurnLayout } from './useTurnLayout';
 import { getReplyContexts, isReplyReconfirmed } from './revisions';
 import { useReplyConfirmations } from './useReplyConfirmations';
 import {
@@ -833,7 +834,6 @@ export function SuperChat({
   // only — the virtualizer owns row layout, so virtualized mode keeps the
   // pin-to-bottom behavior for own sends.
   const [turnStartId, setTurnStartId] = React.useState<string | null>(null);
-  const [turnMinHeight, setTurnMinHeight] = React.useState<number>();
   const anchoredTurnRef = React.useRef<string | null>(null);
   const threadSnapshotRef = React.useRef<
     | {
@@ -1071,37 +1071,6 @@ export function SuperChat({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversation.id, order, activeView, virtualized]);
 
-  // Apply the turn reserve, then anchor the turn's start to the viewport top.
-  // Two passes: the first render after a send measures the viewport and sets
-  // the min-height; once it's in place there is room to scroll the bubble to
-  // the top, so the re-run performs the actual anchor.
-  React.useLayoutEffect(() => {
-    if (!turnStartId || anchoredTurnRef.current === turnStartId) return;
-    const container = threadRef.current;
-    if (!container) return;
-    // Just under a full viewport (minus the p-4 padding) so the anchored
-    // bubble's top lands at the top edge of the scroll area.
-    const reserve = Math.max(0, container.clientHeight - 32);
-    if (turnMinHeight !== reserve) {
-      setTurnMinHeight(reserve);
-      return;
-    }
-    const target = container.querySelector<HTMLElement>(
-      '[data-slot="superchat-turn"]'
-    );
-    if (target) {
-      anchorToTurnStart(target, prefersReducedMotion ? 'auto' : 'smooth');
-      anchoredTurnRef.current = turnStartId;
-    }
-  }, [
-    turnStartId,
-    turnMinHeight,
-    anchorToTurnStart,
-    prefersReducedMotion,
-    threadRef,
-    activeView,
-  ]);
-
   // Snapshot the ids after the policy effect above so it always diffs against
   // the pre-render thread.
   React.useEffect(() => {
@@ -1191,6 +1160,25 @@ export function SuperChat({
         : -1,
     [orderedThread, turnStartId, order]
   );
+
+  const { viewportRef, turnLayout } = useTurnLayout(
+    activeView === 'thread' && !virtualized && turnIndex !== -1
+      ? turnStartId
+      : null
+  );
+
+  // Scroll once, after the space for replies is in place. Later keyboard
+  // movements resize the log without taking control back from the reader.
+  React.useLayoutEffect(() => {
+    if (!turnLayout || anchoredTurnRef.current === turnLayout.id) return;
+    const target = threadRef.current?.querySelector<HTMLElement>(
+      '[data-slot="superchat-turn"]'
+    );
+    if (target) {
+      anchorToTurnStart(target, prefersReducedMotion ? 'auto' : 'smooth');
+      anchoredTurnRef.current = turnLayout.id;
+    }
+  }, [turnLayout, anchorToTurnStart, prefersReducedMotion, threadRef]);
 
   const renderMessageRow = (m: SuperChatMessage) => {
     const sources = replyContexts.get(m.id);
@@ -1789,6 +1777,7 @@ export function SuperChat({
       {activeView !== 'media' && (
         <div
           {...timelineSwipe}
+          ref={viewportRef}
           data-slot="superchat-thread-viewport"
           className="relative flex min-h-0 flex-1 flex-col"
         >
@@ -1821,7 +1810,10 @@ export function SuperChat({
                 // Focusable so keyboard-only users can scroll the message history.
                 // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
                 tabIndex={0}
-                className="flex-1 overflow-y-auto p-4"
+                // The log and the turn must resize in the same frame, even
+                // with the global reduced-motion transition duration.
+                className="flex-1 overflow-y-auto p-4 motion-reduce:transition-none"
+                style={{ marginBlockStart: turnLayout?.inset || undefined }}
               >
                 <div ref={threadContentRef} className="space-y-4">
                   {(turnIndex === -1
@@ -1831,8 +1823,8 @@ export function SuperChat({
                   {turnIndex !== -1 && (
                     <div
                       data-slot="superchat-turn"
-                      className="space-y-4"
-                      style={{ minHeight: turnMinHeight }}
+                      className="space-y-4 motion-reduce:transition-none"
+                      style={{ minHeight: turnLayout?.minHeight }}
                     >
                       {orderedThread.slice(turnIndex).map(renderMessageRow)}
                     </div>

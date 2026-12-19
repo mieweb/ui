@@ -3048,6 +3048,7 @@ describe('SuperChat', () => {
       );
       const thread = getThread(container);
       mockMetrics(thread);
+      mockMetrics(thread.parentElement!);
       thread.scrollTop = 100; // scrolled up
       fireEvent.scroll(thread);
 
@@ -3065,6 +3066,116 @@ describe('SuperChat', () => {
       expect(turn!.textContent).toContain('more content below');
       // …and the thread is NOT yanked to the bottom (reading mode).
       expect(thread.scrollTop).not.toBe(thread.scrollHeight);
+    });
+
+    it.each([0, 300])('anchors a turn at keyboard offset %i', (offsetTop) => {
+      const visual = Object.assign(new window.EventTarget(), {
+        offsetTop,
+        pageTop: 300,
+        scale: 1,
+      });
+      vi.stubGlobal('visualViewport', visual);
+      const root = vi.spyOn(document.documentElement, 'getBoundingClientRect');
+      try {
+        const { container, rerender } = render(
+          <SuperChat conversation={conversation} currentParticipantId="u1" />
+        );
+        const thread = getThread(container);
+        const viewport = thread.parentElement!;
+        mockMetrics(thread);
+        mockMetrics(viewport);
+        // The browser can scroll the document or pan the visual viewport.
+        // Both put the visible top 200px past the start of the thread.
+        root.mockImplementation(() => new window.DOMRect(0, -visual.pageTop));
+        viewport.getBoundingClientRect = () =>
+          new window.DOMRect(0, 100 - visual.pageTop);
+        rerender(
+          <SuperChat conversation={appended('u1')} currentParticipantId="u1" />
+        );
+        const turn = thread.querySelector<HTMLElement>(
+          '[data-slot="superchat-turn"]'
+        )!;
+        expect(thread.style.marginBlockStart).toBe('200px');
+        expect(turn.style.minHeight).toBe('168px');
+
+        thread.scrollTop = 42;
+        fireEvent.scroll(thread);
+        visual.offsetTop = visual.pageTop = 0;
+        act(() => {
+          if (offsetTop) visual.dispatchEvent(new Event('resize'));
+          else window.dispatchEvent(new Event('scroll'));
+        });
+        expect(thread.style.marginBlockStart).toBe('');
+        expect(turn.style.minHeight).toBe('368px');
+        expect(thread.scrollTop).toBe(42);
+
+        // Panning a zoomed page also changes the visible top.
+        visual.scale = 2;
+        visual.offsetTop = visual.pageTop = 250;
+        act(() => {
+          visual.dispatchEvent(new Event('scroll'));
+        });
+        expect(thread.style.marginBlockStart).toBe('');
+      } finally {
+        root.mockRestore();
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('tracks scrolls around an embedded chat without measuring its own scrolls', () => {
+      const visual = Object.assign(new window.EventTarget(), {
+        pageTop: 0,
+        scale: 1,
+      });
+      vi.stubGlobal('visualViewport', visual);
+      const panel = document.body.appendChild(document.createElement('div'));
+      panel.style.overflowY = 'auto';
+      const frame = panel.appendChild(document.createElement('iframe'));
+      const inner = frame.contentDocument!;
+      const host = inner.body.appendChild(inner.createElement('div'));
+      try {
+        const { rerender, unmount } = render(
+          <SuperChat conversation={conversation} currentParticipantId="u1" />,
+          { container: host }
+        );
+        const thread = getThread(host);
+        const viewport = thread.parentElement!;
+        mockMetrics(thread);
+        mockMetrics(viewport);
+        const rect = vi.spyOn(viewport, 'getBoundingClientRect');
+        // A frame below the page top still clips its own scrolled content.
+        frame.getBoundingClientRect = () => new window.DOMRect(0, 200);
+        rerender(
+          <SuperChat conversation={appended('u1')} currentParticipantId="u1" />
+        );
+        rect.mockReturnValue(new window.DOMRect(0, -80));
+        fireEvent.scroll(host);
+        expect(thread.style.marginBlockStart).toBe('80px');
+
+        rect.mockReturnValue(new window.DOMRect(0, -120));
+        fireEvent.scroll(inner);
+        expect(thread.style.marginBlockStart).toBe('120px');
+
+        frame.getBoundingClientRect = () => new window.DOMRect(0, -20);
+        fireEvent.scroll(document.body);
+        expect(thread.style.marginBlockStart).toBe('140px');
+
+        // The panel clips the frame a further 50px below the page top.
+        panel.getBoundingClientRect = () => new window.DOMRect(0, 50);
+        fireEvent.scroll(panel);
+        expect(thread.style.marginBlockStart).toBe('190px');
+
+        rect.mockClear();
+        fireEvent.scroll(thread);
+        expect(rect).not.toHaveBeenCalled();
+        unmount();
+        fireEvent.scroll(frame.contentWindow!);
+        fireEvent.scroll(window);
+        expect(rect).not.toHaveBeenCalled();
+      } finally {
+        panel.remove();
+        vi.unstubAllGlobals();
+      }
     });
 
     it('does not anchor a turn for own messages arriving with a conversation switch', async () => {

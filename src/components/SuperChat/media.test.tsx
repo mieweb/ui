@@ -1901,7 +1901,10 @@ describe('SuperChat media view', () => {
       );
       vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(
         function (this: HTMLElement) {
-          return this.dataset.slot === 'superchat-thread' ? 400 : 0;
+          return this.dataset.slot === 'superchat-thread' ||
+            this.dataset.slot === 'superchat-thread-viewport'
+            ? 400
+            : 0;
         }
       );
       vi.spyOn(
