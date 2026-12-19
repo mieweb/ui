@@ -33,17 +33,17 @@ function client(request) {
   };
 }
 
-export function createAdapters({ now, roomStore } = {}) {
-  const chat = () =>
+export function createAdapters({ now, roomStore, stores } = {}) {
+  const chat = (engine) =>
     createSuperChatServer({
-      store: labStore(roomStore),
+      store: stores?.[engine] ?? labStore(roomStore),
       authorize: () => true,
       now,
     });
-  const hono = superChatHono(chat(), (c) => c.req.header(actorHeader));
+  const hono = superChatHono(chat('hono'), (c) => c.req.header(actorHeader));
   const fastify = Fastify();
   fastify.register(superChatFastify, {
-    chat: chat(),
+    chat: chat('fastify'),
     identify: (req) => req.headers[actorHeader],
   });
   return {
