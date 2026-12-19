@@ -1,5 +1,18 @@
 import * as React from 'react';
 
+// Element scroll events don't bubble or cross frame boundaries. Capture them
+// in each document, ignoring scrolls inside the log and unrelated panels.
+function watchAncestorScroll(element: Element, measure: () => void) {
+  const view = element.ownerDocument.defaultView;
+  if (!view) return;
+  const onScroll = ({ target }: Event) => {
+    if (target instanceof view.Node && !target.contains(element)) return;
+    measure();
+  };
+  view.addEventListener('scroll', onScroll, true);
+  return () => view.removeEventListener('scroll', onScroll, true);
+}
+
 /**
  * Safari can pan the page to reveal the composer without resizing the thread.
  * Inset the log itself so even the first message can reach the visible top.
@@ -26,8 +39,7 @@ export function useTurnLayout(turnId: string | null) {
       frames.push(frame);
       doc = frame.ownerDocument;
     }
-    const outerWindow = doc.defaultView;
-    const visual = outerWindow?.visualViewport;
+    const visual = doc.defaultView?.visualViewport;
 
     const measure = () => {
       const height = viewport.clientHeight;
@@ -63,12 +75,14 @@ export function useTurnLayout(turnId: string | null) {
         ? new globalThis.ResizeObserver(measure)
         : undefined;
     observer?.observe(viewport);
-    outerWindow?.addEventListener('scroll', measure);
+    const stopWatching = [viewport, ...frames].map((element) =>
+      watchAncestorScroll(element, measure)
+    );
     visual?.addEventListener('resize', measure);
     visual?.addEventListener('scroll', measure);
     return () => {
       observer?.disconnect();
-      outerWindow?.removeEventListener('scroll', measure);
+      stopWatching.forEach((stop) => stop?.());
       visual?.removeEventListener('resize', measure);
       visual?.removeEventListener('scroll', measure);
     };

@@ -3122,6 +3122,53 @@ describe('SuperChat', () => {
       }
     });
 
+    it('tracks scrolls around an embedded chat without measuring its own scrolls', () => {
+      const visual = Object.assign(new window.EventTarget(), {
+        pageTop: 0,
+        scale: 1,
+      });
+      vi.stubGlobal('visualViewport', visual);
+      const frame = document.body.appendChild(document.createElement('iframe'));
+      const inner = frame.contentDocument!;
+      const host = inner.body.appendChild(inner.createElement('div'));
+      try {
+        const { rerender, unmount } = render(
+          <SuperChat conversation={conversation} currentParticipantId="u1" />,
+          { container: host }
+        );
+        const thread = getThread(host);
+        const viewport = thread.parentElement!;
+        mockMetrics(thread);
+        mockMetrics(viewport);
+        const rect = vi.spyOn(viewport, 'getBoundingClientRect');
+        rerender(
+          <SuperChat conversation={appended('u1')} currentParticipantId="u1" />
+        );
+        rect.mockReturnValue(new window.DOMRect(0, -80));
+        fireEvent.scroll(host);
+        expect(thread.style.marginBlockStart).toBe('80px');
+
+        rect.mockReturnValue(new window.DOMRect(0, -120));
+        fireEvent.scroll(inner);
+        expect(thread.style.marginBlockStart).toBe('120px');
+
+        frame.getBoundingClientRect = () => new window.DOMRect(0, -20);
+        fireEvent.scroll(document.body);
+        expect(thread.style.marginBlockStart).toBe('140px');
+
+        rect.mockClear();
+        fireEvent.scroll(thread);
+        expect(rect).not.toHaveBeenCalled();
+        unmount();
+        fireEvent.scroll(frame.contentWindow!);
+        fireEvent.scroll(window);
+        expect(rect).not.toHaveBeenCalled();
+      } finally {
+        frame.remove();
+        vi.unstubAllGlobals();
+      }
+    });
+
     it('does not anchor a turn for own messages arriving with a conversation switch', async () => {
       const { fireEvent } = await import('@testing-library/react');
       const { container, rerender } = render(
