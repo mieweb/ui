@@ -88,14 +88,12 @@ const defaultPlaybackRates = [1, 1.5, 2] as const;
 /** Controls a small player (under 20rem wide) leaves out: speed and picture in picture. */
 const SMALL_PLAYER_HIDDEN = '@max-xs:hidden';
 
-/** Where a tap or drag on the seek bar lands: to the tenth of a second. */
-const SEEK_STEP_MS = 100;
-
 /**
  * How far an arrow key seeks, as a share of the clip (2%): a few presses cross
  * a short clip, and a long one isn't hundreds of presses long.
  */
 const KEYBOARD_SEEK_FRACTION = 0.02;
+const MIN_KEYBOARD_SEEK_MS = 100;
 
 /**
  * Browsers size caption text at about 5% of the video's height, and step a
@@ -230,6 +228,63 @@ function useCaptionTracks(
   return { tracks, showing };
 }
 
+/** Keep the timeline under the pointer while the video decodes a preview. */
+function useScrubbing({
+  mediaElement,
+  currentTimeMs,
+  getCurrentTimeMs,
+  seekToMs,
+}: UseMediaTransportReturn) {
+  const [previewMs, setPreviewMs] = React.useState<number | null>(null);
+  // Pointer moves can arrive faster than React renders or a frame decodes.
+  const drag = React.useRef<{ ms: number; queued: boolean } | null>(null);
+  const reset = React.useCallback(() => {
+    drag.current = null;
+    setPreviewMs(null);
+  }, []);
+
+  React.useEffect(() => {
+    reset();
+    if (!mediaElement) return;
+    const onSeeked = () => {
+      const target = drag.current;
+      if (!target?.queued || mediaElement.seeking) return;
+      target.queued = false;
+      seekToMs(target.ms);
+    };
+    mediaElement.addEventListener('seeked', onSeeked);
+    mediaElement.addEventListener('emptied', reset);
+    return () => {
+      mediaElement.removeEventListener('seeked', onSeeked);
+      mediaElement.removeEventListener('emptied', reset);
+    };
+  }, [mediaElement, reset, seekToMs]);
+
+  const preview = (ms: number) => {
+    if (ms === drag.current?.ms) return;
+    // Setting currentTime during a seek cancels the frame being decoded.
+    // Keep just the latest target until the browser can show another frame.
+    const queued = !!mediaElement?.seeking;
+    drag.current = { ms, queued };
+    setPreviewMs(ms);
+    if (!queued) seekToMs(ms);
+  };
+  const commit = () => {
+    const target = drag.current;
+    if (!target) return;
+    reset();
+    // Release and keyboard input take priority over an unfinished preview.
+    // Playback may also have advanced while the pointer was held still.
+    if (
+      target.queued ||
+      (!mediaElement?.seeking && Math.round(getCurrentTimeMs()) !== target.ms)
+    ) {
+      seekToMs(target.ms);
+    }
+  };
+  return { value: previewMs ?? currentTimeMs, preview, commit };
+}
+
 /** Whether `element`'s audio is muted, following every change to it. */
 function useMuted(element: HTMLMediaElement | null): boolean {
   const [muted, setMuted] = React.useState(element?.muted ?? false);
@@ -313,6 +368,7 @@ export const MediaControls = React.forwardRef<
   }, [video, fullscreenTarget]);
   const playing = transport.isPlaying;
   const durationMs = transport.durationMs;
+  const scrub = useScrubbing(transport);
 
   const togglePlay = transport.togglePlay;
   const toggleMuted = () => {
@@ -434,30 +490,26 @@ export const MediaControls = React.forwardRef<
         >
           {/* The label may be RTL text ("0:01 من 0:04"): isolate its
               direction without turning the bar's layout around. */}
-          <bdi>
-            {labels.time(
-              formatMs(transport.currentTimeMs),
-              formatMs(durationMs)
-            )}
-          </bdi>
+          <bdi>{labels.time(formatMs(scrub.value), formatMs(durationMs))}</bdi>
         </span>
         <Slider
           // In the two-row touch layout, leave room for edge swipes outside
           // the seek bar. Keep the thumb centered on this LTR track even
           // when an RTL ancestor matches Slider's rtl: translation.
-          className="mx-1 min-w-0 flex-1 @max-md:order-first @max-md:mx-2 @max-md:basis-full @max-md:pointer-coarse:mx-7 [&_[data-slot=slider-thumb]]:-translate-x-1/2 pointer-coarse:[&_[data-slot=slider-track-wrapper]]:py-4"
+          className="mx-1 min-w-0 flex-1 @max-md:order-first @max-md:mx-2 @max-md:basis-full @max-md:pointer-coarse:mx-7 [&_[data-slot=slider-range]]:transition-none [&_[data-slot=slider-thumb]]:-translate-x-1/2 pointer-coarse:[&_[data-slot=slider-track-wrapper]]:py-4"
           // dark: too, or the dark surface's own track colour wins.
           trackClassName="bg-white/30 dark:bg-white/30"
           size="sm"
           min={0}
           max={durationMs > 0 ? durationMs : 1}
-          step={SEEK_STEP_MS}
+          step={1}
           keyboardStep={Math.max(
-            SEEK_STEP_MS,
+            MIN_KEYBOARD_SEEK_MS,
             Math.round(durationMs * KEYBOARD_SEEK_FRACTION)
           )}
-          value={transport.currentTimeMs}
-          onValueChange={transport.seekToMs}
+          value={scrub.value}
+          onValueChange={scrub.preview}
+          onValueCommit={scrub.commit}
           formatValue={formatMs}
           disabled={durationMs <= 0}
           aria-label={labels.seek}
