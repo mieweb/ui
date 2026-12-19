@@ -218,19 +218,22 @@ export function MyInbox({ conversations, currentParticipantId }) {
 
 ---
 
-### Workspace rail (proof of concept)
+### Team Hub layout (proof of concept)
 
-Set `workspace={{ getGroup }}` on `SuperChatInbox` or
-`SuperChatConversations` for a compact, Slack-style rail. Return `'channel'`
-or `'direct'` from `getGroup(conversation)` using your app's metadata. An
-unclassified conversation stays visible under Conversations, and each group
-keeps the existing last-activity sort. Override group titles with
-`workspace.labels` if needed.
+Set `workspace={{ getGroup }}` on `SuperChatInbox` for a Team Hub-style
+layout: a compact, collapsible rail, a channel header, inline message rows,
+and an inset composer. Return `'channel'` or `'direct'` from
+`getGroup(conversation)` using your app's metadata. Unclassified
+conversations stay visible under Conversations. Use `getCategory` to name
+channel sections, `labels` to localize default headings, `footer` for pinned
+rail controls, and `getPanelDetails` for the channel description or welcome
+state. The rail alone is also available on `SuperChatConversations`.
 
-Use the [Workspace rail story](https://ui.mieweb.org/?path=/story/superchat-inbox--workspace-rail)
-to compare this layout with the flat default. The rail does not add transport,
-channel membership, or reply threads; the host still owns conversation state
-and the same SuperChat panel and composer render the selected conversation.
+Compare the [Team Hub story](https://ui.mieweb.org/?path=/story/superchat-inbox--workspace-rail)
+with the flat default. This is a presentation option, not a new messaging
+service: transport, membership, permissions, and reply threads remain
+application concerns. The existing message rendering, editing, attachments,
+and composer remain in use.
 
 ## Visual layout & anatomy
 

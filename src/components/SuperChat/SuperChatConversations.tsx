@@ -12,7 +12,7 @@
  */
 
 import * as React from 'react';
-import { Hash, MessageCircle } from 'lucide-react';
+import { ChevronDown, Hash, MessageCircle } from 'lucide-react';
 import { cn } from '../../utils/cn';
 import { useMessages } from '../../utils/messages';
 import { Animated, AnimatedPresence } from '../../motion';
@@ -66,6 +66,10 @@ export interface SuperChatConversationsProps {
       conversation: SuperChatConversation
     ) => 'channel' | 'direct' | undefined;
     labels?: Partial<Record<'channel' | 'direct' | 'other', string>>;
+    /** Optional category label for a channel. */
+    getCategory?: (conversation: SuperChatConversation) => string | undefined;
+    /** Host controls pinned below the scrolling conversation list. */
+    footer?: React.ReactNode;
   };
   /** Additional class name. */
   className?: string;
@@ -106,6 +110,7 @@ export function SuperChatConversations({
   // Badges present on the list's first render are state, not news. Tracked
   // here rather than per row so a row inserted later still pops its badge.
   const [hasMounted, setHasMounted] = React.useState(false);
+  const [collapsedGroups, setCollapsedGroups] = React.useState<string[]>([]);
   React.useEffect(() => setHasMounted(true), []);
   // Uncontrolled: fall back to the first conversation when the remembered id
   // no longer exists (e.g. it was removed) so an item stays highlighted.
@@ -129,23 +134,40 @@ export function SuperChatConversations({
     onConversationOpened?.(c);
   };
 
-  const groups = {
-    channel: [] as SuperChatConversation[],
-    direct: [] as SuperChatConversation[],
-    other: [] as SuperChatConversation[],
-  };
+  const sections = new Map<
+    string,
+    {
+      label: string;
+      group: 'channel' | 'direct' | 'other';
+      conversations: SuperChatConversation[];
+    }
+  >();
   if (workspace) {
+    const labels = {
+      channel: workspace.labels?.channel ?? m('Channels'),
+      direct: workspace.labels?.direct ?? m('Direct messages'),
+      other: workspace.labels?.other ?? m('Conversations'),
+    };
     for (const conversation of sortedConversations) {
-      groups[workspace.getGroup(conversation) ?? 'other'].push(conversation);
+      const group = workspace.getGroup(conversation) ?? 'other';
+      const category =
+        group === 'channel' ? workspace.getCategory?.(conversation) : undefined;
+      const key = category ? `channel:${category}` : group;
+      const section = sections.get(key);
+      if (section) section.conversations.push(conversation);
+      else
+        sections.set(key, {
+          label: category ?? labels[group],
+          group,
+          conversations: [conversation],
+        });
     }
   }
-  const groupLabels = {
-    channel: workspace?.labels?.channel ?? m('Channels'),
-    direct: workspace?.labels?.direct ?? m('Direct messages'),
-    other: workspace?.labels?.other ?? m('Conversations'),
-  };
 
-  const renderConversation = (c: SuperChatConversation) => {
+  const renderConversation = (
+    c: SuperChatConversation,
+    group?: 'channel' | 'direct' | 'other'
+  ) => {
     const last = lastMessageByTime(c.thread);
     const preview = last
       ? messagePreview(
@@ -154,21 +176,43 @@ export function SuperChatConversations({
         )
       : '';
     const isActive = c.id === activeId;
+    const Icon =
+      group === 'channel'
+        ? Hash
+        : group === 'direct'
+          ? MessageCircle
+          : undefined;
     return (
       <div key={c.id} role="listitem">
         <button
           type="button"
           aria-current={isActive ? 'true' : undefined}
+          title={workspace && preview ? preview : undefined}
           onClick={() => selectConversation(c)}
           className={cn(
             sidebarItem({ active: isActive }),
-            workspace && 'py-1.5'
+            workspace && 'rounded px-2 py-1.5',
+            workspace &&
+              isActive &&
+              'bg-card text-foreground dark:bg-muted dark:text-white'
           )}
         >
+          {Icon && (
+            <Icon
+              aria-hidden="true"
+              className="text-muted-foreground size-4 shrink-0"
+            />
+          )}
           <span className="flex-1 truncate">
             <span className="block truncate font-medium">{c.title}</span>
             {preview && (
-              <span className="block truncate text-xs text-neutral-600 dark:text-neutral-400">
+              <span
+                className={
+                  workspace
+                    ? 'sr-only'
+                    : 'block truncate text-xs text-neutral-600 dark:text-neutral-400'
+                }
+              >
                 {preview}
               </span>
             )}
@@ -199,17 +243,25 @@ export function SuperChatConversations({
       aria-label={m('Conversations')}
       className={cn(
         'flex w-64 shrink-0 flex-col border-e border-neutral-200 dark:border-neutral-700',
-        workspace && 'bg-muted',
+        workspace && 'bg-muted dark:bg-background',
         className
       )}
     >
       {(listTitle !== null || onNewConversation) && (
         <div
           data-slot="superchat-conversations-title"
-          className="flex items-center justify-between p-3"
+          className={cn(
+            'flex items-center justify-between p-3',
+            workspace && 'bg-primary-500 px-4'
+          )}
         >
           {listTitle !== null && (
-            <span className="text-sm font-semibold text-neutral-700 dark:text-neutral-200">
+            <span
+              className={cn(
+                'text-sm font-semibold text-neutral-700 dark:text-neutral-200',
+                workspace && 'text-white dark:text-white'
+              )}
+            >
               {listTitle ?? m('Conversations')}
             </span>
           )}
@@ -218,7 +270,10 @@ export function SuperChatConversations({
               type="button"
               onClick={onNewConversation}
               aria-label={m('New conversation')}
-              className="ms-auto rounded-md px-2 py-1 text-lg leading-none text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+              className={cn(
+                'ms-auto rounded-md px-2 py-1 text-lg leading-none text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800',
+                workspace && 'hover:bg-primary-700 text-white'
+              )}
             >
               +
             </button>
@@ -278,33 +333,57 @@ export function SuperChatConversations({
         // Positioned so the unread badges' sr-only text (position: absolute)
         // is placed and clipped here. Without it the text is placed against
         // the page and a long list makes the whole document scroll.
-        className="relative flex-1 space-y-1 overflow-y-auto px-2 pb-2"
+        className={cn(
+          'relative flex-1 space-y-1 overflow-y-auto px-2 pb-2',
+          workspace && 'pt-2'
+        )}
       >
         {workspace
-          ? (['channel', 'direct', 'other'] as const).map((group) => {
-              if (!groups[group].length) return null;
-              const label = groupLabels[group];
-              const Icon =
-                group === 'channel'
-                  ? Hash
-                  : group === 'direct'
-                    ? MessageCircle
-                    : null;
-              return (
-                <div key={group} className="pb-2">
-                  <div className="text-muted-foreground flex items-center gap-2 px-3 py-2 text-xs font-semibold">
-                    {Icon && (
-                      <Icon aria-hidden="true" className="size-4 shrink-0" />
+          ? [...sections]
+              .sort(
+                ([, a], [, b]) =>
+                  Number(b.group === 'direct') - Number(a.group === 'direct')
+              )
+              .map(([key, { group, label, conversations: rows }]) => {
+                const expanded =
+                  !!search?.value.trim() || !collapsedGroups.includes(key);
+                return (
+                  <div key={key} className="pb-2">
+                    <button
+                      type="button"
+                      aria-expanded={expanded}
+                      disabled={!!search?.value.trim()}
+                      onClick={() =>
+                        setCollapsedGroups((current) =>
+                          expanded
+                            ? current.concat(key)
+                            : current.filter((entry) => entry !== key)
+                        )
+                      }
+                      className="text-muted-foreground focus-visible:ring-ring flex w-full items-center gap-1 px-2 py-1.5 text-start text-xs font-semibold focus-visible:ring-2"
+                    >
+                      <ChevronDown
+                        aria-hidden="true"
+                        className={cn(
+                          'size-3 shrink-0',
+                          !expanded && '-rotate-90 rtl:rotate-90'
+                        )}
+                      />
+                      <span className="min-w-0 break-words">{label}</span>
+                    </button>
+                    {expanded && (
+                      <div role="list" aria-label={label}>
+                        {rows.map((conversation) =>
+                          renderConversation(conversation, group)
+                        )}
+                      </div>
                     )}
-                    <span className="min-w-0 break-words">{label}</span>
                   </div>
-                  <div role="list" aria-label={label}>
-                    {groups[group].map(renderConversation)}
-                  </div>
-                </div>
-              );
-            })
-          : sortedConversations.map(renderConversation)}
+                );
+              })
+          : sortedConversations.map((conversation) =>
+              renderConversation(conversation)
+            )}
         {listFooter && (
           <div
             role={workspace ? undefined : 'listitem'}
@@ -314,6 +393,11 @@ export function SuperChatConversations({
           </div>
         )}
       </div>
+      {workspace?.footer && (
+        <div className="border-border shrink-0 border-t p-2">
+          {workspace.footer}
+        </div>
+      )}
     </aside>
   );
 }

@@ -864,6 +864,7 @@ interface MessageRowProps {
   message: SuperChatMessage;
   participant?: Participant;
   isSelf: boolean;
+  workspace?: boolean;
   renderText: AIRenderTextContent;
   linkBuilder?: SuperChatLinkBuilder;
   onReferenceClick?: (ref: SuperChatRef) => void;
@@ -975,6 +976,7 @@ export const MessageRow = React.memo(function MessageRow({
   message,
   participant,
   isSelf,
+  workspace,
   renderText,
   linkBuilder,
   onReferenceClick,
@@ -1244,6 +1246,7 @@ export const MessageRow = React.memo(function MessageRow({
     </button>
   );
 
+  const alignEnd = isSelf && !workspace;
   const attachmentAction = !showBubble && reconfirmButton;
 
   const startEdit = () => {
@@ -1393,11 +1396,11 @@ export const MessageRow = React.memo(function MessageRow({
       data-slot="superchat-message-actions-slot"
       className={cn(
         'absolute inset-y-0 flex w-6 flex-col items-center justify-end gap-0.5',
-        isSelf ? '-end-8' : '-start-8'
+        alignEnd ? '-end-8' : '-start-8'
       )}
     >
       <MessageOverflowMenu
-        isSelf={isSelf}
+        isSelf={alignEnd}
         actions={actions}
         footerVisible={collapseToMenu ? false : footerVisible}
       />
@@ -1405,7 +1408,7 @@ export const MessageRow = React.memo(function MessageRow({
         <MessageActionsBar
           ref={actionsBarRef}
           actions={actions}
-          isSelf={isSelf}
+          isSelf={alignEnd}
         />
       )}
     </div>
@@ -1418,7 +1421,7 @@ export const MessageRow = React.memo(function MessageRow({
       aria-label={`${authorName}, ${sentTime}${scheduled ? `, ${scheduled}` : ''}`}
       className={cn(
         'group flex gap-2',
-        isSelf ? 'flex-row-reverse' : 'flex-row'
+        alignEnd ? 'flex-row-reverse' : 'flex-row'
       )}
     >
       {/* The avatar's column; the message's actions sit beside its bubble. */}
@@ -1434,14 +1437,14 @@ export const MessageRow = React.memo(function MessageRow({
       <div
         className={cn(
           'flex min-w-0 flex-1 flex-col gap-1',
-          isSelf && 'items-end'
+          alignEnd && 'items-end'
         )}
       >
         <div
           data-slot="superchat-message-meta"
           className={cn(
             'flex flex-wrap items-baseline gap-x-2 gap-y-1',
-            isSelf && 'justify-end'
+            alignEnd && 'justify-end'
           )}
         >
           {/* Each in its own direction: "9:05 AM" must not read "AM 9:05" in
@@ -1558,7 +1561,7 @@ export const MessageRow = React.memo(function MessageRow({
           <div
             className={cn(
               'relative flex w-full items-center gap-1',
-              isSelf ? 'flex-row-reverse' : 'flex-row'
+              alignEnd ? 'flex-row-reverse' : 'flex-row'
             )}
           >
             {showBubble && actionsSlot}
@@ -1572,6 +1575,11 @@ export const MessageRow = React.memo(function MessageRow({
               pending={!!message.scheduledFor && !isEditing}
               className={cn(
                 'text-sm has-[[data-slot=superchat-nitro-table]]:w-full has-[[data-slot=superchat-nitro-table]]:max-w-full',
+                workspace &&
+                  !isEditing &&
+                  !failed &&
+                  !message.scheduledFor &&
+                  'text-foreground bg-transparent p-0 dark:bg-transparent',
                 tentative && tentativeOutline,
                 tentative &&
                   'text-foreground bg-transparent px-3.5 py-2 dark:bg-transparent'
@@ -1753,7 +1761,7 @@ export const MessageRow = React.memo(function MessageRow({
                     '[&>[data-slot=superchat-message-attachment]]:col-start-2',
                     '[&>[data-slot=superchat-message-attachment]]:max-w-full',
                   ]
-                : ['flex flex-col', isSelf ? 'items-end' : 'items-start']
+                : ['flex flex-col', alignEnd ? 'items-end' : 'items-start']
             )}
           >
             {!showBubble && actionsSlot}

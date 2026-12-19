@@ -145,8 +145,12 @@ export interface SuperChatInboxProps extends SuperChatPanelPassthroughProps {
    * `listConversations`. See {@link SuperChatConversationsProps.search}.
    */
   search?: SuperChatConversationsProps['search'];
-  /** Opt into a compact conversation rail with host-defined channel and DM grouping. */
-  workspace?: SuperChatConversationsProps['workspace'];
+  /** Opt into a Team Hub-style presentation without changing the chat engine. */
+  workspace?: NonNullable<SuperChatConversationsProps['workspace']> & {
+    getPanelDetails?: (
+      conversation: SuperChatConversation
+    ) => Omit<NonNullable<SuperChatProps['workspace']>, 'channel'>;
+  };
   /**
    * The conversations the list shows, e.g. search or filter results. Defaults
    * to `conversations`. The panel still opens from `conversations`, so
@@ -427,6 +431,12 @@ export function SuperChatInbox({
       {active ? (
         <SuperChat
           conversation={active}
+          workspace={
+            workspace && {
+              ...workspace.getPanelDetails?.(active),
+              channel: workspace.getGroup(active) === 'channel',
+            }
+          }
           view={view}
           defaultView={defaultView}
           onViewChange={onViewChange}
