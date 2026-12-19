@@ -359,8 +359,35 @@ const recordingFormat =
 
 function PhoneRecording({
   portrait,
+  src,
   ...args
 }: React.ComponentProps<typeof MediaPlayer> & { portrait?: boolean }) {
+  // Cloudflare Pages serves the entire clip for range requests. A local blob
+  // lets the browser seek anywhere in these small recordings before playback.
+  const [recording, setRecording] = React.useState<string>();
+  React.useEffect(() => {
+    const controller = new AbortController();
+    let url: string | undefined;
+    async function loadRecording() {
+      try {
+        const response = await fetch(src, { signal: controller.signal });
+        if (!response.ok) throw new Error(response.statusText);
+        const clip = await response.blob();
+        if (controller.signal.aborted) return;
+        url = URL.createObjectURL(clip);
+        setRecording(url);
+      } catch {
+        // Let the player handle a failed load with its usual error and retry.
+        if (!controller.signal.aborted) setRecording(src);
+      }
+    }
+    void loadRecording();
+    return () => {
+      controller.abort();
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [src]);
+
   return (
     <div
       className={
@@ -370,12 +397,21 @@ function PhoneRecording({
       }
     >
       <div className="min-h-0 flex-1">
-        <MediaPlayer
-          {...args}
-          preload="metadata"
-          kind="video"
-          aria-label="Intake recording, simulated ECG"
-        />
+        {recording ? (
+          <MediaPlayer
+            {...args}
+            src={recording}
+            preload="metadata"
+            kind="video"
+            aria-label="Intake recording, simulated ECG"
+          />
+        ) : (
+          <img
+            className="size-full bg-black object-contain"
+            src={args.poster}
+            alt=""
+          />
+        )}
       </div>
       {/* Leave room for Storybook's floating assistant below the controls. */}
       <div className="bg-background text-foreground px-4 py-2 text-center text-sm landscape:py-5">

@@ -440,6 +440,15 @@ test.describe('MediaPlayer - touch seeking', () => {
         browserName !== 'chromium',
         'Touch drags use the DevTools Protocol.'
       );
+      // The Storybook preview host returns the entire clip even for byte
+      // ranges. Reproduce that response with the real recording locally.
+      await page.route('**/superchat/*.{mp4,webm}', async (route) => {
+        const response = await page.request.get(route.request().url());
+        await route.fulfill({
+          body: await response.body(),
+          contentType: response.headers()['content-type'],
+        });
+      });
       await gotoStory(
         page,
         'media-mediaplayer--overlay-controls-phone-portrait',
