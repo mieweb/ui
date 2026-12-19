@@ -810,7 +810,7 @@ function MediaFeedInner<T>(
       <span
         role="status"
         aria-live="polite"
-        className="rounded-full bg-black/45 px-1.5 py-0.5 text-xs whitespace-nowrap text-white tabular-nums backdrop-blur-sm"
+        className="rounded-full bg-black/60 px-1.5 py-0.5 text-xs whitespace-nowrap text-white tabular-nums backdrop-blur-sm"
       >
         {/* Its own direction: "2 / 3" stays in order in an RTL page, and a
             translated "2 من 3" still reads right to left. */}

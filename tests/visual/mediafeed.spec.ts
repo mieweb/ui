@@ -118,6 +118,43 @@ test.describe('MediaFeed - native playback and conversation integration', () => 
     await expect.poll(() => playingCount(page)).toBe(1);
   });
 
+  test('Inbox Playground plays the selected recording and returns to the draft', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await gotoStory(page, 'superchat-inbox--playground');
+    const thread = page.getByRole('log', { name: 'Messages' });
+    const card = thread.getByRole('button', { name: 'Play Rhythm detail' });
+    await expect(card).toBeInViewport({ timeout: 15000 });
+    await expect(card.locator('img')).toBeVisible();
+    await expect(thread.locator('video')).toHaveCount(0);
+
+    const draft = page.getByRole('textbox', { name: 'Message', exact: true });
+    await draft.fill('Can we review these together?');
+    await card.click();
+    const feed = page.getByRole('feed');
+    const detail = feed.getByRole('article', { name: 'Rhythm detail' });
+    await expect(detail).toHaveAttribute('data-active', 'true');
+    await expect(detail.locator('video')).toHaveJSProperty('paused', false);
+    await page.getByRole('button', { name: 'Previous item' }).click();
+    const overview = feed.getByRole('article', { name: 'Intake recording' });
+    await expect(overview).toHaveAttribute('data-active', 'true');
+    await expect
+      .poll(() =>
+        overview
+          .locator('video')
+          .evaluate(
+            (video: HTMLVideoElement) => !video.paused && video.currentTime > 0
+          )
+      )
+      .toBe(true);
+    await expect.poll(() => playingCount(page)).toBe(1);
+    await page.getByRole('button', { name: 'Back to conversation' }).click();
+    await expect(card).toBeFocused();
+    await expect(draft).toHaveValue('Can we review these together?');
+    await expect.poll(() => playingCount(page)).toBe(0);
+  });
+
   test('thread Play opens and plays the chosen clip; Back preserves draft and another conversation opens its thread', async ({
     page,
   }) => {
