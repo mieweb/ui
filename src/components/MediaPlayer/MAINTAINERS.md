@@ -76,10 +76,13 @@
   `pointer-coarse:`/`pointer-fine:`. Both need
   Tailwind 4.1 or the prebuilt `styles.css`; Tailwind 3 preset consumers get
   the wide layout and the default button sizes.
-- The seek bar's pointer step is 0.1s, so a tap or drag lands where it's put;
-  arrow keys move 2% of the clip (`Slider`'s `keyboardStep`), so they stay
-  useful on short and long clips alike. `Slider` reads the time out through
+- The overlay tracks the pointer in milliseconds. Arrow keys move 2% of
+  the clip with a 100 ms minimum. `Slider` reads the time out through
   `formatValue`, which also sets `aria-valuetext`.
+- Assigning `currentTime` during a seek interrupts decoding. While dragging,
+  `useScrubbing` shows the latest target and waits for `seeked` before
+  requesting another preview. Release and keyboard input commit immediately.
+  Keep this scheduling in the overlay so imperative seeks remain synchronous.
 - The track sets `dark:bg-white/30` as well as `bg-white/30`: inside the dark
   box, `Slider`'s own `dark:` track colour would otherwise win.
 - jsdom has no media playback or full-screen support: the tests stub
