@@ -264,6 +264,16 @@ function renderSidebarLabel(item: { name: string; tags?: string[]; type: string 
 addons.setConfig({
   theme: createBrandTheme('bluehive'),
   initialActive: 'canvas',
+  layoutCustomisations: {
+    // In landscape, the desktop manager's bottom panel can leave just 50px
+    // for the video. Keep the user's panel setting on all other stories.
+    showPanel: (state, visible) =>
+      state.storyId?.startsWith('media-mediaplayer--overlay-controls-phone-') &&
+      state.layout.panelPosition === 'bottom' &&
+      window.matchMedia('(orientation: landscape) and (max-height: 30rem)').matches
+        ? false
+        : visible,
+  },
   sidebar: {
     showRoots: true,
     collapsedRoots: ['bluehive', 'deprecated'],

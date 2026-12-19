@@ -77,6 +77,30 @@ test('the original manager iframe keeps the complete Notes field visible', async
   await expectNoHorizontalOverflow(canvas.locator('html'));
 });
 
+// The manager can crop a fixed device preview even when the iframe alone
+// looks correct. Check the controls before any interaction can scroll them in.
+for (const [orientation, width, height] of [
+  ['portrait', 390, 710],
+  ['landscape', 844, 390],
+] as const) {
+  test(`MediaPlayer phone ${orientation} keeps the timeline in the visible canvas`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(
+      `/?path=/story/media-mediaplayer--overlay-controls-phone-${orientation}`
+    );
+    const canvas = page.frameLocator('#storybook-preview-iframe');
+    const bar = canvas.locator('[data-slot="media-controls-bar"]');
+    await expect(bar).toBeInViewport({ ratio: 1, timeout: 15000 });
+    await expect(bar.getByRole('slider', { name: 'Seek' })).toBeEnabled();
+    await expect(
+      canvas.getByRole('link', { name: 'Open SuperChat Inbox' })
+    ).toBeInViewport({ ratio: 1 });
+    await expectNoHorizontalOverflow(canvas.locator('html'));
+  });
+}
+
 test('desktop Textarea keeps its intended width and horizontal centering', async ({
   page,
 }) => {

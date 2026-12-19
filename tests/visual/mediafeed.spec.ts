@@ -395,10 +395,12 @@ test.describe('MediaPlayer - overlay controls', () => {
         await expect(speed).toBeHidden();
       }
       await page.evaluate(() => document.fonts.ready);
-      // Video frames aren't deterministic; the controls around them are.
+      // Keep the phone story's static poster visible. The other examples
+      // generate video frames at runtime, so compare only their controls.
       await expect(page).toHaveScreenshot(`mediaplayer-overlay-${name}.png`, {
         animations: 'disabled',
-        stylePath: 'tests/visual/hide-video.css',
+        stylePath:
+          name === 'phone-portrait' ? undefined : 'tests/visual/hide-video.css',
       });
     });
   }
@@ -438,6 +440,15 @@ test.describe('MediaPlayer - touch seeking', () => {
         browserName !== 'chromium',
         'Touch drags use the DevTools Protocol.'
       );
+      // The Storybook preview host returns the entire clip even for byte
+      // ranges. Reproduce that response with the real recording locally.
+      await page.route('**/superchat/*.{mp4,webm}', async (route) => {
+        const response = await page.request.get(route.request().url());
+        await route.fulfill({
+          body: await response.body(),
+          contentType: response.headers()['content-type'],
+        });
+      });
       await gotoStory(
         page,
         'media-mediaplayer--overlay-controls-phone-portrait',
