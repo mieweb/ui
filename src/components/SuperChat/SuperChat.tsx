@@ -1609,9 +1609,9 @@ export function SuperChat({
       )}
     >
       {conversation.participants.slice(0, 6).map((p) => (
-        <span key={p.id} role="img" aria-label={p.name}>
+        <div key={p.id} role="img" aria-label={p.name} className="flex">
           <ParticipantAvatar participant={p} />
-        </span>
+        </div>
       ))}
     </div>
   );
