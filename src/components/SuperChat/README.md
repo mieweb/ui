@@ -218,6 +218,32 @@ export function MyInbox({ conversations, currentParticipantId }) {
 
 ---
 
+### Team Hub layout (proof of concept)
+
+Set `workspace={{ getGroup }}` on `SuperChatInbox` for a Team Hub-style
+layout: a compact, collapsible rail, a channel header, inline message rows,
+and an inset composer. Hovering a message or focusing its controls highlights
+the row and reveals the actions at the top inline end. Touch users can see
+the actions without hovering. Return `'channel'` or `'direct'` from
+`getGroup(conversation)` using your app's metadata. Unclassified
+conversations stay visible under Conversations. Use `getCategory` to name
+channel sections, `labels` to localize default headings, `footer` for pinned
+rail controls, and `getPanelDetails` for the channel description or welcome
+state. The rail alone is also available on `SuperChatConversations`.
+
+Compare the [Team Hub story](https://ui.mieweb.org/?path=/story/superchat-inbox--workspace-rail)
+with the flat default. For the other Inbox, Panel, and Conversations stories,
+use the **SuperChat layout** Storybook toolbar to switch between the original
+and Team Hub layouts without switching examples. Select the Waggleline brand
+and dark theme to compare with the Team Hub demo. **Sources & Guards** is a
+renderer reference rather than a chat surface, so it stays the same in both
+layouts.
+
+This is a presentation option, not a new messaging
+service: transport, membership, permissions, and reply threads remain
+application concerns. The existing message rendering, editing, attachments,
+and composer remain in use.
+
 ## Visual layout & anatomy
 
 Every structural region carries a stable `data-slot` attribute (for styling /

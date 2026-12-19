@@ -1,6 +1,10 @@
 import * as React from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { SuperChatConversations } from './index';
+import { SuperChatConversations as SuperChatConversationsComponent } from './index';
+import {
+  StorySuperChatConversations as SuperChatConversations,
+  withSuperChatLayout,
+} from './storyWorkspace';
 import { conversations } from './storyData';
 import { fullHeightChat } from '../../../.storybook/full-height';
 import { MotionProvider } from '../../motion/MotionProvider';
@@ -11,13 +15,13 @@ import { Select } from '../Select';
 // Meta
 // ============================================================================
 
-const meta: Meta<typeof SuperChatConversations> = {
+const meta: Meta<typeof SuperChatConversationsComponent> = {
   id: 'superchat-conversations-list',
   title: 'Modules/SuperChat/Conversations (List)',
-  component: SuperChatConversations,
+  component: SuperChatConversationsComponent,
   tags: ['autodocs', 'scope:general-purpose', 'maturity:stable'],
   // The list is a page-level sidebar: fill the canvas height (#504).
-  decorators: [fullHeightChat],
+  decorators: [fullHeightChat, withSuperChatLayout],
   argTypes: {
     defaultActiveConversationId: {
       control: 'select',
@@ -63,7 +67,7 @@ const meta: Meta<typeof SuperChatConversations> = {
 
 - You want list + panel with selection wired — \`SuperChatInbox\` already composes this component and handles the mobile master/detail switch.
 - The items are human-to-human conversations with presence, avatars and typing state — Messaging's \`ConversationListItem\` renders \`Conversation\` objects with online indicators and last-seen text.
-- You need grouped sections (unread / archived): the list always sorts every conversation by activity into one flat list, so groups would interleave. Render your own grouped list alongside \`SuperChat\` instead.
+- You need arbitrary group types such as unread / archived: the default list is flat, and the optional Team Hub rail groups channels and direct messages. Compose your own list for other grouping rules.
 - You need infinite loading: it doesn't exist; pass a pre-paged \`conversations\` array.
 
 ### Header: title, search and filters

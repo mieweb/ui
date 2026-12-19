@@ -489,6 +489,7 @@ function useMessageCopy({
 interface MessageActionsBarProps {
   actions: MessageAction[];
   isSelf: boolean;
+  horizontal?: boolean;
 }
 
 /** A submenu item as a Dropdown row, with an optional secondary line. */
@@ -580,23 +581,30 @@ function FooterActionButton({
 }
 
 /**
- * The hover-revealed action icon button beside a message's bubble, at its
- * end. Rendered only when a message has a single action — multiple actions
- * collapse into the sticky overflow menu ({@link MessageOverflowMenu}), which
- * also hosts each action's explicit variants.
+ * Team Hub shows the actions horizontally in the message header. The
+ * original layout shows a single icon in the gutter, with a sticky
+ * overflow fallback while the bar is out of view.
  */
 const MessageActionsBar = React.forwardRef<
   HTMLDivElement,
   MessageActionsBarProps
->(function MessageActionsBar({ actions, isSelf }, ref) {
+>(function MessageActionsBar({ actions, isSelf, horizontal }, ref) {
   return (
     <div
       ref={ref}
       data-slot="superchat-message-actions"
-      className={cn('flex flex-col items-center gap-0.5', actionRevealClass)}
+      className={cn(
+        'flex items-center gap-0.5',
+        horizontal ? 'ms-auto shrink-0' : 'flex-col',
+        actionRevealClass
+      )}
     >
       {actions.map((action) => (
-        <FooterActionButton key={action.id} action={action} isSelf={isSelf} />
+        <FooterActionButton
+          key={action.id}
+          action={action}
+          isSelf={isSelf || !!horizontal}
+        />
       ))}
     </div>
   );
@@ -864,6 +872,7 @@ interface MessageRowProps {
   message: SuperChatMessage;
   participant?: Participant;
   isSelf: boolean;
+  workspace?: boolean;
   renderText: AIRenderTextContent;
   linkBuilder?: SuperChatLinkBuilder;
   onReferenceClick?: (ref: SuperChatRef) => void;
@@ -975,6 +984,7 @@ export const MessageRow = React.memo(function MessageRow({
   message,
   participant,
   isSelf,
+  workspace,
   renderText,
   linkBuilder,
   onReferenceClick,
@@ -1131,10 +1141,8 @@ export const MessageRow = React.memo(function MessageRow({
   const showEditAction = canEdit && !isEditing;
   const actionCount = (canCopy ? 1 : 0) + (showEditAction ? 1 : 0);
   const hasActions = actionCount > 0;
-  // A lone action shows its icon directly (with the sticky ⋯ hand-off on long
-  // messages); multiple actions collapse into the ⋯ menu alone so the gutter
-  // never stacks a pile of icons.
-  const collapseToMenu = actionCount > 1;
+  // Only the original gutter collapses several actions into its overflow.
+  const collapseToMenu = !workspace && actionCount > 1;
 
   const copy = useMessageCopy({
     markdown: markdownSource,
@@ -1159,10 +1167,8 @@ export const MessageRow = React.memo(function MessageRow({
     });
     observer.observe(el);
     return () => observer.disconnect();
-    // Re-attach whenever the bar's presence changes: it renders only for a
-    // lone action (`hasActions && !collapseToMenu`), and a bar mounted after
-    // e.g. a readOnly/editable toggle would otherwise never be observed.
-  }, [hasActions, collapseToMenu]);
+    // Re-attach when the action bar appears or moves between layouts.
+  }, [hasActions, collapseToMenu, workspace]);
 
   if (message.type === 'system') {
     return (
@@ -1244,6 +1250,7 @@ export const MessageRow = React.memo(function MessageRow({
     </button>
   );
 
+  const alignEnd = isSelf && !workspace;
   const attachmentAction = !showBubble && reconfirmButton;
 
   const startEdit = () => {
@@ -1393,19 +1400,19 @@ export const MessageRow = React.memo(function MessageRow({
       data-slot="superchat-message-actions-slot"
       className={cn(
         'absolute inset-y-0 flex w-6 flex-col items-center justify-end gap-0.5',
-        isSelf ? '-end-8' : '-start-8'
+        alignEnd ? '-end-8' : '-start-8'
       )}
     >
       <MessageOverflowMenu
-        isSelf={isSelf}
+        isSelf={alignEnd}
         actions={actions}
         footerVisible={collapseToMenu ? false : footerVisible}
       />
-      {!collapseToMenu && (
+      {!workspace && !collapseToMenu && (
         <MessageActionsBar
           ref={actionsBarRef}
           actions={actions}
-          isSelf={isSelf}
+          isSelf={alignEnd}
         />
       )}
     </div>
@@ -1418,7 +1425,9 @@ export const MessageRow = React.memo(function MessageRow({
       aria-label={`${authorName}, ${sentTime}${scheduled ? `, ${scheduled}` : ''}`}
       className={cn(
         'group flex gap-2',
-        isSelf ? 'flex-row-reverse' : 'flex-row'
+        alignEnd ? 'flex-row-reverse' : 'flex-row',
+        workspace &&
+          'hover:bg-muted/40 focus-within:bg-muted/40 rounded-md px-2 py-1 dark:focus-within:bg-white/5 dark:hover:bg-white/5'
       )}
     >
       {/* The avatar's column; the message's actions sit beside its bubble. */}
@@ -1434,14 +1443,14 @@ export const MessageRow = React.memo(function MessageRow({
       <div
         className={cn(
           'flex min-w-0 flex-1 flex-col gap-1',
-          isSelf && 'items-end'
+          alignEnd && 'items-end'
         )}
       >
         <div
           data-slot="superchat-message-meta"
           className={cn(
             'flex flex-wrap items-baseline gap-x-2 gap-y-1',
-            isSelf && 'justify-end'
+            alignEnd && 'justify-end'
           )}
         >
           {/* Each in its own direction: "9:05 AM" must not read "AM 9:05" in
@@ -1549,6 +1558,14 @@ export const MessageRow = React.memo(function MessageRow({
               {scheduled}
             </span>
           )}
+          {workspace && hasActions && (
+            <MessageActionsBar
+              ref={actionsBarRef}
+              actions={actions}
+              isSelf={alignEnd}
+              horizontal
+            />
+          )}
         </div>
 
         {/* w-full keeps this row at thread width even under the column's
@@ -1558,7 +1575,7 @@ export const MessageRow = React.memo(function MessageRow({
           <div
             className={cn(
               'relative flex w-full items-center gap-1',
-              isSelf ? 'flex-row-reverse' : 'flex-row'
+              alignEnd ? 'flex-row-reverse' : 'flex-row'
             )}
           >
             {showBubble && actionsSlot}
@@ -1572,6 +1589,11 @@ export const MessageRow = React.memo(function MessageRow({
               pending={!!message.scheduledFor && !isEditing}
               className={cn(
                 'text-sm has-[[data-slot=superchat-nitro-table]]:w-full has-[[data-slot=superchat-nitro-table]]:max-w-full',
+                workspace &&
+                  !isEditing &&
+                  !failed &&
+                  !message.scheduledFor &&
+                  'text-foreground bg-transparent p-0 dark:bg-transparent',
                 tentative && tentativeOutline,
                 tentative &&
                   'text-foreground bg-transparent px-3.5 py-2 dark:bg-transparent'
@@ -1753,7 +1775,7 @@ export const MessageRow = React.memo(function MessageRow({
                     '[&>[data-slot=superchat-message-attachment]]:col-start-2',
                     '[&>[data-slot=superchat-message-attachment]]:max-w-full',
                   ]
-                : ['flex flex-col', isSelf ? 'items-end' : 'items-start']
+                : ['flex flex-col', alignEnd ? 'items-end' : 'items-start']
             )}
           >
             {!showBubble && actionsSlot}

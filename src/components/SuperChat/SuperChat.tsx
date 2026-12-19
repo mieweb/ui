@@ -13,7 +13,7 @@
 import * as React from 'react';
 import { cn } from '../../utils/cn';
 import { useChatTimelineSwipe } from '../ChatComposer/useChatTimelineSwipe';
-import { ArrowLeft, CheckCheck } from 'lucide-react';
+import { ArrowLeft, CheckCheck, Hash, MessageCircle } from 'lucide-react';
 import { Animated, AnimatedPresence } from '../../motion';
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion';
 import { controlledElements, useFocusTrap } from '../../hooks/useFocusTrap';
@@ -96,6 +96,12 @@ import type {
 // ============================================================================
 
 export interface SuperChatProps {
+  /** Opt-in Team Hub presentation; does not change message behavior. */
+  workspace?: {
+    channel?: boolean;
+    description?: string;
+    emptyState?: { title: string; description?: string };
+  };
   /** The conversation to display (host-owned state). */
   conversation: SuperChatConversation;
   /** Controlled conversation view. The host still owns the same messages. */
@@ -490,6 +496,7 @@ export function SuperChat({
   defaultCopyFormat,
   className,
   showHeader = true,
+  workspace,
   headerActions,
   placeholder,
   allowAttachments,
@@ -1202,6 +1209,7 @@ export function SuperChat({
         message={m}
         participant={participantById.get(m.participantId)}
         isSelf={isSelf}
+        workspace={!!workspace}
         renderText={renderText}
         linkBuilder={linkBuilder}
         onReferenceClick={onReferenceClick}
@@ -1584,10 +1592,28 @@ export function SuperChat({
         strokeLinecap="round"
         strokeLinejoin="round"
         aria-hidden="true"
+        className="rtl:-scale-x-100"
       >
         <path d="m15 18-6-6 6-6" />
       </svg>
     </button>
+  );
+  const participants = (
+    <div
+      data-slot="superchat-participants"
+      role="group"
+      aria-label="Participants"
+      className={cn(
+        'mt-0.5 flex items-center gap-1',
+        (hasHeaderActions || bulkButton) && 'overflow-hidden'
+      )}
+    >
+      {conversation.participants.slice(0, 6).map((p) => (
+        <div key={p.id} role="img" aria-label={p.name} className="flex">
+          <ParticipantAvatar participant={p} />
+        </div>
+      ))}
+    </div>
   );
 
   return (
@@ -1602,6 +1628,8 @@ export function SuperChat({
       aria-labelledby={headingId}
       className={cn(
         'flex min-h-0 min-w-0 flex-1 flex-col bg-white dark:bg-neutral-900',
+        workspace &&
+          'dark:bg-muted [--superchat-workspace-compose-bg:color-mix(in_srgb,var(--color-muted,var(--mieweb-muted))_87%,var(--color-foreground,var(--mieweb-foreground)))]',
         // Mobile first: on a phone, upright or sideways, the overlay media
         // view takes the whole screen above the message box.
         mediaOpen && PHONE_FULLSCREEN,
@@ -1613,39 +1641,44 @@ export function SuperChat({
           data-slot="superchat-header"
           className={cn(
             'flex items-center justify-between gap-2 border-b border-neutral-200 p-3 dark:border-neutral-700',
+            workspace && 'min-h-14 px-4 py-2 dark:border-white/10',
             // Its room goes to the clip; Back sits over the clip's corner.
             mediaOpen && PHONE_HIDDEN
           )}
         >
           <div className="flex min-w-0 flex-1 items-center gap-2">
             {backButton}
+            {workspace &&
+              (workspace.channel ? (
+                <Hash
+                  className="text-muted-foreground size-5 shrink-0"
+                  aria-hidden="true"
+                />
+              ) : (
+                <MessageCircle
+                  className="text-muted-foreground size-5 shrink-0"
+                  aria-hidden="true"
+                />
+              ))}
             <div className="min-w-0">
               <h2
                 id={headingId}
-                className="truncate text-sm font-semibold text-neutral-800 dark:text-neutral-100"
+                className={cn(
+                  'truncate text-sm font-semibold text-neutral-800 dark:text-neutral-100',
+                  workspace && 'text-base'
+                )}
               >
                 {conversation.title}
               </h2>
-              <div
-                data-slot="superchat-participants"
-                role="group"
-                aria-label="Participants"
-                className={cn(
-                  'mt-0.5 flex items-center gap-1',
-                  // Only clip when actions share the row's space; without
-                  // them the avatars may use the gap before Close, as before.
-                  (hasHeaderActions || bulkButton) && 'overflow-hidden'
-                )}
-              >
-                {conversation.participants.slice(0, 6).map((p) => (
-                  <span key={p.id} role="img" aria-label={p.name}>
-                    <ParticipantAvatar participant={p} />
-                  </span>
-                ))}
-              </div>
+              {workspace?.description && (
+                <p className="text-muted-foreground truncate text-xs">
+                  {workspace.description}
+                </p>
+              )}
+              {!workspace && participants}
             </div>
           </div>
-          {(hasHeaderActions || bulkButton || closeButton) && (
+          {(workspace || hasHeaderActions || bulkButton || closeButton) && (
             // Close keeps the same parent whether or not actions are shown, so
             // it never remounts (and drops focus) when they load or go away.
             <div
@@ -1653,6 +1686,11 @@ export function SuperChat({
               className="flex shrink-0 items-center gap-1"
             >
               {bulkButton}
+              {workspace && (
+                <div className="max-w-[25vw] overflow-hidden">
+                  {participants}
+                </div>
+              )}
               {hasHeaderActions && (
                 // Host actions sit before Close, so the tab order runs
                 // Back → actions → Close on every screen size.
@@ -1792,6 +1830,25 @@ export function SuperChat({
           data-slot="superchat-thread-viewport"
           className="relative flex min-h-0 flex-1 flex-col"
         >
+          {workspace?.emptyState && orderedThread.length === 0 && (
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center">
+              <span className="from-primary-500 to-card flex size-20 shrink-0 items-center justify-center rounded-full bg-gradient-to-br text-white">
+                {workspace.channel ? (
+                  <Hash className="size-10" aria-hidden="true" />
+                ) : (
+                  <MessageCircle className="size-10" aria-hidden="true" />
+                )}
+              </span>
+              <h3 className="text-foreground text-xl font-bold">
+                {workspace.emptyState.title}
+              </h3>
+              {workspace.emptyState.description && (
+                <p className="text-muted-foreground max-w-md text-sm">
+                  {workspace.emptyState.description}
+                </p>
+              )}
+            </div>
+          )}
           <MessageFooterContext.Provider value={messageFooterSource}>
             {virtualized ? (
               <VirtualThread
@@ -1992,7 +2049,13 @@ export function SuperChat({
         disabled={readOnly || composerProps?.disabled}
         // Matches the thread's p-4 gutter so the composer card lines up with
         // the messages instead of running flush against the panel edges.
-        className={cn('px-4 pb-4', composerProps?.className)}
+        className={cn(
+          'px-4 pb-4',
+          workspace &&
+            activeView !== 'media' &&
+            'border-border [&_[data-slot=chat-composer-card]]:bg-muted border-t pt-4 dark:border-white/10 dark:[&_[data-slot=chat-composer-card]]:bg-[var(--superchat-workspace-compose-bg)]',
+          composerProps?.className
+        )}
         value={visibleDraft}
         isSending={sendingIn.has(conversation.id)}
         onValueChange={handleDraftChange}

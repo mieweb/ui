@@ -1750,6 +1750,47 @@ describe('SuperChat', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('offers the existing message actions in the Team Hub header', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event');
+    const user = userEvent.setup();
+    const onMessageEdited = vi.fn();
+    render(
+      <SuperChat
+        conversation={conversation}
+        currentParticipantId="u1"
+        onMessageEdited={onMessageEdited}
+        workspace={{}}
+      />
+    );
+    const [own, other] = screen.getAllByRole('article');
+    const header = own.querySelector<HTMLElement>(
+      '[data-slot="superchat-message-meta"]'
+    )!;
+    await user.click(
+      within(header).getByRole('button', { name: 'Copy message' })
+    );
+    expect(
+      await screen.findByRole('menuitem', { name: /Copy as Markdown/ })
+    ).toBeVisible();
+    await user.keyboard('{Escape}');
+    expect(
+      within(other).queryByRole('button', { name: 'Edit message' })
+    ).not.toBeInTheDocument();
+
+    const edit = within(header).getByRole('button', { name: 'Edit message' });
+    edit.focus();
+    await user.keyboard('{Enter}');
+    const editor = screen.getByRole('textbox', { name: 'Edit message' });
+    await user.clear(editor);
+    await user.type(editor, 'Updated in Team Hub');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(onMessageEdited).toHaveBeenCalledWith(
+      'm1',
+      'Updated in Team Hub',
+      expect.objectContaining({ conversation })
+    );
+  });
+
   /**
    * Starts editing the local user's own message (m1, the first overflow
    * trigger): with copy + edit collapsed into the ⋯ menu, editing begins from
@@ -3339,6 +3380,86 @@ describe('SuperChatConversations', () => {
     expect(screen.getByText('Follow-up')).toBeInTheDocument();
     expect(screen.getByText('unread messages', { exact: false }));
     expect(screen.getByText('2')).toBeInTheDocument();
+  });
+
+  it('groups the rail without changing which conversation is opened', async () => {
+    const onConversationOpened = vi.fn();
+    const { default: userEvent } = await import('@testing-library/user-event');
+    render(
+      <SuperChatInbox
+        conversations={conversations}
+        workspace={{
+          getGroup: (conversation) =>
+            conversation.id === 'c1' ? 'channel' : undefined,
+          labels: { channel: 'Project channels' },
+        }}
+        onConversationOpened={onConversationOpened}
+      />
+    );
+
+    const channels = screen.getByRole('list', { name: 'Project channels' });
+    expect(
+      within(channels).getByRole('button', { name: /Intake/ })
+    ).toHaveAttribute('aria-current', 'true');
+    expect(
+      screen.queryByRole('list', { name: 'Direct messages' })
+    ).not.toBeInTheDocument();
+    const category = screen.getByRole('button', { name: 'Project channels' });
+    await userEvent.click(category);
+    expect(category).toHaveAttribute('aria-expanded', 'false');
+    expect(channels).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('group', { name: 'Chat: Intake' })
+    ).toBeInTheDocument();
+    await userEvent.click(category);
+    expect(
+      screen.getByRole('list', { name: 'Project channels' })
+    ).toBeInTheDocument();
+
+    const fallback = screen.getByRole('list', { name: 'Conversations' });
+    const followUp = within(fallback).getByRole('button', {
+      name: /Follow-up/,
+    });
+    await userEvent.click(followUp);
+    expect(followUp).toHaveAttribute('aria-current', 'true');
+    expect(
+      screen.getByRole('group', { name: 'Chat: Follow-up' })
+    ).toBeInTheDocument();
+    expect(onConversationOpened).toHaveBeenCalledWith(conversations[1]);
+  });
+
+  it('lets the user send from a Team Hub welcome state', async () => {
+    const onMessageSent = vi.fn();
+    const { default: userEvent } = await import('@testing-library/user-event');
+    render(
+      <SuperChatInbox
+        conversations={[{ ...conversations[0], thread: [] }]}
+        currentParticipantId="u1"
+        workspace={{
+          getGroup: () => 'channel',
+          getPanelDetails: () => ({
+            description: 'Project coordination',
+            emptyState: { title: 'Welcome to #Intake!' },
+          }),
+        }}
+        onMessageSent={onMessageSent}
+      />
+    );
+    expect(screen.getByText('Project coordination')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Welcome to #Intake!' })
+    ).toBeInTheDocument();
+    await userEvent.type(
+      screen.getByRole('textbox', { name: 'Message' }),
+      'First message'
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Send message' }));
+    expect(onMessageSent).toHaveBeenCalledWith(
+      'First message',
+      expect.objectContaining({
+        conversation: expect.objectContaining({ id: 'c1' }),
+      })
+    );
   });
 
   it("keeps the unread badges' screen-reader text inside the scrolling list", () => {

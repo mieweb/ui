@@ -1,20 +1,26 @@
 import * as React from 'react';
 import { DateTime } from 'luxon';
 import {
+  Hash,
   Heart,
   Link as LinkIcon,
   Pencil as PencilIcon,
   Play,
   Reply,
+  Search,
   Trash2 as TrashIcon,
 } from 'lucide-react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { fn } from 'storybook/test';
 import {
-  SuperChatInbox,
+  SuperChatInbox as SuperChatInboxComponent,
   applyMessageEdit,
   createMarkdownRenderer,
 } from './index';
+import {
+  StorySuperChatInbox as SuperChatInbox,
+  withSuperChatLayout,
+} from './storyWorkspace';
 import { fullHeightChat } from '../../../.storybook/full-height';
 import {
   createCodePlugin,
@@ -38,6 +44,7 @@ import { Badge } from '../Badge';
 import { Button } from '../Button';
 import { ButtonGroup } from '../ButtonGroup';
 import { DictationButton } from '../DictationButton';
+import { Input } from '../Input';
 import type { ProviderModelValue } from '../AI/ComposerModelSelector';
 import {
   Modal,
@@ -63,11 +70,12 @@ import 'katex/dist/katex.min.css';
 // Meta
 // ============================================================================
 
-const meta: Meta<typeof SuperChatInbox> = {
+const meta: Meta<typeof SuperChatInboxComponent> = {
   id: 'superchat-inbox',
   title: 'Modules/SuperChat/Inbox',
-  component: SuperChatInbox,
+  component: SuperChatInboxComponent,
   tags: ['autodocs', 'scope:general-purpose', 'maturity:stable'],
+  decorators: [withSuperChatLayout],
   argTypes: {
     view: {
       control: 'inline-radio',
@@ -153,6 +161,12 @@ const meta: Meta<typeof SuperChatInbox> = {
       table: { category: 'Behavior' },
     },
     sidebarWidth: { control: false, table: { category: 'Behavior' } },
+    workspace: {
+      control: false,
+      description:
+        'Opt into a compact rail with host-defined channel and DM groups. Does not provide membership or delivery.',
+      table: { category: 'Appearance' },
+    },
     onSidebarWidthChange: { control: false, table: { category: 'Callbacks' } },
     trustedContent: {
       control: 'boolean',
@@ -321,9 +335,12 @@ type Story = StoryObj<typeof SuperChatInbox>;
 function InteractiveInbox(
   props: Omit<React.ComponentProps<typeof SuperChatInbox>, 'conversations'> & {
     initial: SuperChatConversation[];
+    renderHeaderActions?: (
+      conversations: SuperChatConversation[]
+    ) => React.ReactNode;
   }
 ) {
-  const { initial, ...rest } = props;
+  const { initial, renderHeaderActions, ...rest } = props;
   const [conversations, setConversations] = React.useState(initial);
 
   const updateMessage = (
@@ -354,6 +371,11 @@ function InteractiveInbox(
     <SuperChatInbox
       {...rest}
       conversations={conversations}
+      headerActions={
+        renderHeaderActions
+          ? renderHeaderActions(conversations)
+          : rest.headerActions
+      }
       onMessageEdited={(id, text, meta) => {
         const time = DateTime.now().toJSDate();
         updateMessage(meta.conversation.id, id, (m) =>
@@ -455,6 +477,222 @@ export const Playground: Story = {
       linkBuilder={(ref) => `#/${ref.refType}/${ref.refId}`}
     />
   ),
+};
+
+const teamHubConversations: SuperChatConversation[] = [
+  {
+    id: 'general',
+    title: 'general',
+    participants: [{ id: 'u1', kind: 'human', name: 'Jamie Park' }],
+    thread: [],
+  },
+  {
+    id: 'project-updates',
+    title: 'project-updates',
+    participants: [
+      { id: 'u1', kind: 'human', name: 'Jamie Park' },
+      { id: 'u2', kind: 'human', name: 'Morgan Lee' },
+    ],
+    thread: [
+      {
+        id: 'kickoff',
+        participantId: 'u2',
+        text: 'The **workspace preview** is ready. Could you try switching between a channel and a direct message?',
+        time: '2026-06-07T09:00:00Z',
+      },
+      {
+        id: 'reply',
+        participantId: 'u1',
+        text: 'I’ll check the desktop and phone layouts before the demo.',
+        time: '2026-06-07T09:04:00Z',
+      },
+    ],
+  },
+  {
+    id: 'releases',
+    title: 'releases',
+    participants: [{ id: 'u1', kind: 'human', name: 'Jamie Park' }],
+    thread: [],
+    unread: 2,
+  },
+  {
+    id: 'morgan',
+    title: 'Morgan Lee',
+    participants: [
+      { id: 'u1', kind: 'human', name: 'Jamie Park' },
+      { id: 'u2', kind: 'human', name: 'Morgan Lee' },
+    ],
+    thread: [
+      {
+        id: 'dm',
+        participantId: 'u2',
+        text: 'Do you have time to compare notes after the demo?',
+        time: '2026-06-07T09:06:00Z',
+      },
+    ],
+  },
+];
+
+function TeamHubExample(args: React.ComponentProps<typeof SuperChatInbox>) {
+  const [query, setQuery] = React.useState('');
+  const [channelsOnly, setChannelsOnly] = React.useState(false);
+  const [active, setActive] = React.useState(
+    args.defaultActiveConversationId ?? 'general'
+  );
+  const visible = teamHubConversations.filter(
+    ({ id, title }) =>
+      (!channelsOnly || id !== 'morgan') &&
+      title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
+  );
+  return (
+    <InteractiveInbox
+      {...args}
+      initial={teamHubConversations}
+      activeConversationId={active}
+      onConversationOpened={(conversation) => setActive(conversation.id)}
+      listConversations={query.trim() || channelsOnly ? visible : undefined}
+      placeholder={
+        active === 'morgan'
+          ? 'Message Morgan Lee'
+          : `Message #${active} — type @ to mention`
+      }
+      workspace={{
+        getGroup: ({ id }) => (id === 'morgan' ? 'direct' : 'channel'),
+        getCategory: ({ id }) => (id === 'general' ? 'TEAM' : 'PROJECTS'),
+        getPanelDetails: ({ id, title }) => ({
+          description:
+            id === 'general'
+              ? 'General team discussions and updates'
+              : undefined,
+          emptyState:
+            id === 'morgan'
+              ? undefined
+              : {
+                  title: `Welcome to #${title}!`,
+                  description: `This is the beginning of the #${title} channel. Start the conversation by sending a message below.`,
+                },
+        }),
+        footer: (
+          <div className="space-y-2">
+            <div className="bg-background text-foreground flex items-center gap-2 rounded p-2 text-sm">
+              <span
+                aria-hidden="true"
+                className="bg-primary-600 flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white"
+              >
+                JP
+              </span>
+              <div className="min-w-0">
+                <p className="truncate font-semibold">Jamie Park</p>
+                <p className="text-muted-foreground text-xs">Online</p>
+              </div>
+            </div>
+            <Input
+              type="search"
+              size="sm"
+              label="Quick Switch"
+              hideLabel
+              placeholder="Quick Switch"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            {(query || channelsOnly) && visible.length === 0 && (
+              <p role="status" className="text-muted-foreground text-xs">
+                No matching conversations
+              </p>
+            )}
+            <Button
+              variant="ghost"
+              size="sm"
+              className="bg-primary-500/10 text-primary-500 w-full justify-start"
+              leftIcon={<Hash aria-hidden="true" className="size-4" />}
+              aria-pressed={channelsOnly}
+              onClick={() => setChannelsOnly(!channelsOnly)}
+            >
+              Browse Channels
+            </Button>
+          </div>
+        ),
+      }}
+      renderPlugins={[createAttachmentPlugin()]}
+      renderHeaderActions={(conversations) => (
+        <TeamHubMessageSearch
+          key={active}
+          messages={conversations.find(({ id }) => id === active)?.thread ?? []}
+        />
+      )}
+    />
+  );
+}
+
+function TeamHubMessageSearch({ messages }: { messages: SuperChatMessage[] }) {
+  const [query, setQuery] = React.useState('');
+  const [open, setOpen] = React.useState(false);
+  const results = messages.filter((message) =>
+    message.text?.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
+  );
+  return (
+    <>
+      <form
+        className="hidden items-center gap-1 sm:flex"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (query.trim()) setOpen(true);
+        }}
+      >
+        <Input
+          size="sm"
+          label="Search messages"
+          hideLabel
+          placeholder="Search"
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+        <Button
+          type="submit"
+          size="icon"
+          variant="ghost"
+          aria-label="Show message matches"
+          disabled={!query.trim()}
+        >
+          <Search className="size-4" aria-hidden="true" />
+        </Button>
+      </form>
+      <Modal open={open} onOpenChange={setOpen} size="sm">
+        <ModalHeader>
+          <ModalTitle>Message matches</ModalTitle>
+          <ModalClose />
+        </ModalHeader>
+        <ModalBody>
+          {results.length ? (
+            <ul className="space-y-2">
+              {results.map((message) => (
+                <li className="break-words" key={message.id}>
+                  {message.text}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>No matching messages</p>
+          )}
+        </ModalBody>
+      </Modal>
+    </>
+  );
+}
+
+export const WorkspaceRail: Story = {
+  ...Playground,
+  name: 'Team Hub (POC)',
+  globals: { brand: 'waggleline', theme: 'dark' },
+  args: {
+    ...Playground.args,
+    defaultActiveConversationId: 'general',
+    defaultSidebarWidth: 240,
+    listTitle: 'Team Hub',
+    className: 'w-full',
+  },
+  render: (args) => <TeamHubExample {...args} />,
 };
 
 /** Keep rich formatting independent of the plain-input participant mention demo. */
