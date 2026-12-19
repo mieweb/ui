@@ -1,0 +1,78 @@
+import * as React from 'react';
+
+/**
+ * Safari can pan the page to reveal the composer without resizing the thread.
+ * Inset the log itself so even the first message can reach the visible top.
+ * Measure its outer wrapper, which stays put as the inset changes.
+ */
+export function useTurnLayout(turnId: string | null) {
+  const viewportRef = React.useRef<HTMLDivElement>(null);
+  const [layout, setLayout] = React.useState<{
+    id: string;
+    inset: number;
+    minHeight: number;
+  }>();
+
+  React.useLayoutEffect(() => {
+    const viewport = viewportRef.current;
+    if (!turnId || !viewport) return;
+
+    // Only the outer page reports the keyboard pan. frameElement is null
+    // when we reach the top or a cross-origin boundary.
+    const frames: Element[] = [];
+    let doc = viewport.ownerDocument;
+    while (doc.defaultView?.frameElement) {
+      const frame = doc.defaultView.frameElement;
+      frames.push(frame);
+      doc = frame.ownerDocument;
+    }
+    const visual = doc.defaultView?.visualViewport;
+
+    const measure = () => {
+      const height = viewport.clientHeight;
+      let inset = 0;
+      // Panning a pinch-zoomed page should leave the log's size alone.
+      if (visual?.offsetTop && Math.abs(visual.scale - 1) <= 0.01) {
+        // Safari's client rects already include the pan. Comparing page
+        // coordinates avoids counting the same displacement twice.
+        let top = viewport.getBoundingClientRect().top;
+        for (const frame of frames) {
+          top += frame.getBoundingClientRect().top + frame.clientTop;
+        }
+        const pageTop = top - doc.documentElement.getBoundingClientRect().top;
+        inset = Math.min(
+          height,
+          Math.max(0, Math.round(visual.pageTop - pageTop))
+        );
+      }
+      // Resize the reply space with the log, leaving its p-4 padding intact.
+      // No second scroll is needed if the keyboard moves again after Send.
+      const minHeight = Math.max(0, height - inset - 32);
+      setLayout((previous) =>
+        previous?.id === turnId &&
+        previous.inset === inset &&
+        previous.minHeight === minHeight
+          ? previous
+          : { id: turnId, inset, minHeight }
+      );
+    };
+    measure();
+    const observer =
+      typeof globalThis.ResizeObserver !== 'undefined'
+        ? new globalThis.ResizeObserver(measure)
+        : undefined;
+    observer?.observe(viewport);
+    visual?.addEventListener('resize', measure);
+    visual?.addEventListener('scroll', measure);
+    return () => {
+      observer?.disconnect();
+      visual?.removeEventListener('resize', measure);
+      visual?.removeEventListener('scroll', measure);
+    };
+  }, [turnId]);
+
+  return {
+    viewportRef,
+    turnLayout: layout?.id === turnId ? layout : undefined,
+  };
+}

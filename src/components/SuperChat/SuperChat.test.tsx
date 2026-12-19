@@ -3048,6 +3048,7 @@ describe('SuperChat', () => {
       );
       const thread = getThread(container);
       mockMetrics(thread);
+      mockMetrics(thread.parentElement!);
       thread.scrollTop = 100; // scrolled up
       fireEvent.scroll(thread);
 
@@ -3065,6 +3066,59 @@ describe('SuperChat', () => {
       expect(turn!.textContent).toContain('more content below');
       // …and the thread is NOT yanked to the bottom (reading mode).
       expect(thread.scrollTop).not.toBe(thread.scrollHeight);
+    });
+
+    it('keeps the turn visible through a Safari keyboard pan without scrolling the reader again', () => {
+      const visual = Object.assign(new window.EventTarget(), {
+        offsetTop: 300,
+        pageTop: 300,
+        scale: 1,
+      });
+      vi.stubGlobal('visualViewport', visual);
+      const root = vi.spyOn(document.documentElement, 'getBoundingClientRect');
+      try {
+        const { container, rerender } = render(
+          <SuperChat conversation={conversation} currentParticipantId="u1" />
+        );
+        const thread = getThread(container);
+        const viewport = thread.parentElement!;
+        mockMetrics(thread);
+        mockMetrics(viewport);
+        // The thread starts 100px down the page. Safari already subtracts
+        // the 300px keyboard pan from both client rectangles.
+        root.mockImplementation(() => new window.DOMRect(0, -visual.pageTop));
+        viewport.getBoundingClientRect = () =>
+          new window.DOMRect(0, 100 - visual.pageTop);
+        rerender(
+          <SuperChat conversation={appended('u1')} currentParticipantId="u1" />
+        );
+        const turn = thread.querySelector<HTMLElement>(
+          '[data-slot="superchat-turn"]'
+        )!;
+        expect(thread.style.marginBlockStart).toBe('200px');
+        expect(turn.style.minHeight).toBe('168px');
+
+        thread.scrollTop = 42;
+        fireEvent.scroll(thread);
+        visual.offsetTop = visual.pageTop = 0;
+        act(() => {
+          visual.dispatchEvent(new Event('resize'));
+        });
+        expect(thread.style.marginBlockStart).toBe('');
+        expect(turn.style.minHeight).toBe('368px');
+        expect(thread.scrollTop).toBe(42);
+
+        // Panning a zoomed page also changes the visible top.
+        visual.scale = 2;
+        visual.offsetTop = visual.pageTop = 250;
+        act(() => {
+          visual.dispatchEvent(new Event('scroll'));
+        });
+        expect(thread.style.marginBlockStart).toBe('');
+      } finally {
+        root.mockRestore();
+        vi.unstubAllGlobals();
+      }
     });
 
     it('does not anchor a turn for own messages arriving with a conversation switch', async () => {
