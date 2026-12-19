@@ -4,10 +4,10 @@ Open the [lab](https://superchat-lab.os.mieweb.org/) or start on
 [Hono](https://superchat-hono.os.mieweb.org/),
 [Fastify](https://superchat-fastify.os.mieweb.org/) or
 [Meteor](https://superchat-meteor.os.mieweb.org/). The four addresses use the
-same browser app. The lab starts on Hono. The deployment requires MIE sign-in.
+same browser app. The lab starts on Hono. All four URLs work without signing in.
 
 **Use synthetic text only.** Every load creates an unlisted, random thread.
-Anyone with its ID and access to the lab can act as any sample participant.
+Anyone with the thread ID can act as any sample participant.
 Data is held in memory, with up to 100 recently written threads per engine.
 Export before reloading, resetting, switching samples or leaving the page.
 
@@ -145,8 +145,9 @@ and checks a Meteor → Fastify → Hono transfer.
 One Linux x64 guest runs two unprivileged services. The gateway release
 contains `dist/`, the example's production `node_modules/`, `package.json`
 and the top-level `.mjs` files. Run `node server.mjs` from that directory
-with `BIND_IP=0.0.0.0` behind the four protected HTTP proxies. Run the
+with `BIND_IP=0.0.0.0` behind four public HTTPS routes. Run the
 [private Meteor bundle](meteor/README.md) on its matching Node runtime.
 Keep the shared secret outside both releases. Restarting services clears
 their memory. Check `/api/config` on each port and run `node smoke.mjs`
-inside the guest before verifying sign-in at the external URLs.
+inside the guest. Open all four URLs in a fresh browser session and verify
+that a sample loads without a sign-in prompt.
