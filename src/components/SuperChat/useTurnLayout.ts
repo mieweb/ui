@@ -13,6 +13,20 @@ function watchAncestorScroll(element: Element, measure: () => void) {
   return () => view.removeEventListener('scroll', onScroll, true);
 }
 
+// Compare in the current document's coordinates before crossing a frame.
+// Every clipping panel hides content above its inner border.
+function clippedByPanels(element: Element, threadTop: number) {
+  const view = element.ownerDocument.defaultView;
+  let inset = 0;
+  for (let panel = element.parentElement; panel; panel = panel.parentElement) {
+    const overflow = view?.getComputedStyle(panel).overflowY;
+    if (!overflow || overflow === 'visible') continue;
+    const edge = panel.getBoundingClientRect().top + panel.clientTop;
+    inset = Math.max(inset, edge - threadTop);
+  }
+  return inset;
+}
+
 /**
  * Safari can pan the page to reveal the composer without resizing the thread.
  * Inset the log itself so even the first message can reach the visible top.
@@ -49,11 +63,13 @@ export function useTurnLayout(turnId: string | null) {
         // Focus can scroll the document while offsetTop stays zero. Compare
         // page coordinates so Safari's client rects don't double-count a pan.
         let top = viewport.getBoundingClientRect().top;
+        inset = clippedByPanels(viewport, top);
         for (const frame of frames) {
           // Each frame clips its contents at its own top edge, even when
           // that edge is lower than the top of the outer page.
           inset = Math.max(inset, -top);
           top += frame.getBoundingClientRect().top + frame.clientTop;
+          inset = Math.max(inset, clippedByPanels(frame, top));
         }
         const pageTop = top - doc.documentElement.getBoundingClientRect().top;
         inset = Math.min(

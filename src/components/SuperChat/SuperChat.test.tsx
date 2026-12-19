@@ -3128,7 +3128,9 @@ describe('SuperChat', () => {
         scale: 1,
       });
       vi.stubGlobal('visualViewport', visual);
-      const frame = document.body.appendChild(document.createElement('iframe'));
+      const panel = document.body.appendChild(document.createElement('div'));
+      panel.style.overflowY = 'auto';
+      const frame = panel.appendChild(document.createElement('iframe'));
       const inner = frame.contentDocument!;
       const host = inner.body.appendChild(inner.createElement('div'));
       try {
@@ -3142,7 +3144,7 @@ describe('SuperChat', () => {
         mockMetrics(viewport);
         const rect = vi.spyOn(viewport, 'getBoundingClientRect');
         // A frame below the page top still clips its own scrolled content.
-        frame.getBoundingClientRect = () => new window.DOMRect(0, 60);
+        frame.getBoundingClientRect = () => new window.DOMRect(0, 200);
         rerender(
           <SuperChat conversation={appended('u1')} currentParticipantId="u1" />
         );
@@ -3158,6 +3160,11 @@ describe('SuperChat', () => {
         fireEvent.scroll(document.body);
         expect(thread.style.marginBlockStart).toBe('140px');
 
+        // The panel clips the frame a further 50px below the page top.
+        panel.getBoundingClientRect = () => new window.DOMRect(0, 50);
+        fireEvent.scroll(panel);
+        expect(thread.style.marginBlockStart).toBe('190px');
+
         rect.mockClear();
         fireEvent.scroll(thread);
         expect(rect).not.toHaveBeenCalled();
@@ -3166,7 +3173,7 @@ describe('SuperChat', () => {
         fireEvent.scroll(window);
         expect(rect).not.toHaveBeenCalled();
       } finally {
-        frame.remove();
+        panel.remove();
         vi.unstubAllGlobals();
       }
     });
