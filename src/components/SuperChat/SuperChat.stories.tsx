@@ -2,7 +2,11 @@ import * as React from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { RotateCcw } from 'lucide-react';
 import { DateTime } from 'luxon';
-import { SuperChat, applyMessageEdit } from './index';
+import { SuperChat as SuperChatComponent, applyMessageEdit } from './index';
+import {
+  StorySuperChat as SuperChat,
+  withSuperChatLayout,
+} from './storyWorkspace';
 import { getReplyContexts, getReviewedEdit } from './revisions';
 import {
   createCodePlugin,
@@ -40,13 +44,13 @@ import 'katex/dist/katex.min.css';
 // Meta
 // ============================================================================
 
-const meta: Meta<typeof SuperChat> = {
+const meta: Meta<typeof SuperChatComponent> = {
   id: 'superchat-superchat-panel',
   title: 'Modules/SuperChat/SuperChat (Panel)',
-  component: SuperChat,
+  component: SuperChatComponent,
   tags: ['autodocs', 'scope:general-purpose', 'maturity:stable'],
   // Every story is a page-level panel: fill the canvas height (#504).
-  decorators: [fullHeightChat],
+  decorators: [fullHeightChat, withSuperChatLayout],
   argTypes: {
     view: {
       control: 'inline-radio',

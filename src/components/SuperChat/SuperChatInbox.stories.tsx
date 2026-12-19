@@ -13,10 +13,14 @@ import {
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { fn } from 'storybook/test';
 import {
-  SuperChatInbox,
+  SuperChatInbox as SuperChatInboxComponent,
   applyMessageEdit,
   createMarkdownRenderer,
 } from './index';
+import {
+  StorySuperChatInbox as SuperChatInbox,
+  withSuperChatLayout,
+} from './storyWorkspace';
 import { fullHeightChat } from '../../../.storybook/full-height';
 import {
   createCodePlugin,
@@ -66,11 +70,12 @@ import 'katex/dist/katex.min.css';
 // Meta
 // ============================================================================
 
-const meta: Meta<typeof SuperChatInbox> = {
+const meta: Meta<typeof SuperChatInboxComponent> = {
   id: 'superchat-inbox',
   title: 'Modules/SuperChat/Inbox',
-  component: SuperChatInbox,
+  component: SuperChatInboxComponent,
   tags: ['autodocs', 'scope:general-purpose', 'maturity:stable'],
+  decorators: [withSuperChatLayout],
   argTypes: {
     view: {
       control: 'inline-radio',

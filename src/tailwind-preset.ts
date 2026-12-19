@@ -193,6 +193,9 @@ export const miewebUISafelist = [
   'dark:bg-muted',
   'from-primary-500',
   'to-card',
+  'focus-within:bg-muted/40',
+  'dark:hover:bg-white/5',
+  'dark:focus-within:bg-white/5',
   // SuperChat's built-in attachment card: the player takes its box's height.
   'max-h-[inherit]',
   // SuperChat's attachment tiles and message label: the bubble's width cap.

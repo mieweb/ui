@@ -1064,11 +1064,23 @@ const preview: Preview = {
     // Loco is opt-in: stories render untouched until a mode is picked from the toolbar.
     locoMode: 'disable',
     composerEditor: 'rich',
+    superChatLayout: 'original',
   },
   // The bar stays one glyph wide but still shows the current value: `title` is
   // the emoji (or a per-item icon) and the wording moves to the dropdown's
   // `right` column.
   globalTypes: {
+    superChatLayout: {
+      name: 'SuperChat layout',
+      description: 'Compare the original and Team Hub layouts in SuperChat stories',
+      toolbar: {
+        icon: 'sidebar',
+        items: [
+          { value: 'original', title: 'Original SuperChat' },
+          { value: 'team-hub', title: 'Team Hub SuperChat' },
+        ],
+      },
+    },
     brand: {
       name: 'Brand',
       description: 'Switch between brand themes',

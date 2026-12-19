@@ -1750,6 +1750,47 @@ describe('SuperChat', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('offers the existing message actions in the Team Hub header', async () => {
+    const { default: userEvent } = await import('@testing-library/user-event');
+    const user = userEvent.setup();
+    const onMessageEdited = vi.fn();
+    render(
+      <SuperChat
+        conversation={conversation}
+        currentParticipantId="u1"
+        onMessageEdited={onMessageEdited}
+        workspace={{}}
+      />
+    );
+    const [own, other] = screen.getAllByRole('article');
+    const header = own.querySelector<HTMLElement>(
+      '[data-slot="superchat-message-meta"]'
+    )!;
+    await user.click(
+      within(header).getByRole('button', { name: 'Copy message' })
+    );
+    expect(
+      await screen.findByRole('menuitem', { name: /Copy as Markdown/ })
+    ).toBeVisible();
+    await user.keyboard('{Escape}');
+    expect(
+      within(other).queryByRole('button', { name: 'Edit message' })
+    ).not.toBeInTheDocument();
+
+    const edit = within(header).getByRole('button', { name: 'Edit message' });
+    edit.focus();
+    await user.keyboard('{Enter}');
+    const editor = screen.getByRole('textbox', { name: 'Edit message' });
+    await user.clear(editor);
+    await user.type(editor, 'Updated in Team Hub');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(onMessageEdited).toHaveBeenCalledWith(
+      'm1',
+      'Updated in Team Hub',
+      expect.objectContaining({ conversation })
+    );
+  });
+
   /**
    * Starts editing the local user's own message (m1, the first overflow
    * trigger): with copy + edit collapsed into the ⋯ menu, editing begins from
