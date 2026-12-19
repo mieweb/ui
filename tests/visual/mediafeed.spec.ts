@@ -425,6 +425,73 @@ test.describe('MediaPlayer - overlay controls', () => {
   });
 });
 
+test.describe('MediaPlayer - touch seeking', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  for (const direction of ['ltr', 'rtl']) {
+    test(`${direction}: drag from either endpoint clear of edge gestures`, async ({
+      page,
+      context,
+      browserName,
+    }) => {
+      test.skip(
+        browserName !== 'chromium',
+        'Touch drags use the DevTools Protocol.'
+      );
+      await gotoStory(
+        page,
+        'media-mediaplayer--overlay-controls-phone-portrait',
+        {
+          globals: `direction:${direction}`,
+        }
+      );
+      const seek = page.getByRole('slider', { name: 'Seek' });
+      await expect(seek).toBeEnabled({ timeout: 15000 });
+      const track = (await seek.boundingBox())!;
+      const thumb = seek.locator('[data-slot="slider-thumb"]');
+      const video = page.locator('video');
+      const cdp = await context.newCDPSession(page);
+      // The thumb extends past the track. Check the whole thumb, then start
+      // a real touch drag on its center, just as a viewer would.
+      for (const key of ['Home', 'End']) {
+        await seek.press(key);
+        const box = (await thumb.boundingBox())!;
+        const x = box.x + box.width / 2;
+        const y = box.y + box.height / 2;
+        expect(box.x).toBeGreaterThanOrEqual(24);
+        expect(
+          page.viewportSize()!.width - box.x - box.width
+        ).toBeGreaterThanOrEqual(24);
+        expect(x).toBeCloseTo(
+          key === 'Home' ? track.x : track.x + track.width,
+          0
+        );
+
+        await cdp.send('Input.dispatchTouchEvent', {
+          type: 'touchStart',
+          touchPoints: [{ x, y }],
+        });
+        await cdp.send('Input.dispatchTouchEvent', {
+          type: 'touchMove',
+          touchPoints: [{ x: track.x + track.width / 2, y }],
+        });
+        await cdp.send('Input.dispatchTouchEvent', {
+          type: 'touchEnd',
+          touchPoints: [],
+        });
+        await expect
+          .poll(() =>
+            video.evaluate(
+              (el: HTMLVideoElement) => el.currentTime / el.duration
+            )
+          )
+          .toBeCloseTo(0.5, 1);
+        await expect(video).toHaveJSProperty('paused', true);
+      }
+    });
+  }
+});
+
 test.describe('SuperChat - overlay media view', () => {
   async function openCloseUp(page: Page, story: string) {
     await page.emulateMedia({ reducedMotion: 'reduce' });

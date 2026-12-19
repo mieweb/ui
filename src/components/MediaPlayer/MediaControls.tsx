@@ -442,8 +442,10 @@ export const MediaControls = React.forwardRef<
           </bdi>
         </span>
         <Slider
-          // Taller to grab on a touch screen; the track itself stays thin.
-          className="mx-1 min-w-0 flex-1 @max-md:order-first @max-md:mx-2 @max-md:basis-full pointer-coarse:[&_[data-slot=slider-track-wrapper]]:py-4"
+          // In the two-row touch layout, leave room for edge swipes outside
+          // the seek bar. Keep the thumb centered on this LTR track even
+          // when an RTL ancestor matches Slider's rtl: translation.
+          className="mx-1 min-w-0 flex-1 @max-md:order-first @max-md:mx-2 @max-md:basis-full @max-md:pointer-coarse:mx-7 [&_[data-slot=slider-thumb]]:-translate-x-1/2 pointer-coarse:[&_[data-slot=slider-track-wrapper]]:py-4"
           // dark: too, or the dark surface's own track colour wins.
           trackClassName="bg-white/30 dark:bg-white/30"
           size="sm"
