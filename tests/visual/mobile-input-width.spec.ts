@@ -43,6 +43,21 @@ const fields = [
   },
 ] as const;
 
+const composedFields = [
+  {
+    story: 'providers-providersearchbar--default',
+    selector: '[data-slot="provider-search-input"] [data-slot="input"]',
+  },
+  {
+    story: 'providers-providersettings--default',
+    selector: '[data-slot="provider-settings"] [data-slot="input"]',
+  },
+  {
+    story: 'services-servicepricingmanager--default',
+    selector: '[data-slot="service-pricing-filters"] [data-slot="input"]',
+  },
+] as const;
+
 test.describe('phone input font sizes', () => {
   test.use({
     viewport: { width: 390, height: 844 },
@@ -51,7 +66,7 @@ test.describe('phone input font sizes', () => {
     hasTouch: true,
   });
 
-  for (const field of fields) {
+  for (const field of [...fields, ...composedFields]) {
     test(`${field.story} remains at least 16px in both orientations`, async ({
       page,
     }) => {
@@ -190,6 +205,25 @@ test.describe('phone input font sizes', () => {
       await expect(input).toHaveCSS('font-size', '21px');
     }
   });
+
+  test('chat composer preserves enlarged mobile text below sm', async ({
+    page,
+  }) => {
+    await gotoStory(page, 'chat-chatcomposer--mobile-keyboard-shell');
+    const input = page.locator('[data-slot="chat-composer-input"]');
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '24px';
+    });
+    await expect(input).toHaveCSS('font-size', '24px');
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect(input).toHaveCSS('font-size', '21px');
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '12px';
+    });
+    await expect(input).toHaveCSS('font-size', '16px');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(input).toHaveCSS('font-size', '16px');
+  });
 });
 
 test.describe('desktop input font sizes', () => {
@@ -211,6 +245,16 @@ test.describe('desktop input font sizes', () => {
       });
       const input = page.locator(field.selector).first();
       await expect(input).toHaveCSS('font-size', '14px');
+      await page.evaluate(() => document.body.classList.add('condensed'));
+      await expect(input).toHaveCSS('font-size', '12px');
+    }
+  });
+
+  test('preserves composed field sizes without touch', async ({ page }) => {
+    for (const field of composedFields) {
+      await gotoStory(page, field.story);
+      const input = page.locator(field.selector).first();
+      await expect(input).toHaveCSS('font-size', '16px');
       await page.evaluate(() => document.body.classList.add('condensed'));
       await expect(input).toHaveCSS('font-size', '12px');
     }

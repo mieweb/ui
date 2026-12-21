@@ -1895,7 +1895,7 @@ export const ChatComposer = React.forwardRef<
               className={cn(
                 'block w-full resize-none bg-transparent',
                 // Keep touch-device text readable even above the sm breakpoint.
-                'rounded-lg text-base sm:text-sm [@media(any-pointer:coarse)]:text-[max(16px,0.875rem)]',
+                'rounded-lg text-base sm:text-sm [@media(any-pointer:coarse)]:text-[max(16px,1rem)] sm:[@media(any-pointer:coarse)]:text-[max(16px,0.875rem)]',
                 cells.textarea,
                 // rows={1} supplies the resting height at either text density.
                 !expanded && 'max-md:!h-auto max-md:overflow-clip',

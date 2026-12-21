@@ -12,6 +12,8 @@ module.exports = {
   safelist: [
     // Keep small editable fields legible without iOS focus zoom.
     '[@media(any-pointer:coarse)]:text-[max(16px,0.875rem)]',
+    '[@media(any-pointer:coarse)]:text-[max(16px,1rem)]',
+    'sm:[@media(any-pointer:coarse)]:text-[max(16px,0.875rem)]',
     '[@media(any-pointer:coarse)]:[--textarea-small-font-size:max(16px,0.875rem)]',
     // EntitySearch: source picker, row metadata and mobile action placement.
     'bg-warning-100',

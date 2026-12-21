@@ -482,7 +482,7 @@ tests.push(
           await assertFocusDoesNotZoom(
             smallInputStory,
             '#storybook-root input',
-            'Small size'
+            'Small Input'
           );
           await assertFocusDoesNotZoom(
             textareaSizesStory,

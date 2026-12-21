@@ -12279,6 +12279,10 @@ body.condensed [data-slot='view-set-detail'] {
 @media (any-pointer: coarse) {
   body.condensed [data-slot='input'],
   body.condensed [data-slot='textarea'],
+  body.condensed [data-slot='provider-search-input'] [data-slot='input'],
+  body.condensed [data-slot='provider-settings'] [data-slot='input'],
+  body.condensed [data-slot='provider-settings'] [data-slot='textarea'],
+  body.condensed [data-slot='service-pricing-filters'] [data-slot='input'],
   body.condensed [data-slot='chat-composer-input'],
   body.condensed [data-slot='phone-type-select'],
   body.condensed [data-slot='select-search'] input,

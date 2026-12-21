@@ -170,4 +170,8 @@ The original four checks still cover an enabled button, native keyboard email en
 
 The suite checks required story IDs before starting WDA. It uses XCUITest taps and native typing, and chooses the variant through iOS's native picker. Screenshots and viewport measurements accompany the results. A passing run establishes these specific interactions and bounds; review the screenshots for safe-area spacing and visual quality. This is not a complete mobile accessibility audit or visual regression suite.
 
+Native field taps use accessible labels, not placeholders. Keep these targets
+in sync with the stories: the small Input is labeled **Small Input**, while
+**Small size** is only its placeholder.
+
 Camera, microphone, file-picker permissions, and broader application flows are outside this suite. Future `getUserMedia` camera/microphone tests on a physical phone need a trusted HTTPS Storybook or component-host origin; plain HTTP on a Mac LAN address is insufficient for those APIs.
