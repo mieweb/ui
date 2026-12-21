@@ -1255,7 +1255,11 @@ export const MessageRow = React.memo(function MessageRow({
       <div
         data-slot="superchat-reference"
         {...threadRowProps}
-        className={cn('flex', isSelf && 'justify-end', threadGuide)}
+        className={cn(
+          'flex',
+          isSelf && !threaded && 'justify-end',
+          threadGuide
+        )}
       >
         <RefItemCard
           reference={message.ref}

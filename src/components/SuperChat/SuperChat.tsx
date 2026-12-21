@@ -988,7 +988,14 @@ export function SuperChat({
     threadingPossible && (threaded === true || threadTree.hasThreading);
   // Only the threaded layout can reveal a reply target (e.g. after switching
   // to `virtualized`), so the jump control falls back to its flat behavior.
-  if (!useThreaded && unseenReplyId !== null) setUnseenReplyId(null);
+  // A target the host has since removed has nothing left to reveal either.
+  if (
+    unseenReplyId !== null &&
+    (!useThreaded ||
+      !conversation.thread.some((message) => message.id === unseenReplyId))
+  ) {
+    setUnseenReplyId(null);
+  }
 
   // Collapse state is the user's per-message choices layered over
   // `defaultCollapsed`: thread updates (appends, edits, streaming) keep the
@@ -1340,9 +1347,10 @@ export function SuperChat({
     [orderedThread, turnStartId, order]
   );
 
-  // Threaded rows have no turn wrapper to size.
+  // Threaded rows have no turn wrapper to size, but their sends and reply
+  // jumps still anchor to the visible top, so they measure its inset too.
   const { viewportRef, turnLayout } = useTurnLayout(
-    activeView === 'thread' && !virtualized && !useThreaded && turnIndex !== -1
+    activeView === 'thread' && !virtualized && (useThreaded || turnIndex !== -1)
       ? turnStartId
       : null
   );
@@ -1365,7 +1373,8 @@ export function SuperChat({
   // newest visible row (bottom, or top for a feed), otherwise anchor it to the
   // top of the viewport.
   React.useLayoutEffect(() => {
-    if (!useThreaded || !turnStartId) return;
+    // Wait for the visible-viewport inset, as the flat turn does.
+    if (!useThreaded || !turnStartId || !turnLayout) return;
     if (anchoredTurnRef.current === turnStartId) return;
     const container = threadRef.current;
     if (!container) return;
@@ -1387,6 +1396,7 @@ export function SuperChat({
   }, [
     useThreaded,
     turnStartId,
+    turnLayout,
     anchorToTurnStart,
     scrollToBottom,
     prefersReducedMotion,

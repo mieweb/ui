@@ -3778,6 +3778,108 @@ describe('SuperChat threading', () => {
     }
   });
 
+  it('anchors an own threaded reply below a keyboard-panned visible top', () => {
+    // Safari pans the page to reveal the keyboard: the visible top is 200px
+    // past the start of the thread, as in the flat turn's keyboard test.
+    const visual = Object.assign(new window.EventTarget(), {
+      offsetTop: 0,
+      pageTop: 300,
+      scale: 1,
+    });
+    vi.stubGlobal('visualViewport', visual);
+    const root = vi
+      .spyOn(document.documentElement, 'getBoundingClientRect')
+      .mockImplementation(() => new window.DOMRect(0, -visual.pageTop));
+    // jsdom has no layout: place the new reply 500px down the thread.
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        return new window.DOMRect(
+          0,
+          this.dataset.slot === 'superchat-thread-viewport'
+            ? 100 - visual.pageTop
+            : this.dataset.messageId === 't8'
+              ? 500
+              : 0
+        );
+      });
+    try {
+      const show = (thread: SuperChatConversation['thread']) => (
+        <div style={{ height: 400 }}>
+          <SuperChat
+            conversation={{ ...threaded, thread }}
+            currentParticipantId="u1"
+          />
+        </div>
+      );
+      const { container, rerender } = render(show(threaded.thread));
+      const thread = container.querySelector<HTMLElement>(
+        '[data-slot="superchat-thread"]'
+      )!;
+      for (const el of [thread, thread.parentElement!]) {
+        Object.defineProperty(el, 'scrollHeight', {
+          configurable: true,
+          value: 2000,
+        });
+        Object.defineProperty(el, 'clientHeight', {
+          configurable: true,
+          value: 400,
+        });
+      }
+
+      rerender(
+        show([
+          ...threaded.thread,
+          {
+            id: 't8',
+            participantId: 'u1',
+            parentId: 't1',
+            text: 'late reply to the first root',
+            time: '2026-06-07T09:05:00Z',
+          },
+        ])
+      );
+      expect(thread.style.marginBlockStart).toBe('200px');
+      expect(
+        container.querySelector('[data-slot="superchat-turn"]')
+      ).toBeNull();
+      expect(thread.scrollTop).toBe(500);
+    } finally {
+      rect.mockRestore();
+      root.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('keeps an own reference reply on the tree’s start side', () => {
+    render(
+      <div style={{ height: 400 }}>
+        <SuperChat
+          conversation={{
+            ...threaded,
+            thread: [
+              ...threaded.thread,
+              {
+                id: 't8',
+                type: 'ref',
+                participantId: 'u1',
+                parentId: 't1',
+                ref: { refType: 'doc', refId: 'doc-1', title: 'Own doc reply' },
+                time: '2026-06-07T09:05:00Z',
+              },
+            ],
+          }}
+          currentParticipantId="u1"
+        />
+      </div>
+    );
+    const row = screen
+      .getByText('Own doc reply')
+      .closest<HTMLElement>('[data-slot="superchat-reference"]')!;
+    expect(row).toHaveAttribute('data-message-id', 't8');
+    expect(row).not.toHaveClass('justify-end');
+  });
+
   it('points the jump control at an incoming reply that lands mid-thread', async () => {
     const { default: userEvent } = await import('@testing-library/user-event');
     const { fireEvent } = await import('@testing-library/react');
@@ -3836,6 +3938,55 @@ describe('SuperChat threading', () => {
 
     await user.click(jump);
     expect(screen.getByText('incoming mid-thread reply')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'New reply — show it' })
+    ).toBeNull();
+  });
+
+  it('drops the "New reply" target once the host removes that reply', async () => {
+    const { fireEvent } = await import('@testing-library/react');
+    const show = (thread: SuperChatConversation['thread']) => (
+      <div style={{ height: 400 }}>
+        <SuperChat
+          conversation={{ ...threaded, thread }}
+          currentParticipantId="u1"
+          defaultCollapsed
+        />
+      </div>
+    );
+    const { container, rerender } = render(show(threaded.thread));
+    const thread = container.querySelector<HTMLElement>(
+      '[data-slot="superchat-thread"]'
+    )!;
+    Object.defineProperty(thread, 'scrollHeight', {
+      configurable: true,
+      value: 1000,
+    });
+    Object.defineProperty(thread, 'clientHeight', {
+      configurable: true,
+      value: 400,
+    });
+    thread.scrollTop = 600; // pinned to the bottom
+    fireEvent.scroll(thread);
+
+    rerender(
+      show([
+        ...threaded.thread,
+        {
+          id: 't9',
+          participantId: 'a1',
+          parentId: 't2',
+          text: 'incoming mid-thread reply',
+          time: '2026-06-07T09:06:00Z',
+        },
+      ])
+    );
+    expect(
+      screen.getByRole('button', { name: 'New reply — show it' })
+    ).toBeInTheDocument();
+
+    // Other replies keep threading on; only the pending one is gone.
+    rerender(show(threaded.thread));
     expect(
       screen.queryByRole('button', { name: 'New reply — show it' })
     ).toBeNull();
