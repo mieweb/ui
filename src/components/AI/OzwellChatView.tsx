@@ -264,7 +264,7 @@ export function OzwellChat({
         <textarea
           aria-label="Edit queued message"
           ref={queuedMessageEditorRef}
-          className="border-border bg-card text-foreground focus-visible:ring-ring block min-h-20 w-full resize-y rounded border px-2 py-1.5 text-sm outline-none focus-visible:ring-2"
+          className="border-border bg-card text-foreground focus-visible:ring-ring block min-h-20 w-full resize-y rounded border px-2 py-1.5 text-sm outline-none focus-visible:ring-2 [@media(any-pointer:coarse)]:text-[max(16px,0.875rem)]"
           value={queuedMessageDraft}
           onChange={(event) => setQueuedMessageDraft(event.target.value)}
           onKeyDown={(event) => {

@@ -39,6 +39,11 @@
  * @deprecated For Tailwind CSS 4 users — use the `@source` directive instead.
  */
 export const miewebUISafelist = [
+  // Keep small editable fields legible without iOS focus zoom.
+  '[@media(any-pointer:coarse)]:text-[max(16px,0.875rem)]',
+  '[@media(any-pointer:coarse)]:text-[max(16px,1rem)]',
+  'sm:[@media(any-pointer:coarse)]:text-[max(16px,0.875rem)]',
+  '[@media(any-pointer:coarse)]:[--textarea-small-font-size:max(16px,0.875rem)]',
   // EntitySearch: source picker, row metadata and mobile action placement.
   'basis-full',
   'flex-col-reverse',
@@ -1052,6 +1057,7 @@ export const miewebUISafelist = [
   // Scrollable floating panels (DateInput calendar, Autocomplete, Select, Table, ScrollArea, …)
   'overflow-auto',
   // Select component
+  'flex-auto',
   'truncate',
   // ReferenceChip: sits on the text baseline, underlined only on hover
   'align-baseline',

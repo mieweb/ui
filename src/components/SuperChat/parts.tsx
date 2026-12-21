@@ -1607,7 +1607,7 @@ export const MessageRow = React.memo(function MessageRow({
                       }
                     }}
                     aria-label="Edit message"
-                    className="focus:ring-primary-500 max-h-60 min-h-16 w-full resize-none rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 focus:ring-1 focus:outline-none dark:border-neutral-600 dark:bg-neutral-900 dark:text-white"
+                    className="focus:ring-primary-500 max-h-60 min-h-16 w-full resize-none rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 focus:ring-1 focus:outline-none dark:border-neutral-600 dark:bg-neutral-900 dark:text-white [@media(any-pointer:coarse)]:text-[max(16px,0.875rem)]"
                   />
                   {shownMedia.length + shownFiles.length > 0 && (
                     // The message's attachments, each one the author can take

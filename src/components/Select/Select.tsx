@@ -729,6 +729,7 @@ function Select(props: SelectProps) {
                     placeholder={searchPlaceholder}
                     className={cn(
                       'border-input bg-background w-full rounded-md border px-3 py-2 text-sm',
+                      '[@media(any-pointer:coarse)]:text-[max(16px,0.875rem)]',
                       'placeholder:text-muted-foreground',
                       'focus:ring-ring focus:ring-2 focus:outline-none'
                     )}
@@ -740,7 +741,7 @@ function Select(props: SelectProps) {
                 </div>
               )}
 
-              {/* Options List */}
+              {/* A content-based flex basis prevents Safari collapsing the list. */}
               <ul
                 ref={listRef}
                 id={listboxId}
@@ -748,7 +749,7 @@ function Select(props: SelectProps) {
                 aria-label={label || 'Options'}
                 aria-multiselectable={multiple || undefined}
                 data-slot="select-listbox"
-                className="flex-1 overflow-auto p-1"
+                className="flex-auto overflow-auto p-1"
               >
                 {filteredFlatOptions.length === 0 ? (
                   <li className="text-muted-foreground px-3 py-2 text-center text-sm">

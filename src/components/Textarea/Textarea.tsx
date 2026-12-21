@@ -487,7 +487,8 @@ const RichTextarea = React.forwardRef<HTMLTextAreaElement, TextAreaPlainProps>(
     const sizeVars =
       size === 'sm'
         ? {
-            '--textarea-rich-font-size': '0.875rem',
+            '--textarea-rich-font-size':
+              'var(--textarea-small-font-size, 0.875rem)',
             '--textarea-rich-line-height': '1.25rem',
           }
         : size === 'lg'
@@ -546,7 +547,11 @@ const RichTextarea = React.forwardRef<HTMLTextAreaElement, TextAreaPlainProps>(
             contenteditable textbox inside, like a native field's wrapper */}
         <div
           ref={editorWrapperRef}
-          className="w-full"
+          className={cn(
+            'w-full',
+            size === 'sm' &&
+              '[@media(any-pointer:coarse)]:[--textarea-small-font-size:max(16px,0.875rem)]'
+          )}
           // Composed like native textarea events: blur/focus only fire when
           // focus actually leaves/enters the field (moves inside the editor
           // chrome — gutter menu, toolbar — don't count), and all events are

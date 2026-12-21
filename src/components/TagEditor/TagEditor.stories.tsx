@@ -116,6 +116,10 @@ export const Default: Story = {
   render: () => <Stateful label="Tags" value={['VIP', 'Renewal Q4']} />,
 };
 
+export const Small: Story = {
+  render: () => <Stateful label="Tags" size="sm" value={['VIP']} />,
+};
+
 export const WithSuggestions: Story = {
   render: () => (
     <Stateful

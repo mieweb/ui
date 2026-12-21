@@ -861,6 +861,7 @@ export const CodeLookup = React.forwardRef<HTMLDivElement, CodeLookupProps>(
           className={cn(
             'border-border bg-background text-foreground placeholder:text-muted-foreground',
             'h-10 w-full rounded-md border ps-9 pe-3 text-sm',
+            '[@media(any-pointer:coarse)]:text-[max(16px,0.875rem)]',
             'focus:ring-ring focus:ring-2 focus:outline-none'
           )}
         />

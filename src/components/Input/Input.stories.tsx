@@ -51,6 +51,7 @@ Controlled or uncontrolled exactly like a native input; validation and the \`err
 - \`<label htmlFor>\` is wired to the input's \`id\` (auto-generated with \`useId\` when omitted). \`aria-invalid\` is always rendered (\`true\` when \`hasError\` or \`error\` is set). \`aria-describedby\` points at the error paragraph, or the helper text when there is no error — helper text is hidden while an error shows. Any \`aria-describedby\` you pass is appended.
 - The error is a \`<p role="alert">\`, so it is announced when it appears; there is no separate \`aria-live\` region and \`hasError\` alone (no \`error\` string) changes only the colour.
 - The required asterisk is \`aria-hidden\`; the native \`required\` attribute carries the semantics.
+- On touch devices the small field uses at least 16px text to avoid iOS focus zoom, including in landscape; pinch zoom remains available. Host styles can override this safeguard.
 - \`labelVariant="floating"\` ignores \`placeholder\` (a single space is used so \`:placeholder-shown\` drives the float); with \`hideLabel\` it falls back to an sr-only stacked label.
 - RTL-safe: label offsets use logical \`start-3\` / \`ms-1\`. Dark mode comes from the semantic tokens (\`border-input\`, \`bg-background\`, \`text-foreground\`, \`text-destructive-700 dark:text-destructive-400\`).
 - No i18n strings of its own — every visible string is a prop. No dependencies beyond \`class-variance-authority\`.`,
