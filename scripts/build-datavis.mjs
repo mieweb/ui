@@ -96,8 +96,16 @@ execFileSync('npm', ['ci'], { cwd: submodule, stdio: 'inherit' });
 // built yet). Without the sibling ui source, fall back to the published
 // @mieweb/ui.
 const localUiSource = existsSync(join(root, 'src', 'index.ts'));
-if (!localUiSource) {
-  console.log(
+if (localUiSource) {
+  // The ui source imports `@esheet/*`, so their declarations must exist
+  // before the typecheck. `prepare` runs this before `build:esheet`; the eSheet
+  // build skips itself when it is already up to date.
+  // Its output goes to stderr, which `npm pack --json` does not parse.
+  execFileSync(process.execPath, [join(root, 'scripts', 'build-esheet.mjs')], {
+    stdio: ['ignore', 2, 2],
+  });
+} else {
+  console.error(
     '[build:datavis] sibling ui source not found — building against published @mieweb/ui'
   );
 }
