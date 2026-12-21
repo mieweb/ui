@@ -741,7 +741,7 @@ function Select(props: SelectProps) {
                 </div>
               )}
 
-              {/* Options List */}
+              {/* A content-based flex basis prevents Safari collapsing the list. */}
               <ul
                 ref={listRef}
                 id={listboxId}
@@ -749,7 +749,7 @@ function Select(props: SelectProps) {
                 aria-label={label || 'Options'}
                 aria-multiselectable={multiple || undefined}
                 data-slot="select-listbox"
-                className="flex-1 overflow-auto p-1"
+                className="flex-auto overflow-auto p-1"
               >
                 {filteredFlatOptions.length === 0 ? (
                   <li className="text-muted-foreground px-3 py-2 text-center text-sm">

@@ -97,6 +97,43 @@ test.describe('phone input font sizes', () => {
     });
   }
 
+  for (const { story, option } of [
+    { story: 'default', option: 'Apple' },
+    { story: 'searchable', option: 'Japan' },
+  ]) {
+    test(`select ${story} shows and selects options in both orientations`, async ({
+      page,
+    }) => {
+      await gotoStory(page, `choice-inputs-select--${story}`);
+      const trigger = page.getByRole('combobox').first();
+      const list = page.getByRole('listbox');
+
+      for (const viewport of [
+        { width: 390, height: 844 },
+        { width: 844, height: 390 },
+      ]) {
+        await page.setViewportSize(viewport);
+        await trigger.click();
+        await expect
+          .poll(() => list.evaluate((element) => element.clientHeight))
+          .toBeGreaterThanOrEqual(60);
+
+        if (story === 'searchable') {
+          expect(
+            await list.evaluate(
+              (element) => element.scrollHeight > element.clientHeight
+            )
+          ).toBe(true);
+          await page
+            .getByRole('textbox', { name: 'Search options' })
+            .fill(option);
+        }
+        await page.getByRole('option', { name: option }).click();
+        await expect(trigger).toContainText(option);
+      }
+    });
+  }
+
   test('editing a sent message keeps the touch font size', async ({ page }) => {
     await gotoStory(page, 'superchat-inbox--playground');
     await page

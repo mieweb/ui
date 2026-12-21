@@ -1055,6 +1055,7 @@ export const miewebUISafelist = [
   // Scrollable floating panels (DateInput calendar, Autocomplete, Select, Table, ScrollArea, …)
   'overflow-auto',
   // Select component
+  'flex-auto',
   'truncate',
   // ReferenceChip: sits on the text baseline, underlined only on hover
   'align-baseline',
