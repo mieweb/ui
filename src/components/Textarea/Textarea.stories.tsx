@@ -64,6 +64,9 @@ const [note, setNote] = React.useState('');
   is reported** — headings/bold/lists are flattened to lines. Hosts that echo
   the controlled value back unchanged keep the on-screen formatting; hosts
   that transform it (uppercase, trim) reset the field to plain paragraphs.
+- On touch devices the small rich and plain fields use at least 16px text to
+  avoid iOS focus zoom in either orientation, without disabling pinch zoom.
+  Host styles can override this safeguard.
 - \`maxLength\` is not enforced while typing (the counter still shows the
   budget and turns red); \`labelVariant="floating"\`, \`resize\` and
   \`autoResize={false}\` fall back with a one-time dev console warning. Use

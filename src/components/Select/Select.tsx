@@ -729,6 +729,7 @@ function Select(props: SelectProps) {
                     placeholder={searchPlaceholder}
                     className={cn(
                       'border-input bg-background w-full rounded-md border px-3 py-2 text-sm',
+                      '[@media(any-pointer:coarse)]:text-[max(16px,0.875rem)]',
                       'placeholder:text-muted-foreground',
                       'focus:ring-ring focus:ring-2 focus:outline-none'
                     )}

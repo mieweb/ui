@@ -10,6 +10,9 @@ module.exports = {
   // Safelist classes used by @mieweb/ui components that may not be detected
   // when components are imported from node_modules (especially with Tailwind CSS 4)
   safelist: [
+    // Keep small editable fields legible without iOS focus zoom.
+    '[@media(any-pointer:coarse)]:text-[max(16px,0.875rem)]',
+    '[@media(any-pointer:coarse)]:[--textarea-small-font-size:max(16px,0.875rem)]',
     // EntitySearch: source picker, row metadata and mobile action placement.
     'bg-warning-100',
     'dark:bg-warning-900',

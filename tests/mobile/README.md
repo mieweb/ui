@@ -163,6 +163,7 @@ The original four checks still cover an enabled button, native keyboard email en
 - Sandbox Input with the iOS keyboard, visible field bounds, native variant selection, Full screen, and browser Back.
 - Opening and closing a viewport-contained Modal from the sandbox.
 - The standalone keyboard shell's composer remaining visible above the keyboard, avoiding focus zoom, and keeping the keyboard open after sending.
+- Small Input and rich Textarea fields, and the standalone chat composer, retaining their viewport scale when focused with the keyboard open in portrait and landscape.
 - The standalone Dashboard's mobile navigation drawer, including its footer
   fitting above Safari's toolbar and opening Settings by a native tap.
 - The standalone Inbox's conversation/back navigation and portrait/landscape/portrait layouts.

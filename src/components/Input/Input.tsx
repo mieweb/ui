@@ -15,7 +15,7 @@ const inputVariants = cva(
   {
     variants: {
       size: {
-        sm: 'h-8 text-sm',
+        sm: 'h-8 text-sm [@media(any-pointer:coarse)]:text-[max(16px,0.875rem)]',
         md: 'h-10 text-base',
         lg: 'h-12 text-lg',
       },
