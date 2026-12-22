@@ -6,6 +6,10 @@ Claude-specific notes here, and put rules that apply to all agents in
 
 @AGENTS.md
 
+Start Claude Code from the repository root. Shared settings in
+`.claude/settings.json` load from the directory a session starts in, so a
+session started in a subdirectory such as `src/` misses them.
+
 ## Commands
 
 - Install: `pnpm install` (also initializes the `packages/*` git submodules).
@@ -14,7 +18,10 @@ Claude-specific notes here, and put rules that apply to all agents in
 - One test file: `pnpm vitest run <path>`.
 - Storybook: `pnpm storybook` serves <http://localhost:6006/>. Run it in the
   background; it takes a while to build esheet and datavis first.
-- Visual tests: `pnpm test:visual` (Playwright) when rendering changes.
+- Visual tests when rendering changes: `pnpm build-storybook`, then
+  `pnpm test:visual`. Playwright serves `storybook-static`, so build it first
+  or it tests a missing or stale build. See
+  [CONTRIBUTING.md](CONTRIBUTING.md#testing).
 
 ## Layout
 
