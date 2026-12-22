@@ -21,7 +21,9 @@ Claude-specific notes here, and put rules that apply to all agents in
 - `src/components/<Name>/` holds each component; see
   [CONTRIBUTING.md](CONTRIBUTING.md#anatomy-of-a-component).
 - `packages/esheet`, `packages/ychart`, `packages/datavis` are git submodules,
-  not workspace members. Do not edit them from this repo.
+  not workspace members. Each is its own repository: changes there are
+  committed and reviewed in that repository, then the submodule pointer is
+  updated here.
 - `agent/` is the agent team shipped to consumers of `@mieweb/ui`.
   `.github/agents/` and `.github/prompts/` are this repo's maintainer
   workflows. Generated skills (`pnpm agent:skills`) are never hand-edited.
@@ -29,5 +31,6 @@ Claude-specific notes here, and put rules that apply to all agents in
 
 ## Slash commands
 
-`/commit`, `/fix` and `/validate` in `.claude/commands/` run the shared
-workflows in `.github/prompts/`. Edit the prompt files, not the wrappers.
+`/fix` and `/validate` in `.claude/commands/` run the shared workflows in
+`.github/prompts/`. Edit the prompt files, not the wrappers. `/fix` rewrites
+files, so it runs only when a contributor invokes it.
