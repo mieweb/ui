@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "deny": [
+      "Edit(packages/esheet/**)",
+      "Edit(packages/ychart/**)",
+      "Edit(packages/datavis/**)"
+    ]
+  }
+}

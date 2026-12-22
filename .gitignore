@@ -36,3 +36,6 @@ weigh-ins.jsonl
 
 # Playwright MCP local artifacts
 .playwright-mcp/
+
+# Claude Code personal settings
+.claude/settings.local.json
