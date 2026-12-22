@@ -664,6 +664,10 @@ export function useEditorReferences(
   const handlers = React.useRef<ReferenceHandlers>(NO_HANDLERS);
   handlers.current = {
     update: (view) => {
+      // Kerebron clones the editor on copy, into a view that is not on the
+      // page (its `dom` is a stand-in object) but runs this plugin too.
+      // Only the editor on the page drives the list.
+      if (!(view.dom instanceof HTMLElement)) return;
       viewRef.current = view;
       setSurface(view.dom);
       let next =
