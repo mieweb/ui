@@ -90,7 +90,29 @@ if (!reason) {
 
 console.error(`[build:datavis] rebuilding: ${reason}`);
 execFileSync('npm', ['ci'], { cwd: submodule, stdio: 'inherit' });
-execFileSync('npm', ['run', 'build'], { cwd: submodule, stdio: 'inherit' });
+// Inside this monorepo, build DataVis against the local ui *source*: it is
+// typechecked against `../../src` and its declarations are emitted without a
+// second check, so it never depends on the ui `dist` (which `prebuild` has not
+// built yet). Without the sibling ui source, fall back to the published
+// @mieweb/ui.
+const localUiSource = existsSync(join(root, 'src', 'index.ts'));
+if (localUiSource) {
+  // The ui source imports `@esheet/*`, so their declarations must exist
+  // before the typecheck. `prepare` runs this before `build:esheet`; the eSheet
+  // build skips itself when it is already up to date.
+  // Its output goes to stderr, which `npm pack --json` does not parse.
+  execFileSync(process.execPath, [join(root, 'scripts', 'build-esheet.mjs')], {
+    stdio: ['ignore', 2, 2],
+  });
+} else {
+  console.error(
+    '[build:datavis] sibling ui source not found — building against published @mieweb/ui'
+  );
+}
+execFileSync('npm', ['run', localUiSource ? 'build:local-ui' : 'build'], {
+  cwd: submodule,
+  stdio: 'inherit',
+});
 
 if (rev) {
   writeFileSync(stampFile, `${rev}\n`);
