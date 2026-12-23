@@ -482,6 +482,25 @@ test.describe('MediaPlayer - touch seeking', () => {
           type: 'touchStart',
           touchPoints: [{ x, y }],
         });
+        // Check the preview before release. A player that seeks only on
+        // touchend would still pass the final position check below.
+        const previewX = Math.round(track.x + track.width * 0.73);
+        await cdp.send('Input.dispatchTouchEvent', {
+          type: 'touchMove',
+          touchPoints: [{ x: previewX, y }],
+        });
+        const fraction = (previewX - track.x) / track.width;
+        await expect
+          .poll(() =>
+            video.evaluate((el: HTMLVideoElement) =>
+              el.seeking ? null : el.currentTime / el.duration
+            )
+          )
+          .toBeCloseTo(fraction, 3);
+        const range = seek.locator('[data-slot="slider-range"]');
+        await expect(range).toHaveCSS('transition-property', 'none');
+        const fill = (await range.boundingBox())!;
+        expect(fill.x + fill.width).toBeCloseTo(previewX, 0);
         await cdp.send('Input.dispatchTouchEvent', {
           type: 'touchMove',
           touchPoints: [{ x: track.x + track.width / 2, y }],

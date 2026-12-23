@@ -286,6 +286,7 @@ export const miewebUISafelist = [
   'leading-5',
   'mx-1',
   'pb-10',
+  '[&_[data-slot=slider-range]]:transition-none',
   '[&_[data-slot=slider-thumb]]:-translate-x-1/2',
   'pointer-coarse:[&_[data-slot=slider-track-wrapper]]:py-4',
   'pointer-events-auto',
