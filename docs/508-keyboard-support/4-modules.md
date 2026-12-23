@@ -396,13 +396,11 @@ Method: AST scan of every non-story/non-test `.tsx` in each folder (non-interact
 - **Interactive?** yes. A contenteditable (Kerebron) with a third-party toolbar.
 - **Findings:**
   - S1 `RichEditor.tsx:304-320`: the surface gets `role="textbox" aria-multiline` only when `aria-label` or `aria-labelledby` is passed. Without one it is an unnamed contenteditable `div`, and `<label htmlFor>` cannot associate with it.
-  - K1 `:736`: `disabled` sets `aria-disabled` plus `pointer-events:none`, but the editor stays in the tab order and stays editable by keyboard (story notes).
   - K2/S2: toolbar buttons, menus and shortcuts come from `@kerebron/extension-menu`, outside this repo (unverified).
 - **Fix outline:**
   - Require or default an accessible name.
-  - Set `contenteditable=false` and `tabIndex=-1` when disabled.
   - Audit the Kerebron menu.
-- **Keyboard test coverage:** none (tests are not key-driven).
+- **Keyboard test coverage:** partial. `RichEditor.test.tsx:854-874` asserts that a disabled editor is not editable (`RichEditor.tsx:329-370` sets ProseMirror `editable` from `disabled` and `readOnly` and makes the toolbar `inert`), but no test drives it with keys. An earlier draft of this audit flagged disabled editors as keyboard-editable, based on a stale story note. The code shows that's already fixed.
 
 ### RichMediaCaptureEditor — editors
 

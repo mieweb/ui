@@ -327,12 +327,12 @@ Lucide icons used across these components get `aria-hidden="true"` by default wh
 - **Severity:** Major
 - **Interactive?** yes. A `role="combobox"` button with a portaled listbox, optional search, multi-select, and typeahead.
 - **Findings:**
-  - S2 `Select/Select.tsx:723-740`: the search input sets `aria-activedescendant`, `aria-controls`, and `aria-autocomplete` but has no `role="combobox"`. activedescendant is not valid on a plain textbox, so screen readers do not announce the highlighted option while the user arrows from the search field.
+  - S2 `Select/Select.tsx:723-740`: the search input sets `aria-activedescendant`, `aria-controls`, and `aria-autocomplete` but has no `role="combobox"`. `aria-activedescendant` is allowed on a textbox, and `aria-controls` does point it at the listbox, so this is not invalid ARIA. It is a mismatch with the APG combobox pattern, which screen readers are tuned for, so the highlighted option may not be announced as the user arrows from the search field (unverified: confirm with NVDA, JAWS and VoiceOver in Phase 0). See also #753 item 3.
   - K3/K5 `Select/Select.tsx:475-518,682-760`: there is no Tab handling. Tab from the trigger or search leaves the portaled popup open, and focus moves to the next page element while the list floats.
   - S4 `Select/Select.tsx:754-757`: the "no results" item is a bare `<li>` inside `role="listbox"` (not an option), and the filtered count is never announced.
   - K2/S2 good: arrows, Home, End, Enter/Space, typeahead, and Escape with focus return (lines 363-368, 415-527). Trigger combobox wiring (lines 612-633) and `aria-selected` and `aria-disabled` on options (lines 897-911) are in place.
   - S1 `Select/Select.tsx:736,749`: "Search options" and "Options" are hard-coded English.
-- **Fix outline:** Give the search input `role="combobox"` with `aria-expanded`. Close on Tab. Move the empty state out of the listbox into a `role="status"`.
+- **Fix outline:** Give the search input `role="combobox"` with `aria-expanded`, to match the APG combobox pattern. Close on Tab. Move the empty state out of the listbox into a `role="status"`.
 - **Keyboard test coverage:** good (`Select/Select.test.tsx`)
 
 ### CountryCodeDropdown: choice
