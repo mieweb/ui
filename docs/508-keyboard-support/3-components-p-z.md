@@ -167,7 +167,7 @@ Read-only source audit. Paths are relative to `src/components/`. "(unverified)" 
 - **Interactive?** yes. Modal side sheet.
 - **Findings:**
   - K3 `Sheet/Sheet.tsx:93` with `hooks/useFocusTrap.ts` The trap focuses the first tabbable element on open and cycles Tab. Neither Sheet nor `useFocusTrap` **restores focus to the opener on close**, so when the sheet unmounts (`:108`), focus falls to `<body>`.
-  - S1 `:125-126` `aria-labelledby` always defaults to `${sheetId}-title`, so a consumer's `aria-label` is ignored (labelledby wins). If no `SheetTitle` is rendered, the dialog points at a missing id and has **no name**.
+  - S1 `:125-126` `aria-labelledby` always defaults to `${sheetId}-title`, even when no `SheetTitle` is rendered, so it can reference an id that doesn't exist. A dangling `aria-labelledby` doesn't override `aria-label` (name computation falls through to it), so a titleless Sheet that passes `aria-label` is still named. The dialog has **no name** only when there is neither a `SheetTitle` nor an `aria-label`. Set `aria-labelledby` only when a title is rendered.
   - S1 `:263` The close button label "Close" is hard-coded.
   - Good: `role="dialog"`, `aria-modal`, Escape closes (`:95-97`), overlay is `aria-hidden`, close icon hidden, focus-visible ring.
 - **Fix outline:** Record `document.activeElement` on open and restore it on close (better in `useFocusTrap` so every overlay gets it). Set `aria-labelledby` only when `aria-label` is absent. Externalize "Close".
