@@ -647,6 +647,12 @@ Jordan’s separate clarification leaves the earlier offer flagged.
 The simulation starts at 9:15 AM local time and advances one minute for each
 message, edit or confirmation, including actions you take between steps.
 
+For a backend example, [Server Lifecycle](https://ui.mieweb.org/?path=/story/superchat-superchat-panel--server-lifecycle)
+runs the optional server core in memory. The [server integration guide](https://ui.mieweb.org/?path=/docs/modules-superchat-server-integration--docs)
+covers fetching messages, Meteor methods and publications, Hono and Fastify
+routes, storage, event replay and push delivery. You can keep your existing
+backend and use the panel on its own.
+
 SuperChat outlines replies sent after the original message and before its edit.
 The dashed outline and history icon signal a possible change in meaning.
 **Review changes** explains why the reply is flagged. The thread has no

@@ -296,6 +296,49 @@ test('SuperChat shows each person the edits that happened after their reply', as
   ).toHaveCount(0);
 });
 
+test('SuperChat server sends private context events and prepares pushes only for subscribers', async ({
+  page,
+}) => {
+  const story = 'superchat-superchat-panel--server-lifecycle';
+  await page.setViewportSize({ width: 390, height: 844 });
+  await gotoStory(page, story);
+  await waitForStoryPlay(page, story);
+  const activity = page.getByRole('complementary', { name: 'Server activity' });
+  const action = (name: string) =>
+    page.getByRole('button', { name, exact: true });
+  const invalidated = activity
+    .getByRole('listitem')
+    .filter({ hasText: 'reply.context_invalidated' });
+  await expect(activity).toContainText('getThread');
+  await action('Edit question').click();
+  await expect(invalidated).toContainText('Sam, Jordan, Maya');
+  await expect(activity).toContainText('Sam, Maya');
+  await activity.getByText('Meteor and HTTP calls').click();
+  await expect(activity).toContainText('superchat.eventsSince');
+  await expect(activity).toContainText('events?after=5');
+  await injectAxe(page);
+  await checkA11y(page, '#storybook-root');
+
+  await action('Add late reply').click();
+  const riley = page.getByRole('article', { name: /^Riley\b/ });
+  await expect(riley).toContainText('I just opened this.');
+  await expect(riley.locator('[data-status]')).toHaveCount(0);
+  await expect(invalidated).toHaveCount(0);
+  await expect(activity).toContainText('No push for this action.');
+
+  await action('Correct answer').click();
+  await expect(invalidated).toContainText('Jordan, Maya, Riley');
+  await expect(riley.locator('[data-status=tentative]')).toBeVisible();
+  await riley.locator(action('Reconfirm')).click();
+  await expect(riley.locator('[data-status=reconfirmed]')).toBeVisible();
+  await expect(activity).toContainText('reply.reconfirmed');
+  await expect(activity).toContainText('events?after=8');
+  await expect(invalidated).toHaveCount(0);
+  await action('Reset').click();
+  await expect(activity).toContainText('getThread');
+  await expect(riley).toHaveCount(0);
+});
+
 test('SuperChat advances the example clock for a manual confirmation', async ({
   page,
 }) => {
