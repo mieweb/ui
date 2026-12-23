@@ -1,8 +1,8 @@
 # Section 508 keyboard and screen reader support plan
 
-**Status:** draft plan, the first sweep (22 Dec 2026). No code changed yet.
-**Goal:** every `@mieweb/ui` component, base components first, can be fully operated with a keyboard alone and read by screen readers (NVDA, JAWS, VoiceOver), meeting Section 508.
-**Priority 1:** [PatientHeader, Dropdown and everything they're built from](#priority-1-the-patientheader-and-dropdown-component-set). They are needed first for another product integration. In [PatientHeader](#patientheader-detailed-review), a keyboard user must be able to tab into it, read every piece of patient data, reach the ⋮ menu and read every item in it.
+- **Status:** draft plan, the first sweep (22 Dec 2026). No code changed yet.
+- **Goal:** every `@mieweb/ui` component, base components first, can be fully operated with a keyboard alone and read by screen readers (NVDA, JAWS, VoiceOver), meeting Section 508.
+- **Priority 1:** [PatientHeader, Dropdown and everything they're built from](#priority-1-the-patientheader-and-dropdown-component-set). They are needed first for another product integration. In [PatientHeader](#patientheader-detailed-review), a keyboard user must be able to tab into it, read every piece of patient data, reach the ⋮ menu and read every item in it.
 
 > **How this was produced.** This was a static audit: every folder under `src/components/` was read from source (`main` at 6d4fbed7) against the checklist below. Nothing has been run in a browser or with a screen reader yet. Findings that couldn't be confirmed from code are marked "(unverified)" in the detail files. Severity was assigned by reading the code, so treat this as the work list, not a conformance report. A runtime pass with assistive technology (Phase 0) comes before any compliance claim.
 
