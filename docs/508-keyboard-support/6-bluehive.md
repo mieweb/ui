@@ -513,7 +513,7 @@ Shared base components used here: Modal (has a focus trap, Escape handling and `
 
 - **Severity:** Pass
 - **Interactive?** yes — it delegates to ViewSwitcher, ListView, BoardView, CalendarView and GanttView, which belong to other audit groups. Its own markup is a toolbar and an `<aside>`. Minor: the `<aside>` detail slot has no label.
-- **Keyboard test coverage:** partial — `ViewSet.test.tsx` drives clicks with userEvent and does not test the keyboard.
+- **Keyboard test coverage:** partial — `ViewSet.test.tsx` checks the named view-switcher radiogroup (`:184-195`) and Ctrl+ArrowRight board movement (`:214-224`); other views are click-driven.
 
 ---
 
@@ -534,6 +534,6 @@ Shared base components used here: Modal (has a focus trap, Escape handling and `
 4. **Missing or unlinked labels.** These are placeholder-only fields (address and custom fields, phone rows, many search boxes), `<label>`s without `htmlFor` (RejectionModal, the ServicePricingManager bulk field, ProviderSelector, ProviderSearchFilters), and icon-only buttons with no name (EmployeeForm "✕", ResultsEntryForm remove-file). Repeated generic names also appear: "Edit service", "Row actions", "Refund".
 5. **Errors, success and step changes not announced, and `role=button` divs.** Error and success boxes without `role=alert` or `role=status` appear in AuthDialog, ClaimProviderForm, InvoicePaymentPage, OrderLookupForm and HelpSupportPanel. Wizards (CreateInvoiceModal, OrderConfirmationWizard) do not move focus or announce the step. `role=button` divs handle Enter but not Space (EmployerList, EmployerContactCard, ProviderOverview) and sometimes contain nested buttons or links (EmployerContactCard, ProviderCard). The shared **Tooltip** does not make a non-focusable trigger focusable, so ProviderCard's tooltips are hover-only.
 
-**Test coverage:** Only ServicePricingManager (Enter and Escape on the note editor) and ViewSet (click-driven) have tests. No BlueHive component has keyboard navigation or screen reader assertions.
+**Test coverage:** Only ServicePricingManager and ViewSet have tests, and both are partial. ServicePricingManager tests Enter and focus return on the note editor (`ServicePricingManager.test.tsx:40-61`). ViewSet tests Ctrl+ArrowRight board movement and the named radiogroup (`ViewSet.test.tsx:184-195,214-224`). No other BlueHive component has keyboard or screen reader assertions.
 
 **eslint-disable:** There are 6 disables, all jsx-a11y. They cover autofocus in InviteUserModal, ProviderSelector and ProviderSearchFilters, `no-noninteractive-tabindex` on OrderList's two scroll regions (justified), and `no-noninteractive-element-interactions` on AuthDialog's backdrop. The lint setup did not flag the `<tr onClick>` or `<Card onClick>` cases (unverified why).

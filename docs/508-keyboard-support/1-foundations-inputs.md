@@ -30,9 +30,9 @@ Lucide icons used across these components get `aria-hidden="true"` by default wh
 - **Severity:** Minor
 - **Interactive?** no. A polymorphic typography element.
 - **Findings:**
-  - S3 `Text/Text.tsx:103`: with `truncate`, the clipped text has no full-text fallback (no `title` or tooltip). Screen readers still read the full DOM text, but sighted keyboard users cannot reveal it.
+  - S3 `Text/Text.tsx:103`: with `truncate`, the clipped text has no full-text fallback. Screen readers still read the full DOM text, but sighted keyboard users cannot reveal it, and Text is a non-focusable `<p>` by default.
   - S3 `Text/Text.tsx:91`: defaults to `<p>`. `variant="destructive"` conveys error by color only unless the consumer adds wording or a role (inferred from the doc example at line 80).
-- **Fix outline:** Optionally set `title` when truncated, as Button does at `Button/Button.tsx:73-91`. Document that destructive or status text needs textual meaning.
+- **Fix outline:** Don't rely on `title` (native tooltips don't appear on keyboard focus). Let essential text wrap, or reveal the full text through a focusable control (X-10). Document that destructive or status text needs textual meaning.
 - **Keyboard test coverage:** none
 
 ### ThemeProvider (+ ThemeToggle): foundation
@@ -187,7 +187,7 @@ Lucide icons used across these components get `aria-hidden="true"` by default wh
   - K5 `InlineEdit/InlineEdit.tsx:292`: the pencil icon is revealed on hover and on `group-focus-visible`. OK.
   - K3 good: focus moves to the field on edit and back to the display on commit or cancel (lines 151-157).
   - S4 good: saving status uses `role="status"` with sr-only text (lines 282-288), and errors use `role="alert"`.
-- **Fix outline:** Build the name from the label and value, for example `aria-label={\`${label}: ${value || empty}\`}`with "Edit" in`aria-describedby`, or use `aria-labelledby`pointing at a label span and the value span. In read-only mode, render label and value as a`<dl>`pair or with`aria-label`.
+- **Fix outline:** Build the name from the label and value, for example `aria-label={\`${label}: ${value || empty}\`}`with "Edit" in`aria-describedby`, or use `aria-labelledby`pointing at a label span and the value span. In read-only mode, render label and value as a `<dl>`pair (a bare`<div>` has the generic role and can't take an accessible name).
 - **Keyboard test coverage:** partial (`InlineEdit/InlineEdit.test.tsx`, Enter/Escape)
 
 ### PhoneInput (+ PhoneInputGroup): input
@@ -547,4 +547,4 @@ Lucide icons used across these components get `aria-hidden="true"` by default wh
 4. **State conveyed by color only.** Calendar days and presets (DateInput, DateRangePicker), SchedulePicker chips, ScheduleCalendar appointment status, CSVColumnMapper mapped status, and the Dropdown, Country, and PillSelect focus tint (`focus:outline-none` plus a background tint, no ring). Add `aria-pressed`, `aria-selected`, or `aria-current` and sr-only status text. Standardize on the `focus-visible:ring-2 ring-ring` token already used by Button, Checkbox, Switch, and Toggle.
 5. **Repeatable rows and removable items lose focus and names.** PhoneInputGroup, WebsiteInputGroup, AdditionalFields, and BusinessHoursEditor have unlabeled or identically labeled rows, index-based duplicate ids (`phone-type-${index}`), and remove buttons that unmount while focused, which drops focus to `<body>`. A shared repeatable-field-group helper (unique ids via `useId`, row-numbered names, focus the neighbor after remove and the new row after add) would fix all four. Button's `disabled` during `isLoading` is the same focus-loss bug in the base primitive.
 
-Other notes: the only `jsx-a11y` suppressions in scope are `DateRangePicker.tsx:731` (mobile backdrop, justified) and `Textarea.tsx:545` (event-delegating wrapper, justified). Keyboard tests exist mainly for Select, Autocomplete, and TagEditor. Dropdown, DateInput, DateRangePicker, LanguageSelector, Country*, PillSelect, Switch, Schedule*, PermissionsEditor, and CSVColumnMapper have no keyboard tests.
+Other notes: the only `jsx-a11y` suppressions in scope are `DateRangePicker.tsx:731` (mobile backdrop, justified) and `Textarea.tsx:545` (event-delegating wrapper, justified). Full keyboard tests exist mainly for Select, Autocomplete, and TagEditor. Coverage is partial for Dropdown (submenu arrows only, `Dropdown.test.tsx:456-468`; no main-menu navigation), PillSelect (Escape and focus return, `PillSelect.test.tsx:85-104`; no option navigation), and DateInput (keyboard editing, `DateInput.test.tsx:117-124`; no picker navigation). DateRangePicker, LanguageSelector, Country*, Switch, Schedule*, PermissionsEditor, and CSVColumnMapper have no keyboard tests.

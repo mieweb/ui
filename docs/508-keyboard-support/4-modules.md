@@ -40,8 +40,8 @@ Method: AST scan of every non-story/non-test `.tsx` in each folder (non-interact
 
 - **Severity:** Pass
 - **Interactive?** yes. A list of linked records with open, remove and show-more actions.
-- **Findings:** Remove buttons are labelled (`AssociationList.tsx:233`) and show-more has `aria-expanded`/`aria-controls` (`:266`). S3 Minor: names truncate (`:166`) with no `title` or full text.
-- **Fix outline:** Add `title` to truncated names.
+- **Findings:** Remove buttons are labelled (`AssociationList.tsx:233`) and show-more has `aria-expanded`/`aria-controls` (`:266`). S3 Minor: names truncate (`:166`) and sighted keyboard users can't see the full text.
+- **Fix outline:** Let names wrap, or reveal the full name through a focusable control (X-10). A `title` alone doesn't appear on keyboard focus.
 - **Keyboard test coverage:** none.
 
 ### AudioPlayer — media
@@ -265,7 +265,7 @@ Method: AST scan of every non-story/non-test `.tsx` in each folder (non-interact
 - **Interactive?** yes. A word-level transcript editor (listbox + `aria-activedescendant`), toolbar and modals.
 - **Findings:**
   - K1/K2 `MediaEditor.tsx:1386`: speed markers open only on `onContextMenu` on a word `<span>`. The span never has focus (focus is on the listbox), so the context-menu key does not reach it. Keyboard users cannot add or edit speed markers.
-  - K2: the double-click anchor, drag and 500ms long-press range gestures (`:1383-1385`) have no keyboard equivalent beyond Shift+Arrow (story notes).
+  - Pass K2: the double-click anchor, drag and 500ms long-press gestures (`:1383-1385`) have keyboard equivalents. Shift+Arrow extends the selection, and the long press opens the word editor, which Enter on the cursor (`:1218-1220`) and the toolbar Edit button (`:1607-1614`) also open.
   - S2/S4: `aria-selected={isSelected || isCursor}` (`:1388`) conflates cursor and selection. Deleted or inserted state is visual only, and deleting or pasting is not announced.
   - eslint-disable `click-events-have-key-events, interactive-supports-focus` at `:1364` (justified by the activedescendant design).
 - **Fix outline:**
@@ -364,8 +364,8 @@ Method: AST scan of every non-story/non-test `.tsx` in each folder (non-interact
 
 - **Severity:** Pass
 - **Interactive?** yes. A link or static chip.
-- **Findings:** Minor: the text truncates (`ReferenceChip.tsx:59`) with no full-text `title`.
-- **Fix outline:** Add `title` when truncated.
+- **Findings:** Minor: the text truncates (`ReferenceChip.tsx:59`), and the full text can't be revealed by keyboard, especially on static chips, which aren't focusable.
+- **Fix outline:** Let the text wrap, or reveal the full text through a focusable control (X-10). A `title` alone doesn't appear on keyboard focus.
 - **Keyboard test coverage:** none.
 
 ### ReorderableList — lists
