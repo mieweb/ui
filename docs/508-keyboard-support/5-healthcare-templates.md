@@ -195,13 +195,13 @@ Shared context that affects several findings:
 - **Findings:**
   - S1 `WebChartReportViewer/WebChartReportViewer.tsx:291-306`: the "From:" and "To:" `<label>`s have no `htmlFor`, and the `DateInput`s get no `id`/`aria-label`, so **both date fields are unlabelled**. Same for the custom-range `DateInput`s in `ReportTimeRange` (`:515-530`).
   - S3 `:280-284`: report success/failure in the modal header is **color-only icons** (green Check / yellow AlertTriangle) with no text.
-  - S4 `:336-344`: the loading spinner and text, and the arrival of results, are not in a live region. A screen reader user who presses Refresh gets no feedback (unverified whether `Spinner` has `role=status`).
+  - S4 `:336-344`: `Spinner` already renders `role="status"` with sr-only text, but the contextual loading text sits outside it, and the arrival of results (success or failure) is not announced.
   - S3 `:247-255`: card names are `truncate`d with the full text in `title`. The `aria-label` on the card exposes it to screen readers, but sighted keyboard users can't see it.
   - S3 `:350-353`: HTML results are injected with `dangerouslySetInnerHTML`. Their accessibility depends on server output (unverified).
   - Good: cards are `role="button"` + `tabIndex=0` + Enter/Space (`:228-243`). The icon-only refresh has `aria-label` (`:329`). The results table uses `TableHead`.
 - **Fix outline:**
   - Give each DateInput an `id`/`aria-label` ("Start date", "End date").
-  - Add text ("Report loaded" / "Report failed") next to the status icons and in a polite live region. Wrap loading in `role="status"`.
+  - Add text ("Report loaded" / "Report failed") next to the status icons and in a polite live region. Pass the contextual loading text to `Spinner`'s label instead of adding a second `role="status"`.
 - **Keyboard test coverage:** none (no test file).
 
 ---

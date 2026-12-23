@@ -22,11 +22,11 @@ Scope: 32 component folders under `src/components/`. Source read directly; line 
 - **Severity:** Minor
 - **Interactive?** only the optional dismiss button.
 - **Findings:**
-  - S4 Alert/Alert.tsx:73: every variant gets `role="alert"`, including static `default` and `info` banners. Each one is announced assertively when it mounts, which is noisy on a page with several. There is no `role="status"` option for non-urgent messages.
+  - S4 Alert/Alert.tsx:73: every variant gets `role="alert"`, including static `default` and `info` banners. Each one is announced assertively when it mounts, which is noisy on a page with several. Callers can already override it (`role="status"` is spread after the default), but the default is assertive and the docs don't say so.
   - S3 Alert/Alert.tsx:16-24: the variant (success, warning, danger) is shown only by color and a caller-supplied icon. There is no visually hidden "Warning:" or "Error:" prefix.
   - S2 Alert/Alert.tsx:~120: `AlertTitle` is hard-coded as `h5`, which can break the heading outline.
   - Pass: the dismiss button has `aria-label` and a focus-visible ring (86-98).
-- **Fix outline:** Add a `live`/`role` prop: `alert` only for danger, `status` for the other variants. Add an optional visually hidden variant prefix. Let callers set the heading level.
+- **Fix outline:** Document the `role` override (`role="status"` for non-urgent variants) and consider defaulting non-danger variants to `status`. Add an optional visually hidden variant prefix. Let callers set the heading level.
 - **Keyboard test coverage:** none (no test file).
 
 ### AlertDialog — base / overlay
@@ -127,8 +127,8 @@ Scope: 32 component folders under `src/components/`. Source read directly; line 
 - **Findings:**
   - Pass S3 ClampedText/ClampedText.tsx:85-99: clamping is CSS-only, so the full text is always in the accessibility tree.
   - K4 ClampedText/ClampedText.tsx:107: the toggle has no focus-visible style (browser default only) and an 11px target.
-  - S2 ClampedText/ClampedText.tsx:102-110: `aria-expanded` and the label text both change, so the state is announced twice. It has no `aria-controls`.
-- **Fix outline:** Add a focus-visible ring and keep a static label (or drop `aria-expanded`).
+  - Pass S2 ClampedText/ClampedText.tsx:102-110: the toggle keeps `aria-expanded`, and a changing "Show more" / "Show less" label is acceptable for a disclosure button. `aria-controls` is optional.
+- **Fix outline:** Add a focus-visible ring and a larger target. Optionally add `aria-controls`.
 - **Keyboard test coverage:** none. The test has an eslint-disable for a click-only div in a fixture (ClampedText.test.tsx:69).
 
 ### CollabStatus — app chrome / status + popover
