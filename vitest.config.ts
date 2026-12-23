@@ -13,6 +13,7 @@ export default defineConfig({
       'packages/datavis/**',
       'packages/esheet/**',
       'packages/superchat-server/**',
+      'examples/superchat-lab/**',
       'artipod-sync/**',
       'tests/visual/**',
       '**/*.spec.ts',
