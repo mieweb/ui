@@ -11,7 +11,8 @@
   },
   "dependencies": {
     "@mieweb/superchat-server": "file:../../packages/superchat-server",
+    "fastify": "5.12.10",
     "hono": "5.0.3",
-    "fastify": "5.12.10"
+    "mongodb": "6.22.0"
   }
 }

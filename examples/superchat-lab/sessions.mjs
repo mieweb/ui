@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { createSuperChatServer } from '@mieweb/superchat-server';
 import { parseArchive } from './archive.mjs';
+import { threadLimit } from './store.mjs';
 
 function fail(status, message) {
   throw Object.assign(new Error(message), { status });
@@ -45,11 +46,11 @@ async function roomWriter(backend, store, sourceId, actorId, archive) {
   });
 }
 
-export function createSessions(backends, roomStore) {
-  const sessions = new Map(
-    ['hono', 'fastify', 'meteor'].map((name) => [name, new Map()])
-  );
-  const rooms = new Map();
+export function createSessions(backends, roomStore, databases) {
+  const sessions =
+    databases?.sessions ??
+    new Map(['hono', 'fastify', 'meteor'].map((name) => [name, new Map()]));
+  const rooms = sessions.get('rooms') ?? new Map();
   const pending = new Map();
 
   async function run(engine, operation, body) {
@@ -84,6 +85,8 @@ export function createSessions(backends, roomStore) {
     const loading = operation === 'load';
     const shared = threadId.startsWith('room-');
     let threads = shared ? rooms : sessions.get(engine);
+    if (!loading && threads.has(threadId))
+      await databases?.ready(threadId, engine);
     const saved = threads.get(threadId);
     let archive = loading ? validate(body.archive) : saved;
     if (!archive) expired();
@@ -111,33 +114,46 @@ export function createSessions(backends, roomStore) {
     const promote = operation === 'share' && !shared;
     let writer = backend;
     if (promote) {
-      if (!roomStore) fail(404, 'Sharing is unavailable.');
-      writer = await roomWriter(backend, roomStore, threadId, actorId, archive);
+      const target = databases?.stores[engine] ?? roomStore;
+      if (!target) fail(404, 'Sharing is unavailable.');
+      writer = await roomWriter(backend, target, threadId, actorId, archive);
       threadId = 'room-' + randomUUID();
       threads = rooms;
     }
 
+    const writing = loading || promote || operation === 'act';
+    if (writing) databases?.prepare(threadId, engine, archive);
     let snapshot;
-    const start = loading || promote ? 0 : saved.actions.length;
-    for (let i = start; i < archive.actions.length; i++) {
-      const action = archive.actions[i];
-      snapshot = await writer.execute(action.actorId, threadId, {
-        ...action.command,
-        expectedVersion: i,
-      });
-    }
-    snapshot ??= await backend.getThread(actorId, threadId);
-    if (shared && !rooms.has(threadId)) expired();
-    if (snapshot.version === 0 && archive.actions.length) {
-      threads.delete(threadId);
-      expired();
-    }
-    if (snapshot.version !== archive.actions.length) conflict();
+    try {
+      const start = loading || promote ? 0 : saved.actions.length;
+      for (let i = start; i < archive.actions.length; i++) {
+        const action = archive.actions[i];
+        snapshot = await writer.execute(action.actorId, threadId, {
+          ...action.command,
+          expectedVersion: i,
+        });
+      }
+      snapshot ??= await backend.getThread(actorId, threadId);
+      if (shared && !rooms.has(threadId)) expired();
+      if (snapshot.version === 0 && archive.actions.length) {
+        if (databases) throw new Error('Stored thread is unavailable.');
+        threads.delete(threadId);
+        expired();
+      }
+      if (snapshot.version !== archive.actions.length) conflict();
 
-    if (loading || promote || operation === 'act') {
-      threads.delete(threadId);
-      threads.set(threadId, archive);
-      if (threads.size > 100) threads.delete(threads.keys().next().value);
+      if (writing && databases) {
+        await databases.commit(threadId, engine, archive);
+      } else if (writing) {
+        threads.delete(threadId);
+        threads.set(threadId, archive);
+        if (threads.size > threadLimit)
+          threads.delete(threads.keys().next().value);
+      }
+    } catch (error) {
+      // A lost response may still have committed the action in the selected database.
+      if (writing) await databases?.failed(threadId);
+      throw error;
     }
     const events = await backend.eventsSince(actorId, threadId, 0);
     return {

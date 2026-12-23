@@ -29,8 +29,12 @@ Meteor.methods({
   },
 });
 
+const gatewayStore = roomStoreClient(process.env.SC_LAB_METEOR_SECRET);
 const chat = createSuperChatServer({
-  store: labStore(roomStoreClient(process.env.SC_LAB_METEOR_SECRET)),
+  store:
+    process.env.SC_LAB_PERSISTENT === '1'
+      ? gatewayStore
+      : labStore(gatewayStore),
   // The gateway scopes each lab run to its own thread and authorizes the actor.
   authorize: (actorId) => Boolean(actorId),
 });

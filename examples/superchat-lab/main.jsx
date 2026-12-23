@@ -8,6 +8,7 @@ import {
   CircleCheck,
   CircleAlert,
   Coffee,
+  Database,
   FileJson,
   Flame,
   GitCompareArrows,
@@ -170,9 +171,10 @@ function Library({ original, load, session, busy, onError }) {
   );
 }
 
-function Inspector({ session, result }) {
+function Inspector({ session, result, databases }) {
   const [json, setJson] = useState(false);
   const { archive, events, actorId, snapshot, engine } = session;
+  const stores = [...new Set(Object.values(databases).filter(Boolean))];
   const name = (id) => archive.participants.find((p) => p.id === id)?.name;
   return (
     <>
@@ -185,6 +187,15 @@ function Inspector({ session, result }) {
           {engines[engine][0]} · v{snapshot.version}
         </code>
       </div>
+      {databases[engine] && (
+        <dl className="mt-2 flex items-center justify-between gap-2 text-xs text-slate-600">
+          <dt className="flex items-center gap-2">
+            <Database size={16} aria-hidden />
+            {t.database}
+          </dt>
+          <dd className="font-medium text-slate-900">{databases[engine]}</dd>
+        </dl>
+      )}
       <div className="my-4 flex rounded-lg bg-slate-100 p-1">
         <button
           className="lab-switch"
@@ -212,6 +223,12 @@ function Inspector({ session, result }) {
                 <CircleCheck size={16} />
                 {t.match}
               </div>
+              {stores.length > 0 && (
+                <p className="mb-1.5 text-xs font-medium">
+                  <span className="sr-only">{t.databases} </span>
+                  {stores.join(' · ')}
+                </p>
+              )}
               {t.compared} <bdi>{name(actorId)}</bdi>.
             </>
           ) : (
@@ -293,6 +310,7 @@ function App() {
   const [result, setResult] = useState(null);
   const [inviting, setInviting] = useState(false);
   const [hasMeteor, setHasMeteor] = useState(false);
+  const [databases, setDatabases] = useState({});
   const live = useLiveRoom(session, busy, request, setSession, setResult);
 
   async function perform(operation, task) {
@@ -363,8 +381,16 @@ function App() {
     window.addEventListener('hashchange', reopen);
     fetch('/api/config')
       .then((res) => res.json())
-      .then(({ defaultEngine, hasMeteor }) => {
+      .then(({ defaultEngine, hasMeteor, databases = {} }) => {
         setHasMeteor(hasMeteor);
+        setDatabases(
+          Object.fromEntries(
+            Object.keys(engines).map((key) => [
+              key,
+              databases[key] === 'Memory' ? t.memory : databases[key],
+            ])
+          )
+        );
         const params = new URLSearchParams(location.hash.slice(1));
         const room = params.get('room');
         const requested = params.get('engine');
@@ -442,9 +468,11 @@ function App() {
         >
           {Object.entries(engines).map(([key, [title, Icon, color]]) => (
             <button
-              className="lab-switch"
+              className="lab-switch flex-col gap-0.5 px-1 py-1 sm:px-3"
               key={key}
               disabled={!!busy}
+              aria-label={title}
+              aria-describedby={databases[key] ? `database-${key}` : undefined}
               aria-pressed={engine === key}
               onClick={() => {
                 if (key === engine && session) return;
@@ -456,8 +484,19 @@ function App() {
                   load(session?.archive ?? original, key, session?.actorId);
               }}
             >
-              <Icon className={color} size={16} />
-              {title}
+              <span className="flex items-center gap-1.5 leading-4">
+                <Icon className={color} size={16} />
+                {title}
+              </span>
+              {databases[key] && (
+                <span
+                  id={`database-${key}`}
+                  className="text-xs leading-4 font-normal text-slate-600"
+                >
+                  <span className="sr-only">{t.database} </span>
+                  {databases[key]}
+                </span>
+              )}
             </button>
           ))}
         </div>
@@ -633,7 +672,13 @@ function App() {
         <aside
           className={`min-h-0 min-w-0 flex-col overflow-auto bg-white p-5 lg:flex lg:rounded-2xl lg:border lg:border-slate-200 ${panel === 'inspector' ? 'flex' : 'hidden'}`}
         >
-          {session && <Inspector session={session} result={result} />}
+          {session && (
+            <Inspector
+              session={session}
+              result={result}
+              databases={databases}
+            />
+          )}
         </aside>
       </div>
     </main>
