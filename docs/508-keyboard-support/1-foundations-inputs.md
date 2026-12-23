@@ -113,10 +113,9 @@ Lucide icons used across these components get `aria-hidden="true"` by default wh
 - **Severity:** Minor
 - **Interactive?** yes. A `<button role="switch" aria-checked>`.
 - **Findings:**
-  - K2 `Switch/Switch.tsx:118-126,139-140`: a custom Enter/Space keydown handler on a native button that also has `onClick`. It is redundant, and it risks double-toggling or none if browser activation differs (unverified). The native button already fires click on Enter and Space.
   - S1 `Switch/Switch.tsx:164`: without `label`, the switch has no accessible name unless the consumer passes `aria-label`. There is no fallback or dev warning.
   - K4 `Switch/Switch.tsx:10`: focus-visible ring present. Good.
-- **Fix outline:** Remove `handleKeyDown` and rely on native button activation. Warn in dev when there is no label or aria-label.
+- **Fix outline:** Warn in dev when there is no label or aria-label. (The custom Enter/Space handler calls `preventDefault()` before toggling, `Switch.tsx:120-122`, which suppresses the native click, so it doesn't double-toggle. An earlier draft of this audit flagged it, wrongly.)
 - **Keyboard test coverage:** none (no test file)
 
 ### QuickAction: action card

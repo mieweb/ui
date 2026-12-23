@@ -11,7 +11,7 @@ Method: AST scan of every non-story/non-test `.tsx` in each folder (non-interact
 - **Findings:**
   - S4 `AI/AIChat.tsx:755`: the message scroller has no `role="log"`/`aria-live`. `AI/AIMessage.tsx` also has no live region, so streamed replies, the typing indicator and errors are silent. Screen reader users must go looking for the reply. The story notes agree, and OzwellChat, AIChatVoice and HandsFreeChat inherit the same gap.
   - S4 HeyOzwell/VisitScribe/VoiceSetup/VoiceManager: changes in phase or status ("Listening…", "Writing the transcript…") are placeholder text or animation only, with no live region (story notes; VisitScribe.tsx).
-  - K2 `AI/ComposerModelSelector.tsx:543,652`: hover moves the highlight, so the mouse can change what Enter selects. Provider filter chips can be reached only with Tab, not from the listbox. The trigger has no accessible name of its own: `ariaLabel` names the listbox.
+  - K2 `AI/ComposerModelSelector.tsx:543,652`: hover moves the highlight, so the mouse can change what Enter selects. Provider filter chips can be reached only with Tab, not from the listbox.
   - K1 `AI/AIChatModal.tsx:171`: the backdrop is `role="button" tabIndex=0` ("Close dialog"), an extra tab stop outside the trapped dialog. Minor.
   - Note: MCPToolCallGroup is good: two `role="status"` regions (`MCPToolCallGroup.tsx:1092-1105`), and focus moves to the row trigger when approval buttons disappear.
   - eslint-disable: `media-has-caption` at `ToolCallResultContent.tsx:464` (no justification) and `TranscriptPlayer.tsx:372`. Click-to-seek on `SpeakerLanes.tsx:144` and `TranscriptList.tsx:67` relies on a keyboard alternative (the seek slider or the row play button).
@@ -50,7 +50,7 @@ Method: AST scan of every non-story/non-test `.tsx` in each folder (non-interact
 - **Interactive?** yes. A play/pause button, a seek slider and a speed select.
 - **Findings:**
   - K2 `AudioPlayer.tsx:253-275`: the compact slider steps 5% with ArrowLeft and ArrowRight only. There is no Home/End or PageUp/PageDown.
-  - S2 `AudioPlayer.tsx:547-570`: the waveform slider reads `aria-valuenow` from a ref, which is stale between renders, and has no `aria-valuetext`. The `inline` variant has no seek control.
+  - S2 `AudioPlayer.tsx:547-570`: the waveform slider has no `aria-valuetext`, so the position is read as a bare number. (`aria-valuenow` stays current: the waveform's `timeupdate`/`audioprocess` handlers update parent state, `:415-430, 880-887`.) The `inline` variant has no seek control.
   - S4: no live region for play state or load errors (a missing peer is reported only by `console.error`).
 - **Fix outline:** Add Home/End, valuetext and an error `role="alert"`.
 - **Keyboard test coverage:** partial (`AudioPlayer/AudioPlayer.test.tsx`).
