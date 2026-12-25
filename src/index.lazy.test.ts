@@ -5,7 +5,15 @@ import { describe, it, expect, vi } from 'vitest';
 // Components in this entry reach the surface through
 // TextAreaRich/TextAreaRichKerebronLazy, and the editors themselves live in
 // the `@mieweb/ui/kerebron` entry.
-const loads = vi.hoisted(() => ({ surface: 0, editor: 0 }));
+const loads = vi.hoisted(() => ({ surface: 0, editor: 0, pulse: 0 }));
+vi.mock('@mieweb/pulse-embed/react', async (original) => {
+  loads.pulse += 1;
+  return original();
+});
+vi.mock('@mieweb/pulse-embed', async (original) => {
+  loads.pulse += 1;
+  return original();
+});
 vi.mock('./components/TextAreaRich/TextAreaRichKerebron', async (original) => {
   loads.surface += 1;
   return original();
@@ -16,8 +24,8 @@ vi.mock('@kerebron/editor', async (original) => {
 });
 
 describe('the main entry', () => {
-  it('loads no Kerebron code on import', async () => {
+  it('loads neither Kerebron nor PulseKit on import', async () => {
     await import('./index');
-    expect(loads).toEqual({ surface: 0, editor: 0 });
+    expect(loads).toEqual({ surface: 0, editor: 0, pulse: 0 });
   }, 60_000); // Transforming the whole entry takes seconds, more under coverage.
 });

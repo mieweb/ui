@@ -119,6 +119,11 @@ Text notes have a full keyboard path: Tab to the canvas, press Enter with the te
     catalog: {
       relationships: [
         {
+          type: 'composes with',
+          target: 'editors-pulse',
+          why: 'Add native video to the capture ribbon with usePulseCapture().extraCaptures and insert the exported file at the cursor.',
+        },
+        {
           type: 'alternative to',
           target: 'chat-chatcomposer',
           why: 'RichMediaCaptureEditor inserts media into Markdown at the cursor. ChatComposer captureRibbon stages message attachments without inserting them into the text.',

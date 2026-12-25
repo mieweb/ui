@@ -313,7 +313,7 @@ ingests, so **the story is the record of truth and the manifest is derived from 
 | `title`                                 | `Tier/Family/Component` using only the tiers and families in [.storybook/taxonomy.json](.storybook/taxonomy.json). A family holds at most 10 components; adding an 11th means splitting the family or merging variants into one page.                                                                                                                    |
 | `tags`                                  | `'autodocs'` plus exactly one `scope:*` and one `maturity:*` from the vocabulary in `taxonomy.json`. Scope must match the tier (`Inputs`/`Components`/`Modules` = general-purpose, `Healthcare` = domain-specific, `BlueHive` = product-specific).                                                                                                       |
 | `parameters.docs.description.component` | Markdown in the five-heading template below. New stories fail CI without it; existing gaps are grandfathered in `scripts/catalog-baseline.json`, which can only shrink.                                                                                                                                                                                  |
-| `parameters.catalog.entry` / `peers`    | Import path (`@mieweb/ui`, `@mieweb/ui/datavis`, `/esheet`, `/kerebron`, `/q`, `/templates`, `/ag-grid`, `/org-chart`, `/deck`, `/maps`) and optional peer packages. Rendered as the **Install / entry point** block.                                                                                                                                     |
+| `parameters.catalog.entry` / `peers`    | Import path (`@mieweb/ui`, `@mieweb/ui/datavis`, `/esheet`, `/kerebron`, `/pulse`, `/q`, `/templates`, `/ag-grid`, `/org-chart`, `/deck`, `/maps`) and optional peer packages. Rendered as the **Install / entry point** block.                                                                                                                                     |
 | `parameters.catalog.collection`         | `true` when the component renders a collection the caller owns — see [Modules: headless data components](#modules-headless-data-components). Requires an `Empty`, `Loading` and `Error` story.                                                                                                                                                           |
 | `parameters.catalog.relationships[]`    | `{ type, target, why }` where `type` is one of `alternative to`, `composes with`, `supersedes`, `superseded by`, `contains`, `uses`, `depends on`; `target` is another Meta `id`; `why` is one line. Rendered as **Related**. `alternative to` and `composes with` must be declared on **both** pages; `supersedes` must be answered by `superseded by`. |
 | `argTypes`                              | A `description` for every meaningful prop.                                                                                                                                                                                                                                                                                                               |
@@ -384,6 +384,7 @@ sentences live there and are quoted verbatim elsewhere.
   `@mieweb/ui/kerebron.css` and `@kerebron/wasm/assets` served at `/kerebron-wasm`)
   and `@mieweb/ui/q` (needs `@mieweb/q/style.css`) map to `src/datavis.ts`,
   `src/esheet.ts`, `src/kerebron.ts`, `src/q.ts` and dedicated `tsup` entries.
+  `@mieweb/ui/pulse` (`src/pulse.ts`) uses the optional `@mieweb/pulse-embed` client.
   The deprecated `@mieweb/ui/ag-grid` entry remains for existing consumers only;
   do not use it as a starting point for new integrations.
 - **`@mieweb/ui/templates`** (`src/templates.ts`) is the Server-Component-safe
@@ -473,7 +474,7 @@ and bundling it instead would duplicate `prosemirror-state` in consumer apps
 (`@kerebron/extension-yjs`, `yjs`, `y-protocols`) stays optional. Everything
 else heavy is **optional**:
 `datavis-ace`, `@mieweb/datavis`, `@esheet/core`, `@esheet/fields`, `@esheet/builder`, `@esheet/renderer`,
-`@mieweb/q`, `wavesurfer.js`, `@xyflow/react`, `elkjs`. Components that need optional peers must live behind a
+`@mieweb/pulse-embed`, `@mieweb/q`, `wavesurfer.js`, `@xyflow/react`, `elkjs`. Components that need optional peers must live behind a
 subpath entry (not the main barrel) so consumers who don't use them aren't forced
 to install them.
 
@@ -524,6 +525,7 @@ Current notes:
 | [OrgChart](src/components/OrgChart/MAINTAINERS.md)                           | Optional `@xyflow/react` + `elkjs` peers isolated to `@mieweb/ui/org-chart`; consumer imports the React Flow CSS; accessible tree view is the keyboard path; elk mocked in tests                                |
 | [OrbitRing](src/components/OrbitRing/MAINTAINERS.md)                         | Pure-CSS rotation with counter-spinning chips; `motion-safe` reduced-motion contract; container-driven sizing; safelisted arbitrary-value utilities                                                             |
 | [PointMap](src/components/PointMap/MAINTAINERS.md) | Optional `leaflet` peer isolated to the `@mieweb/ui/maps` entry and loaded dynamically; cancellation + `map.remove()` cleanup contract; runtime token colours; the text list carries the data; no unit test (stories only) |
+| [Pulse](src/components/Pulse/MAINTAINERS.md) | Optional PulseKit client, native capability checks and ownership of result files |
 | [RadialExplorer](src/components/RadialExplorer/MAINTAINERS.md)               | Controlled/uncontrolled `activeId` (attract loop never runs controlled); trig geometry exempt from RTL flipping; safelisted radius math                                                                         |
 | [Sidebar](src/components/Sidebar/MAINTAINERS.md)                             | `SidebarNavGroup` unmounts its items by design (a11y + measured-height collapse); focus must be captured before the panel goes, via two recorders; `forceMount` sits outside the rail gate and does not animate |
 | [SliderCalculator](src/components/SliderCalculator/MAINTAINERS.md)           | `values`-keyed notify effect via `notifyRef` (inline `compute`/`onChange` must not loop); settled-only live announcement; `AnimatedNumber` reduced-motion branch                                                |

@@ -160,6 +160,7 @@ you only install what you need:
 - **Data grids:** [DataVis NITRO](https://ui.mieweb.org/?path=/docs/grids-datavis-nitro--docs), imported from `@mieweb/ui/datavis`.
 - **Form authoring and rendering:** [eSheet integration](https://github.com/mieweb/ui/blob/main/src/components/ESheet/MAINTAINERS.md), imported from `@mieweb/ui/esheet`.
 - **Rich text and code editing:** [Kerebron editor setup](https://github.com/mieweb/ui/tree/main/src/components/RichEditor), imported from `@mieweb/ui/kerebron`.
+- **Native video recording and editing** in Capacitor and Cordova apps use [PulseKit](https://ui.mieweb.org/?path=/docs/editors-pulse--docs) through `@mieweb/ui/pulse`.
 
 Check the selected integration's dependencies before importing its entry point.
 AGGrid is deprecated for new work; start with DataVis NITRO for tabular data.
@@ -175,6 +176,41 @@ versions (`prosemirror-view` 1.42.3, `prosemirror-model` 1.25.9,
 The library's development override does not configure an installed consumer.
 Follow the shipped [eSheet and EncounterVisit setup](https://github.com/mieweb/ui/blob/main/MIGRATION.md#esheet-and-encountervisit)
 for the package-manager configuration and verification command.
+
+### Add PulseKit to a mobile host
+
+Install `@mieweb/pulse-embed` and **one** native plugin at the same exact version.
+[PulseKit releases](https://github.com/mieweb/pulse/releases?q=pulsekit) supply
+the packages and Android Maven archive. Use 0.2.0-rc.2 for Cordova and the
+new native playback controls. The 0.1.0 client supports the same React API
+for existing Capacitor apps. Follow the
+[Capacitor and Cordova setup](https://github.com/mieweb/pulse/tree/main/docs/embedding)
+for permissions, native linking, account setup and inbox recovery. In TypeScript
+apps, use `moduleResolution: "bundler"` with this SDK. Its declaration files
+use extensionless imports that strict NodeNext projects cannot resolve.
+
+```tsx
+import { PulseRecorder } from '@mieweb/ui/pulse';
+
+// After the host configures Pulse and selects the signed-in account.
+<PulseRecorder
+  context={ticket}
+  onComplete={handleResult}
+  onError={showError}
+  fallback={<VideoFilePicker />}
+/>;
+```
+
+On a shared device, mount the account-specific subtree with `key={namespace}`
+from `setAccount()`. Unmount it on sign-out and clear selected drafts and previews.
+The SDK can reuse one client across accounts and caches draft lists by filter.
+See [account switching](https://github.com/mieweb/pulse/blob/main/docs/embedding/accounts.md)
+for handling `restart_required`.
+
+Use the same idempotent handler for `onComplete`, `flowResult` and `pendingResults()`.
+Save or upload a completed file before acknowledging it. Acknowledgment deletes
+the inbox copy. On the web, the host supplies its own capture fallback. For
+playback of an ordinary video URL, use `MediaPlayer` from `@mieweb/ui`.
 
 ## Explore and Compose Components
 

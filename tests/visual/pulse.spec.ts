@@ -1,0 +1,52 @@
+import { expect, test } from '@playwright/test';
+import { expectDocumentDirection, gotoStory } from './helpers';
+
+test('select and edit a Pulse draft with the keyboard on a narrow RTL screen', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await gotoStory(page, 'editors-pulse--drafts-and-edit', {
+    globals: 'direction:rtl;theme:dark;brand:enterprise-health',
+  });
+  await expectDocumentDirection(page, 'rtl');
+  const drafts = page.getByRole('list', { name: 'Monitor walkthrough drafts' });
+  const draft = drafts.getByRole('button', { name: 'Monitor setup' });
+  await draft.focus();
+  await page.keyboard.press('Enter');
+  const edit = page.getByRole('button', { name: 'Edit Monitor setup' });
+  await expect(edit).toBeInViewport();
+  const alignment = await draft.evaluate((button) => ({
+    icon: button.querySelector('svg')!.getBoundingClientRect().x,
+    label: button.querySelector('bdi')!.getBoundingClientRect().x,
+  }));
+  expect(alignment.icon).toBeGreaterThan(alignment.label);
+  await expect(drafts).toHaveScreenshot('pulse-drafts-rtl.png');
+  await edit.press('Space');
+  await expect(page.getByText('Export ready for preview')).toBeVisible();
+  await expect(
+    page.getByLabel('Monitor walkthrough', { exact: true })
+  ).toHaveAttribute('src', /rhythm-strip\.mp4/);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth)
+  ).toBeLessThanOrEqual(360);
+});
+
+test('the Pulse menu action attaches one video to the composer', async ({
+  page,
+}) => {
+  await gotoStory(page, 'editors-pulse--chat-attachment');
+  await page.getByRole('button', { name: 'Add to message' }).click();
+  await page.getByRole('menuitem', { name: 'Record video' }).click();
+  await expect(page.locator('[data-slot="attachment-preview"]')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Send message' }).click();
+  await expect(
+    page.getByText('Demo message sent locally with video.')
+  ).toBeVisible();
+});
+
+test('the Pulse ribbon inserts a video into the document', async ({ page }) => {
+  await gotoStory(page, 'editors-pulse--document-video');
+  await page.getByRole('button', { name: 'Record video', exact: true }).click();
+  await expect(page.getByText('Sample video inserted.')).toBeVisible();
+  await expect(page.locator('#storybook-root video')).toHaveCount(1);
+});
