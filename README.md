@@ -181,7 +181,7 @@ for the package-manager configuration and verification command.
 
 Install `@mieweb/pulse-embed` and **one** native plugin at the same exact version.
 [PulseKit releases](https://github.com/mieweb/pulse/releases?q=pulsekit) supply
-the packages and Android Maven archive. Use 0.2.0-rc.1 for Cordova and the
+the packages and Android Maven archive. Use 0.2.0-rc.2 for Cordova and the
 new native playback controls. The 0.1.0 client supports the same React API
 for existing Capacitor apps. Follow the
 [Capacitor and Cordova setup](https://github.com/mieweb/pulse/tree/main/docs/embedding)

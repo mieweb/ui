@@ -5,7 +5,7 @@ the host so its React hooks see the same native adapter, account and inbox.
 Keep the client external to tsup and optional for consumers. The development
 dependency pins the minimum supported JS client from GitHub Releases so
 Storybook and tests can run before the first npm publication. The adapter
-surface is shared with 0.2.0-rc.1. Use the newer native packages for Cordova
+surface is shared with 0.2.0-rc.2. Use the newer native packages for Cordova
 and for the embedded editor's new playback controls.
 
 - The [host contract](https://github.com/mieweb/pulse/blob/main/embed/packages/pulse-embed/src/types.ts)

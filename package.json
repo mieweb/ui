@@ -355,7 +355,7 @@
     "@kerebron/extension-menu": ">=0.8.12",
     "@kerebron/extension-yjs": ">=0.8.12",
     "@kerebron/wasm": ">=0.8.12",
-    "@mieweb/pulse-embed": "^0.1.0 || ^0.2.0-rc.1",
+    "@mieweb/pulse-embed": "^0.1.0 || ^0.2.0-rc.2",
     "@mieweb/q": "1.0.0",
     "@xyflow/react": ">=12.0.0",
     "ag-grid-community": ">=32.0.0",
