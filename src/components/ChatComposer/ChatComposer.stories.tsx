@@ -217,6 +217,11 @@ const composerRef = useRef<ChatComposerHandle>(null);
       relationships: [
         {
           type: 'composes with',
+          target: 'editors-pulse',
+          why: 'Use usePulseCapture().addMenuItems to offer native video in the + menu. Pass the exported file to the composer’s addFiles handle.',
+        },
+        {
+          type: 'composes with',
           target: 'editors-richeditor',
           why: 'editor="rich" (experimental) swaps the textarea for a compact, lazy-loaded RichEditor and needs its peers, CSS and WASM setup. Use the composer for a message that is sent and cleared; RichEditor for a document with a toolbar that is saved.',
         },

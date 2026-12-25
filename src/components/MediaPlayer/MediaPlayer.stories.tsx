@@ -91,6 +91,11 @@ const boxRef = useRef<HTMLDivElement>(null);
       relationships: [
         {
           type: 'composes with',
+          target: 'editors-pulse',
+          why: 'PulsePlayer wraps MediaPlayer for a PulseKit video file. Use MediaPlayer directly for a general media URL.',
+        },
+        {
+          type: 'composes with',
           target: 'media-mediafeed',
           why: 'MediaFeed coordinates one active native player across a scrollable collection and immersive viewer; MediaPlayer remains the surface for a single clip.',
         },

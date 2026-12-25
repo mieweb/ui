@@ -231,6 +231,16 @@
         "default": "./dist/motion.cjs"
       }
     },
+    "./pulse": {
+      "import": {
+        "types": "./dist/pulse.d.ts",
+        "default": "./dist/pulse.js"
+      },
+      "require": {
+        "types": "./dist/pulse.d.cts",
+        "default": "./dist/pulse.cjs"
+      }
+    },
     "./q": {
       "import": {
         "types": "./dist/q.d.ts",
@@ -345,6 +355,7 @@
     "@kerebron/extension-menu": ">=0.8.12",
     "@kerebron/extension-yjs": ">=0.8.12",
     "@kerebron/wasm": ">=0.8.12",
+    "@mieweb/pulse-embed": "^0.1.0 || ^0.2.0-rc.1",
     "@mieweb/q": "1.0.0",
     "@xyflow/react": ">=12.0.0",
     "ag-grid-community": ">=32.0.0",
@@ -408,6 +419,9 @@
       "optional": true
     },
     "yjs": {
+      "optional": true
+    },
+    "@mieweb/pulse-embed": {
       "optional": true
     },
     "@mieweb/q": {
@@ -504,6 +518,7 @@
     "@kerebron/extension-yjs": "^0.8.12",
     "@kerebron/wasm": "^0.8.12",
     "@mieweb/datavis": "link:./packages/datavis",
+    "@mieweb/pulse-embed": "https://github.com/mieweb/pulse/releases/download/pulsekit-v0.1.0/mieweb-pulse-embed-0.1.0.tgz",
     "@mieweb/q": "1.0.0",
     "@monaco-editor/react": "^4.7.0",
     "@playwright/test": "^1.58.2",

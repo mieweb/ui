@@ -163,6 +163,9 @@ importers:
       '@mieweb/datavis':
         specifier: link:./packages/datavis
         version: link:packages/datavis
+      '@mieweb/pulse-embed':
+        specifier: https://github.com/mieweb/pulse/releases/download/pulsekit-v0.1.0/mieweb-pulse-embed-0.1.0.tgz
+        version: https://github.com/mieweb/pulse/releases/download/pulsekit-v0.1.0/mieweb-pulse-embed-0.1.0.tgz(react@19.2.4)
       '@mieweb/q':
         specifier: 1.0.0
         version: 1.0.0(@types/react@19.2.14)(ag-grid-community@35.1.0)(ag-grid-react@35.1.0(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(immer@11.1.8)(monaco-editor@0.55.1)(use-sync-external-store@1.6.0(react@19.2.4))(wavesurfer.js@7.12.1)
@@ -1230,6 +1233,15 @@ packages:
       react:
         optional: true
       react-dom:
+        optional: true
+
+  '@mieweb/pulse-embed@https://github.com/mieweb/pulse/releases/download/pulsekit-v0.1.0/mieweb-pulse-embed-0.1.0.tgz':
+    resolution: {integrity: sha512-QB8Ew2ncZSEce4sWdqq9Npp9LQqILCjdCHb2gxKDJa5500WMrS8eR5Q5+OswWtSte4EXzuBn7xjKuKYeTB1OMQ==, tarball: https://github.com/mieweb/pulse/releases/download/pulsekit-v0.1.0/mieweb-pulse-embed-0.1.0.tgz}
+    version: 0.1.0
+    peerDependencies:
+      react: '>=18'
+    peerDependenciesMeta:
+      react:
         optional: true
 
   '@mieweb/q@1.0.0':
@@ -7437,6 +7449,10 @@ snapshots:
       - '@types/react'
       - immer
       - use-sync-external-store
+
+  '@mieweb/pulse-embed@https://github.com/mieweb/pulse/releases/download/pulsekit-v0.1.0/mieweb-pulse-embed-0.1.0.tgz(react@19.2.4)':
+    optionalDependencies:
+      react: 19.2.4
 
   '@mieweb/q@1.0.0(@types/react@19.2.14)(ag-grid-community@35.1.0)(ag-grid-react@35.1.0(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(immer@11.1.8)(monaco-editor@0.55.1)(use-sync-external-store@1.6.0(react@19.2.4))(wavesurfer.js@7.12.1)':
     dependencies:
