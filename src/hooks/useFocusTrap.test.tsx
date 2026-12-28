@@ -158,7 +158,46 @@ function NestedTraps() {
   );
 }
 
+/** A page button that turns a trap on, and a button inside that turns it off. */
+function Toggle({ restoreFocus }: { restoreFocus?: boolean }) {
+  const [on, setOn] = React.useState(false);
+  const ref = useFocusTrap<HTMLDivElement>(on, { restoreFocus });
+  return (
+    <>
+      <button type="button" onClick={() => setOn(true)}>
+        Open
+      </button>
+      {on && (
+        <div ref={ref}>
+          <button type="button" onClick={() => setOn(false)}>
+            Done
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
 describe('useFocusTrap', () => {
+  it('returns focus to the opener with restoreFocus', () => {
+    render(<Toggle restoreFocus />);
+    const open = screen.getByRole('button', { name: 'Open' });
+    open.focus();
+    fireEvent.click(open);
+    expect(screen.getByRole('button', { name: 'Done' })).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(open).toHaveFocus();
+  });
+
+  it('leaves focus alone on close without restoreFocus', () => {
+    render(<Toggle />);
+    const open = screen.getByRole('button', { name: 'Open' });
+    open.focus();
+    fireEvent.click(open);
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(document.body).toHaveFocus();
+  });
+
   it('focuses the first element when it turns on', () => {
     render(<Trap />);
     expect(screen.getByRole('button', { name: 'First' })).toHaveFocus();

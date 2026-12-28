@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { isStorybookDocsMode } from '../utils/environment';
 
 const CANDIDATES =
@@ -16,6 +16,11 @@ function tabbablesIn(root: Element): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(CANDIDATES)).filter(
     isTabbable
   );
+}
+
+/** The focused element, or `null` on the server. */
+function focusedElement(): Element | null {
+  return typeof document === 'undefined' ? null : document.activeElement;
 }
 
 /** The traps that are on, so a portaled key goes to the innermost owner. */
@@ -83,6 +88,11 @@ function tabStops(container: HTMLElement): HTMLElement[] {
  * @param options - `initialFocus`: focus the first focusable element when the
  *   trap turns on (default `true`). Pass `false` when the caller moves focus
  *   itself, e.g. to a selected item.
+ *   `restoreFocus`: when the trap turns off, move focus back to the element
+ *   that had it when the trap turned on (default `false`). Focus the user
+ *   moved elsewhere on the page is left where it is.
+ *   `returnFocusRef`: with `restoreFocus`, the element to focus instead, for
+ *   when the opener may be gone. The opener is the fallback.
  * @returns ref to attach to the container element
  *
  * @example
@@ -100,10 +110,48 @@ function tabStops(container: HTMLElement): HTMLElement[] {
  */
 export function useFocusTrap<T extends HTMLElement>(
   enabled = true,
-  options: { initialFocus?: boolean } = {}
+  options: {
+    initialFocus?: boolean;
+    restoreFocus?: boolean;
+    returnFocusRef?: RefObject<HTMLElement | null>;
+  } = {}
 ): RefObject<T | null> {
-  const { initialFocus = true } = options;
+  const { initialFocus = true, restoreFocus = false, returnFocusRef } = options;
   const containerRef = useRef<T>(null);
+
+  // The element that had focus when the trap turned on. Read during render,
+  // before commit: a field inside that autofocuses takes focus during commit,
+  // before any effect could look.
+  const [opener, setOpener] = useState<Element | null>(() =>
+    enabled && restoreFocus ? focusedElement() : null
+  );
+  const [wasEnabled, setWasEnabled] = useState(enabled);
+  if (wasEnabled !== enabled) {
+    setWasEnabled(enabled);
+    if (enabled && restoreFocus) setOpener(focusedElement());
+  }
+
+  useEffect(() => {
+    if (!enabled || !restoreFocus || isStorybookDocsMode()) return;
+    const container = containerRef.current;
+    // Read when the trap turns off, not now: the caller's element may change
+    // while the trap is on.
+    const returnTarget = () => returnFocusRef?.current;
+    return () => {
+      const active = document.activeElement;
+      // Focus the user moved elsewhere on the page stays there. Focus inside,
+      // or dropped to the page when the content unmounted, comes back.
+      if (active && active !== document.body && !container?.contains(active))
+        return;
+      const target = [returnTarget(), opener].find(
+        (element): element is HTMLElement =>
+          element instanceof HTMLElement &&
+          element.isConnected &&
+          !container?.contains(element)
+      );
+      target?.focus();
+    };
+  }, [enabled, restoreFocus, returnFocusRef, opener]);
 
   useEffect(() => {
     // Skip focus trap in Storybook docs mode to prevent auto-scroll

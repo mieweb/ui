@@ -344,7 +344,10 @@ it('can save to the device without granting read access or sending a directory r
   fireEvent.click(within(editor).getByRole('button', { name: 'Save contact' }));
   await screen.findByText(/Contact saved on device/);
   expect(permission).toHaveValue('denied');
-  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  // The dialog closes after the save resolves, a tick after the message shows.
+  await waitFor(() =>
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  );
   expect(
     screen.queryByRole('button', { name: /Jordan Ellis/ })
   ).not.toBeInTheDocument();
