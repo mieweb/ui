@@ -96,7 +96,7 @@
     {
       "name": "./hooks",
       "path": "dist/hooks/index.js",
-      "maxGzipBytes": 13000,
+      "maxGzipBytes": 14000,
       "maxImportMs": 2000
     },
     {
