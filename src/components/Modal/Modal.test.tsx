@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { Modal, ModalClose, ModalHeader, ModalTitle } from './Modal';
+import { MotionProvider } from '../../motion/MotionProvider';
 
 describe('Modal overlay dismissal', () => {
   it.each([
@@ -352,7 +353,13 @@ describe('Modal naming at first focus', () => {
     return id ? document.getElementById(id)?.textContent : undefined;
   }
 
-  function OpenLater({ autofocusField }: { autofocusField: boolean }) {
+  function OpenLater({
+    autofocusField,
+    titleId,
+  }: {
+    autofocusField: boolean;
+    titleId?: string;
+  }) {
     const [open, setOpen] = React.useState(false);
     const [names, setNames] = React.useState<(string | null | undefined)[]>([]);
     const record = (event: React.FocusEvent) => {
@@ -366,7 +373,7 @@ describe('Modal naming at first focus', () => {
         </button>
         <output aria-label="Names">{names.join('|')}</output>
         <Modal open={open} onOpenChange={setOpen}>
-          <ModalTitle>Edit allergy</ModalTitle>
+          <ModalTitle id={titleId}>Edit allergy</ModalTitle>
           {autofocusField ? (
             // eslint-disable-next-line jsx-a11y/no-autofocus -- tests the autofocus path
             <input aria-label="Reaction" autoFocus onFocus={record} />
@@ -389,6 +396,50 @@ describe('Modal naming at first focus', () => {
     expect(screen.getByRole('status', { name: 'Names' })).toHaveTextContent(
       /^Edit allergy/
     );
+  });
+
+  it.each([
+    ['the trap moves focus in', false],
+    ['a field autofocuses', true],
+  ])('is named by a title with its own id when %s', (_, autofocusField) => {
+    render(<OpenLater autofocusField={autofocusField} titleId="allergy" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    expect(screen.getByRole('status', { name: 'Names' })).toHaveTextContent(
+      /^Edit allergy/
+    );
+    expect(document.getElementById('allergy')).toHaveTextContent(
+      'Edit allergy'
+    );
+  });
+
+  it('keeps its title name when reopened during the exit animation', async () => {
+    const user = userEvent.setup();
+    function Animated() {
+      const [open, setOpen] = React.useState(false);
+      return (
+        <MotionProvider>
+          <button type="button" onClick={() => setOpen(true)}>
+            Open
+          </button>
+          <Modal open={open} onOpenChange={setOpen}>
+            <ModalTitle id="allergy">Edit allergy</ModalTitle>
+            <button type="button">Save</button>
+          </Modal>
+        </MotionProvider>
+      );
+    }
+    render(<Animated />);
+    await user.click(screen.getByRole('button', { name: 'Open' }));
+    expect(
+      screen.getByRole('dialog', { name: 'Edit allergy' })
+    ).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    // Still on screen, animating out, when it opens again.
+    expect(screen.getByRole('dialog', { hidden: true })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Open', hidden: true }));
+    expect(
+      screen.getByRole('dialog', { name: 'Edit allergy', hidden: true })
+    ).toBeInTheDocument();
   });
 
   it('is named by its title again after reopening', () => {

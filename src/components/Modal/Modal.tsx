@@ -167,20 +167,19 @@ function Modal({
   const modalId = id || generatedId;
   const labels = { ...defaultModalLabels, ...labelOverrides };
 
-  // Which ModalTitle names the dialog: `undefined` until this open's first
-  // commit has been checked, then the rendered title's id, or `null` when
-  // there is none. Until then `aria-labelledby` points at the default title id,
-  // so the name is there when focus first lands, whether a field autofocuses
-  // during commit or the trap moves focus in.
-  const [titleId, setTitleId] = React.useState<string | null>();
-  const renderedTitleId = React.useRef<string | undefined>(undefined);
-  const registerTitle = React.useCallback((titleElementId: string) => {
-    renderedTitleId.current = titleElementId;
-    setTitleId(titleElementId);
+  // `aria-labelledby` points at the default title id, which a rendered
+  // ModalTitle always carries (on a span inside it when it has its own id), so
+  // the name is there from the first commit, before any focus lands. The
+  // attribute is dropped only once a commit shows no ModalTitle rendered:
+  // `hasTitle` is `undefined` until then.
+  const [hasTitle, setHasTitle] = React.useState<boolean>();
+  const renderedTitles = React.useRef(0);
+  const registerTitle = React.useCallback(() => {
+    renderedTitles.current += 1;
+    setHasTitle(true);
     return () => {
-      if (renderedTitleId.current !== titleElementId) return;
-      renderedTitleId.current = undefined;
-      setTitleId(null);
+      renderedTitles.current -= 1;
+      if (renderedTitles.current === 0) setHasTitle(false);
     };
   }, []);
   const pointerDownOnOverlay = React.useRef(false);
@@ -212,7 +211,7 @@ function Modal({
   // commit, so the guards never observe the gap.
   if (prevOpen !== open) {
     setPrevOpen(open);
-    if (open) setTitleId(undefined);
+    if (open) setHasTitle(undefined);
     if (!open && animatesExit) {
       setIsExiting(true);
     }
@@ -233,7 +232,7 @@ function Modal({
   // With no title rendered, drop the default `aria-labelledby` so it doesn't
   // point at an element that isn't there.
   useIsomorphicLayoutEffect(() => {
-    if (open && !renderedTitleId.current) setTitleId(null);
+    if (open && renderedTitles.current === 0) setHasTitle(false);
   }, [open]);
 
   // Focus trap. Typed as `HTMLElement` because the content element is supplied
@@ -361,9 +360,7 @@ function Modal({
                   aria-label={ariaLabel}
                   aria-labelledby={
                     ariaLabelledBy ||
-                    (titleId === undefined
-                      ? `${modalId}-title`
-                      : (titleId ?? undefined))
+                    (hasTitle === false ? undefined : `${modalId}-title`)
                   }
                   aria-describedby={ariaDescribedBy}
                   id={modalId}
@@ -395,8 +392,8 @@ interface ModalContextValue {
   onClose: () => void;
   modalId: string;
   labels: ModalLabels;
-  /** Called by ModalTitle with its id; returns the unregister function. */
-  registerTitle: (titleId: string) => () => void;
+  /** Called by ModalTitle when it mounts; returns the unregister function. */
+  registerTitle: () => () => void;
 }
 
 const ModalContext = React.createContext<ModalContextValue | undefined>(
@@ -449,15 +446,12 @@ export type ModalTitleProps = React.HTMLAttributes<HTMLHeadingElement>;
 const ModalTitle = React.forwardRef<HTMLHeadingElement, ModalTitleProps>(
   ({ className, children, id, ...props }, ref) => {
     const { modalId, registerTitle } = useModalContext();
-    const titleId = id ?? `${modalId}-title`;
-    useIsomorphicLayoutEffect(
-      () => registerTitle(titleId),
-      [registerTitle, titleId]
-    );
+    const defaultTitleId = `${modalId}-title`;
+    useIsomorphicLayoutEffect(() => registerTitle(), [registerTitle]);
     return (
       <h2
         ref={ref}
-        id={titleId}
+        id={id ?? defaultTitleId}
         data-slot="modal-title"
         className={cn(
           'text-lg leading-none font-semibold tracking-tight',
@@ -465,7 +459,11 @@ const ModalTitle = React.forwardRef<HTMLHeadingElement, ModalTitleProps>(
         )}
         {...props}
       >
-        {children}
+        {id && id !== defaultTitleId ? (
+          <span id={defaultTitleId}>{children}</span>
+        ) : (
+          children
+        )}
       </h2>
     );
   }

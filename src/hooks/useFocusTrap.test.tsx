@@ -178,7 +178,44 @@ function Toggle({ restoreFocus }: { restoreFocus?: boolean }) {
   );
 }
 
+/** A trap that stays mounted, with a portaled menu open, when it turns off. */
+function OffWithMenuOpen() {
+  const [on, setOn] = React.useState(false);
+  const ref = useFocusTrap<HTMLDivElement>(on, { restoreFocus: true });
+  return (
+    <>
+      <button type="button" onClick={() => setOn(true)}>
+        Open
+      </button>
+      <div ref={ref}>
+        <button type="button" aria-expanded="true" aria-controls="actions">
+          Actions
+        </button>
+      </div>
+      {createPortal(
+        <div id="actions" role="menu">
+          <button type="button" role="menuitem" onClick={() => setOn(false)}>
+            Discard
+          </button>
+        </div>,
+        document.body
+      )}
+    </>
+  );
+}
+
 describe('useFocusTrap', () => {
+  it('returns focus from a portaled menu the trap owns', () => {
+    render(<OffWithMenuOpen />);
+    const open = screen.getByRole('button', { name: 'Open' });
+    open.focus();
+    fireEvent.click(open);
+    const discard = screen.getByRole('menuitem', { name: 'Discard' });
+    discard.focus();
+    fireEvent.click(discard);
+    expect(open).toHaveFocus();
+  });
+
   it('returns focus to the opener with restoreFocus', () => {
     render(<Toggle restoreFocus />);
     const open = screen.getByRole('button', { name: 'Open' });

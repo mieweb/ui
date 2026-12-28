@@ -149,9 +149,14 @@ export function useFocusTrap<T extends HTMLElement>(
     return () => {
       const active = document.activeElement;
       // Focus the user moved elsewhere on the page stays there. Focus inside,
-      // or dropped to the page when the content unmounted, comes back.
-      if (active && active !== document.body && !container?.contains(active))
-        return;
+      // in a popup the trap owns (a portaled menu opened from inside), or
+      // dropped to the page when the content unmounted, comes back.
+      const owned =
+        !!container &&
+        (container.contains(active) ||
+          (container.isConnected &&
+            tabStops(container).includes(active as HTMLElement)));
+      if (active && active !== document.body && !owned) return;
       const target = [returnTarget(), opener].find(
         (element): element is HTMLElement =>
           element instanceof HTMLElement &&
