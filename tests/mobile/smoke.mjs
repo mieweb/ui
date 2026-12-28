@@ -22,6 +22,8 @@ const errorStory = 'text-inputs-input--with-error';
 const dashboardStory = 'dashboards-dashboard-demo--dashboard';
 const keyboardStory = 'chat-chatcomposer--mobile-keyboard-shell';
 const inboxStory = 'superchat-inbox--playground';
+const smallInputStory = 'text-inputs-input--small';
+const textareaSizesStory = 'text-inputs-textarea--all-sizes';
 const sandboxSelector = '[data-mobile-sandbox]';
 const variantSelector = 'select[aria-label="Story variant"]';
 const emailSelector = '#storybook-root input[type="email"]';
@@ -87,6 +89,40 @@ async function typeWithKeyboard(element, text, nativeLabel) {
   await browser.execute('mobile: keys', { keys: [...text] });
   assert.equal(await element.getValue(), text);
   assert.equal(await browser.isKeyboardShown(), true);
+}
+
+async function assertFocusDoesNotZoom(story, selector, nativeLabel) {
+  await openStory(story, selector);
+  const measure = () =>
+    browser.execute((query) => {
+      const element = document.querySelector(query);
+      const viewport = window.visualViewport;
+      if (!element || !viewport) return null;
+      return {
+        fontSize: Number.parseFloat(getComputedStyle(element).fontSize),
+        viewportScale: viewport.scale,
+        focused: document.activeElement === element,
+      };
+    }, selector);
+  const before = await measure();
+  assert.ok(before && Number.isFinite(before.viewportScale));
+  assert.ok(
+    Math.abs(before.viewportScale - 1) < 0.05,
+    `Expected an unzoomed starting viewport (scale=${before.viewportScale}).`
+  );
+  assert.ok(before.fontSize >= 16, `Input font size is ${before.fontSize}px.`);
+  await tapNative(nativeLabel);
+  await browser.waitUntil(() => browser.isKeyboardShown(), {
+    timeoutMsg: 'The iOS keyboard did not open after tapping the field.',
+  });
+  await browser.pause(750);
+  const after = await measure();
+  assert.ok(after?.focused, 'The intended editable must receive focus.');
+  assert.ok(
+    Number.isFinite(after.viewportScale) &&
+      Math.abs(after.viewportScale - before.viewportScale) < 0.05,
+    `Focusing the field changed viewport scale from ${before.viewportScale} to ${after.viewportScale}.`
+  );
 }
 
 async function assertNoPreviewChrome() {
@@ -437,6 +473,38 @@ tests.push(
     },
   ],
   [
+    'mobile-focus-zoom',
+    async () => {
+      try {
+        for (const orientation of ['PORTRAIT', 'LANDSCAPE']) {
+          if (await browser.isKeyboardShown()) await browser.hideKeyboard();
+          await browser.setOrientation(orientation);
+          await assertFocusDoesNotZoom(
+            smallInputStory,
+            '#storybook-root input',
+            'Small Input'
+          );
+          await assertFocusDoesNotZoom(
+            textareaSizesStory,
+            '[contenteditable="true"][aria-label="Small"]',
+            'Small'
+          );
+          await assertFocusDoesNotZoom(
+            keyboardStory,
+            composerSelector,
+            'Message input'
+          );
+          report[`focusZoom${orientation}`] = await capture(
+            `mobile-focus-zoom-${orientation.toLowerCase()}`
+          );
+        }
+      } finally {
+        if (await browser.isKeyboardShown()) await browser.hideKeyboard();
+        await browser.setOrientation('PORTRAIT');
+      }
+    },
+  ],
+  [
     'mobile-standalone-dashboard',
     async () => {
       const navigation = await openStory(
@@ -564,6 +632,8 @@ try {
     'choice-inputs-checkbox--default',
     'overlays-modal--default',
     errorStory,
+    smallInputStory,
+    textareaSizesStory,
     dashboardStory,
     keyboardStory,
     inboxStory,

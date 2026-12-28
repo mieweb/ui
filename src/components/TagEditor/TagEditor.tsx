@@ -293,7 +293,11 @@ export const TagEditor = React.forwardRef<HTMLDivElement, TagEditorProps>(
                 setOpen(false);
                 if (draft.trim()) add([draft], false);
               }}
-              className="placeholder:text-muted-foreground text-foreground min-w-24 flex-1 bg-transparent py-0.5 outline-none disabled:cursor-not-allowed"
+              className={cn(
+                'placeholder:text-muted-foreground text-foreground min-w-24 flex-1 bg-transparent py-0.5 outline-none disabled:cursor-not-allowed',
+                size === 'sm' &&
+                  '[@media(any-pointer:coarse)]:text-[max(16px,0.875rem)]'
+              )}
             />
           )}
           {pending && (

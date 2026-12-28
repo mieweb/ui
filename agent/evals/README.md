@@ -74,6 +74,10 @@ the bookkeeping; the asking and scoring stay human.
    `user-invocable: false`, so to drill one directly (skipping routing),
    temporarily set `user-invocable: true` in its installed
    `.github/agents/` copy.
+   For an entry marked **web-only**, instead start a fresh web-capable agent
+   session without an installed MIE UI team or prior project context. Give it
+   only the entry's prompt and site URL; assess its answer and generated code
+   against **Expect**, not installed-agent routing.
 3. Ask each question on the sheet and fill in its **Score** and **Notes**.
 4. Score each answer PASS / PARTIAL / FAIL against **Expect**:
    - PASS — all key points present, no corpus contradictions.

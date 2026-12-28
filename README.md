@@ -100,6 +100,9 @@ Read the [agent setup guide and rules](https://github.com/mieweb/ui/tree/main/ag
 These are instructions for coding agents, not an automatic PR reviewer or merge
 gate. Agent-assisted and manual development use the same library and setup below.
 
+For web-based agents, use the [machine-readable agent index](https://ui.mieweb.org/llms.txt)
+without installing anything.
+
 ### Render Your First Component
 
 Import the precompiled stylesheet once in your application's entry point or root

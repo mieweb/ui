@@ -317,7 +317,7 @@ describe('Textarea (native parity hardening)', () => {
     // Size rides CSS variables (unlayered kerebron.css outranks text-sm/lg
     // utilities on the editable — see Textarea's editorStyle).
     expect(editor.style.getPropertyValue('--textarea-rich-font-size')).toBe(
-      '0.875rem'
+      'var(--textarea-small-font-size, 0.875rem)'
     );
     expect(editor.style.getPropertyValue('--textarea-rich-line-height')).toBe(
       '1.25rem'

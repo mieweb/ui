@@ -10,6 +10,11 @@ module.exports = {
   // Safelist classes used by @mieweb/ui components that may not be detected
   // when components are imported from node_modules (especially with Tailwind CSS 4)
   safelist: [
+    // Keep small editable fields legible without iOS focus zoom.
+    '[@media(any-pointer:coarse)]:text-[max(16px,0.875rem)]',
+    '[@media(any-pointer:coarse)]:text-[max(16px,1rem)]',
+    'sm:[@media(any-pointer:coarse)]:text-[max(16px,0.875rem)]',
+    '[@media(any-pointer:coarse)]:[--textarea-small-font-size:max(16px,0.875rem)]',
     // EntitySearch: source picker, row metadata and mobile action placement.
     'bg-warning-100',
     'dark:bg-warning-900',
@@ -291,6 +296,7 @@ module.exports = {
     'ps-0.5',
     'mx-1',
     'pb-10',
+    '[&_[data-slot=slider-range]]:transition-none',
     '[&_[data-slot=slider-thumb]]:-translate-x-1/2',
     'pointer-coarse:[&_[data-slot=slider-track-wrapper]]:py-4',
     'pointer-events-auto',
@@ -651,6 +657,7 @@ module.exports = {
     // Scrollable floating panels (DateInput calendar, Autocomplete, Select, Table, ScrollArea, …)
     'overflow-auto',
     // Select component
+    'flex-auto',
     'truncate',
     // ReferenceChip: sits on the text baseline, underlined only on hover
     'align-baseline',

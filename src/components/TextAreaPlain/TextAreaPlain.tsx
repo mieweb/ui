@@ -17,7 +17,7 @@ const textareaVariants = cva(
   {
     variants: {
       size: {
-        sm: 'text-sm min-h-[60px]',
+        sm: 'text-sm min-h-[60px] [@media(any-pointer:coarse)]:text-[max(16px,0.875rem)]',
         md: 'text-base min-h-[80px]',
         lg: 'text-lg min-h-[100px]',
       },
