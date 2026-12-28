@@ -206,7 +206,8 @@ describe('AlertDialog', () => {
       );
       fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
       const busy = screen.getByRole('button', { name: 'Working…' });
-      expect(busy).toBeDisabled();
+      expect(busy).toHaveAttribute('aria-disabled', 'true');
+      expect(busy).not.toBeDisabled();
       expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
       await act(async () => resolve());
       expect(onOpenChange).toHaveBeenCalledWith(false);

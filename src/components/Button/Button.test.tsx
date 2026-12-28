@@ -1,5 +1,6 @@
-import { describe, it, expect, vi } from 'vitest';
-import { screen, fireEvent } from '@testing-library/react';
+import * as React from 'react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithTheme } from '../../test/test-utils';
 import { Button } from './Button';
@@ -77,7 +78,8 @@ describe('Button', () => {
     renderWithTheme(<Button isLoading>Loading</Button>);
     const button = screen.getByRole('button');
 
-    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).not.toBeDisabled();
     expect(button).toHaveAttribute('aria-busy', 'true');
     expect(button.querySelector('svg')).toBeInTheDocument(); // Loading spinner
   });
@@ -176,6 +178,223 @@ describe('Button', () => {
       await user.keyboard('{Enter}');
 
       expect(handleClick).toHaveBeenCalled();
+    });
+  });
+
+  describe('while loading', () => {
+    it('keeps keyboard focus when loading starts and ends', async () => {
+      const user = userEvent.setup();
+      function Save() {
+        const [saving, setSaving] = React.useState(false);
+        return (
+          <>
+            <Button isLoading={saving} onClick={() => setSaving(true)}>
+              Save
+            </Button>
+            <button type="button" onClick={() => setSaving(false)}>
+              Finish
+            </button>
+          </>
+        );
+      }
+      renderWithTheme(<Save />);
+      const button = screen.getByRole('button', { name: 'Save' });
+
+      await user.tab();
+      await user.keyboard('{Enter}');
+      expect(button).toHaveAttribute('aria-busy', 'true');
+      // Browsers drop focus from a natively disabled button; jsdom doesn't.
+      expect(button).not.toBeDisabled();
+      expect(button).toHaveFocus();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
+      expect(button).not.toHaveAttribute('aria-disabled');
+      expect(button).toHaveFocus();
+    });
+
+    it('stays in the tab order', async () => {
+      const user = userEvent.setup();
+      renderWithTheme(<Button isLoading>Save</Button>);
+      await user.tab();
+      expect(screen.getByRole('button', { name: 'Save' })).toHaveFocus();
+    });
+
+    it('ignores clicks, Enter and Space, and hides them from ancestors', async () => {
+      const user = userEvent.setup();
+      const onClick = vi.fn();
+      const onAncestorClick = vi.fn();
+      renderWithTheme(
+        // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+        <div onClick={onAncestorClick}>
+          <Button isLoading onClick={onClick}>
+            Save
+          </Button>
+        </div>
+      );
+      const button = screen.getByRole('button');
+
+      fireEvent.click(button);
+      button.focus();
+      await user.keyboard('{Enter}');
+      await user.keyboard(' ');
+
+      expect(onClick).not.toHaveBeenCalled();
+      expect(onAncestorClick).not.toHaveBeenCalled();
+    });
+
+    it('does not show the pressed state for Enter or Space', () => {
+      const onKeyDown = vi.fn();
+      renderWithTheme(
+        <Button isLoading onKeyDown={onKeyDown}>
+          Save
+        </Button>
+      );
+      const button = screen.getByRole('button');
+
+      // fireEvent returns false when the default action was prevented.
+      expect(fireEvent.keyDown(button, { key: ' ' })).toBe(false);
+      expect(fireEvent.keyDown(button, { key: 'Enter' })).toBe(false);
+      expect(fireEvent.keyDown(button, { key: 'Tab' })).toBe(true);
+      expect(onKeyDown).toHaveBeenCalledTimes(3);
+    });
+
+    it('does not submit its form from the button or from a field', async () => {
+      const user = userEvent.setup();
+      const onSubmit = vi.fn((event: React.FormEvent) =>
+        event.preventDefault()
+      );
+      const form = (isLoading: boolean) => (
+        <form onSubmit={onSubmit}>
+          <input aria-label="Name" />
+          <Button type="submit" isLoading={isLoading}>
+            Save
+          </Button>
+        </form>
+      );
+      const { rerender } = renderWithTheme(form(true));
+
+      fireEvent.click(screen.getByRole('button'));
+      await user.type(screen.getByLabelText('Name'), 'Ada{Enter}');
+      expect(onSubmit).not.toHaveBeenCalled();
+
+      rerender(form(false));
+      await user.type(screen.getByLabelText('Name'), '{Enter}');
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+    });
+
+    it('cannot be re-enabled by a consumer aria-disabled', () => {
+      renderWithTheme(
+        <Button isLoading aria-disabled={false}>
+          Save
+        </Button>
+      );
+      expect(screen.getByRole('button')).toHaveAttribute(
+        'aria-disabled',
+        'true'
+      );
+    });
+
+    it('stays natively disabled when it is also disabled', () => {
+      renderWithTheme(
+        <Button isLoading disabled>
+          Save
+        </Button>
+      );
+      expect(screen.getByRole('button')).toBeDisabled();
+    });
+
+    it('is dimmed like a disabled button', () => {
+      const { rerender } = renderWithTheme(<Button isLoading>Save</Button>);
+      const loading = [
+        'aria-disabled:opacity-50',
+        'aria-disabled:pointer-events-none',
+      ];
+      expect(screen.getByRole('button')).toHaveClass(...loading);
+
+      // A consumer's own aria-disabled keeps the look it has today.
+      rerender(<Button aria-disabled>Save</Button>);
+      for (const name of loading) {
+        expect(screen.getByRole('button')).not.toHaveClass(name);
+      }
+    });
+  });
+
+  describe('loadingText announcement', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const wait = () => act(() => vi.advanceTimersByTime(1000));
+    const spoken = (root: Element = document.body) =>
+      root.querySelector(':scope > [data-slot="status-announcer"]');
+
+    it('is announced from a live region outside the button, then cleared', () => {
+      const { rerender } = renderWithTheme(
+        <Button loadingText="Saving…">Save</Button>
+      );
+      wait();
+      expect(spoken()?.textContent ?? '').toBe('');
+
+      rerender(
+        <Button isLoading loadingText="Saving…">
+          Save
+        </Button>
+      );
+      // The region has to exist before its text changes to be announced.
+      expect(spoken()).toHaveAttribute('aria-live', 'polite');
+      expect(spoken()).toHaveTextContent('');
+      wait();
+      expect(spoken()).toHaveTextContent('Saving…');
+      expect(screen.getByRole('button')).toHaveAccessibleName('Saving…');
+
+      rerender(<Button loadingText="Saving…">Save</Button>);
+      expect(spoken()).toHaveTextContent('');
+    });
+
+    it('is announced inside the modal dialog that holds the button', () => {
+      renderWithTheme(
+        <div role="dialog" aria-modal="true" aria-label="Edit">
+          <Button isLoading loadingText="Saving…">
+            Save
+          </Button>
+        </div>
+      );
+      wait();
+      expect(spoken(screen.getByRole('dialog'))).toHaveTextContent('Saving…');
+      expect(spoken()?.textContent ?? '').toBe('');
+    });
+
+    it('is left to a live region that already holds the button', () => {
+      renderWithTheme(
+        <div role="status">
+          <Button isLoading loadingText="Saving…">
+            Save
+          </Button>
+        </div>
+      );
+      wait();
+      expect(spoken()?.textContent ?? '').toBe('');
+    });
+
+    it('does not cut off another button that is still loading', () => {
+      const pair = (first: boolean) => (
+        <>
+          <Button isLoading={first} loadingText="Saving…">
+            Save
+          </Button>
+          <Button isLoading={!first} loadingText="Deleting…">
+            Delete
+          </Button>
+        </>
+      );
+      const { rerender } = renderWithTheme(pair(true));
+      wait();
+      rerender(pair(false));
+      wait();
+      expect(spoken()).toHaveTextContent('Deleting…');
     });
   });
 });

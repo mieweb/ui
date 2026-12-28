@@ -866,7 +866,6 @@ function ApprovalButtons({
           className="rounded-e-none"
           title={labels.allowOnceHint}
           onClick={() => void act(() => onApprove(toolCall, { always: false }))}
-          disabled={acting}
           isLoading={acting}
         >
           {labels.allowOnce}

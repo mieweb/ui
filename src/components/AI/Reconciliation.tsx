@@ -859,7 +859,7 @@ function AIReconciliationPanel({
       <Button
         type="button"
         onClick={handleApply}
-        disabled={acceptedCount === 0 || submitting}
+        disabled={acceptedCount === 0}
         isLoading={submitting}
         loadingText="Applying…"
       >
