@@ -124,29 +124,29 @@ export function useFocusTrap<T extends HTMLElement>(
   // before commit: a field inside that autofocuses takes focus during commit,
   // before any effect could look.
   const [opener, setOpener] = useState<Element | null>(() =>
-    enabled && restoreFocus ? focusedElement() : null
+    enabled ? focusedElement() : null
   );
   const [wasEnabled, setWasEnabled] = useState(enabled);
   if (wasEnabled !== enabled) {
     setWasEnabled(enabled);
-    if (enabled && restoreFocus) setOpener(focusedElement());
+    if (enabled) setOpener(focusedElement());
   }
 
-  // The caller's latest ref, kept out of the restore effect's dependencies: a
-  // new ref object while the trap is on must not run its cleanup and pull
-  // focus out.
-  const latestReturnFocusRef = useRef(returnFocusRef);
+  // The caller's latest restore options, kept out of the restore effect's
+  // dependencies: changing one while the trap is on must not run its cleanup
+  // and pull focus out.
+  const latestRestore = useRef({ restoreFocus, returnFocusRef });
   useIsomorphicLayoutEffect(() => {
-    latestReturnFocusRef.current = returnFocusRef;
+    latestRestore.current = { restoreFocus, returnFocusRef };
   });
 
   useEffect(() => {
-    if (!enabled || !restoreFocus || isStorybookDocsMode()) return;
+    if (!enabled || isStorybookDocsMode()) return;
     const container = containerRef.current;
-    // Read when the trap turns off, not now: the caller's element may change
-    // while the trap is on.
-    const returnTarget = () => latestReturnFocusRef.current?.current;
     return () => {
+      // Read now, as the trap turns off: both may have changed while it was on.
+      const { restoreFocus, returnFocusRef } = latestRestore.current;
+      if (!restoreFocus) return;
       const active = document.activeElement;
       // Focus the user moved elsewhere on the page stays there. Focus inside,
       // in a popup the trap owns (a portaled menu opened from inside), or
@@ -157,7 +157,7 @@ export function useFocusTrap<T extends HTMLElement>(
           (container.isConnected &&
             tabStops(container).includes(active as HTMLElement)));
       if (active && active !== document.body && !owned) return;
-      const target = [returnTarget(), opener].find(
+      const target = [returnFocusRef?.current, opener].find(
         (element): element is HTMLElement =>
           element instanceof HTMLElement &&
           element.isConnected &&
@@ -165,7 +165,7 @@ export function useFocusTrap<T extends HTMLElement>(
       );
       target?.focus();
     };
-  }, [enabled, restoreFocus, opener]);
+  }, [enabled, opener]);
 
   useEffect(() => {
     // Skip focus trap in Storybook docs mode to prevent auto-scroll

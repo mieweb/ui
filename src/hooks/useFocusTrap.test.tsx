@@ -226,6 +226,24 @@ describe('useFocusTrap', () => {
     expect(open).toHaveFocus();
   });
 
+  it.each([
+    { from: true, to: false, closed: 'the page' },
+    { from: false, to: true, closed: 'the opener' },
+  ])(
+    'keeps focus inside when restoreFocus goes $from to $to, then closes to $closed',
+    ({ from, to }) => {
+      const { rerender } = render(<Toggle restoreFocus={from} />);
+      const open = screen.getByRole('button', { name: 'Open' });
+      open.focus();
+      fireEvent.click(open);
+      const done = screen.getByRole('button', { name: 'Done' });
+      rerender(<Toggle restoreFocus={to} />);
+      expect(done).toHaveFocus();
+      fireEvent.click(done);
+      expect(to ? open : document.body).toHaveFocus();
+    }
+  );
+
   it('leaves focus alone on close without restoreFocus', () => {
     render(<Toggle />);
     const open = screen.getByRole('button', { name: 'Open' });
