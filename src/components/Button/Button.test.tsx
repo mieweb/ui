@@ -367,16 +367,55 @@ describe('Button', () => {
       expect(spoken()?.textContent ?? '').toBe('');
     });
 
-    it('is left to a live region that already holds the button', () => {
+    it('is announced outside a busy live region that holds the button', () => {
+      // MediaFeed's Retry: the region holds its own updates back while busy.
       renderWithTheme(
-        <div role="status">
-          <Button isLoading loadingText="Saving…">
-            Save
+        <div role="status" aria-busy="true">
+          <Button isLoading loadingText="Retrying…">
+            Retry
           </Button>
         </div>
       );
       wait();
-      expect(spoken()?.textContent ?? '').toBe('');
+      expect(spoken()).toHaveTextContent('Retrying…');
+    });
+
+    it('survives another button that starts later and finishes first', () => {
+      const pair = (second: boolean) => (
+        <>
+          <Button isLoading loadingText="Saving…">
+            Save
+          </Button>
+          <Button isLoading={second} loadingText="Deleting…">
+            Delete
+          </Button>
+        </>
+      );
+      const { rerender } = renderWithTheme(pair(false));
+      act(() => vi.advanceTimersByTime(50));
+      rerender(pair(true));
+      act(() => vi.advanceTimersByTime(20));
+      rerender(pair(false));
+      wait();
+      expect(spoken()).toHaveTextContent(/^Saving…$/);
+    });
+
+    it('is announced for each button when loads overlap', () => {
+      renderWithTheme(
+        <>
+          <Button isLoading loadingText="Saving…">
+            Save
+          </Button>
+          <Button isLoading loadingText="Deleting…">
+            Delete
+          </Button>
+        </>
+      );
+      wait();
+      expect(spoken()).toHaveTextContent('Saving…');
+      expect(spoken()).toHaveTextContent('Deleting…');
+      // Each message is read on its own, not the whole region again.
+      expect(spoken()).not.toHaveAttribute('aria-atomic', 'true');
     });
 
     it('does not cut off another button that is still loading', () => {
