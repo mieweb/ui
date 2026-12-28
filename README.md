@@ -201,6 +201,49 @@ import { PulseRecorder } from '@mieweb/ui/pulse';
 />;
 ```
 
+#### Put Record video on a capture ribbon
+
+`usePulseCapture` supplies the same native camera action to chat, document
+editors and standalone ribbons. The action stays visible on a compact ribbon.
+Undocking a chat ribbon moves it into **+**. If the recorder is unavailable,
+the action list is empty and the other capture options are unchanged.
+
+```tsx
+import { ChatComposer } from '@mieweb/ui';
+import { usePulseCapture } from '@mieweb/ui/pulse';
+
+// Inside a component mounted after the host has configured the client.
+const { extraCaptures } = usePulseCapture({
+  client,
+  context: conversation,
+  onComplete: handleResult,
+  onError: showError,
+});
+
+return (
+  <ChatComposer
+    captureRibbon={{ defaultMode: 'docked', extraCaptures }}
+    leadingSlot={<OpenPulseApp />}
+    onSend={sendMessage}
+  />
+);
+```
+
+`OpenPulseApp` is an optional host shortcut to the standalone app, where users
+can continue an existing project. It is independent of the embedded camera.
+For SuperChat, forward this configuration through `composerProps.captureRibbon`.
+Pass `extraCaptures` directly to `CaptureDock` or `RichMediaCaptureEditor`, or
+include the actions in `CaptureRibbon`’s `captures`. Use the hook’s
+`addMenuItems` only for a separate menu that does not use the ribbon.
+
+If your host already coordinates permissions and calls `client.open`, use
+`createPulseCaptureAction({ label, run })` from `@mieweb/ui/pulse` to wrap that
+existing flow. Pass the returned action in `extraCaptures` when supported.
+Use one client and keep the destination that started the recording. For file
+results, check that the destination still matches before staging the file via
+`addFiles` or `insertFiles`. For native background delivery, the host tracks
+the upload separately and leaves the message draft unchanged.
+
 On a shared device, mount the account-specific subtree with `key={namespace}`
 from `setAccount()`. Unmount it on sign-out and clear selected drafts and previews.
 The SDK can reuse one client across accounts and caches draft lists by filter.

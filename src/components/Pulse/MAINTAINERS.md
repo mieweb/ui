@@ -19,6 +19,12 @@ and for the embedded editor's new playback controls.
   at the page level so a closed menu or unmounted editor cannot lose a result.
 - Mount account-specific controls after account setup and unmount on sign-out.
   `useDrafts` subscribes to the current account and re-reads on native changes.
+- Feed `usePulseCapture().extraCaptures` into both editor surfaces. The
+  [composer](../ChatComposer/MAINTAINERS.md#built-in-capture-ribbon) moves the
+  action between its menu and dock. Keep the native camera directly reachable
+  at phone widths. Hosts with a page-wide recorder use
+  `createPulseCaptureAction` to reuse that flow without opening a second one.
+  Standalone app shortcuts belong to the host and stay separate.
 - The chat and editor action types are type-only imports. Keep the SDK fake,
   demo media and full editors in Storybook and tests.
 

@@ -90,6 +90,96 @@ describe('ChatComposer capture ribbon', () => {
     expect(screen.getByText('page.jpg')).toBeVisible();
   });
 
+  it('moves a host video action between the dock and menu, leaving the app shortcut separate', async () => {
+    const record = vi.fn();
+    const external = vi.fn();
+    const video = {
+      id: 'host-video',
+      label: 'Record video',
+      icon: <span aria-hidden>V</span>,
+      run: record,
+    };
+    const { container } = renderWithTheme(
+      <ChatComposer
+        leadingSlot={
+          <button type="button" onClick={external}>
+            Open video app
+          </button>
+        }
+        captureRibbon={{
+          defaultMode: 'docked',
+          actions: ['file'],
+          extraCaptures: [
+            video,
+            { ...video, label: 'Duplicate' },
+            { ...video, id: 'file', label: 'Reserved' },
+            { ...video, id: 'hidden', available: false },
+          ],
+        }}
+      />
+    );
+    fireEvent.click(
+      within(ribbon()).getByRole('button', { name: 'Record video' })
+    );
+    expect(record).toHaveBeenCalledOnce();
+    expect(external).not.toHaveBeenCalled();
+    expect(screen.queryByText('Duplicate')).toBeNull();
+    expect(
+      within(ribbon()).getByRole('button', { name: 'Attach files' })
+    ).toBeVisible();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Undock capture ribbon' })
+    );
+    fireEvent.click(addButton(container));
+    expect(
+      screen.queryByRole('menuitem', { name: /Reserved|Duplicate/ })
+    ).toBeNull();
+    fireEvent.click(
+      await screen.findByRole('menuitem', { name: 'Record video' })
+    );
+    expect(addButton(container)).toHaveFocus();
+    expect(record).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Open video app' }));
+    expect(external).toHaveBeenCalledOnce();
+    expect(record).toHaveBeenCalledTimes(2);
+  });
+
+  it('removes host captures when unavailable, disabled, read-only or attachments are off', () => {
+    const video = {
+      id: 'host-video',
+      label: 'Record video',
+      icon: <span aria-hidden>V</span>,
+      run: vi.fn(),
+    };
+    const options = {
+      defaultMode: 'docked',
+      actions: [],
+      extraCaptures: [video],
+    } as const;
+    const { rerender } = renderWithTheme(
+      <ChatComposer captureRibbon={options} />
+    );
+    expect(ribbon()).toBeVisible();
+    for (const props of [
+      { disabled: true },
+      { readOnly: true },
+      { allowAttachments: false },
+    ]) {
+      rerender(<ChatComposer {...props} captureRibbon={options} />);
+      expect(screen.queryByRole('toolbar')).toBeNull();
+    }
+    rerender(
+      <ChatComposer
+        captureRibbon={{
+          ...options,
+          extraCaptures: [{ ...video, available: false }],
+        }}
+      />
+    );
+    expect(screen.queryByRole('toolbar')).toBeNull();
+    expect(video.run).not.toHaveBeenCalled();
+  });
+
   it('omits unsupported actions without leaving an empty dock or + menu', () => {
     const { container } = renderWithTheme(
       <ChatComposer

@@ -18,6 +18,8 @@ export interface CaptureAction {
   group?: CaptureGroup;
   /** Hidden when false (e.g. unsupported on this runtime). Default true. */
   available?: boolean;
+  /** Keep this action directly reachable on a compact ribbon alongside image and file. */
+  keepVisible?: boolean;
   /** Recording in progress — renders red with a stop affordance. */
   active?: boolean;
   /** Short text shown beside the ribbon icon (e.g. elapsed time). */

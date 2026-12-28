@@ -76,7 +76,10 @@ export function CaptureRibbon({
   const available = captures.filter((capture) => capture.available !== false);
   const primary = available.filter(
     (capture) =>
-      capture.id === 'image' || capture.id === 'file' || capture.active
+      capture.id === 'image' ||
+      capture.id === 'file' ||
+      capture.keepVisible ||
+      capture.active
   );
   const overflow = available.filter((capture) => !primary.includes(capture));
 

@@ -31,10 +31,35 @@ test('select and edit a Pulse draft with the keyboard on a narrow RTL screen', a
   ).toBeLessThanOrEqual(360);
 });
 
+test('a narrow RTL composer keeps Pulse directly reachable alongside the file picker', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await gotoStory(page, 'editors-pulse--chat-attachment', {
+    globals: 'direction:rtl;theme:dark;brand:enterprise-health',
+  });
+  await expectDocumentDirection(page, 'rtl');
+  const ribbon = page.getByRole('toolbar', { name: 'Record and capture' });
+  const video = ribbon.getByRole('button', {
+    name: 'Record video',
+    exact: true,
+  });
+  await expect(video).toBeInViewport();
+  await expect(
+    ribbon.getByRole('button', { name: 'Attach files' })
+  ).toBeInViewport();
+  await video.press('Enter');
+  await expect(page.locator('[data-slot="attachment-preview"]')).toHaveCount(1);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth)
+  ).toBeLessThanOrEqual(360);
+});
+
 test('the Pulse menu action attaches one video to the composer', async ({
   page,
 }) => {
   await gotoStory(page, 'editors-pulse--chat-attachment');
+  await page.getByRole('button', { name: 'Undock capture ribbon' }).click();
   await page.getByRole('button', { name: 'Add to message' }).click();
   await page.getByRole('menuitem', { name: 'Record video' }).click();
   await expect(page.locator('[data-slot="attachment-preview"]')).toHaveCount(1);

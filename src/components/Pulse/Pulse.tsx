@@ -164,6 +164,25 @@ export interface PulseCaptureOptions extends FlowOptions {
   onError: (error: unknown) => void;
 }
 
+/**
+ * For hosts that already open PulseKit through a page-wide coordinator.
+ * Pass the same action to any capture ribbon. The host owns availability,
+ * the permission prompt, concurrent opens and delivery of the result.
+ */
+export function createPulseCaptureAction({
+  label,
+  run,
+}: Pick<CaptureAction, 'label' | 'run'>): CaptureAction {
+  return {
+    id: 'pulse-record',
+    label,
+    icon: <Video aria-hidden size={18} />,
+    group: 'record',
+    keepVisible: true,
+    run,
+  };
+}
+
 /** Attach the same native recording action to a ChatComposer or RichMediaCaptureEditor. */
 export function usePulseCapture({
   context,
@@ -180,22 +199,21 @@ export function usePulseCapture({
     options
   );
   if (!supported) return { addMenuItems: [], extraCaptures: [], isOpen };
-  const action = {
-    id: 'pulse-record',
+  const action = createPulseCaptureAction({
     label: label ?? m('Record video'),
-    icon: <Video aria-hidden size={18} />,
-  };
+    run: () => void launch(),
+  });
   return {
     addMenuItems: [
-      { ...action, onSelect: () => void launch(), disabled: isOpen },
-    ],
-    extraCaptures: [
       {
-        ...action,
-        group: 'record',
-        run: () => void launch(),
+        id: action.id,
+        label: action.label,
+        icon: action.icon,
+        onSelect: action.run,
+        disabled: isOpen,
       },
     ],
+    extraCaptures: [action],
     isOpen,
   };
 }

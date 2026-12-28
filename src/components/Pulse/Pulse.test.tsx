@@ -14,6 +14,7 @@ import { createPulseClient, type FlowResult } from '@mieweb/pulse-embed';
 import { MessagesProvider } from '../../utils/messages';
 import type { MediaPlayerRef } from '../MediaPlayer';
 import {
+  createPulseCaptureAction,
   PulseDrafts,
   PulseEditor,
   PulsePlayer,
@@ -213,6 +214,20 @@ describe('Pulse flows', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
+  it('delegates a coordinator-owned recording to the host once', () => {
+    const run = vi.fn();
+    const action = createPulseCaptureAction({ label: 'Grabar vídeo', run });
+    expect(action).toMatchObject({
+      id: 'pulse-record',
+      label: 'Grabar vídeo',
+      group: 'record',
+      keepVisible: true,
+    });
+    expect(run).not.toHaveBeenCalled();
+    action.run();
+    expect(run).toHaveBeenCalledOnce();
+  });
+
   it('offers both capture surfaces, prevents duplicate delivery and reports handler errors', async () => {
     const { client } = createFakePulse({ flows: [{ result: 'kept' }] });
     const onError = vi.fn();
@@ -234,6 +249,7 @@ describe('Pulse flows', () => {
     const { addMenuItems, extraCaptures } = result.current;
     expect(extraCaptures[0]).toMatchObject({
       group: 'record',
+      keepVisible: true,
       label: 'Record handoff',
     });
     act(() => {

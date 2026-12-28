@@ -49,6 +49,21 @@ for (const result of await client.pendingResults()) await handleResult(result);
   onError={showError} fallback={<VideoPicker />} />
 \`\`\`
 
+### Capture ribbons
+
+Use the [chat attachment example](?path=/story/editors-pulse--chat-attachment) to try the embedded camera. **Record video** stays on the compact ribbon. Undock to move it to **+**. A shortcut to the standalone Pulse app can stay in the host’s \`leadingSlot\` throughout.
+
+\`\`\`tsx
+const { extraCaptures } = usePulseCapture({
+  client, context: conversation, onComplete: handleResult, onError: showError,
+});
+<ChatComposer captureRibbon={{ defaultMode: 'docked', extraCaptures }} />
+\`\`\`
+
+SuperChat forwards \`composerProps.captureRibbon\`. For [document capture](?path=/story/editors-pulse--document-video), pass \`extraCaptures\` directly to \`RichMediaCaptureEditor\`. For a standalone \`CaptureRibbon\`, include these actions in \`captures\`. Supply the action once per surface. Reserve \`addMenuItems\` for a separate menu.
+
+Hosts that manage their own PulseKit permission and recording flow can wrap it with \`createPulseCaptureAction({ label, run })\` from \`@mieweb/ui/pulse\`. Offer the action only when supported. Keep the original destination when a recording completes. Stage a file only if the active editor still owns it. A host that posts directly through the native upload queue should leave the message draft untouched.
+
 Key your video controls and preview state by the namespace returned from \`setAccount()\`. Unmount them on sign-out so another person never sees cached drafts or previews.
 
 Deduplicate by request ID and status. A later result can update an interrupted flow. Handle cancellations and failures too. Acknowledge each result once processing succeeds. For file results, save or upload the MP4 first. Staging an attachment alone leaves the host responsible for delivery. Acknowledgment removes the inbox file, so switch playback to your saved URL first.
@@ -67,7 +82,7 @@ Deduplicate by request ID and status. A later result can update an interrupted f
         {
           type: 'composes with',
           target: 'chat-chatcomposer',
-          why: 'Pass addMenuItems to the composer and stage the returned file with its addFiles handle.',
+          why: 'Pass extraCaptures to captureRibbon and stage the returned file with the composer’s addFiles handle.',
         },
         {
           type: 'composes with',
@@ -185,8 +200,8 @@ function CaptureDemo({ document }: { document: boolean }) {
     <div className="grid max-w-2xl gap-3">
       <p className="text-muted-foreground text-sm">
         {document
-          ? 'Choose Record video in the ribbon or More capture actions to insert the sample at the cursor.'
-          : 'Open the + menu and choose Record video to attach the sample. Sending stays local to this demo.'}
+          ? 'Choose Record video on the ribbon to insert the sample at the cursor.'
+          : 'Choose Record video to attach a sample. Undock the ribbon to find the same action under +. Sending stays local to this demo.'}
       </p>
       {host.client && (
         <CaptureTarget {...host} client={host.client} document={document} />
@@ -246,8 +261,10 @@ function CaptureTarget({
       ) : (
         <ChatComposer
           ref={composer}
-          addMenuItems={capture.addMenuItems}
-          captureRibbon={false}
+          captureRibbon={{
+            defaultMode: 'docked',
+            extraCaptures: capture.extraCaptures,
+          }}
           onSend={({ attachments }) =>
             setMessage(
               attachments?.length
