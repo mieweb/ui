@@ -121,11 +121,13 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     };
 
     const handleKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
-      onKeyDown?.(event);
-      // Keeps the pressed (`:active`) style from showing.
       if (isBlocked && (event.key === 'Enter' || event.key === ' ')) {
+        // Also keeps the pressed (`:active`) style from showing.
         event.preventDefault();
+        event.stopPropagation();
+        return;
       }
+      onKeyDown?.(event);
     };
 
     return (

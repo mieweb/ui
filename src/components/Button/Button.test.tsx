@@ -242,20 +242,36 @@ describe('Button', () => {
       expect(onAncestorClick).not.toHaveBeenCalled();
     });
 
-    it('does not show the pressed state for Enter or Space', () => {
+    it('stops Enter and Space at the button and forwards other keys', () => {
       const onKeyDown = vi.fn();
-      renderWithTheme(
-        <Button isLoading onKeyDown={onKeyDown}>
-          Save
-        </Button>
+      const onAncestorKeyDown = vi.fn();
+      const ui = (isLoading: boolean) => (
+        // eslint-disable-next-line jsx-a11y/no-static-element-interactions
+        <div onKeyDown={onAncestorKeyDown}>
+          <Button isLoading={isLoading} onKeyDown={onKeyDown}>
+            Save
+          </Button>
+        </div>
       );
+      const { rerender } = renderWithTheme(ui(true));
       const button = screen.getByRole('button');
 
-      // fireEvent returns false when the default action was prevented.
+      // fireEvent returns false when the default action was prevented, which
+      // also keeps the pressed (`:active`) style from showing.
       expect(fireEvent.keyDown(button, { key: ' ' })).toBe(false);
       expect(fireEvent.keyDown(button, { key: 'Enter' })).toBe(false);
-      expect(fireEvent.keyDown(button, { key: 'Tab' })).toBe(true);
+      expect(onKeyDown).not.toHaveBeenCalled();
+      expect(onAncestorKeyDown).not.toHaveBeenCalled();
+
+      for (const key of ['Tab', 'ArrowDown', 'Escape']) {
+        expect(fireEvent.keyDown(button, { key })).toBe(true);
+      }
       expect(onKeyDown).toHaveBeenCalledTimes(3);
+      expect(onAncestorKeyDown).toHaveBeenCalledTimes(3);
+
+      rerender(ui(false));
+      expect(fireEvent.keyDown(button, { key: 'Enter' })).toBe(true);
+      expect(onKeyDown).toHaveBeenCalledTimes(4);
     });
 
     it('does not submit its form from the button or from a field', async () => {
