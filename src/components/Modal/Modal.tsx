@@ -460,7 +460,10 @@ const ModalTitle = React.forwardRef<HTMLHeadingElement, ModalTitleProps>(
         {...props}
       >
         {id && id !== defaultTitleId ? (
-          <span id={defaultTitleId}>{children}</span>
+          // `contents`: no box of its own, so a flex title keeps its layout.
+          <span id={defaultTitleId} className="contents">
+            {children}
+          </span>
         ) : (
           children
         )}

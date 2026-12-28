@@ -453,6 +453,25 @@ describe('Modal naming at first focus', () => {
   });
 });
 
+describe('Modal title with its own id', () => {
+  it('adds no layout box around the title content', () => {
+    render(
+      <Modal open onOpenChange={vi.fn()}>
+        <ModalTitle id="allergy" className="flex items-center gap-2">
+          <svg aria-hidden="true" />
+          <span>Edit allergy</span>
+        </ModalTitle>
+      </Modal>
+    );
+    const title = document.getElementById('allergy')!;
+    expect(title.children).toHaveLength(1);
+    expect(title.firstElementChild).toHaveClass('contents');
+    expect(
+      screen.getByRole('dialog', { name: 'Edit allergy' })
+    ).toBeInTheDocument();
+  });
+});
+
 describe('Modal returnFocusRef changes', () => {
   it('keeps focus in the open modal when a new returnFocusRef is passed', () => {
     function App() {
