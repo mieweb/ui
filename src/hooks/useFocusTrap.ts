@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { isStorybookDocsMode } from '../utils/environment';
+import { useIsomorphicLayoutEffect } from './useIsomorphicLayoutEffect';
 
 const CANDIDATES =
   'button, a[href], area[href], input, select, textarea, iframe, [tabindex], [contenteditable="true"]';
@@ -131,12 +132,20 @@ export function useFocusTrap<T extends HTMLElement>(
     if (enabled && restoreFocus) setOpener(focusedElement());
   }
 
+  // The caller's latest ref, kept out of the restore effect's dependencies: a
+  // new ref object while the trap is on must not run its cleanup and pull
+  // focus out.
+  const latestReturnFocusRef = useRef(returnFocusRef);
+  useIsomorphicLayoutEffect(() => {
+    latestReturnFocusRef.current = returnFocusRef;
+  });
+
   useEffect(() => {
     if (!enabled || !restoreFocus || isStorybookDocsMode()) return;
     const container = containerRef.current;
     // Read when the trap turns off, not now: the caller's element may change
     // while the trap is on.
-    const returnTarget = () => returnFocusRef?.current;
+    const returnTarget = () => latestReturnFocusRef.current?.current;
     return () => {
       const active = document.activeElement;
       // Focus the user moved elsewhere on the page stays there. Focus inside,
@@ -151,7 +160,7 @@ export function useFocusTrap<T extends HTMLElement>(
       );
       target?.focus();
     };
-  }, [enabled, restoreFocus, returnFocusRef, opener]);
+  }, [enabled, restoreFocus, opener]);
 
   useEffect(() => {
     // Skip focus trap in Storybook docs mode to prevent auto-scroll

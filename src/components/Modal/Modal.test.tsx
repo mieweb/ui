@@ -343,3 +343,99 @@ describe('Modal naming', () => {
     expect(screen.getByRole('button', { name: 'Cerrar' })).toBeInTheDocument();
   });
 });
+
+describe('Modal naming at first focus', () => {
+  /** The dialog's name, read from inside the focus handler itself. */
+  function nameAtFocus(event: React.FocusEvent) {
+    const dialog = (event.target as HTMLElement).closest('[role="dialog"]');
+    const id = dialog?.getAttribute('aria-labelledby');
+    return id ? document.getElementById(id)?.textContent : undefined;
+  }
+
+  function OpenLater({ autofocusField }: { autofocusField: boolean }) {
+    const [open, setOpen] = React.useState(false);
+    const [names, setNames] = React.useState<(string | null | undefined)[]>([]);
+    const record = (event: React.FocusEvent) => {
+      const name = nameAtFocus(event);
+      setNames((all) => [...all, name]);
+    };
+    return (
+      <>
+        <button type="button" onClick={() => setOpen(true)}>
+          Open
+        </button>
+        <output aria-label="Names">{names.join('|')}</output>
+        <Modal open={open} onOpenChange={setOpen}>
+          <ModalTitle>Edit allergy</ModalTitle>
+          {autofocusField ? (
+            // eslint-disable-next-line jsx-a11y/no-autofocus -- tests the autofocus path
+            <input aria-label="Reaction" autoFocus onFocus={record} />
+          ) : (
+            <button type="button" onFocus={record}>
+              First
+            </button>
+          )}
+        </Modal>
+      </>
+    );
+  }
+
+  it.each([
+    ['the trap moves focus in', false],
+    ['a field autofocuses', true],
+  ])('is named by its title when %s', (_, autofocusField) => {
+    render(<OpenLater autofocusField={autofocusField} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    expect(screen.getByRole('status', { name: 'Names' })).toHaveTextContent(
+      /^Edit allergy/
+    );
+  });
+
+  it('is named by its title again after reopening', () => {
+    render(<OpenLater autofocusField={false} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    expect(screen.getByRole('status', { name: 'Names' })).toHaveTextContent(
+      'Edit allergy|Edit allergy'
+    );
+  });
+});
+
+describe('Modal returnFocusRef changes', () => {
+  it('keeps focus in the open modal when a new returnFocusRef is passed', () => {
+    function App() {
+      const [count, setCount] = React.useState(0);
+      const [target, setTarget] = React.useState<HTMLButtonElement | null>(
+        null
+      );
+      // A new ref object on every count, as an inline `{ current }` would be.
+      const returnFocusRef = React.useMemo(
+        () => ({ current: target, count }),
+        [target, count]
+      );
+      return (
+        <>
+          <button type="button" ref={setTarget}>
+            Target
+          </button>
+          <Modal
+            open
+            onOpenChange={vi.fn()}
+            aria-label="Edit"
+            returnFocusRef={returnFocusRef}
+          >
+            <button type="button" onClick={() => setCount(count + 1)}>
+              Rerender
+            </button>
+          </Modal>
+        </>
+      );
+    }
+    render(<App />);
+    const rerender = screen.getByRole('button', { name: 'Rerender' });
+    rerender.focus();
+    fireEvent.click(rerender);
+    expect(rerender).toHaveFocus();
+  });
+});

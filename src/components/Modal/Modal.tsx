@@ -167,16 +167,21 @@ function Modal({
   const modalId = id || generatedId;
   const labels = { ...defaultModalLabels, ...labelOverrides };
 
-  // The id of the rendered ModalTitle, so `aria-labelledby` never points at a
-  // title that isn't there. ModalTitle registers in a layout effect, before
-  // the focus trap moves focus in and a screen reader reads the name.
-  const [titleId, setTitleId] = React.useState<string>();
+  // Which ModalTitle names the dialog: `undefined` until this open's first
+  // commit has been checked, then the rendered title's id, or `null` when
+  // there is none. Until then `aria-labelledby` points at the default title id,
+  // so the name is there when focus first lands, whether a field autofocuses
+  // during commit or the trap moves focus in.
+  const [titleId, setTitleId] = React.useState<string | null>();
+  const renderedTitleId = React.useRef<string | undefined>(undefined);
   const registerTitle = React.useCallback((titleElementId: string) => {
+    renderedTitleId.current = titleElementId;
     setTitleId(titleElementId);
-    return () =>
-      setTitleId((current) =>
-        current === titleElementId ? undefined : current
-      );
+    return () => {
+      if (renderedTitleId.current !== titleElementId) return;
+      renderedTitleId.current = undefined;
+      setTitleId(null);
+    };
   }, []);
   const pointerDownOnOverlay = React.useRef(false);
 
@@ -207,6 +212,7 @@ function Modal({
   // commit, so the guards never observe the gap.
   if (prevOpen !== open) {
     setPrevOpen(open);
+    if (open) setTitleId(undefined);
     if (!open && animatesExit) {
       setIsExiting(true);
     }
@@ -222,6 +228,13 @@ function Modal({
   }, [animatesExit, isExiting]);
 
   const isGuarded = open || isExiting;
+
+  // ModalTitle registers in its own layout effect, which runs before this one.
+  // With no title rendered, drop the default `aria-labelledby` so it doesn't
+  // point at an element that isn't there.
+  useIsomorphicLayoutEffect(() => {
+    if (open && !renderedTitleId.current) setTitleId(null);
+  }, [open]);
 
   // Focus trap. Typed as `HTMLElement` because the content element is supplied
   // by `Animated`, which is element-agnostic. Focus returns to the opener when
@@ -346,7 +359,12 @@ function Modal({
                   role="dialog"
                   aria-modal="true"
                   aria-label={ariaLabel}
-                  aria-labelledby={ariaLabelledBy || titleId}
+                  aria-labelledby={
+                    ariaLabelledBy ||
+                    (titleId === undefined
+                      ? `${modalId}-title`
+                      : (titleId ?? undefined))
+                  }
                   aria-describedby={ariaDescribedBy}
                   id={modalId}
                   tabIndex={-1}
