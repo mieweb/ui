@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import * as React from 'react';
+import { describe, expect, it, vi } from 'vitest';
 import {
   act,
+  fireEvent,
   render,
   renderHook,
   screen,
@@ -8,7 +10,8 @@ import {
   within,
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { CollabStatus } from './CollabStatus';
+import { Modal } from '../Modal';
+import { CollabStatus, type CollabLogEntry } from './CollabStatus';
 import { useYjsCollabStatus } from './useYjsCollabStatus';
 import { LocalYjsRoom } from './storyData';
 
@@ -166,6 +169,87 @@ describe('CollabStatus', () => {
 
     expect(wrap).toHaveAttribute('aria-pressed', 'true');
     expect(panel.querySelectorAll('.truncate')).toHaveLength(0);
+  });
+
+  describe('keyboard', () => {
+    const log: CollabLogEntry[] = [
+      { id: 'e1', at: 0, kind: 'patch', detail: 'edited family' },
+    ];
+    const trigger = () =>
+      screen.getByRole('button', { name: /Live-sync status/ });
+    const openPanel = async (ui: React.ReactElement) => {
+      const user = userEvent.setup();
+      render(ui);
+      await user.tab();
+      await user.keyboard('{Enter}');
+      // Hidden until it has been measured.
+      await screen.findByRole('dialog');
+      return user;
+    };
+
+    it('ties the trigger to the panel it opens', async () => {
+      render(<CollabStatus connected log={log} />);
+      expect(trigger()).toHaveAttribute('aria-haspopup', 'dialog');
+      expect(trigger()).not.toHaveAttribute('aria-controls');
+
+      await userEvent.click(trigger());
+      expect(trigger()).toHaveAttribute(
+        'aria-controls',
+        (await screen.findByRole('dialog')).id
+      );
+    });
+
+    it('moves into the panel on open and reaches the log', async () => {
+      const user = await openPanel(<CollabStatus connected log={log} />);
+      expect(
+        screen.getByRole('button', { name: 'Wrap long values' })
+      ).toHaveFocus();
+      await user.tab();
+      expect(
+        screen.getByRole('button', { name: 'Close update log' })
+      ).toHaveFocus();
+      await user.tab();
+      // The log scrolls, so it takes focus for the arrow keys.
+      expect(screen.getByRole('list', { name: /log/i })).toHaveFocus();
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+
+    it('returns focus to the trigger on Escape and Close', async () => {
+      const user = await openPanel(<CollabStatus connected log={log} />);
+      await user.keyboard('{Escape}');
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(trigger()).toHaveFocus();
+
+      await user.keyboard('{Enter}');
+      await user.click(
+        await screen.findByRole('button', { name: 'Close update log' })
+      );
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(trigger()).toHaveFocus();
+    });
+
+    it('closes when Tab leaves the panel', async () => {
+      await openPanel(<CollabStatus connected />);
+      const close = screen.getByRole('button', { name: 'Close update log' });
+      close.focus();
+      fireEvent.keyDown(close, { key: 'Tab' });
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(trigger()).toHaveFocus();
+    });
+
+    it('closes alone on Escape inside a dialog', async () => {
+      const onOpenChange = vi.fn();
+      const user = userEvent.setup();
+      render(
+        <Modal open onOpenChange={onOpenChange}>
+          <CollabStatus connected log={log} />
+        </Modal>
+      );
+      await user.click(trigger());
+      await user.keyboard('{Escape}');
+      expect(trigger()).toHaveAttribute('aria-expanded', 'false');
+      expect(onOpenChange).not.toHaveBeenCalled();
+    });
   });
 });
 
