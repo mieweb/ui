@@ -165,15 +165,18 @@ export function usePopoverFocus({
     if (!open || !popover) return;
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
       const target = event.target as Node;
-      if (![popoverRef, ...nestedRefs].some((r) => r.current?.contains(target)))
-        return;
+      // The popover itself, or the one inside it that focus is in.
+      const panel = [popover, ...nestedRefs.map((ref) => ref.current)].find(
+        (element) => element?.contains(target)
+      );
+      if (!panel) return;
       // A press outside that didn't close it no longer decides where focus goes.
       pressedOutside.current = false;
       if (event.key !== 'Tab' || event.defaultPrevented) return;
       const trigger = triggerRef.current;
       if (!trigger) return;
       const active = document.activeElement as HTMLElement;
-      const stops = tabbablesIn(popover);
+      const stops = tabbablesIn(panel);
       if (tabBehavior === 'close' && active.matches(ARROW_KEY_ITEMS)) {
         const others = stops.filter(
           (stop) => stop === active || !stop.matches(ARROW_KEY_ITEMS)
@@ -187,7 +190,7 @@ export function usePopoverFocus({
           return;
         }
       } else {
-        const atStart = active === popover || active === stops[0];
+        const atStart = active === panel || active === stops[0];
         const atEnd = active === stops[stops.length - 1] || stops.length === 0;
         if (event.shiftKey ? !atStart : !atEnd) return;
         // The trigger is the stop before the popover, so land on it.

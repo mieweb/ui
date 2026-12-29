@@ -60,6 +60,23 @@ describe('Dropdown keyboard support', () => {
       await waitFor(() => expect(item('Coconut')).toHaveFocus());
     });
 
+    it.each(['{Enter}', '{ArrowDown}'])(
+      'opens with "%s" from a button inside a wrapper',
+      async (key) => {
+        await openWith(
+          key,
+          <Fruit
+            trigger={
+              <span>
+                <Button>Open</Button>
+              </span>
+            }
+          />
+        );
+        await waitFor(() => expect(item('Apple')).toHaveFocus());
+      }
+    );
+
     it('leaves focus on the trigger when opened with the mouse', async () => {
       const user = userEvent.setup();
       render(<Fruit />);
@@ -225,6 +242,31 @@ describe('Dropdown keyboard support', () => {
       expect(field).toHaveValue('ac');
       fireEvent.keyDown(field, { key: 'Tab' });
       expect(menu()).toBeNull();
+      expect(trigger()).toHaveFocus();
+    });
+
+    it('goes through the fields of a submenu, then closes everything', async () => {
+      const user = await openWith(
+        '{Enter}',
+        <Fruit>
+          <DropdownItem>Apple</DropdownItem>
+          <DropdownSubmenu label="More">
+            <DropdownItem>Lemon</DropdownItem>
+            <DropdownItem>Lime</DropdownItem>
+            <input aria-label="Other" />
+          </DropdownSubmenu>
+        </Fruit>
+      );
+      await waitFor(() => expect(item('Apple')).toHaveFocus());
+      await user.keyboard('{ArrowDown}{ArrowRight}');
+      await waitFor(() => expect(item('Lemon')).toHaveFocus());
+
+      fireEvent.keyDown(item('Lemon'), { key: 'Tab' });
+      const field = screen.getByRole('textbox', { name: 'Other' });
+      expect(field).toHaveFocus();
+
+      fireEvent.keyDown(field, { key: 'Tab' });
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
       expect(trigger()).toHaveFocus();
     });
 

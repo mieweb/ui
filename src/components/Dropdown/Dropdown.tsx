@@ -703,7 +703,7 @@ function Dropdown({
       if (
         !openAt ||
         disabled ||
-        target !== triggerDomRef.current ||
+        target !== triggerFocusRef.current ||
         target.getAttribute('aria-disabled') === 'true'
       )
         return;
