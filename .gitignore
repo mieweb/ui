@@ -16,6 +16,7 @@ playwright-report/
 playwright-results/
 tests/mobile/artifacts/
 test-results/*.swp
+test-results/keyboard-check/
 *.local.md
 # MedicalCodify shards (.storybook/public/codify) are committed via git-lfs;
 # the extraction TSV + sqlite db live (gitignored) in packages/codify/data/

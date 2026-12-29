@@ -201,4 +201,40 @@ describe('MegaMenuBar', () => {
       screen.getByRole('button', { name: 'Toggle Company menu' })
     ).toHaveAttribute('aria-expanded', 'true');
   });
+
+  it.each(['keyboard', 'mouse'])(
+    'keeps the second menu open after moving to it from the first by %s',
+    (input) => {
+      vi.useFakeTimers();
+      try {
+        const other: MegaMenuConfig = {
+          key: 'company',
+          label: 'Company',
+          items: [{ label: 'About', href: '/about/' }],
+        };
+        renderWithTheme(<MegaMenuBar menus={[menu, other]} />);
+        const toggle = (name: string) =>
+          screen.getByRole('button', { name: `Toggle ${name} menu` });
+        const moveTo = (name: string) => {
+          if (input === 'keyboard') act(() => toggle(name).focus());
+          else fireEvent.mouseOver(toggle(name));
+        };
+        const leave = (name: string) => {
+          if (input === 'mouse') fireEvent.mouseOut(toggle(name));
+        };
+
+        moveTo('Resources');
+        act(() => vi.advanceTimersByTime(500));
+        expect(toggle('Resources')).toHaveAttribute('aria-expanded', 'true');
+
+        leave('Resources');
+        moveTo('Company');
+        act(() => vi.advanceTimersByTime(500));
+        expect(toggle('Company')).toHaveAttribute('aria-expanded', 'true');
+        expect(toggle('Resources')).toHaveAttribute('aria-expanded', 'false');
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
 });

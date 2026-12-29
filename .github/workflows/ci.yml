@@ -260,6 +260,9 @@ jobs:
       - name: Run Storybook tests
         run: pnpm test:storybook
 
+      - name: Check keyboard baseline
+        run: pnpm a11y:keyboard-baseline
+
       - name: Upload accessibility report
         uses: actions/upload-artifact@v4
         if: always()

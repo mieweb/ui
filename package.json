@@ -331,7 +331,8 @@
     "mobile:server": "npm --prefix tests/mobile run appium",
     "test:mobile": "npm --prefix tests/mobile test",
     "test:mobile:device": "IOS_REAL_DEVICE=1 npm --prefix tests/mobile test",
-    "test:storybook": "test-storybook --url http://localhost:6006 --maxWorkers 2 --testTimeout 30000",
+    "test:storybook": "node scripts/keyboard-baseline.mjs --start && test-storybook --url http://localhost:6006 --maxWorkers 2 --testTimeout 30000",
+    "a11y:keyboard-baseline": "node scripts/keyboard-baseline.mjs",
     "prepublishOnly": "npm run build"
   },
   "peerDependencies": {
