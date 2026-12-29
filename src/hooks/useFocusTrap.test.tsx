@@ -158,7 +158,101 @@ function NestedTraps() {
   );
 }
 
+/** A page button that turns a trap on, and a button inside that turns it off. */
+function Toggle({ restoreFocus }: { restoreFocus?: boolean }) {
+  const [on, setOn] = React.useState(false);
+  const ref = useFocusTrap<HTMLDivElement>(on, { restoreFocus });
+  return (
+    <>
+      <button type="button" onClick={() => setOn(true)}>
+        Open
+      </button>
+      {on && (
+        <div ref={ref}>
+          <button type="button" onClick={() => setOn(false)}>
+            Done
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** A trap that stays mounted, with a portaled menu open, when it turns off. */
+function OffWithMenuOpen() {
+  const [on, setOn] = React.useState(false);
+  const ref = useFocusTrap<HTMLDivElement>(on, { restoreFocus: true });
+  return (
+    <>
+      <button type="button" onClick={() => setOn(true)}>
+        Open
+      </button>
+      <div ref={ref}>
+        <button type="button" aria-expanded="true" aria-controls="actions">
+          Actions
+        </button>
+      </div>
+      {createPortal(
+        <div id="actions" role="menu">
+          <button type="button" role="menuitem" onClick={() => setOn(false)}>
+            Discard
+          </button>
+        </div>,
+        document.body
+      )}
+    </>
+  );
+}
+
 describe('useFocusTrap', () => {
+  it('returns focus from a portaled menu the trap owns', () => {
+    render(<OffWithMenuOpen />);
+    const open = screen.getByRole('button', { name: 'Open' });
+    open.focus();
+    fireEvent.click(open);
+    const discard = screen.getByRole('menuitem', { name: 'Discard' });
+    discard.focus();
+    fireEvent.click(discard);
+    expect(open).toHaveFocus();
+  });
+
+  it('returns focus to the opener with restoreFocus', () => {
+    render(<Toggle restoreFocus />);
+    const open = screen.getByRole('button', { name: 'Open' });
+    open.focus();
+    fireEvent.click(open);
+    expect(screen.getByRole('button', { name: 'Done' })).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(open).toHaveFocus();
+  });
+
+  it.each([
+    { from: true, to: false, closed: 'the page' },
+    { from: false, to: true, closed: 'the opener' },
+  ])(
+    'keeps focus inside when restoreFocus goes $from to $to, then closes to $closed',
+    ({ from, to }) => {
+      const { rerender } = render(<Toggle restoreFocus={from} />);
+      const open = screen.getByRole('button', { name: 'Open' });
+      open.focus();
+      fireEvent.click(open);
+      const done = screen.getByRole('button', { name: 'Done' });
+      rerender(<Toggle restoreFocus={to} />);
+      expect(done).toHaveFocus();
+      fireEvent.click(done);
+      expect(to ? open : document.body).toHaveFocus();
+    }
+  );
+
+  it('leaves focus alone on close without restoreFocus', () => {
+    render(<Toggle />);
+    const open = screen.getByRole('button', { name: 'Open' });
+    open.focus();
+    fireEvent.click(open);
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(document.body).toHaveFocus();
+  });
+
   it('focuses the first element when it turns on', () => {
     render(<Trap />);
     expect(screen.getByRole('button', { name: 'First' })).toHaveFocus();

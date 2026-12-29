@@ -62,7 +62,7 @@ The host owns \`open\`; keep form state in the form so closing discards it predi
 
 ### Limitations
 
-- \`role="dialog"\` + \`aria-modal\`, labelled by \`ModalTitle\` (or pass \`aria-label\`). Focus is trapped and moved to the first focusable element on open; **focus is not returned to the trigger on close** — handle that in \`onOpenChange\` when it matters.
+- \`role="dialog"\` + \`aria-modal\`, labelled by \`ModalTitle\` (or pass \`aria-label\`; \`aria-labelledby\` is set only when a \`ModalTitle\` is rendered). Focus is trapped and moved to the first focusable element on open, and returns to the element that opened the modal on close. Pass \`returnFocusRef\` when that element may be gone by then (for example, a row the dialog deletes). \`ModalClose\` is named "Close"; localize it with \`labels={{ close }}\` or its own \`aria-label\`.
 - Body scroll is locked while open (reference-counted, so nested modals are safe). Background content is not made \`inert\`.
 - Fixed \`z-50\` layer, not portalled: render it outside any ancestor with \`transform\`/\`overflow\` or it will clip.
 - Full-screen on mobile means the footer sits at the bottom of the viewport; test with the keyboard open.

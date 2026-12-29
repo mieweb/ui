@@ -1,10 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
-
-// Layout timing in the browser, passive on the server: React's server
-// renderer warns on every useLayoutEffect call, even for a disabled listener
-// in a closed overlay.
-const useIsomorphicLayoutEffect =
-  typeof document !== 'undefined' ? useLayoutEffect : useEffect;
+import { useRef, type RefObject } from 'react';
+import { useIsomorphicLayoutEffect } from './useIsomorphicLayoutEffect';
 
 interface ExclusiveOverlay {
   element: () => Element | null;
