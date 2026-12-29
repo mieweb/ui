@@ -1,10 +1,10 @@
 import * as React from 'react';
-import * as ReactDOM from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '../../utils/cn';
 import { useAnchoredPosition } from '../../hooks/useAnchoredPosition';
-import { useClickOutside } from '../../hooks/useClickOutside';
-import { useDirection } from '../../hooks/useDirection';
+import { controlledElements, tabbablesIn } from '../../hooks/useFocusTrap';
+import { usePopoverFocus } from '../../hooks/usePopoverFocus';
 import {
   MoreHorizontalIcon,
   ShareIcon,
@@ -26,6 +26,7 @@ import {
   ModalFooter,
 } from '../Modal';
 import { Button } from '../Button';
+import { Dropdown, DropdownItem } from '../Dropdown';
 import { Input } from '../Input';
 
 // =============================================================================
@@ -206,112 +207,61 @@ export interface CountBadgeProps
 function RowActionMenu({
   item,
   actions,
+  open,
+  onOpenChange,
 }: {
   item: CountBadgeItem;
   actions: CountBadgeAction[];
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }) {
-  const [open, setOpen] = React.useState(false);
-  const buttonRef = React.useRef<HTMLButtonElement>(null);
-
-  // The menu's inline-end edge hugs the trigger: 'bottom-end' aligns right
-  // edges in LTR, 'bottom-start' aligns left edges in RTL. `useDirection` is
-  // reactive, so an open menu re-anchors when the nearest `dir` changes.
-  const direction = useDirection(buttonRef);
-  const {
-    anchorRef,
-    floatingRef,
-    style: menuStyle,
-  } = useAnchoredPosition<HTMLButtonElement, HTMLDivElement>({
-    open,
-    placement: direction === 'rtl' ? 'bottom-start' : 'bottom-end',
-  });
-
-  // Close on outside click
-  const outsideRefs = React.useMemo(
-    () => [floatingRef, buttonRef],
-    [floatingRef]
-  );
-  useClickOutside(outsideRefs, () => setOpen(false), open);
-
-  // Close on Escape
-  React.useEffect(() => {
-    if (!open) return;
-    function handleKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') setOpen(false);
-    }
-    document.addEventListener('keydown', handleKey);
-    return () => document.removeEventListener('keydown', handleKey);
-  }, [open]);
-
   return (
-    <div className="relative">
-      <button
-        ref={(el) => {
-          buttonRef.current = el;
-          anchorRef.current = el;
-        }}
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          setOpen((v) => !v);
-        }}
-        className={cn(
-          'inline-flex h-6 w-6 items-center justify-center rounded',
-          'text-neutral-400 transition-colors',
-          'hover:bg-neutral-100 hover:text-neutral-600',
-          'dark:hover:bg-neutral-700 dark:hover:text-neutral-300',
-          'focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none'
-        )}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={`Actions for ${item.label}`}
-      >
-        <MoreHorizontalIcon size={14} />
-      </button>
-
-      {open &&
-        ReactDOM.createPortal(
-          <div
-            ref={floatingRef}
-            role="menu"
-            // Portals under <body> don't inherit a local `dir` from the
-            // trigger subtree; restate the resolved direction.
-            dir={direction}
-            style={menuStyle}
+    // Keeps clicks here, and in the menu, from whatever holds the badge.
+    /* eslint-disable-next-line jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events */
+    <div className="relative" onClick={(e) => e.stopPropagation()}>
+      <Dropdown
+        open={open}
+        onOpenChange={onOpenChange}
+        placement="bottom-end"
+        offset={4}
+        className="min-w-[10rem] rounded-lg py-1"
+        trigger={
+          <button
+            type="button"
             className={cn(
-              'z-[9999] min-w-[10rem]',
-              'rounded-lg border border-neutral-200 bg-white py-1 shadow-lg',
-              'dark:border-neutral-700 dark:bg-neutral-800',
-              'animate-in fade-in zoom-in-95 duration-100'
+              'inline-flex h-6 w-6 items-center justify-center rounded',
+              'text-neutral-400 transition-colors',
+              'hover:bg-neutral-100 hover:text-neutral-600',
+              'dark:hover:bg-neutral-700 dark:hover:text-neutral-300',
+              'focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none'
             )}
+            aria-label={`Actions for ${item.label}`}
           >
-            {actions.map((action) => (
-              <button
-                key={action.key}
-                role="menuitem"
-                type="button"
-                className={cn(
-                  'flex w-full items-center gap-2 px-3 py-1.5 text-start text-xs',
-                  'transition-colors duration-100',
-                  action.variant === 'danger'
-                    ? 'text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-900/20'
-                    : 'text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-700'
-                )}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setOpen(false);
-                  action.onClick(item);
-                }}
-              >
-                {action.icon && (
-                  <span className="h-3.5 w-3.5 shrink-0">{action.icon}</span>
-                )}
-                <span>{action.label}</span>
-              </button>
-            ))}
-          </div>,
-          document.body
-        )}
+            <MoreHorizontalIcon size={14} />
+          </button>
+        }
+      >
+        {actions.map((action) => (
+          <DropdownItem
+            key={action.key}
+            variant={action.variant}
+            className="rounded-none py-1.5 text-xs"
+            onClick={() => {
+              // Close first, which puts focus back on the button, so a dialog
+              // that the action opens can return it there.
+              flushSync(() => onOpenChange(false));
+              action.onClick(item);
+            }}
+          >
+            <span className="flex items-center gap-2 font-normal">
+              {action.icon && (
+                <span className="h-3.5 w-3.5 shrink-0">{action.icon}</span>
+              )}
+              <span>{action.label}</span>
+            </span>
+          </DropdownItem>
+        ))}
+      </Dropdown>
     </div>
   );
 }
@@ -321,18 +271,26 @@ function RowActionMenu({
 // =============================================================================
 
 function HoverMenu({
+  id,
+  label,
   items,
   actions,
   variant,
   floatingRef,
+  onRowFocus,
   style,
 }: {
+  id: string;
+  label: string;
   items: CountBadgeItem[];
   actions: CountBadgeAction[];
   variant: CountBadgeProps['variant'];
   floatingRef: React.RefObject<HTMLDivElement | null>;
+  onRowFocus: (button: HTMLElement, index: number) => void;
   style: React.CSSProperties;
 }) {
+  const [openRow, setOpenRow] = React.useState<string | null>(null);
+
   // Variant-aware header accent
   const headerBg: Record<string, string> = {
     default: 'bg-neutral-50 dark:bg-neutral-800',
@@ -344,18 +302,28 @@ function HoverMenu({
   };
 
   return (
-    /* eslint-disable-next-line jsx-a11y/no-static-element-interactions */
+    /* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */
     <div
       ref={floatingRef}
+      id={id}
+      role="dialog"
+      aria-label={label}
+      tabIndex={-1}
       style={style}
       data-slot="count-badge-menu"
       className={cn(
         'w-[320px] rounded-lg border border-neutral-200 bg-white shadow-xl',
         'dark:border-neutral-700 dark:bg-neutral-800',
         'flex flex-col overflow-hidden',
-        'animate-in fade-in slide-in-from-top-1 duration-150'
+        'animate-in fade-in slide-in-from-top-1 duration-150',
+        'focus:outline-none'
       )}
-      // Prevent click-outside handler from immediately closing when interacting
+      onFocus={(e) => {
+        const index = tabbablesIn(e.currentTarget).indexOf(e.target);
+        if (index !== -1) onRowFocus(e.target, index);
+      }}
+      // Keep an overlay that holds the badge from closing: this list is outside
+      // it on the page.
       onMouseDown={(e) => e.stopPropagation()}
     >
       {/* Header */}
@@ -372,8 +340,14 @@ function HoverMenu({
 
       {/* Table */}
       <div
+        // With no buttons inside, it takes focus itself so arrow keys scroll it.
+        {...(actions.length === 0 && {
+          role: 'group',
+          'aria-label': label,
+          tabIndex: 0,
+        })}
         data-slot="count-badge-menu-scroll"
-        className="max-h-[240px] min-h-0 overflow-y-auto"
+        className="focus-visible:ring-ring max-h-[240px] min-h-0 overflow-y-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-inset"
       >
         <table className="w-full text-start text-xs">
           <thead>
@@ -419,7 +393,16 @@ function HoverMenu({
                 </td>
                 <td className="px-1 py-1.5">
                   {actions.length > 0 && (
-                    <RowActionMenu item={item} actions={actions} />
+                    <RowActionMenu
+                      item={item}
+                      actions={actions}
+                      open={openRow === item.id}
+                      onOpenChange={(isOpen) =>
+                        setOpenRow((row) =>
+                          isOpen ? item.id : row === item.id ? null : row
+                        )
+                      }
+                    />
                   )}
                 </td>
               </tr>
@@ -468,116 +451,61 @@ function ViewModalActions({
   viewTarget: CountBadgeItem | null;
 }) {
   const [shareOpen, setShareOpen] = React.useState(false);
-  const shareRef = React.useRef<HTMLDivElement>(null);
-
-  // Portal + fixed positioning so the dropdown escapes the modal's clipping.
-  const {
-    anchorRef: shareAnchorRef,
-    floatingRef: shareFloatingRef,
-    style: shareStyle,
-  } = useAnchoredPosition<HTMLDivElement, HTMLDivElement>({
-    open: shareOpen,
-  });
-
-  // Close share dropdown on outside click
-  const shareOutsideRefs = React.useMemo(
-    () => [shareRef, shareFloatingRef],
-    [shareFloatingRef]
-  );
-  useClickOutside(shareOutsideRefs, () => setShareOpen(false), shareOpen);
+  const shareWith = (target: string) => {
+    console.warn(target, viewTarget);
+    setShareOpen(false);
+  };
+  const itemClass = 'rounded-none py-1.5';
 
   return (
     <div className="mb-4 flex items-center gap-1 border-b border-neutral-200 pb-3 dark:border-neutral-700">
-      {/* Share with dropdown */}
-      <div
-        ref={(node) => {
-          shareRef.current = node;
-          shareAnchorRef.current = node;
-        }}
-        className="relative"
-      >
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => setShareOpen((v) => !v)}
-          aria-expanded={shareOpen}
-          aria-haspopup="menu"
-        >
-          <ShareIcon size={14} className="me-1.5" />
-          Share
-          <ChevronDownIcon
-            size={12}
-            className={cn(
-              'ms-1 transition-transform duration-150',
-              shareOpen && 'rotate-180'
-            )}
-          />
-        </Button>
-
-        {shareOpen &&
-          ReactDOM.createPortal(
-            <div
-              ref={shareFloatingRef}
-              style={shareStyle}
-              role="menu"
+      <Dropdown
+        open={shareOpen}
+        onOpenChange={setShareOpen}
+        offset={4}
+        className="min-w-[10rem] rounded-lg py-1"
+        trigger={
+          <Button variant="ghost" size="sm">
+            <ShareIcon size={14} className="me-1.5" />
+            Share
+            <ChevronDownIcon
+              size={12}
               className={cn(
-                'min-w-[10rem] overflow-auto rounded-lg border border-neutral-200 bg-white py-1 shadow-lg',
-                'dark:border-neutral-700 dark:bg-neutral-800',
-                'animate-in fade-in zoom-in-95 duration-100'
+                'ms-1 transition-transform duration-150',
+                shareOpen && 'rotate-180'
               )}
-            >
-              <button
-                role="menuitem"
-                type="button"
-                className={cn(
-                  'flex w-full items-center gap-2 px-3 py-1.5 text-start text-sm',
-                  'text-neutral-700 hover:bg-neutral-100',
-                  'dark:text-neutral-300 dark:hover:bg-neutral-700'
-                )}
-                onClick={() => {
-                  console.warn('Share with physician', viewTarget);
-                  setShareOpen(false);
-                }}
-              >
-                <StethoscopeIcon size={14} />
-                Physician
-              </button>
-              <button
-                role="menuitem"
-                type="button"
-                className={cn(
-                  'flex w-full items-center gap-2 px-3 py-1.5 text-start text-sm',
-                  'text-neutral-700 hover:bg-neutral-100',
-                  'dark:text-neutral-300 dark:hover:bg-neutral-700'
-                )}
-                onClick={() => {
-                  console.warn('Share with patient', viewTarget);
-                  setShareOpen(false);
-                }}
-              >
-                <UserIcon size={14} />
-                Patient
-              </button>
-              <button
-                role="menuitem"
-                type="button"
-                className={cn(
-                  'flex w-full items-center gap-2 px-3 py-1.5 text-start text-sm',
-                  'text-neutral-700 hover:bg-neutral-100',
-                  'dark:text-neutral-300 dark:hover:bg-neutral-700'
-                )}
-                onClick={() => {
-                  console.warn('Share via email', viewTarget);
-                  setShareOpen(false);
-                }}
-              >
-                <MailIcon size={14} />
-                Email
-              </button>
-            </div>,
-            document.body
-          )}
-      </div>
+            />
+          </Button>
+        }
+      >
+        <DropdownItem
+          className={itemClass}
+          onClick={() => shareWith('Share with physician')}
+        >
+          <span className="flex items-center gap-2 font-normal">
+            <StethoscopeIcon size={14} />
+            Physician
+          </span>
+        </DropdownItem>
+        <DropdownItem
+          className={itemClass}
+          onClick={() => shareWith('Share with patient')}
+        >
+          <span className="flex items-center gap-2 font-normal">
+            <UserIcon size={14} />
+            Patient
+          </span>
+        </DropdownItem>
+        <DropdownItem
+          className={itemClass}
+          onClick={() => shareWith('Share via email')}
+        >
+          <span className="flex items-center gap-2 font-normal">
+            <MailIcon size={14} />
+            Email
+          </span>
+        </DropdownItem>
+      </Dropdown>
 
       <Button
         variant="ghost"
@@ -669,13 +597,13 @@ const CountBadge = React.forwardRef<HTMLButtonElement, CountBadgeProps>(
 
     const showMenu = items && items.length > 0;
     const hidden = count === 0 && !showZero;
+    const listShown = Boolean(showMenu && open && !hidden);
 
-    // Close the popover when the badge becomes hidden so document listeners
-    // (Escape/outside-click) don't stay active and the menu doesn't reappear
-    // if the count rises again.
+    // Close the list when there is nothing to show, so it doesn't reappear and
+    // take focus if the items come back.
     React.useEffect(() => {
-      if (hidden) setOpen(false);
-    }, [hidden]);
+      if (hidden || !showMenu) setOpen(false);
+    }, [hidden, showMenu]);
 
     // Portal + fixed positioning so the menu escapes overflow-hidden ancestors.
     const {
@@ -683,27 +611,10 @@ const CountBadge = React.forwardRef<HTMLButtonElement, CountBadgeProps>(
       floatingRef,
       style: menuStyle,
     } = useAnchoredPosition<HTMLDivElement, HTMLDivElement>({
-      open: Boolean(showMenu && open),
+      open: listShown,
       placement: 'bottom-end',
       offset: 8,
     });
-
-    // Close on click outside
-    const outsideRefs = React.useMemo(
-      () => [containerRef, floatingRef],
-      [floatingRef]
-    );
-    useClickOutside(outsideRefs, () => setOpen(false), open);
-
-    // Close on Escape
-    React.useEffect(() => {
-      if (!open) return;
-      const handleEscape = (e: KeyboardEvent) => {
-        if (e.key === 'Escape') setOpen(false);
-      };
-      document.addEventListener('keydown', handleEscape);
-      return () => document.removeEventListener('keydown', handleEscape);
-    }, [open]);
 
     // Wrap onDelete to show confirmation modal instead of firing immediately
     const handleDeleteRequest = React.useCallback((item: CountBadgeItem) => {
@@ -736,6 +647,102 @@ const CountBadge = React.forwardRef<HTMLButtonElement, CountBadgeProps>(
         onDelete ? handleDeleteRequest : undefined
       );
 
+    const listId = React.useId();
+    const badgeRef = React.useRef<HTMLButtonElement | null>(null);
+    const setBadgeRef = React.useCallback(
+      (node: HTMLButtonElement | null) => {
+        badgeRef.current = node;
+        // React 19 lets a ref callback return a cleanup function.
+        if (typeof ref === 'function') return ref(node);
+        if (ref) ref.current = node;
+      },
+      [ref]
+    );
+    const openedByKeyboard = React.useRef(false);
+
+    // The open "⋯" menu, which a portal puts outside the list.
+    const rowMenuRefs = React.useMemo(
+      () => [
+        {
+          get current() {
+            const button = floatingRef.current?.querySelector(
+              '[aria-haspopup="menu"][aria-expanded="true"]'
+            );
+            const menu = button && controlledElements(button)[0];
+            return (
+              menu?.closest<HTMLElement>('[data-slot="dropdown-menu"]') ?? null
+            );
+          },
+        },
+      ],
+      [floatingRef]
+    );
+    usePopoverFocus({
+      open: listShown,
+      onClose: () => setOpen(false),
+      triggerRef: badgeRef,
+      popoverRef: floatingRef,
+      nestedRefs: rowMenuRefs,
+      // With the mouse, focus the list itself so no button gets a ring.
+      initialFocus: () => (openedByKeyboard.current ? 'first' : floatingRef),
+    });
+
+    // Where focus goes when a dialog closes, or its row is deleted: the row's
+    // "⋯" button, one that's left, the badge, or the nearest control on the
+    // page if the badge is hidden too.
+    const lastRow = React.useRef<{ button: HTMLElement; index: number } | null>(
+      null
+    );
+    const nearbyControls = React.useRef<HTMLElement[]>([]);
+    const returnFocusRef = React.useMemo(
+      () => ({
+        get current() {
+          const row = lastRow.current;
+          if (row?.button.isConnected) return row.button;
+          const list = floatingRef.current;
+          const buttons = list ? tabbablesIn(list) : [];
+          return (
+            [
+              buttons[row?.index ?? 0],
+              buttons.at(-1),
+              badgeRef.current,
+              ...nearbyControls.current,
+            ].find((element) => element?.isConnected) ?? null
+          );
+        },
+      }),
+      [floatingRef]
+    );
+    React.useEffect(() => {
+      const root = containerRef.current;
+      if (!listShown || !root) return;
+      lastRow.current = null;
+      const scope = root.closest('[role="dialog"]') ?? document.body;
+      const outside = tabbablesIn(scope).filter(
+        (element) =>
+          !root.contains(element) && !floatingRef.current?.contains(element)
+      );
+      const isAfter = (element: HTMLElement) =>
+        Boolean(
+          root.compareDocumentPosition(element) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+        );
+      nearbyControls.current = [
+        ...outside.filter(isAfter),
+        ...outside.filter((element) => !isAfter(element)).reverse(),
+      ];
+    }, [listShown, floatingRef]);
+
+    // The host may remove a row some time after its dialog closed. Read during
+    // render, before the commit takes away the button that has focus.
+    const focusInList =
+      typeof document !== 'undefined' &&
+      Boolean(floatingRef.current?.contains(document.activeElement));
+    React.useEffect(() => {
+      if (open && focusInList && document.activeElement === document.body)
+        returnFocusRef.current?.focus();
+    });
+
     const entityLabel = deleteLabel ?? 'item';
 
     // Hide zero-count badges unless explicitly opted in. Placed after all
@@ -753,18 +760,22 @@ const CountBadge = React.forwardRef<HTMLButtonElement, CountBadgeProps>(
           className="relative inline-flex"
         >
           <button
-            ref={ref}
+            ref={setBadgeRef}
             type="button"
             data-slot="count-badge"
             data-count-badge=""
             className={cn(countBadgeVariants({ variant }), className)}
             onClick={(e) => {
               if (showMenu) {
+                // Enter and Space click with detail 0.
+                openedByKeyboard.current = e.detail === 0;
                 setOpen((prev) => !prev);
               }
               props.onClick?.(e);
             }}
+            aria-haspopup={showMenu ? 'dialog' : undefined}
             aria-expanded={showMenu ? open : undefined}
+            aria-controls={listShown ? listId : undefined}
             {...props}
           >
             {icon && <span className="shrink-0">{icon}</span>}
@@ -781,12 +792,17 @@ const CountBadge = React.forwardRef<HTMLButtonElement, CountBadgeProps>(
 
           {showMenu &&
             open &&
-            ReactDOM.createPortal(
+            createPortal(
               <HoverMenu
+                id={listId}
+                label={label}
                 items={items}
                 actions={resolvedActions}
                 variant={variant}
                 floatingRef={floatingRef}
+                onRowFocus={(button, index) => {
+                  lastRow.current = { button, index };
+                }}
                 style={menuStyle}
               />,
               document.body
@@ -796,6 +812,7 @@ const CountBadge = React.forwardRef<HTMLButtonElement, CountBadgeProps>(
         {/* Delete confirmation modal */}
         <Modal
           open={!!deleteTarget}
+          returnFocusRef={returnFocusRef}
           onOpenChange={(isOpen) => {
             if (!isOpen) setDeleteTarget(null);
           }}
@@ -835,6 +852,7 @@ const CountBadge = React.forwardRef<HTMLButtonElement, CountBadgeProps>(
         {/* Edit form modal */}
         <Modal
           open={!!editTarget}
+          returnFocusRef={returnFocusRef}
           onOpenChange={(isOpen) => {
             if (!isOpen) {
               setEditTarget(null);
@@ -981,6 +999,7 @@ const CountBadge = React.forwardRef<HTMLButtonElement, CountBadgeProps>(
         {/* View detail modal */}
         <Modal
           open={!!viewTarget}
+          returnFocusRef={returnFocusRef}
           onOpenChange={(isOpen) => {
             if (!isOpen) setViewTarget(null);
           }}

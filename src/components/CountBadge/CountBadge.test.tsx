@@ -38,9 +38,12 @@ function openRowMenu() {
   const actionBtn = screen.getByRole('button', {
     name: 'Actions for Review labs',
   });
-  mockRect(actionBtn);
+  mockRect(actionBtn.parentElement!);
   fireEvent.click(actionBtn);
-  return { menu: screen.getByRole('menu'), actionBtn };
+  const menu = screen
+    .getByRole('menu')
+    .closest<HTMLElement>('[data-slot="dropdown-menu"]')!;
+  return { menu, actionBtn };
 }
 
 // The menu positions via useAnchoredPosition with a direction-resolved
@@ -50,6 +53,8 @@ describe('CountBadge row action menu', () => {
   it('anchors to the trigger right edge in LTR (bottom-end)', () => {
     const { menu } = openRowMenu();
     expect(menu.style.left).toBe('324px');
+    // 4px below the trigger, not the 8px that Dropdown leaves by default.
+    expect(menu.style.top).toBe('128px');
     expect(menu).toHaveAttribute('dir', 'ltr');
   });
 

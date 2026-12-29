@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { Dropdown, DropdownItem } from '../components/Dropdown';
 import { Modal, ModalBody } from '../components/Modal';
 import {
   usePopoverFocus,
@@ -259,6 +260,64 @@ describe('usePopoverFocus', () => {
       expect(popover()).toBeNull();
       // Handed on from the trigger: the dialog's trap doesn't take it back.
       expect(button('Open')).toHaveFocus();
+    });
+  });
+
+  describe('with a Dropdown inside', () => {
+    function Nested() {
+      const [open, setOpen] = React.useState(false);
+      const triggerRef = React.useRef<HTMLButtonElement>(null);
+      const popoverRef = React.useRef<HTMLDivElement>(null);
+      usePopoverFocus({
+        open,
+        onClose: () => setOpen(false),
+        triggerRef,
+        popoverRef,
+      });
+      return (
+        <>
+          <button ref={triggerRef} onClick={() => setOpen(true)}>
+            Open
+          </button>
+          {open &&
+            createPortal(
+              <div ref={popoverRef} data-testid="popover">
+                <button>One</button>
+                <Dropdown trigger={<button>Menu</button>}>
+                  <DropdownItem>First</DropdownItem>
+                  <DropdownItem>Last</DropdownItem>
+                </Dropdown>
+              </div>,
+              document.body
+            )}
+        </>
+      );
+    }
+    const openMenu = async () => {
+      const user = userEvent.setup();
+      render(<Nested />);
+      await user.click(button('Open'));
+      await waitFor(() => expect(button('One')).toHaveFocus());
+      await user.tab();
+      await user.keyboard('{Enter}{End}');
+      expect(screen.getByRole('menuitem', { name: 'Last' })).toHaveFocus();
+      return user;
+    };
+
+    it('closes both when Tab leaves from the menu', async () => {
+      await openMenu();
+      fireEvent.keyDown(document.activeElement!, { key: 'Tab' });
+      expect(screen.queryByRole('menu')).toBeNull();
+      expect(popover()).toBeNull();
+      expect(button('Open')).toHaveFocus();
+    });
+
+    it('closes only the menu with Escape', async () => {
+      const user = await openMenu();
+      await user.keyboard('{Escape}');
+      expect(screen.queryByRole('menu')).toBeNull();
+      expect(popover()).not.toBeNull();
+      expect(button('Menu')).toHaveFocus();
     });
   });
 });

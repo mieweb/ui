@@ -15,6 +15,19 @@ const ARROW_KEY_ITEMS = '[role^="menuitem"], [role="option"]';
 
 const NO_REFS: ReadonlyArray<RefObject<HTMLElement | null>> = [];
 
+/** Handles Tab for each open popover, in the order they opened. */
+const tabHandlers: ((event: globalThis.KeyboardEvent) => void)[] = [];
+
+/**
+ * The newest popover goes first. One opened from inside another, such as a
+ * `Dropdown` in a list, closes and puts focus back on its trigger; the outer
+ * one then carries on from there.
+ */
+function handleTab(event: globalThis.KeyboardEvent) {
+  for (const handler of [...tabHandlers].reverse())
+    if (tabHandlers.includes(handler)) handler(event);
+}
+
 export interface UsePopoverFocusOptions {
   /** Whether the popover is shown. */
   open: boolean;
@@ -176,17 +189,21 @@ export function usePopoverFocus({
     const popover = popoverRef.current;
     if (!open || !popover) return;
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
-      const target = event.target as Node;
+      // Not the event's target: a popover opened from this one may have just
+      // closed and moved focus back here.
+      const active = document.activeElement as HTMLElement;
       // The popover itself, or the one inside it that focus is in.
-      const panels = [popover, ...nestedRefs.map((ref) => ref.current)];
-      const panel = panels.find((element) => element?.contains(target));
+      const panels = [
+        popover,
+        ...latestNestedRefs.current.map((ref) => ref.current),
+      ];
+      const panel = panels.find((element) => element?.contains(active));
       if (!panel) return;
       // A press outside that didn't close it no longer decides where focus goes.
       pressedOutside.current = false;
       if (event.key !== 'Tab' || event.defaultPrevented) return;
       const trigger = triggerRef.current;
       if (!trigger) return;
-      const active = document.activeElement as HTMLElement;
       const onItem = tabBehavior === 'close' && active.matches(ARROW_KEY_ITEMS);
       // A nested popover's controls come right after the one that opened it.
       // From an item, the other items are skipped; so are another panel's.
@@ -227,7 +244,12 @@ export function usePopoverFocus({
     // On the body: after React's handlers, which run there for a portal, so the
     // content can handle Tab itself, and before a focus trap's on the document.
     const { body } = document;
-    body.addEventListener('keydown', handleKeyDown);
-    return () => body.removeEventListener('keydown', handleKeyDown);
-  }, [nestedRefs, open, popoverRef, tabBehavior, triggerRef]);
+    if (tabHandlers.push(handleKeyDown) === 1)
+      body.addEventListener('keydown', handleTab);
+    return () => {
+      tabHandlers.splice(tabHandlers.indexOf(handleKeyDown), 1);
+      if (tabHandlers.length === 0)
+        body.removeEventListener('keydown', handleTab);
+    };
+  }, [open, popoverRef, tabBehavior, triggerRef]);
 }

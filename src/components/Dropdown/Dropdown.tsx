@@ -45,6 +45,8 @@ export interface DropdownProps {
    * `left*`/`right*` are physical sides.
    */
   placement?: DropdownPlacement;
+  /** Gap between the trigger and the menu, in px (default 8) */
+  offset?: number;
   /** Additional class name for the dropdown menu */
   className?: string;
   /** Width of the dropdown menu */
@@ -72,8 +74,6 @@ export interface DropdownProps {
   /** Label for the select-all control */
   selectAllLabel?: React.ReactNode;
 }
-
-const placementOffset = 8; // matches the previous mt-2/mb-2 gap
 
 /**
  * How long (ms) after the visual viewport resizes a scroll still counts as the
@@ -473,6 +473,7 @@ function Dropdown({
   open: controlledOpen,
   onOpenChange,
   placement = 'bottom-start',
+  offset = 8,
   className,
   width = 'auto',
   disabled = false,
@@ -625,7 +626,7 @@ function Dropdown({
     useAnchoredPosition<HTMLDivElement, HTMLDivElement>({
       open: isOpen,
       placement: resolvedPlacement,
-      offset: placementOffset,
+      offset,
       matchMinWidth: width === 'trigger',
     });
 

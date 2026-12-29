@@ -67,12 +67,12 @@ BlueHive-specific badges live in their own families and are not alternatives her
   `aria-label`. Only `ClampedText` (`showMoreLabel` / `showLessLabel`) and `FilterSummaryBar`
   (every string) are fully overridable; `Badge` and `Avatar` ship no strings.
 - Dialog semantics are uneven: `CountBadge`'s View / Edit / Delete flows use the real `Modal`
-  (focus trap, scroll lock), but its popover has no role and its trigger lacks
-  `aria-haspopup`; `OrderConfirmation` is `role="dialog"` with **no focus trap, Escape or
+  (focus trap, scroll lock), and its item list is a non-modal `role="dialog"` that Tab can
+  leave; `OrderConfirmation` is `role="dialog"` with **no focus trap, Escape or
   scroll lock**.
 - RTL: `Badge` (`me-1`), `FilterSummaryBar` (`ms-auto`), `FreshnessBadge` and `Avatar` are
-  logical or symmetric; `CountBadge` row menus anchor with physical `rect.right` /
-  `translateX(-100%)`, and `TimelineEventList`'s connector is `left-5`.
+  logical or symmetric, as are `CountBadge`'s row menus; `TimelineEventList`'s connector is
+  `left-5`.
 - Theming: semantic tokens in `FreshnessBadge` (`success` / `warning` / `destructive` /
   `muted`), `FilterSummaryBar`, `CountBadge` `default` / `info`, and `Badge` `default` /
   `outline`; hard-coded `green|yellow|red|blue|purple|orange|neutral-*` in `Badge`'s other
@@ -80,4 +80,5 @@ BlueHive-specific badges live in their own families and are not alternatives her
   colours and error states.
 - Dependencies: `luxon` (`FreshnessBadge`), `lucide-react` (`FreshnessBadge`,
   `FilterSummaryBar`), `class-variance-authority` (`Badge`, `CountBadge`, `Avatar`);
-  `CountBadge` pulls in `Modal`, `Button`, `Input`, `useAnchoredPosition`, `useClickOutside`.
+  `CountBadge` pulls in `Modal`, `Dropdown`, `Button`, `Input`, `useAnchoredPosition`,
+  `usePopoverFocus`.

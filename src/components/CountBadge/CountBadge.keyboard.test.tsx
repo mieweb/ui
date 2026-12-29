@@ -1,0 +1,322 @@
+import * as React from 'react';
+import { describe, it, expect, vi } from 'vitest';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+import { Modal, ModalBody, ModalHeader, ModalTitle } from '../Modal';
+import { CountBadge, type CountBadgeItem } from './CountBadge';
+
+const ITEMS: CountBadgeItem[] = [
+  { id: '1', label: 'Labs', status: 'active' },
+  { id: '2', label: 'Order', status: 'pending' },
+  { id: '3', label: 'Meds', status: 'overdue' },
+];
+
+// jsdom doesn't move focus on from where a handled Tab leaves it, so these check
+// where that is. tests/visual/countbadge-keyboard.spec.ts checks the rest.
+
+const badge = () => screen.getByRole('button', { name: /^Tasks/ });
+const list = () => screen.queryByRole('dialog', { name: 'Tasks' });
+const dots = (label: string) =>
+  screen.getByRole('button', { name: `Actions for ${label}` });
+const item = (name: string) => screen.getByRole('menuitem', { name });
+
+/** The badge between two buttons, with items the host can remove. */
+function Host({
+  deleteAfter,
+  ...props
+}: Partial<React.ComponentProps<typeof CountBadge>> & {
+  /** Removes a deleted item this many ms later, like a server would. */
+  deleteAfter?: number;
+}) {
+  const [items, setItems] = React.useState(props.items ?? ITEMS);
+  return (
+    <>
+      <button>Before</button>
+      <CountBadge
+        label="Tasks"
+        onView={() => {}}
+        onEdit={() => {}}
+        onDelete={({ id }) => {
+          const remove = () =>
+            setItems((all) => all.filter((entry) => entry.id !== id));
+          if (deleteAfter) setTimeout(remove, deleteAfter);
+          else remove();
+        }}
+        {...props}
+        count={items.length}
+        items={items}
+      />
+      <button>After</button>
+    </>
+  );
+}
+
+async function openList(ui = <Host />) {
+  const user = userEvent.setup();
+  render(ui);
+  act(() => badge().focus());
+  await user.keyboard('{Enter}');
+  return user;
+}
+
+describe('CountBadge keyboard', () => {
+  it('says it opens a dialog, and names it', async () => {
+    const user = userEvent.setup();
+    render(<Host />);
+    expect(badge()).toHaveAttribute('aria-haspopup', 'dialog');
+    expect(badge()).not.toHaveAttribute('aria-controls');
+    await user.click(badge());
+    expect(list()).toHaveAttribute('id', badge().getAttribute('aria-controls'));
+  });
+
+  it('gives its ref the button, and null while it’s hidden', () => {
+    const ref = React.createRef<HTMLButtonElement>();
+    const { rerender } = render(
+      <CountBadge ref={ref} label="Tasks" count={1} />
+    );
+    expect(ref.current).toBe(badge());
+    rerender(<CountBadge ref={ref} label="Tasks" count={0} />);
+    expect(ref.current).toBeNull();
+    rerender(<CountBadge ref={ref} label="Tasks" count={2} />);
+    expect(ref.current).toBe(badge());
+  });
+
+  it('stays a plain button without items', () => {
+    render(<CountBadge label="Tasks" count={3} />);
+    expect(badge()).not.toHaveAttribute('aria-haspopup');
+    expect(badge()).not.toHaveAttribute('aria-expanded');
+  });
+
+  it('moves focus into the list, and Tab goes through the rows and out', async () => {
+    const user = await openList();
+    await waitFor(() => expect(dots('Labs')).toHaveFocus());
+    await user.tab();
+    expect(dots('Order')).toHaveFocus();
+    await user.tab();
+    expect(dots('Meds')).toHaveFocus();
+    fireEvent.keyDown(dots('Meds'), { key: 'Tab' });
+    expect(badge()).toHaveFocus();
+    expect(list()).toBeNull();
+  });
+
+  it('goes back to the badge with Shift+Tab from the first row', async () => {
+    const user = await openList();
+    await waitFor(() => expect(dots('Labs')).toHaveFocus());
+    await user.tab({ shift: true });
+    expect(badge()).toHaveFocus();
+    expect(list()).toBeNull();
+  });
+
+  it('focuses the list itself when opened with the mouse', async () => {
+    const user = userEvent.setup();
+    render(<Host />);
+    await user.click(badge());
+    await waitFor(() => expect(list()).toHaveFocus());
+    await user.tab();
+    expect(dots('Labs')).toHaveFocus();
+  });
+
+  it('focuses the scrolling part when the rows have no actions', async () => {
+    await openList(<Host actions={[]} />);
+    await waitFor(() =>
+      expect(document.activeElement).toHaveAttribute(
+        'data-slot',
+        'count-badge-menu-scroll'
+      )
+    );
+  });
+
+  it('closes the row menu, then the list, with Escape', async () => {
+    const user = await openList();
+    await user.tab();
+    await user.keyboard('{Enter}');
+    expect(item('View')).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(item('Edit')).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(dots('Order')).toHaveFocus();
+    expect(list()).not.toBeNull();
+    await user.keyboard('{Escape}');
+    expect(badge()).toHaveFocus();
+    expect(list()).toBeNull();
+  });
+
+  it.each([
+    ['Labs', 'the row, for the browser to carry on', 'Actions for Labs', true],
+    ['Meds', 'the badge if it’s the last one', /^Tasks/, false],
+  ])(
+    'closes the row menu of %s with Tab and lands on %s',
+    async (row, _, name, listOpen) => {
+      const user = await openList();
+      act(() => dots(row).focus());
+      await user.keyboard('{Enter}{End}');
+      fireEvent.keyDown(item('Delete'), { key: 'Tab' });
+      expect(screen.queryByRole('menu')).toBeNull();
+      expect(screen.getByRole('button', { name })).toHaveFocus();
+      expect(list() !== null).toBe(listOpen);
+    }
+  );
+
+  it('keeps one row menu open at a time, and chooses with the mouse', async () => {
+    const user = await openList();
+    await user.click(dots('Labs'));
+    await user.click(dots('Meds'));
+    expect(screen.getAllByRole('menu')).toHaveLength(1);
+    await user.click(item('View'));
+    expect(
+      screen.getByRole('dialog', { name: 'Tasks: Meds' })
+    ).toBeInTheDocument();
+  });
+
+  it('closes on a press outside, but not inside the row menu', async () => {
+    const user = await openList();
+    await user.click(dots('Labs'));
+    await user.pointer({ target: item('View'), keys: '[MouseLeft>]' });
+    expect(list()).not.toBeNull();
+    await user.click(screen.getByRole('button', { name: 'After' }));
+    expect(list()).toBeNull();
+    expect(screen.getByRole('button', { name: 'After' })).toHaveFocus();
+  });
+
+  it('keeps clicks in the row menu from what holds the badge', async () => {
+    const onClick = vi.fn();
+    const user = await openList(
+      // eslint-disable-next-line jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events
+      <div onClick={onClick}>
+        <Host />
+      </div>
+    );
+    onClick.mockClear();
+    await user.click(dots('Labs'));
+    await user.click(item('View'));
+    expect(onClick).not.toHaveBeenCalled();
+  });
+});
+
+describe('CountBadge focus after a dialog', () => {
+  const choose = async (
+    user: ReturnType<typeof userEvent.setup>,
+    row: string,
+    action: string
+  ) => {
+    act(() => dots(row).focus());
+    await user.keyboard('{Enter}');
+    act(() => item(action).focus());
+    await user.keyboard('{Enter}');
+  };
+  const confirmDelete = async (user: ReturnType<typeof userEvent.setup>) => {
+    act(() => screen.getByRole('button', { name: 'Delete' }).focus());
+    await user.keyboard('{Enter}');
+  };
+
+  it.each(['View', 'Edit', 'Delete'])(
+    'returns to the row when %s closes',
+    async (action) => {
+      const user = await openList();
+      await choose(user, 'Order', action);
+      expect(dots('Order')).not.toHaveFocus();
+      await user.keyboard('{Escape}');
+      expect(dots('Order')).toHaveFocus();
+    }
+  );
+
+  it('returns to the row after going from View to Edit', async () => {
+    const user = await openList();
+    await choose(user, 'Order', 'View');
+    act(() => screen.getByRole('button', { name: 'Edit' }).focus());
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('textbox', { name: 'Label' })).toHaveValue('Order');
+    await user.keyboard('{Escape}');
+    expect(dots('Order')).toHaveFocus();
+  });
+
+  it('returns to the row when a host’s own dialog closes', async () => {
+    function CustomHost() {
+      const [open, setOpen] = React.useState(false);
+      return (
+        <>
+          <Host
+            actions={[
+              { key: 'assign', label: 'Assign', onClick: () => setOpen(true) },
+            ]}
+          />
+          <Modal open={open} onOpenChange={setOpen}>
+            <ModalHeader>
+              <ModalTitle>Assign</ModalTitle>
+            </ModalHeader>
+            <ModalBody>
+              <input aria-label="Name" />
+            </ModalBody>
+          </Modal>
+        </>
+      );
+    }
+    const user = await openList(<CustomHost />);
+    await choose(user, 'Order', 'Assign');
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(dots('Order')).toHaveFocus();
+  });
+
+  it('returns to the badge when a click in the dialog closed the list', async () => {
+    const user = await openList();
+    await choose(user, 'Order', 'Edit');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(list()).toBeNull();
+    expect(badge()).toHaveFocus();
+  });
+
+  it.each([
+    ['at once', undefined],
+    ['later', 20],
+  ])('moves to a row that is left when it’s removed %s', async (_, delay) => {
+    const user = await openList(<Host deleteAfter={delay} />);
+    await choose(user, 'Order', 'Delete');
+    await confirmDelete(user);
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('button', { name: 'Actions for Order' })
+      ).toBeNull()
+    );
+    await waitFor(() => expect(dots('Meds')).toHaveFocus());
+  });
+
+  it.each([
+    ['the badge if it’s still shown', true, undefined, /^Tasks/],
+    ['the badge if it’s still shown, later', true, 20, /^Tasks/],
+    ['the next control if it’s hidden', false, undefined, 'After'],
+    ['the next control if it’s hidden, later', false, 20, 'After'],
+  ])(
+    'moves to %s after the last row is deleted',
+    async (_, showZero, delay, name) => {
+      const user = await openList(
+        <Host items={[ITEMS[0]]} showZero={showZero} deleteAfter={delay} />
+      );
+      await choose(user, 'Labs', 'Delete');
+      await confirmDelete(user);
+      await waitFor(() => expect(list()).toBeNull());
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name })).toHaveFocus()
+      );
+    }
+  );
+
+  it('leaves focus alone when rows change while it’s elsewhere', async () => {
+    const props = { label: 'Tasks', onView: () => {} };
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <CountBadge {...props} count={3} items={ITEMS} />
+    );
+    await user.click(badge());
+    await user.click(document.body);
+    rerender(<CountBadge {...props} count={2} items={ITEMS.slice(1)} />);
+    expect(document.body).toHaveFocus();
+  });
+});
