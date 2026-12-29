@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { WrapText, X } from 'lucide-react';
 import { cn } from '../../utils/cn';
 import { useDirection } from '../../hooks/useDirection';
+import { usePopoverFocus } from '../../hooks/usePopoverFocus';
 import { AvatarGroup, type AvatarPresence } from '../AvatarGroup/AvatarGroup';
 
 // =============================================================================
@@ -283,29 +284,15 @@ export function CollabStatus({
     triggerRef,
     panelRef
   );
+  const panelId = React.useId();
   const titleId = React.useId();
 
-  // Escape closes and returns focus; a pointer outside dismisses.
-  React.useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      setOpen(false);
-      triggerRef.current?.focus();
-    };
-    const onPointerDown = (e: Event) => {
-      const target = e.target as Node;
-      if (panelRef.current?.contains(target)) return;
-      if (triggerRef.current?.contains(target)) return;
-      setOpen(false);
-    };
-    document.addEventListener('keydown', onKeyDown);
-    document.addEventListener('pointerdown', onPointerDown);
-    return () => {
-      document.removeEventListener('keydown', onKeyDown);
-      document.removeEventListener('pointerdown', onPointerDown);
-    };
-  }, [open]);
+  usePopoverFocus({
+    open: open && showLog,
+    onClose: () => setOpen(false),
+    triggerRef,
+    popoverRef: panelRef,
+  });
 
   const occupants = peerLabels(peers);
   const names = occupants
@@ -343,7 +330,9 @@ export function CollabStatus({
       onClick={showLog ? () => setOpen((v) => !v) : undefined}
       disabled={!showLog}
       title={showLog ? triggerLabel : undefined}
+      aria-haspopup={showLog ? 'dialog' : undefined}
       aria-expanded={showLog ? open : undefined}
+      aria-controls={showLog && open ? panelId : undefined}
       aria-label={showLog ? triggerLabel : undefined}
       data-slot="collab-status-trigger"
     >
@@ -382,6 +371,7 @@ export function CollabStatus({
         createPortal(
           <div
             ref={panelRef}
+            id={panelId}
             role="dialog"
             aria-labelledby={titleId}
             data-slot="collab-status-panel"
@@ -423,10 +413,7 @@ export function CollabStatus({
                 <button
                   type="button"
                   className="text-muted-foreground hover:text-foreground focus-visible:ring-ring rounded p-0.5 focus-visible:ring-2 focus-visible:outline-none"
-                  onClick={() => {
-                    setOpen(false);
-                    triggerRef.current?.focus();
-                  }}
+                  onClick={() => setOpen(false)}
                   aria-label={labels.close}
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
@@ -505,7 +492,13 @@ export function CollabStatus({
             {log.length === 0 ? (
               <p className="text-muted-foreground">{labels.empty}</p>
             ) : (
-              <ul className="max-h-72 space-y-0.5 overflow-y-auto font-mono">
+              <ul
+                aria-labelledby={titleId}
+                // The log scrolls, so keyboard users need to focus it.
+                // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+                tabIndex={0}
+                className="focus-visible:ring-ring max-h-72 space-y-0.5 overflow-y-auto rounded font-mono focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+              >
                 {log.map((e) => (
                   <li
                     key={e.id}

@@ -60,7 +60,8 @@ hand it.
 
 ### Limitations
 
-- The panel is portalled to \`document.body\` and positioned under the chip; Escape closes it and returns focus to the chip, a pointer outside dismisses it, and it does not trap focus.
+- The panel is portalled to \`document.body\` and positioned under the chip; it is not modal and does not trap focus.
+- Keyboard: opening moves focus to the panel's first button. Tab moves through its buttons and the scrolling log, and leaving the panel closes it and carries on from the chip. Escape and the close button return focus to the chip. A press outside closes it and leaves focus there.
 - All strings are overridable through \`labels\`; defaults are English.
 - Peer colours come from the awareness payload, not brand tokens — check contrast against your header background.
 - The panel lists occupants as an \`AvatarGroup\` (names in each avatar's accessible name and tooltip). A peer's optional \`mode\` (\`viewing\` / \`editing\`) adds a presence ring; peers without a mode count as editing, as before.

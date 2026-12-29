@@ -13,7 +13,8 @@ function isTabbable(element: HTMLElement): boolean {
   return element.checkVisibility?.({ visibilityProperty: true }) ?? true;
 }
 
-function tabbablesIn(root: Element): HTMLElement[] {
+/** The elements under `root` that Tab can reach, in document order. */
+export function tabbablesIn(root: Element): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(CANDIDATES)).filter(
     isTabbable
   );
