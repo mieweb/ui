@@ -342,10 +342,12 @@ export function filesToComposerAttachments(
 
 /**
  * Reveal-on-hover/focus for message action affordances. Hover doesn't exist on
- * touch devices, so coarse pointers always show the actions.
+ * touch devices, so coarse pointers always show the actions. Keyboard focus
+ * only, or an open menu: a menu gives focus back to its button when it closes,
+ * which must not keep the actions showing after a mouse has left.
  */
 const actionRevealClass =
-  'opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100';
+  'opacity-0 transition-opacity group-has-[:is(:focus-visible,[aria-haspopup=menu][aria-expanded=true])]:opacity-100 group-hover:opacity-100 focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100';
 
 const actionButtonClass =
   'rounded p-1 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200';
