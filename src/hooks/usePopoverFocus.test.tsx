@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { createPortal } from 'react-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { Modal, ModalBody } from '../components/Modal';
@@ -218,11 +218,11 @@ describe('usePopoverFocus', () => {
       expect(onOpenChange).toHaveBeenCalledWith(false);
     });
 
-    it('closes only the popover on Escape when both mount open', async () => {
+    it('takes focus and the first Escape when both mount open', async () => {
       const user = userEvent.setup();
       const onOpenChange = vi.fn();
       render(inModal(onOpenChange, true));
-      expect(popover()).toBeInTheDocument();
+      await waitFor(() => expect(button('One')).toHaveFocus());
       await user.keyboard('{Escape}');
       expect(popover()).toBeNull();
       expect(onOpenChange).not.toHaveBeenCalled();

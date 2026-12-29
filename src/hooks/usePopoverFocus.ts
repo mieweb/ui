@@ -66,7 +66,8 @@ export function usePopoverFocus({
     pressedOutside.current = false;
     const popover = popoverRef.current;
     const trigger = triggerRef.current;
-    const focusedAtOpen = document.activeElement;
+    let focusedAtOpen: Element | null = null;
+    let cancelled = false;
     let frame = 0;
     let framesLeft = MAX_FOCUS_FRAMES;
 
@@ -80,9 +81,16 @@ export function usePopoverFocus({
       if (!popover.contains(document.activeElement) && framesLeft-- > 0)
         frame = requestAnimationFrame(focusIn);
     };
-    focusIn();
+    // Once this commit's effects have all run: a dialog opening along with the
+    // popover moves focus to its own first control in a later effect.
+    queueMicrotask(() => {
+      if (cancelled) return;
+      focusedAtOpen = document.activeElement;
+      focusIn();
+    });
 
     return () => {
+      cancelled = true;
       cancelAnimationFrame(frame);
       if (pressedOutside.current) return;
       const active = document.activeElement;
