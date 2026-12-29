@@ -1,6 +1,7 @@
 {
   "extends": "../tsconfig.json",
   "compilerOptions": {
+    "allowImportingTsExtensions": true,
     "types": ["node", "vite/client", "@testing-library/jest-dom"]
   },
   "include": [
@@ -9,7 +10,9 @@
     "./mobile-preview.ts",
     "./MobilePreview.tsx",
     "./mobile-preview.test.ts",
-    "./loco/*.ts"
+    "./loco/*.ts",
+    "./test-runner.ts",
+    "./keyboard-check/*.ts"
   ],
   "exclude": []
 }

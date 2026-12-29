@@ -432,7 +432,45 @@ sentences live there and are quoted verbatim elsewhere.
     rendering, and review the image diffs in the PR. Never blanket-update to make
     a failing test pass.
 - **Storybook a11y:** `pnpm test:storybook` runs the test-runner against a
-  running Storybook.
+  running Storybook. It checks each story with axe, then
+  [uses it with the keyboard](#the-keyboard-check).
+
+### The keyboard check
+
+axe reads the markup but never presses a key. So on every story,
+`pnpm test:storybook` also does this (CI: Accessibility Tests):
+
+1. **Presses Tab from start to end.** Focus must not get lost or stuck, and
+   each stop needs a name and a visible change when it has focus.
+2. **Opens each popup button** (`aria-haspopup`) with Enter, then presses
+   Escape. Focus must move into the popup and come back to the button.
+3. **Runs axe on the open popup,** which the first axe run can't see.
+
+A failure names the story, the control and the fix. Plain text doesn't need a
+Tab stop: screen reader users read it with the screen reader's own keys, so
+don't add `tabIndex` to text to satisfy this check.
+
+Two patterns pass by design. A listbox may keep focus on its button if it sets
+`aria-activedescendant`, and an editor's menu may give focus back to the text.
+
+Failures that existed when the check was added are in
+[baseline.json](.storybook/keyboard-check/baseline.json). They don't fail CI;
+new ones do. When you fix one, delete its line. CI prints the lines that are no
+longer needed. After a full run, `pnpm a11y:keyboard-baseline --update` deletes
+them for you.
+
+If a rule really doesn't apply to a story, turn it off there and say why:
+
+```ts
+parameters: {
+  a11y: {
+    keyboard: { off: ['tab-trap'], reason: 'Shows the trap this hook prevents.' },
+  },
+},
+```
+
+The check can't tell whether a screen reader reads something well. Test that by
+hand. It also doesn't try arrow keys, so cover those in the component's tests.
 
 ## Brands & theming
 
