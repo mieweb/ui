@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithTheme } from '../../test/test-utils';
 import {
@@ -180,6 +180,37 @@ describe('AIReconciliationPanel', () => {
 
     const applyBtn = screen.getByRole('button', { name: /apply 0 updates/i });
     expect(applyBtn).toBeDisabled();
+  });
+
+  it('keeps focus on the apply button while updates are being applied', async () => {
+    const user = userEvent.setup();
+    let settle!: () => void;
+    const onApply = vi.fn(
+      () => new Promise<void>((resolve) => (settle = resolve))
+    );
+    renderWithTheme(
+      <AIReconciliationPanel
+        title="t"
+        source={basicSource}
+        proposals={baseProposals}
+        onApply={onApply}
+      />
+    );
+    const applyBtn = screen.getByRole('button', { name: /apply \d+ updates/i });
+    applyBtn.focus();
+    await user.keyboard('{Enter}');
+
+    expect(applyBtn).toHaveAccessibleName('Applying…');
+    expect(applyBtn).toHaveAttribute('aria-disabled', 'true');
+    // Browsers drop focus from a natively disabled button; jsdom doesn't.
+    expect(applyBtn).not.toBeDisabled();
+    expect(applyBtn).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(onApply).toHaveBeenCalledTimes(1);
+
+    await act(async () => settle());
+    expect(applyBtn).not.toHaveAttribute('aria-disabled');
+    expect(applyBtn).toHaveFocus();
   });
 
   it('fires onSkip when skip button is clicked', async () => {
