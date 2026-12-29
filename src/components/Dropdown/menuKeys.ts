@@ -22,6 +22,8 @@ export function menuItemsIn(
 export interface TypeAhead {
   text: string;
   at: number;
+  /** The menu they were typed in: a submenu starts a new search. */
+  menu?: Element | null;
 }
 
 /**
@@ -34,7 +36,8 @@ export function menuItemForKey(
   active: HTMLElement,
   typeAhead: TypeAhead
 ): HTMLElement | undefined {
-  const items = menuItemsIn(active.closest('[role="menu"]'));
+  const menu = active.closest('[role="menu"]');
+  const items = menuItemsIn(menu);
   const index = items.findIndex((item) => item === active);
   if (index === -1) return undefined;
   if (key === 'ArrowDown') return items[(index + 1) % items.length];
@@ -45,10 +48,10 @@ export function menuItemForKey(
   if (key.length !== 1 || key === ' ') return undefined;
 
   const now = Date.now();
-  const text =
-    now - typeAhead.at < TYPE_AHEAD_WINDOW ? typeAhead.text + key : key;
-  typeAhead.text = text;
-  typeAhead.at = now;
+  const continues =
+    menu === typeAhead.menu && now - typeAhead.at < TYPE_AHEAD_WINDOW;
+  const text = continues ? typeAhead.text + key : key;
+  Object.assign(typeAhead, { text, at: now, menu });
   const repeated = Array.from(text).every((letter) => letter === key);
   const query = repeated ? key : text;
   // A longer search can stay on the item it's already on.

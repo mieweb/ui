@@ -181,6 +181,24 @@ describe('Dropdown keyboard support', () => {
       expect(item('Coconut')).toHaveFocus();
     });
 
+    it('starts a new search in a submenu', async () => {
+      const user = await openWith(
+        '{Enter}',
+        <Fruit>
+          <DropdownItem>Apple</DropdownItem>
+          <DropdownSubmenu label="More">
+            <DropdownItem>Lemon</DropdownItem>
+            <DropdownItem>Peach</DropdownItem>
+          </DropdownSubmenu>
+        </Fruit>
+      );
+      await waitFor(() => expect(item('Apple')).toHaveFocus());
+      await user.keyboard('m{ArrowRight}');
+      await waitFor(() => expect(item('Lemon')).toHaveFocus());
+      await user.keyboard('p');
+      expect(item('Peach')).toHaveFocus();
+    });
+
     it('cycles through items when a letter is repeated', async () => {
       const user = await openWith('{Enter}');
       await waitFor(() => expect(item('Apple')).toHaveFocus());

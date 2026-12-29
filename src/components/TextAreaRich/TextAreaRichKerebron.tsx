@@ -1534,9 +1534,11 @@ const TextAreaRichKerebron = React.forwardRef<
                   searchEmptyState={m('No matching variables')}
                   trigger={
                     // Explicit size: the Dropdown's inline-flex anchor
-                    // container sizes to this span, matching the button.
+                    // container sizes to this span, matching the button. The
+                    // menu takes its name from the label, hidden or not.
                     <span
                       aria-hidden="true"
+                      aria-label={m('Insert variable')}
                       className="block"
                       style={{
                         width: variablesAnchor.width,
