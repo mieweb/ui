@@ -175,6 +175,8 @@ module.exports = {
     'dark:divide-neutral-700',
     'hover:bg-neutral-200/60',
     'dark:hover:bg-neutral-700/60',
+    // SuperChat's message actions, on keyboard focus or with their menu open.
+    'group-has-[:is(:focus-visible,[aria-haspopup=menu][aria-expanded=true])]:opacity-100',
     // SuperChat's phone-only Back, in the header or the header-less bar.
     'sm:hidden',
     // SuperChat's overlay media view: full screen on a phone, upright or

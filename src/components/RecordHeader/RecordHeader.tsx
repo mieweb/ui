@@ -83,7 +83,7 @@ export interface RecordHeaderProps extends Omit<
 }
 
 const menuLinkClass =
-  'text-foreground hover:bg-muted focus-visible:bg-muted flex w-full items-center gap-3 rounded-lg px-3 py-2 text-start text-sm font-medium focus:outline-none';
+  'text-foreground hover:bg-muted focus-visible:bg-muted flex w-full items-center gap-3 rounded-lg px-3 py-2 text-start text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring';
 
 export const RecordHeader = React.forwardRef<HTMLElement, RecordHeaderProps>(
   (

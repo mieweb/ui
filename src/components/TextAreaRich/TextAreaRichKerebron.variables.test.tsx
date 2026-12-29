@@ -119,11 +119,11 @@ describe('TextAreaRichKerebron variables menu', () => {
   it('opens a searchable menu with the variable groups', async () => {
     const button = await renderEditor();
     pressToolbarButton(button);
-    const menu = await screen.findByRole('menu');
+    const menu = await screen.findByRole('menu', { name: 'Insert variable' });
     expect(menu).toBeInTheDocument();
     expect(screen.getByLabelText('Search template variables')).toBeVisible();
-    expect(screen.getByText('Employee')).toBeInTheDocument();
-    expect(screen.getByText('Case')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Employee' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Case' })).toBeInTheDocument();
     expect(
       screen.getByRole('menuitem', { name: 'Full Name' })
     ).toBeInTheDocument();

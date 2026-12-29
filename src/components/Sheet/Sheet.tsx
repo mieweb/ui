@@ -92,9 +92,14 @@ function Sheet({
 
   const focusTrapRef = useFocusTrap<HTMLDivElement>(open);
 
-  useEscapeKey(() => {
-    if (closeOnEscape && open) onOpenChange(false);
-  }, open);
+  // Exclusive, so an overlay opened from the sheet closes without it.
+  useEscapeKey(
+    () => {
+      if (closeOnEscape && open) onOpenChange(false);
+    },
+    open,
+    focusTrapRef
+  );
 
   const handleOverlayClick = React.useCallback(
     (e: React.MouseEvent) => {
