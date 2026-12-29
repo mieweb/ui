@@ -77,6 +77,35 @@ describe('Dropdown keyboard support', () => {
       }
     );
 
+    it.each([
+      ['{Enter}', 'Apple'],
+      ['{ArrowUp}', 'Cherry'],
+    ])('goes to an item, not a field, with "%s"', async (key, name) => {
+      await openWith(
+        key,
+        <Fruit>
+          <input aria-label="Before" />
+          <DropdownItem>Apple</DropdownItem>
+          <DropdownItem>Cherry</DropdownItem>
+          <input aria-label="After" />
+        </Fruit>
+      );
+      await waitFor(() => expect(item(name)).toHaveFocus());
+    });
+
+    it('goes to the first field when there are no items', async () => {
+      await openWith(
+        '{Enter}',
+        <Fruit>
+          <input aria-label="Name" />
+          <Button>Save</Button>
+        </Fruit>
+      );
+      await waitFor(() =>
+        expect(screen.getByRole('textbox', { name: 'Name' })).toHaveFocus()
+      );
+    });
+
     it('leaves focus on the trigger when opened with the mouse', async () => {
       const user = userEvent.setup();
       render(<Fruit />);
@@ -270,6 +299,34 @@ describe('Dropdown keyboard support', () => {
       expect(trigger()).toHaveFocus();
     });
 
+    it('goes from a submenu to the fields after it in the menu', async () => {
+      const user = await openWith(
+        '{Enter}',
+        <Fruit>
+          <DropdownItem>Apple</DropdownItem>
+          <DropdownSubmenu label="More">
+            <DropdownItem>Lemon</DropdownItem>
+            <input aria-label="Inner" />
+          </DropdownSubmenu>
+          <DropdownItem>Zucchini</DropdownItem>
+          <input aria-label="Outer" />
+        </Fruit>
+      );
+      await waitFor(() => expect(item('Apple')).toHaveFocus());
+      await user.keyboard('{ArrowDown}{ArrowRight}');
+      await waitFor(() => expect(item('Lemon')).toHaveFocus());
+
+      const field = (name: string) => screen.getByRole('textbox', { name });
+      fireEvent.keyDown(item('Lemon'), { key: 'Tab' });
+      expect(field('Inner')).toHaveFocus();
+      fireEvent.keyDown(field('Inner'), { key: 'Tab' });
+      expect(field('Outer')).toHaveFocus();
+
+      fireEvent.keyDown(field('Outer'), { key: 'Tab' });
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+      expect(trigger()).toHaveFocus();
+    });
+
     it('starts in the search field, and ArrowDown goes to the results', async () => {
       const user = await openWith('{Enter}', <Fruit searchable />);
       const search = screen.getByRole('searchbox');
@@ -346,6 +403,29 @@ describe('Dropdown keyboard support', () => {
       await waitFor(() => expect(item('Apple')).toHaveFocus());
       await user.keyboard('{Enter}');
       expect(menu()).toBeNull();
+      expect(trigger()).toHaveFocus();
+    });
+
+    it('returns focus after a click in a submenu opened by hovering', async () => {
+      function Menu() {
+        const [open, setOpen] = React.useState(false);
+        return (
+          <Fruit open={open} onOpenChange={setOpen}>
+            <DropdownItem>Apple</DropdownItem>
+            <DropdownSubmenu label="More">
+              <DropdownItem onClick={() => setOpen(false)}>Lemon</DropdownItem>
+            </DropdownSubmenu>
+          </Fruit>
+        );
+      }
+      const user = userEvent.setup();
+      render(<Menu />);
+      await user.click(trigger());
+      await user.hover(item('More'));
+      await user.click(await screen.findByRole('menuitem', { name: 'Lemon' }));
+      await waitFor(() =>
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+      );
       expect(trigger()).toHaveFocus();
     });
 
@@ -427,6 +507,26 @@ describe('Dropdown keyboard support', () => {
       const group = screen.getByRole('group', { name: 'Account' });
       expect(group).toContainElement(item('Profile'));
       expect(group).not.toContainElement(item('Sign out'));
+    });
+
+    it('looks through fragments for a label and its items', () => {
+      render(
+        <Fruit open>
+          <>
+            <DropdownLabel>Citrus</DropdownLabel>
+          </>
+          <DropdownItem>Lemon</DropdownItem>
+          <>
+            <DropdownItem>Lime</DropdownItem>
+            <DropdownSeparator />
+            <DropdownItem>Apple</DropdownItem>
+          </>
+        </Fruit>
+      );
+      const group = screen.getByRole('group', { name: 'Citrus' });
+      expect(group).toContainElement(item('Lemon'));
+      expect(group).toContainElement(item('Lime'));
+      expect(group).not.toContainElement(item('Apple'));
     });
 
     it('names the items after a header, with labels inside grouped too', () => {

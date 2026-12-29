@@ -52,12 +52,12 @@ export function controlledElements(control: Element): HTMLElement[] {
 }
 
 /**
- * The trap's stops in Tab order. A popup that a control inside opened
+ * The stops in `container`, in Tab order. A popup that a control inside opened
  * elsewhere on the page (a `Dropdown` portals its menu to the body) comes
  * right after that control, found through its `aria-expanded` and
  * `aria-controls`; so do popups opened from that popup (a submenu).
  */
-function tabStops(container: HTMLElement): HTMLElement[] {
+export function tabStops(container: HTMLElement): HTMLElement[] {
   const stops = new Set<HTMLElement>();
   const visited = new Set<HTMLElement>([container]);
   const visit = (root: HTMLElement) => {

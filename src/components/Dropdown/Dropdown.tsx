@@ -373,6 +373,22 @@ function getSelectableValues(children: React.ReactNode): string[] {
   });
 }
 
+/** The children with fragments replaced by what is in them. */
+function flattenFragments(children: React.ReactNode): React.ReactNode[] {
+  return React.Children.toArray(children).flatMap((node) => {
+    if (
+      !React.isValidElement<{ children?: React.ReactNode }>(node) ||
+      node.type !== React.Fragment
+    )
+      return [node];
+    return flattenFragments(node.props.children).map((child) =>
+      React.isValidElement(child)
+        ? React.cloneElement(child, { key: `${node.key}${child.key}` })
+        : child
+    );
+  });
+}
+
 /**
  * Groups the items after each `DropdownLabel` or `DropdownHeader` under it. A
  * screen reader in a menu reads only what has focus, so it would skip that text
@@ -382,17 +398,12 @@ function groupMenuItems(
   children: React.ReactNode,
   idPrefix: string
 ): React.ReactNode {
-  const nodes = React.Children.toArray(children);
+  const nodes = flattenFragments(children);
   const isHeader = (node: React.ReactNode) =>
     isDropdownElement(node, DropdownHeader);
   const isLabel = (node: React.ReactNode) =>
     isDropdownElement(node, DropdownLabel);
-  const isFragment = (
-    node: React.ReactNode
-  ): node is React.ReactElement<{ children?: React.ReactNode }> =>
-    React.isValidElement(node) && node.type === React.Fragment;
-  if (!nodes.some((n) => isHeader(n) || isLabel(n) || isFragment(n)))
-    return children;
+  if (!nodes.some((n) => isHeader(n) || isLabel(n))) return children;
 
   const grouped: React.ReactNode[] = [];
   let index = 0;
@@ -400,16 +411,6 @@ function groupMenuItems(
     const node = nodes[index];
     const id = `${idPrefix}-${index}`;
     index += 1;
-    if (isFragment(node)) {
-      grouped.push(
-        React.cloneElement(
-          node,
-          undefined,
-          groupMenuItems(node.props.children, id)
-        )
-      );
-      continue;
-    }
     if (!isHeader(node) && !isLabel(node)) {
       grouped.push(node);
       continue;
@@ -664,7 +665,7 @@ function Dropdown({
     initialFocus: () => {
       const openAt = openAtRef.current;
       openAtRef.current = null;
-      return searchable ? 'first' : openAt;
+      return searchable ? searchInputRef : openAt;
     },
     tabBehavior: 'close',
     // useClickOutside above does.

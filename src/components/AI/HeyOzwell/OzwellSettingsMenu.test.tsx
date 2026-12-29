@@ -10,4 +10,17 @@ describe('OzwellSettingsMenu', () => {
       'Activate Hey Ozwell'
     );
   });
+
+  it('groups its items under the header', () => {
+    render(
+      <OzwellSettingsMenu
+        open
+        trigger={<HeyOzwellToggle />}
+        onManageVoices={() => {}}
+      />
+    );
+    const group = screen.getByRole('group', { name: /Ozwell settings/ });
+    for (const item of screen.getAllByRole('menuitem'))
+      expect(group).toContainElement(item);
+  });
 });

@@ -1,7 +1,7 @@
 import { useEffect, useRef, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { useEscapeKey } from './useEscapeKey';
-import { tabbablesIn } from './useFocusTrap';
+import { tabbablesIn, tabStops } from './useFocusTrap';
 import { useIsomorphicLayoutEffect } from './useIsomorphicLayoutEffect';
 
 /**
@@ -33,10 +33,12 @@ export interface UsePopoverFocusOptions {
    */
   nestedRefs?: ReadonlyArray<RefObject<HTMLElement | null>>;
   /**
-   * Asked on open for the control to focus. `null` leaves focus where it is,
-   * for a menu opened with the mouse. Default: the first.
+   * Asked on open for the control to focus: a ref to it, or the first (default)
+   * or last one. With `tabBehavior: 'close'` that's the first or last item, if
+   * there are any. `null` leaves focus where it is, for a menu opened with the
+   * mouse.
    */
-  initialFocus?: () => 'first' | 'last' | null;
+  initialFocus?: () => 'first' | 'last' | RefObject<HTMLElement | null> | null;
   /**
    * What Tab does inside. `'through'` (default) is for a popover with several
    * controls: Tab moves between them, and leaving at either end closes it.
@@ -102,23 +104,36 @@ export function usePopoverFocus({
     let frame = 0;
     let framesLeft = MAX_FOCUS_FRAMES;
 
+    const findTarget = () => {
+      if (edge && typeof edge === 'object') return edge.current;
+      if (!popover) return null;
+      const stops = tabbablesIn(popover);
+      const items =
+        tabBehavior === 'close'
+          ? stops.filter((stop) => stop.matches(ARROW_KEY_ITEMS))
+          : [];
+      return (items.length > 0 ? items : stops).at(edge === 'last' ? -1 : 0);
+    };
     const focusIn = () => {
       const active = document.activeElement;
       // Focus is already inside, or the user moved it while we waited.
       if (!popover || active !== focusedAtOpen || popover.contains(active))
         return;
       // Positioned separately, so the page must not scroll to it.
-      const stops = tabbablesIn(popover);
-      const target = edge === 'last' ? stops[stops.length - 1] : stops[0];
-      (target ?? popover).focus({ preventScroll: true });
+      (findTarget() ?? popover).focus({ preventScroll: true });
       if (!popover.contains(document.activeElement) && framesLeft-- > 0)
         frame = requestAnimationFrame(focusIn);
     };
-    const markEntered = () => {
-      entered = true;
+    const isInside = (element: Element | null) =>
+      [popover, ...latestNestedRefs.current.map((ref) => ref.current)].some(
+        (panel) => panel?.contains(element)
+      );
+    const trackFocus = () => {
+      if (isInside(document.activeElement)) entered = true;
     };
-    if (popover?.contains(document.activeElement)) markEntered();
-    popover?.addEventListener('focusin', markEntered);
+    trackFocus();
+    // On the document, as a nested popover isn't inside this one on the page.
+    document.addEventListener('focusin', trackFocus, true);
     // Once this commit's effects have all run: a dialog opening along with the
     // popover moves focus to its own first control in a later effect.
     queueMicrotask(() => {
@@ -130,17 +145,14 @@ export function usePopoverFocus({
     return () => {
       cancelled = true;
       cancelAnimationFrame(frame);
-      popover?.removeEventListener('focusin', markEntered);
+      document.removeEventListener('focusin', trackFocus, true);
       if (pressedOutside.current) return;
       const active = document.activeElement;
-      const inside =
-        popover?.contains(active) ||
-        latestNestedRefs.current.some((ref) => ref.current?.contains(active));
       // On the page when the popover unmounted with focus inside.
-      if (inside || (entered && active === document.body))
+      if (isInside(active) || (entered && active === document.body))
         trigger?.focus({ preventScroll: true });
     };
-  }, [open, popoverRef, triggerRef]);
+  }, [open, popoverRef, tabBehavior, triggerRef]);
 
   useEscapeKey(onClose, open, popoverRef, triggerRef);
 
@@ -166,9 +178,8 @@ export function usePopoverFocus({
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
       const target = event.target as Node;
       // The popover itself, or the one inside it that focus is in.
-      const panel = [popover, ...nestedRefs.map((ref) => ref.current)].find(
-        (element) => element?.contains(target)
-      );
+      const panels = [popover, ...nestedRefs.map((ref) => ref.current)];
+      const panel = panels.find((element) => element?.contains(target));
       if (!panel) return;
       // A press outside that didn't close it no longer decides where focus goes.
       pressedOutside.current = false;
@@ -176,26 +187,36 @@ export function usePopoverFocus({
       const trigger = triggerRef.current;
       if (!trigger) return;
       const active = document.activeElement as HTMLElement;
-      const stops = tabbablesIn(panel);
-      if (tabBehavior === 'close' && active.matches(ARROW_KEY_ITEMS)) {
-        const others = stops.filter(
-          (stop) => stop === active || !stop.matches(ARROW_KEY_ITEMS)
-        );
-        const index = others.indexOf(active);
-        const next =
-          index === -1 ? undefined : others[index + (event.shiftKey ? -1 : 1)];
-        if (next) {
-          event.preventDefault();
-          next.focus();
-          return;
-        }
-      } else {
-        const atStart = active === panel || active === stops[0];
-        const atEnd = active === stops[stops.length - 1] || stops.length === 0;
-        if (event.shiftKey ? !atStart : !atEnd) return;
-        // The trigger is the stop before the popover, so land on it.
-        if (event.shiftKey) event.preventDefault();
+      const onItem = tabBehavior === 'close' && active.matches(ARROW_KEY_ITEMS);
+      // A nested popover's controls come right after the one that opened it.
+      // From an item, the other items are skipped; so are another panel's.
+      const stops = tabStops(popover).filter(
+        (stop) =>
+          stop === active ||
+          (panels.some((element) => element?.contains(stop)) &&
+            !(
+              tabBehavior === 'close' &&
+              stop.matches(ARROW_KEY_ITEMS) &&
+              (onItem || !panel.contains(stop))
+            ))
+      );
+      const index = stops.indexOf(active);
+      // On something Tab doesn't stop at: the browser knows what is next.
+      if (index === -1 && !onItem && active !== panel && stops.length > 0)
+        return;
+      const next =
+        index === -1 && onItem
+          ? undefined
+          : stops[index + (event.shiftKey ? -1 : 1)];
+      if (next) {
+        // Within a panel, the browser's own order is right.
+        if (!onItem && panel.contains(next)) return;
+        event.preventDefault();
+        next.focus();
+        return;
       }
+      // The trigger is the stop before the popover, so land on it.
+      if (event.shiftKey && !onItem) event.preventDefault();
       // The browser moves on from wherever focus is when the key is handled,
       // so putting it on the trigger continues from there. Closed right away:
       // a focus trap around the trigger still counts an open popover's
