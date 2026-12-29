@@ -1,4 +1,4 @@
-import { getViolations } from 'axe-playwright';
+import type { getViolations } from 'axe-playwright';
 import {
   installPageHelpers,
   POPUP_MARK,
@@ -9,6 +9,13 @@ import {
 
 /** The Playwright page the test runner hands to its hooks. */
 export type Page = Parameters<typeof getViolations>[0];
+
+/** The axe that the test runner adds to the page. */
+interface Axe {
+  run(selector: string): Promise<{
+    violations: Awaited<ReturnType<typeof getViolations>>;
+  }>;
+}
 
 /** What each rule means and how to fix it. */
 export const RULES = {
@@ -151,6 +158,17 @@ const describeFocus = ({ focus }: PopupState) =>
       ? 'Focus stayed on the button.'
       : 'Focus went to another control.';
 
+/**
+ * Runs axe on the open popup. It's marked and scanned in one step, because a
+ * popup that is still loading can be replaced between two.
+ */
+const popupViolations = (page: Page) =>
+  page.evaluate(async (mark) => {
+    if (!(await window.__keyboardCheck!.markPopup())) return [];
+    const { axe } = window as unknown as { axe: Axe };
+    return (await axe.run(`[${mark}]`)).violations;
+  }, POPUP_MARK);
+
 /** Opens each popup button with Enter, checks it, then closes it with Escape. */
 async function checkPopups(
   page: Page,
@@ -199,14 +217,8 @@ async function checkPopups(
       if (!isInPopup(state)) fail('popup-focus', describeFocus(state));
     }
 
-    if (
-      axe &&
-      (await page.evaluate(() => window.__keyboardCheck!.markPopup()))
-    ) {
-      for (const { id, help, nodes } of await getViolations(
-        page,
-        `[${POPUP_MARK}]`
-      ))
+    if (axe) {
+      for (const { id, help, nodes } of await popupViolations(page))
         fail('popup-axe', `${id} (${help}): ${nodes[0].html}`, id);
     }
 

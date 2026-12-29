@@ -4,6 +4,7 @@ import {
   checkKeyboard,
   waitUntilSettled,
 } from '../../.storybook/keyboard-check/keyboard-check';
+import { POPUP_MARK } from '../../.storybook/keyboard-check/page-helpers';
 
 /**
  * Tests for the keyboard check that runs on every story (`pnpm
@@ -232,6 +233,39 @@ for (const { name, html, rules } of cases)
     const { findings } = await checkKeyboard(page, { axe: true });
     expect(findings.map(({ rule }) => rule)).toEqual(rules);
   });
+
+test('checks a popup that is replaced while it loads', async ({ page }) => {
+  await page.setContent(
+    `<!doctype html><html lang="en"><title>Story</title><body><div id="storybook-root">${popup(
+      {
+        body: '<button role="menuitem"><svg width="10" height="10"></svg></button>',
+        onEscape:
+          "document.querySelector('[role=menu]').remove(); trigger.setAttribute('aria-expanded', false); trigger.focus()",
+      }
+    )}</div></body></html>`
+  );
+  await injectAxe(page);
+
+  // Replace the popup right after the step that marks it, as a slow machine can.
+  const evaluate = page.evaluate.bind(page) as (
+    ...args: unknown[]
+  ) => Promise<unknown>;
+  page.evaluate = (async (...args: unknown[]) => {
+    const result = await evaluate(...args);
+    await evaluate((mark: string) => {
+      const marked = document.querySelector(`[${mark}]`);
+      if (!marked) return;
+      const loaded = marked.cloneNode(true) as HTMLElement;
+      loaded.removeAttribute(mark);
+      marked.replaceWith(loaded);
+      loaded.querySelector('button')?.focus();
+    }, POPUP_MARK);
+    return result;
+  }) as typeof page.evaluate;
+
+  const { findings } = await checkKeyboard(page, { axe: true });
+  expect(findings.map(({ rule }) => rule)).toEqual(['popup-axe']);
+});
 
 test('checks a button repeated on every row once', async ({ page }) => {
   const row = (file: string) =>
