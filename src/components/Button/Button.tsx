@@ -1,5 +1,6 @@
 import * as React from 'react';
 import type { VariantProps } from 'class-variance-authority';
+import { announceStatus } from '../../utils/announceStatus';
 import { cn } from '../../utils/cn';
 import { injectButtonCriticalStyles } from './button-critical';
 import { buttonVariants } from './button-variants';
@@ -12,6 +13,13 @@ import { buttonVariants } from './button-variants';
  */
 const labelClasses = 'truncate [&_svg]:inline-block [&_svg]:align-middle';
 
+/**
+ * Matches the `disabled:` styles in buttonVariants. Added only while loading,
+ * so a consumer's own `aria-disabled` doesn't pick them up.
+ */
+const loadingClasses =
+  'aria-disabled:pointer-events-none aria-disabled:opacity-50';
+
 export interface ButtonProps
   extends
     React.ButtonHTMLAttributes<HTMLButtonElement>,
@@ -20,9 +28,12 @@ export interface ButtonProps
   leftIcon?: React.ReactElement | null;
   /** Optional icon element to render after the button text */
   rightIcon?: React.ReactElement | null;
-  /** Shows a loading spinner and disables the button */
+  /**
+   * Shows a loading spinner and blocks activation. The button keeps keyboard
+   * focus, using `aria-disabled` rather than `disabled`.
+   */
   isLoading?: boolean;
-  /** Accessible label for the loading state */
+  /** Label shown, and announced to screen readers, while loading */
   loadingText?: string;
 }
 
@@ -53,10 +64,14 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       disabled,
       children,
       title,
+      onClick,
+      onKeyDown,
       ...props
     },
     ref
   ) => {
+    // Native `disabled` would drop keyboard focus to the page.
+    const isBlocked = Boolean(isLoading && !disabled);
     const resolvedSize = size ?? 'md';
     const labelRef = React.useRef<HTMLSpanElement>(null);
     const innerRef = React.useRef<HTMLButtonElement>(null);
@@ -90,6 +105,31 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       return () => observer.disconnect();
     }, [title, children, isLoading, loadingText]);
 
+    React.useEffect(() => {
+      if (!isLoading || !loadingText || !innerRef.current) return;
+      return announceStatus(loadingText, innerRef.current);
+    }, [isLoading, loadingText]);
+
+    const handleClick = (event: React.MouseEvent<HTMLButtonElement>) => {
+      if (isBlocked) {
+        // Also stops a form submit, including Enter pressed in a field.
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      onClick?.(event);
+    };
+
+    const handleKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+      if (isBlocked && (event.key === 'Enter' || event.key === ' ')) {
+        // Also keeps the pressed (`:active`) style from showing.
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      onKeyDown?.(event);
+    };
+
     return (
       <button
         data-slot="button"
@@ -97,13 +137,17 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         data-variant={variant ?? 'primary'}
         className={cn(
           buttonVariants({ variant, size: resolvedSize, fullWidth, effect }),
+          isBlocked && loadingClasses,
           className
         )}
         ref={innerRef}
-        disabled={disabled || isLoading}
+        disabled={disabled}
         aria-busy={isLoading}
         title={title}
         {...props}
+        {...(isBlocked && { 'aria-disabled': true })}
+        onClick={handleClick}
+        onKeyDown={handleKeyDown}
       >
         {isLoading ? (
           <>

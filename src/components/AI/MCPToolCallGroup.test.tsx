@@ -309,6 +309,33 @@ describe('MCPToolCallGroup', () => {
     await waitFor(() => expect(deny).toBeEnabled());
   });
 
+  it('keeps focus on Allow once while the approval is pending', async () => {
+    let settle!: () => void;
+    const onApprove = vi.fn(
+      () => new Promise<void>((resolve) => (settle = resolve))
+    );
+    renderWithTheme(
+      <MCPToolCallGroup
+        toolCalls={[call('a', 'awaiting-approval')]}
+        onApprove={onApprove}
+      />
+    );
+    const allow = screen.getByRole('button', { name: 'Allow once' });
+    allow.focus();
+    fireEvent.click(allow);
+
+    expect(allow).toHaveAttribute('aria-disabled', 'true');
+    // Browsers drop focus from a natively disabled button; jsdom doesn't.
+    expect(allow).not.toBeDisabled();
+    expect(allow).toHaveFocus();
+    fireEvent.click(allow);
+    expect(onApprove).toHaveBeenCalledTimes(1);
+
+    await act(async () => settle());
+    expect(allow).not.toHaveAttribute('aria-disabled');
+    expect(allow).toHaveFocus();
+  });
+
   it('re-enables the controls when a callback rejects', async () => {
     const onDeny = vi.fn().mockRejectedValue(new Error('Network down'));
     renderWithTheme(

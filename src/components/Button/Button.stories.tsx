@@ -160,7 +160,7 @@ The one clickable control for actions: six intents (\`primary\`, \`secondary\`, 
 ### Limitations
 
 - Keyboard and focus are native; a visible \`focus-visible\` ring is always rendered. An \`icon\` or \`icon-sm\` button has no text, so **you must pass \`aria-label\`**.
-- While \`isLoading\`, the button is disabled and announces \`loadingText\` — keep that text short and translated.
+- While \`isLoading\`, the button ignores clicks and key presses but keeps keyboard focus (\`aria-disabled\`, not \`disabled\`), and \`loadingText\` is announced to screen readers — keep that text short and translated. Don't also pass \`disabled\` for the same state: native \`disabled\` drops focus.
 - Labels render in a \`data-slot="button-label"\` span with \`truncate\`; without a \`ButtonGroup\` a long label is silently clipped.
 - Colours are brand tokens with \`dark:\` variants; there is no per-brand override API beyond \`className\`.
 - Button self-heals its layout (icon/label on one line) by injecting a small fallback stylesheet for apps whose Tailwind build is missing the library's utilities. Under a strict CSP without \`style-src 'unsafe-inline'\` the injection is blocked and layout falls back to your app's generated CSS — configure \`@source\` (Tailwind 4) or the exported safelist (Tailwind 3) so the utilities exist. Display utilities on an SVG inside the label slot won't win over the fallback; conditionally render icons instead of hiding them with classes.`,

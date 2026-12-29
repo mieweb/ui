@@ -165,9 +165,9 @@ describe('ActivityFeed', () => {
     render(<ActivityFeed {...base} hasMore onLoadMore={onLoadMore} />);
     const button = screen.getByRole('button', { name: 'Load more' });
     await userEvent.click(button);
-    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('aria-disabled', 'true');
     await act(async () => resolve());
-    await waitFor(() => expect(button).not.toBeDisabled());
+    await waitFor(() => expect(button).not.toHaveAttribute('aria-disabled'));
   });
 
   it('renders the slots', () => {

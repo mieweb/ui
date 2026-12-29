@@ -149,10 +149,10 @@ describe('SuperChat revision history', () => {
     expect(review).toHaveTextContent(reply.text);
     const confirm = button('Reconfirm reply');
     await user.click(confirm);
-    expect(confirm).toBeDisabled();
+    expect(confirm).toHaveAttribute('aria-disabled', 'true');
     await act(async () => rejectSave(new Error('offline')));
     expect(within(review).getByRole('alert')).toBeInTheDocument();
-    expect(confirm).toBeEnabled();
+    expect(confirm).not.toHaveAttribute('aria-disabled');
     await user.click(confirm);
     const edits = [{ messageId: question.id, editedAt: question.editedAt }];
     expect(save).toHaveBeenCalledTimes(2);
@@ -339,7 +339,7 @@ describe('SuperChat revision history', () => {
     );
     const bulk = button('Reconfirm all (2)');
     await user.click(bulk);
-    expect(bulk).toBeDisabled();
+    expect(bulk).toHaveAttribute('aria-disabled', 'true');
     await user.click(bulk);
     await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
     expect(save.mock.calls.map(([id]) => id).sort()).toEqual([
