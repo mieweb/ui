@@ -145,6 +145,19 @@ describe('usePopoverFocus', () => {
     expect(button('Open')).not.toHaveFocus();
   });
 
+  it('closes when the control pressed outside cancels pointerdown', async () => {
+    const user = await openPopover(
+      <>
+        <Popover />
+        <button type="button" onPointerDown={(e) => e.preventDefault()}>
+          Elsewhere
+        </button>
+      </>
+    );
+    await user.click(button('Elsewhere'));
+    expect(popover()).toBeNull();
+  });
+
   it('toggles once when the trigger is pressed while open', async () => {
     const onClose = vi.fn();
     const user = await openPopover(<Popover onClose={onClose} />);

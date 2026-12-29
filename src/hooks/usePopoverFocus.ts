@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useRef, type RefObject } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
-import { useClickOutside } from './useClickOutside';
 import { useEscapeKey } from './useEscapeKey';
 import { tabbablesIn } from './useFocusTrap';
 import { useIsomorphicLayoutEffect } from './useIsomorphicLayoutEffect';
@@ -102,18 +101,20 @@ export function usePopoverFocus({
 
   useEscapeKey(onClose, open, popoverRef, triggerRef);
 
-  const insideRefs = useMemo(
-    () => [triggerRef, popoverRef],
-    [triggerRef, popoverRef]
-  );
-  useClickOutside(
-    insideRefs,
-    () => {
+  // Not useClickOutside: it listens for mousedown, which never comes when the
+  // pressed control cancels pointerdown, as Slider does.
+  useEffect(() => {
+    if (!open) return;
+    const handlePointerDown = (event: globalThis.PointerEvent) => {
+      const target = event.target as Node;
+      if (popoverRef.current?.contains(target)) return;
+      if (triggerRef.current?.contains(target)) return;
       pressedOutside.current = true;
-      onClose();
-    },
-    open
-  );
+      latestOnClose.current();
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => document.removeEventListener('pointerdown', handlePointerDown);
+  }, [open, popoverRef, triggerRef]);
 
   useEffect(() => {
     const popover = popoverRef.current;
