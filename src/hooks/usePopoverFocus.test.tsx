@@ -13,13 +13,15 @@ import {
 function Popover({
   tabBehavior,
   controls = ['One', 'Two'],
+  defaultOpen = false,
   onClose,
 }: {
   tabBehavior?: UsePopoverFocusOptions['tabBehavior'];
   controls?: string[];
+  defaultOpen?: boolean;
   onClose?: () => void;
 }) {
-  const [open, setOpen] = React.useState(false);
+  const [open, setOpen] = React.useState(defaultOpen);
   const triggerRef = React.useRef<HTMLButtonElement>(null);
   const popoverRef = React.useRef<HTMLDivElement>(null);
   usePopoverFocus({
@@ -195,10 +197,10 @@ describe('usePopoverFocus', () => {
   });
 
   describe('inside a Modal', () => {
-    const inModal = (onOpenChange = vi.fn()) => (
+    const inModal = (onOpenChange = vi.fn(), defaultOpen = false) => (
       <Modal open onOpenChange={onOpenChange}>
         <ModalBody>
-          <Popover />
+          <Popover defaultOpen={defaultOpen} />
           <button type="button">After</button>
         </ModalBody>
       </Modal>
@@ -211,6 +213,19 @@ describe('usePopoverFocus', () => {
       expect(popover()).toBeNull();
       expect(onOpenChange).not.toHaveBeenCalled();
       expect(button('Open')).toHaveFocus();
+
+      await user.keyboard('{Escape}');
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+    });
+
+    it('closes only the popover on Escape when both mount open', async () => {
+      const user = userEvent.setup();
+      const onOpenChange = vi.fn();
+      render(inModal(onOpenChange, true));
+      expect(popover()).toBeInTheDocument();
+      await user.keyboard('{Escape}');
+      expect(popover()).toBeNull();
+      expect(onOpenChange).not.toHaveBeenCalled();
 
       await user.keyboard('{Escape}');
       expect(onOpenChange).toHaveBeenCalledWith(false);

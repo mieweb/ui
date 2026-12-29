@@ -92,7 +92,7 @@ export function usePopoverFocus({
     };
   }, [open, popoverRef, triggerRef]);
 
-  useEscapeKey(onClose, open, popoverRef);
+  useEscapeKey(onClose, open, popoverRef, triggerRef);
 
   const insideRefs = useMemo(
     () => [triggerRef, popoverRef],
