@@ -96,7 +96,7 @@ function Tooltip({
     null
   );
   const [pendingHover, setPendingHover] = React.useState(false);
-  const touchPress = React.useRef(false);
+  const touchFocus = React.useRef(false);
   const wrapperRef = React.useRef<HTMLDivElement>(null);
   const tooltipRef = React.useRef<HTMLDivElement>(null);
   const tooltipId = React.useId();
@@ -343,11 +343,18 @@ function Tooltip({
     if (isOpen) hideTimeoutRef.current = setTimeout(() => setOpen(false), 100);
   };
 
+  // A click handler or a closing dialog can restore focus well after a tap.
+  // Text inputs still match :focus-visible then. Tab can start elsewhere.
+  const resetTouchFocus = React.useCallback(function reset() {
+    touchFocus.current = false;
+    window.removeEventListener('keydown', reset, true);
+  }, []);
+  React.useEffect(() => resetTouchFocus, [resetTouchFocus]);
+
   const handleFocus = (event: React.FocusEvent) => {
-    // Text inputs can match :focus-visible even during a touch press.
     if (
       disabled ||
-      touchPress.current ||
+      touchFocus.current ||
       !event.target.matches(':focus-visible')
     )
       return;
@@ -434,14 +441,14 @@ function Tooltip({
       onPointerEnter={handlePointerEnter}
       onPointerLeave={handlePointerLeave}
       onPointerDownCapture={(event) => {
-        touchPress.current = event.pointerType === 'touch';
+        if (event.pointerType !== 'touch') {
+          resetTouchFocus();
+          return;
+        }
+        touchFocus.current = true;
+        window.addEventListener('keydown', resetTouchFocus, true);
       }}
-      onPointerCancel={() => {
-        touchPress.current = false;
-      }}
-      onClickCapture={() => {
-        touchPress.current = false;
-      }}
+      onPointerCancel={resetTouchFocus}
       onFocus={handleFocus}
       onBlur={dismiss}
     >

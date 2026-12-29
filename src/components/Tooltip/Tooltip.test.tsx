@@ -141,7 +141,36 @@ describe('Tooltip interactions', () => {
     fireEvent.click(trigger);
     expect(change).not.toHaveBeenCalled();
     act(() => trigger.blur());
+    fireEvent.keyDown(document, { key: 'Tab' });
     act(() => trigger.focus());
+    expect(change).toHaveBeenCalledWith(true);
+  });
+
+  it('keeps touch focus restoration quiet until the next keyboard interaction', () => {
+    const change = vi.fn();
+    renderWithTheme(
+      <Tooltip content="tip" onOpenChange={change}>
+        <input
+          aria-label="Search"
+          onClick={(event) => event.currentTarget.focus()}
+        />
+      </Tooltip>
+    );
+    const input = screen.getByRole('textbox');
+    fireEvent(
+      input,
+      Object.assign(new MouseEvent('pointerdown', { bubbles: true }), {
+        pointerType: 'touch',
+      })
+    );
+    fireEvent.click(input);
+    expect(document.activeElement).toBe(input);
+    act(() => input.blur());
+    act(() => input.focus());
+    expect(change).not.toHaveBeenCalled();
+    act(() => input.blur());
+    fireEvent.keyDown(document, { key: 'Tab' });
+    act(() => input.focus());
     expect(change).toHaveBeenCalledWith(true);
   });
 
