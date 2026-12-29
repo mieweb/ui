@@ -52,7 +52,8 @@ export interface PageHelpers {
   stop(): Promise<TabStop>;
   endWalk(): void;
   triggers(): (ControlInfo & { isListbox: boolean })[];
-  focusTrigger(index: number): boolean;
+  /** `unfocusable` is a visible trigger that the keyboard can never reach. */
+  focusTrigger(index: number): 'focused' | 'unfocusable' | 'skipped';
   clickTrigger(index: number): void;
   popupState(index: number): PopupState;
   /** Marks the open popup and waits for its opening animation to finish. */
@@ -143,6 +144,17 @@ export function installPageHelpers(popupMark: string) {
   };
 
   const isNamed = (element: Element) => {
+    if ((element as HTMLElement).isContentEditable) {
+      // Its text is what someone typed, so only an explicit name counts.
+      const labels = (element.getAttribute('aria-labelledby') ?? '')
+        .split(/\s+/)
+        .map((id) => document.getElementById(id)?.textContent);
+      return [
+        element.getAttribute('aria-label'),
+        element.getAttribute('title'),
+        ...labels,
+      ].some((name) => name?.trim());
+    }
     // Cheap answers first. axe works out the real name only when these fail.
     if (
       element.getAttribute('aria-label')?.trim() ||
@@ -401,14 +413,19 @@ export function installPageHelpers(popupMark: string) {
   const reachableControls = () =>
     [...document.querySelectorAll(FOCUSABLE)].filter(isReachable);
 
-  /** The nearest text editor around a trigger, such as its toolbar's. */
+  /**
+   * The nearest text editor around a trigger, such as its toolbar's. One that
+   * shares only the story with it is unrelated.
+   */
   const isOwnEditor = (element: Element, trigger: Element) => {
     const editors = 'textarea,[contenteditable]:not([contenteditable=false])';
     let around = trigger.parentElement;
     while (around && around !== root && !around.querySelector(editors))
       around = around.parentElement;
     return (
-      !!around?.contains(element) &&
+      !!around &&
+      around !== root &&
+      around.contains(element) &&
       (element instanceof HTMLTextAreaElement ||
         (element as HTMLElement).isContentEditable)
     );
@@ -416,12 +433,19 @@ export function installPageHelpers(popupMark: string) {
 
   const focusTrigger = (index: number) => {
     const trigger = triggerElements[index];
-    if (!trigger?.isConnected || !isReachable(trigger)) return false;
+    if (!trigger?.isConnected || !isReachable(trigger)) return 'skipped';
+    if (
+      !trigger.matches(FOCUSABLE) &&
+      !trigger.querySelector(FOCUSABLE) &&
+      // Its container may keep focus and point at the active item instead.
+      !trigger.closest('[aria-activedescendant]')
+    )
+      return 'unfocusable';
     popupsBefore = new Set(visiblePopups());
     controlsBefore = new Set(reachableControls());
     openPopups = [];
     trigger.focus();
-    return active() === trigger;
+    return active() === trigger ? 'focused' : 'skipped';
   };
 
   const popupState = (index: number): PopupState => {

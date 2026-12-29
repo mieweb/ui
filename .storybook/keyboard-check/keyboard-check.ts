@@ -21,7 +21,7 @@ export const RULES = {
   'focus-hidden':
     'Nothing changes when this has keyboard focus. Add focus-visible:ring-2 focus-visible:ring-ring.',
   'popup-enter':
-    'A click opens this popup but Enter doesn’t. Use a real <button>.',
+    'The keyboard can’t open this popup. Use a real <button>.',
   'popup-focus':
     'Enter opens this popup but focus doesn’t go into it. Use Dropdown, Modal or the usePopoverFocus hook. A listbox may keep focus on its button if it sets aria-activedescendant.',
   'popup-escape':
@@ -175,7 +175,9 @@ async function checkPopups(
       (i) => window.__keyboardCheck!.focusTrigger(i),
       index
     );
-    if (!focused) continue;
+    if (focused === 'unfocusable')
+      fail('popup-enter', 'It can’t take focus, so only a mouse can use it.');
+    if (focused !== 'focused') continue;
     await page.keyboard.press('Enter');
     let state = await popupStateWhen(page, index, (s) => s.open && isInPopup(s));
     if (!state.open) {
@@ -188,7 +190,7 @@ async function checkPopups(
       state = await popupStateWhen(page, index, (s) => s.open);
       // Nothing opens it in this story, so there's nothing to check.
       if (!state.open) continue;
-      fail('popup-enter');
+      fail('popup-enter', 'A click opens it but Enter doesn’t.');
     } else {
       if (!isInPopup(state) && isListbox) {
         await page.keyboard.press('ArrowDown');
@@ -250,7 +252,31 @@ export async function checkKeyboard(
   }
 }
 
-/** Renders the story from scratch, as if it had just been opened. */
+/**
+ * Waits until nothing has been added or removed for a moment. Some components
+ * replace their controls while they load, which drops focus.
+ */
+export async function waitUntilSettled(page: Page) {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const done = () => {
+          observer.disconnect();
+          resolve();
+        };
+        let quiet = setTimeout(done, 300);
+        const observer = new MutationObserver(() => {
+          clearTimeout(quiet);
+          quiet = setTimeout(done, 300);
+        });
+        observer.observe(document.body, { childList: true, subtree: true });
+        // Some stories never stop changing.
+        setTimeout(done, 3000);
+      })
+  );
+}
+
+/** Renders the story from scratch and lets it finish loading. */
 export async function renderAgain(page: Page, storyId: string) {
   await page.evaluate(
     (id) =>
@@ -268,4 +294,5 @@ export async function renderAgain(page: Page, storyId: string) {
       }),
     storyId
   );
+  await waitUntilSettled(page);
 }

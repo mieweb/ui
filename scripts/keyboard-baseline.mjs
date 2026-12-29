@@ -36,9 +36,14 @@ const stories = new Map();
 for (const file of existsSync(RESULTS_DIR) ? readdirSync(RESULTS_DIR) : [])
   for (const line of readFileSync(join(RESULTS_DIR, file), 'utf8').split('\n'))
     if (line) stories.set(JSON.parse(line).id, JSON.parse(line));
-for (const { id, skipped } of stories.values())
-  if (skipped.length)
+// A known failure may be in the part that was skipped, so it isn't fixed just
+// because it wasn't found.
+const checkedInPart = new Set();
+for (const { id, title, skipped } of stories.values())
+  if (skipped.length) {
+    checkedInPart.add(title);
     console.log(`Checked only in part: ${id} (skipped ${skipped.join(', ')}).`);
+  }
 
 const { entries: index } = await (
   await fetch(`${STORYBOOK}/index.json`)
@@ -74,22 +79,27 @@ const found = new Map(
     entries.map((entry) => [keyOf(entry), entry])
   )
 );
-const fixed = [...known].filter(([key]) => !found.has(key));
+const fixed = [...known].filter(
+  ([key, { component }]) => !found.has(key) && !checkedInPart.has(component)
+);
 
 if (mode === '--update' || mode === '--accept-new') {
-  const keep = [...found]
-    .filter(([key]) => mode === '--accept-new' || known.has(key))
-    .map(([, entry]) => entry)
-    .sort((a, b) => (keyOf(a) < keyOf(b) ? -1 : 1));
-  const next = { everywhere: {}, components: {} };
+  const next = new Map(known);
+  for (const [key] of fixed) next.delete(key);
+  if (mode === '--accept-new')
+    for (const [key, entry] of found) next.set(key, entry);
+  const keep = [...next.values()].sort((a, b) =>
+    keyOf(a) < keyOf(b) ? -1 : 1
+  );
+  const rulesByPlace = { everywhere: {}, components: {} };
   for (const { component, rule, name } of keep) {
     const rules =
       component === null
-        ? next.everywhere
-        : (next.components[component] ??= {});
+        ? rulesByPlace.everywhere
+        : (rulesByPlace.components[component] ??= {});
     (rules[rule] ??= []).push(name);
   }
-  writeFileSync(BASELINE, `${JSON.stringify(next, null, 2)}\n`);
+  writeFileSync(BASELINE, `${JSON.stringify(rulesByPlace, null, 2)}\n`);
   console.log(
     `Keyboard baseline: ${known.size} known failures before, ${keep.length} now.`
   );

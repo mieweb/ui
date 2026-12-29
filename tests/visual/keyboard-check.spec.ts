@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { injectAxe } from 'axe-playwright';
-import { checkKeyboard } from '../../.storybook/keyboard-check/keyboard-check';
+import {
+  checkKeyboard,
+  waitUntilSettled,
+} from '../../.storybook/keyboard-check/keyboard-check';
 
 /**
  * Tests for the keyboard check that runs on every story (`pnpm
@@ -188,9 +191,25 @@ const cases: { name: string; html: string; rules: string[] }[] = [
   {
     name: 'accepts a toolbar menu that gives focus back to its editor',
     html:
+      '<div>' +
       popup({ onEscape: 'close(); text.focus()' }) +
-      '<div id="text" contenteditable role="textbox" aria-label="Notes">Hi</div>',
+      '<div id="text" contenteditable role="textbox" aria-label="Notes">Hi</div></div>',
     rules: [],
+  },
+  {
+    name: 'finds a menu that gives focus to an unrelated text area',
+    html: `<div>${popup({ onEscape: 'close(); notes.focus()' })}</div><div><textarea id="notes" aria-label="Notes"></textarea></div>`,
+    rules: ['popup-return'],
+  },
+  {
+    name: 'finds a popup button that can’t take focus',
+    html: '<div role="button" aria-haspopup="menu">Actions</div>',
+    rules: ['popup-enter'],
+  },
+  {
+    name: 'finds a text editor whose only name is its own text',
+    html: '<div contenteditable role="textbox">Typed text</div>',
+    rules: ['tab-unnamed'],
   },
   {
     name: 'finds a second menu that has a different name',
@@ -240,4 +259,29 @@ test('says when a story has too many Tab stops to check them all', async ({
   const { findings, skipped } = await checkKeyboard(page, { axe: false });
   expect(findings).toEqual([]);
   expect(skipped).toEqual(['Tab stops after the first 250']);
+});
+
+test('waits for a component that replaces its controls while it loads', async ({
+  page,
+}) => {
+  await page.setContent(`<div id="storybook-root"><button>Undo</button></div>
+    <script>
+      let redraws = 0;
+      const timer = setInterval(() => {
+        document.getElementById('storybook-root').innerHTML = '<button>Undo</button>';
+        if (++redraws === 5) clearInterval(timer);
+      }, 150);
+    </script>`);
+  await waitUntilSettled(page);
+  expect(await page.evaluate('redraws')).toBe(5);
+});
+
+test('stops waiting for a story that never stops changing', async ({
+  page,
+}) => {
+  await page.setContent(`<p id="clock"></p>
+    <script>setInterval(() => { clock.textContent = Date.now(); }, 50);</script>`);
+  const start = Date.now();
+  await waitUntilSettled(page);
+  expect(Date.now() - start).toBeLessThan(5000);
 });
