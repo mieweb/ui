@@ -351,6 +351,118 @@ describe('CountBadge focus after a dialog', () => {
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
+  it('keeps the menu closed when a removed row comes back', async () => {
+    const props = { label: 'Tasks', onView: () => {} };
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <CountBadge {...props} count={3} items={ITEMS} />
+    );
+    await user.click(badge());
+    await user.click(dots('Labs'));
+    expect(item('View')).toBeVisible();
+    rerender(<CountBadge {...props} count={2} items={ITEMS.slice(1)} />);
+    rerender(<CountBadge {...props} count={3} items={ITEMS} />);
+    expect(dots('Labs')).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  describe('when a host’s own dialog removes the row', () => {
+    /** Removes the row with "Remove", and closes with "Close" or "Both". */
+    function RemovingHost({ initial = ITEMS }) {
+      const [items, setItems] = React.useState(initial);
+      const [target, setTarget] = React.useState<CountBadgeItem | null>(null);
+      const remove = () => setItems((all) => all.filter((e) => e !== target));
+      return (
+        <>
+          <CountBadge
+            label="Tasks"
+            count={items.length}
+            items={items}
+            actions={[{ key: 'done', label: 'Finish', onClick: setTarget }]}
+          />
+          <Modal open={!!target} onOpenChange={() => setTarget(null)}>
+            <ModalHeader>
+              <ModalTitle>Finish</ModalTitle>
+            </ModalHeader>
+            <ModalBody>
+              <button onClick={remove}>Remove</button>
+              <button onClick={() => setTarget(null)}>Close</button>
+              <button
+                onClick={() => {
+                  remove();
+                  setTarget(null);
+                }}
+              >
+                Both
+              </button>
+            </ModalBody>
+          </Modal>
+        </>
+      );
+    }
+    const press = async (
+      user: ReturnType<typeof userEvent.setup>,
+      name: string
+    ) => {
+      act(() => screen.getByRole('button', { name }).focus());
+      await user.keyboard('{Enter}');
+    };
+
+    it('moves to a row that is left when both happen at once', async () => {
+      const user = await openList(<RemovingHost />);
+      await choose(user, 'Order', 'Finish');
+      await press(user, 'Both');
+      await waitFor(() => expect(dots('Meds')).toHaveFocus());
+    });
+
+    it('waits for the dialog to close when the row goes first', async () => {
+      const user = await openList(<RemovingHost />);
+      await choose(user, 'Order', 'Finish');
+      await press(user, 'Remove');
+      expect(screen.getByRole('button', { name: 'Remove' })).toHaveFocus();
+      // The dialog keeps focus even if it falls to the page and the host updates.
+      act(() => (document.activeElement as HTMLElement).blur());
+      fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+      expect(document.body).toHaveFocus();
+      await press(user, 'Close');
+      await waitFor(() => expect(dots('Meds')).toHaveFocus());
+    });
+
+    it('goes to the badge when a click in the dialog closed the list', async () => {
+      const user = await openList(<RemovingHost />);
+      await choose(user, 'Order', 'Finish');
+      await user.click(screen.getByRole('button', { name: 'Both' }));
+      await waitFor(() => expect(badge()).toHaveFocus());
+    });
+
+    it('moves to the next control when the badge is in a dialog and hides', async () => {
+      const user = await openList(
+        <Modal open onOpenChange={() => {}}>
+          <ModalBody>
+            <RemovingHost initial={[ITEMS[0]]} />
+            <button>After</button>
+          </ModalBody>
+        </Modal>
+      );
+      await choose(user, 'Labs', 'Finish');
+      await press(user, 'Both');
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: 'After' })).toHaveFocus()
+      );
+    });
+
+    it('leaves focus alone once the user has moved on', async () => {
+      const user = userEvent.setup();
+      const { rerender } = render(<RemovingHost />);
+      await user.click(badge());
+      await choose(user, 'Order', 'Finish');
+      await user.click(screen.getByRole('button', { name: 'Close' }));
+      await user.click(document.body);
+      rerender(<RemovingHost />);
+      expect(document.body).toHaveFocus();
+    });
+  });
+
   it('leaves focus alone when rows change while it’s elsewhere', async () => {
     const props = { label: 'Tasks', onView: () => {} };
     const user = userEvent.setup();

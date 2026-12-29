@@ -213,11 +213,13 @@ function RowActionMenu({
   actions,
   open,
   onOpenChange,
+  onAction,
 }: {
   item: CountBadgeItem;
   actions: CountBadgeAction[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onAction: () => void;
 }) {
   return (
     // Keeps clicks here, and in the menu, from whatever holds the badge.
@@ -254,6 +256,7 @@ function RowActionMenu({
               // Close first, which puts focus back on the button, so a dialog
               // that the action opens can return it there.
               flushSync(() => onOpenChange(false));
+              onAction();
               action.onClick(item);
             }}
           >
@@ -282,6 +285,7 @@ function HoverMenu({
   variant,
   floatingRef,
   onRowFocus,
+  onAction,
   style,
 }: {
   id: string;
@@ -291,9 +295,13 @@ function HoverMenu({
   variant: CountBadgeProps['variant'];
   floatingRef: React.RefObject<HTMLDivElement | null>;
   onRowFocus: (button: HTMLElement, index: number) => void;
+  onAction: () => void;
   style: React.CSSProperties;
 }) {
   const [openRow, setOpenRow] = React.useState<string | null>(null);
+  // Forget a row that is removed, so its menu isn't open if it comes back.
+  if (openRow !== null && !items.some((item) => item.id === openRow))
+    setOpenRow(null);
 
   // Variant-aware header accent
   const headerBg: Record<string, string> = {
@@ -406,6 +414,7 @@ function HoverMenu({
                           isOpen ? item.id : row === item.id ? null : row
                         )
                       }
+                      onAction={onAction}
                     />
                   )}
                 </td>
@@ -738,6 +747,36 @@ const CountBadge = React.forwardRef<HTMLButtonElement, CountBadgeProps>(
       ];
     }, [listShown, floatingRef]);
 
+    // Set from choosing an action until focus moves on, not counting a dialog
+    // the host opens for it. That dialog can't return focus to a button that
+    // was removed with its row, or with the list.
+    const chosenAction = React.useRef<{
+      isDialogOpen: () => boolean;
+      stop: () => void;
+    } | null>(null);
+    React.useEffect(() => () => chosenAction.current?.stop(), []);
+    const trackAction = () => {
+      chosenAction.current?.stop();
+      const openDialogs = () => [
+        ...document.querySelectorAll('[aria-modal="true"], dialog[open]'),
+      ];
+      // The badge may be in a dialog itself.
+      const alreadyOpen = openDialogs();
+      const isDialogOpen = () =>
+        openDialogs().some((dialog) => !alreadyOpen.includes(dialog));
+      const handleMove = () => {
+        if (!isDialogOpen()) stop();
+      };
+      const stop = () => {
+        document.removeEventListener('focusin', handleMove, true);
+        document.removeEventListener('pointerdown', handleMove, true);
+        chosenAction.current = null;
+      };
+      document.addEventListener('focusin', handleMove, true);
+      document.addEventListener('pointerdown', handleMove, true);
+      chosenAction.current = { isDialogOpen, stop };
+    };
+
     // The host may remove a row some time after its dialog closed, or while its
     // menu is open. Read during render, before the commit takes away the button
     // or menu item that has focus.
@@ -747,8 +786,10 @@ const CountBadge = React.forwardRef<HTMLButtonElement, CountBadgeProps>(
         ref.current?.contains(document.activeElement)
       );
     React.useEffect(() => {
-      if (open && focusInList && document.activeElement === document.body)
-        returnFocusRef.current?.focus();
+      if (document.activeElement !== document.body) return;
+      // Not while the dialog is open, even if it has let go of focus.
+      const afterDialog = chosenAction.current?.isDialogOpen() === false;
+      if ((open && focusInList) || afterDialog) returnFocusRef.current?.focus();
     });
 
     const entityLabel = deleteLabel ?? 'item';
@@ -811,6 +852,7 @@ const CountBadge = React.forwardRef<HTMLButtonElement, CountBadgeProps>(
                 onRowFocus={(button, index) => {
                   lastRow.current = { button, index };
                 }}
+                onAction={trackAction}
                 style={menuStyle}
               />,
               document.body
