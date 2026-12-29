@@ -14,6 +14,8 @@ export interface ControlInfo {
   isOwnSlot: boolean;
   /** What a person would call it, for messages. */
   label: string;
+  /** The label without the data in it: "File actions for …", "Page #". */
+  stableLabel: string;
 }
 
 export type TabStop =
@@ -40,7 +42,8 @@ export type TabStop =
 export interface PopupState {
   open: boolean;
   closed: boolean;
-  focus: 'trigger' | 'popup' | 'text' | 'elsewhere' | 'page';
+  /** `editor` is the text editor that the trigger's toolbar belongs to. */
+  focus: 'trigger' | 'popup' | 'editor' | 'elsewhere' | 'page';
   hasActiveOption: boolean;
 }
 
@@ -66,7 +69,7 @@ declare global {
 export const POPUP_MARK = 'data-keyboard-check-popup';
 
 export function installPageHelpers(popupMark: string) {
-  const MAX_CONTROLS = 200;
+  const MAX_CONTROLS = 300;
   const POPUPS =
     '[role=menu],[role=listbox],[role=dialog],[role=alertdialog],[role=tree],[role=grid],dialog[open]';
   const FOCUSABLE =
@@ -84,6 +87,7 @@ export function installPageHelpers(popupMark: string) {
   let lostBeforeTab = false;
   let triggerElements: HTMLElement[] = [];
   let popupsBefore = new Set<Element>();
+  let controlsBefore = new Set<Element>();
   let openPopups: Element[] = [];
 
   const active = () => {
@@ -134,6 +138,7 @@ export function installPageHelpers(popupMark: string) {
       control: slot || !parent ? own : `${parent} > ${own}`,
       isOwnSlot: !!slot?.includes('-') && !slot.startsWith('dropdown-'),
       label,
+      stableLabel: label.replace(/\d+/g, '#').replace(/ for .+/, ' for …'),
     };
   };
 
@@ -354,7 +359,8 @@ export function installPageHelpers(popupMark: string) {
   // --- Opening popups -----------------------------------------------------
 
   const triggers = () => {
-    // Many rows can repeat one button, so check the first of each kind.
+    // Many rows can repeat one button, so check the first of each kind: same
+    // place, same name.
     const kinds = new Set<string>();
     triggerElements = [
       ...root.querySelectorAll<HTMLElement>(
@@ -375,6 +381,7 @@ export function installPageHelpers(popupMark: string) {
         kind.push(owner.getAttribute('data-slot') ?? owner.tagName);
         owner = owner.parentElement?.closest('[data-slot]');
       }
+      kind.push(describe(element).stableLabel);
       const key = kind.join('<');
       if (kinds.has(key)) return false;
       kinds.add(key);
@@ -391,10 +398,27 @@ export function installPageHelpers(popupMark: string) {
   const visiblePopups = () =>
     [...document.querySelectorAll(POPUPS)].filter(isVisible);
 
+  const reachableControls = () =>
+    [...document.querySelectorAll(FOCUSABLE)].filter(isReachable);
+
+  /** The nearest text editor around a trigger, such as its toolbar's. */
+  const isOwnEditor = (element: Element, trigger: Element) => {
+    const editors = 'textarea,[contenteditable]:not([contenteditable=false])';
+    let around = trigger.parentElement;
+    while (around && around !== root && !around.querySelector(editors))
+      around = around.parentElement;
+    return (
+      !!around?.contains(element) &&
+      (element instanceof HTMLTextAreaElement ||
+        (element as HTMLElement).isContentEditable)
+    );
+  };
+
   const focusTrigger = (index: number) => {
     const trigger = triggerElements[index];
     if (!trigger?.isConnected || !isReachable(trigger)) return false;
     popupsBefore = new Set(visiblePopups());
+    controlsBefore = new Set(reachableControls());
     openPopups = [];
     trigger.focus();
     return active() === trigger;
@@ -422,14 +446,15 @@ export function installPageHelpers(popupMark: string) {
     else if (openPopups.some((popup) => popup.contains(element)))
       focus = 'popup';
     else if (trigger.contains(element)) focus = 'trigger';
-    else if (isTextField(element)) focus = 'text';
+    else if (isOwnEditor(element, trigger)) focus = 'editor';
+    // Some popups have no role, so a control that wasn't there before counts.
+    else if (!controlsBefore.has(element)) focus = 'popup';
     return {
       open: added.length > 0 || expanded === 'true',
-      closed: trigger.isConnected
-        ? expanded === null
-          ? added.length === 0
-          : expanded !== 'true'
-        : added.length === 0,
+      // The attribute alone could say closed while the popup is still there.
+      closed:
+        (!trigger.isConnected || expanded !== 'true') &&
+        !openPopups.some((popup) => popup.isConnected && isVisible(popup)),
       focus,
       hasActiveOption: !!option && isVisible(option),
     };

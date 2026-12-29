@@ -35,7 +35,10 @@ if (mode === '--start') {
 const stories = new Map();
 for (const file of existsSync(RESULTS_DIR) ? readdirSync(RESULTS_DIR) : [])
   for (const line of readFileSync(join(RESULTS_DIR, file), 'utf8').split('\n'))
-    if (line) stories.set(JSON.parse(line).id, JSON.parse(line).entries);
+    if (line) stories.set(JSON.parse(line).id, JSON.parse(line));
+for (const { id, skipped } of stories.values())
+  if (skipped.length)
+    console.log(`Checked only in part: ${id} (skipped ${skipped.join(', ')}).`);
 
 const { entries: index } = await (
   await fetch(`${STORYBOOK}/index.json`)
@@ -67,7 +70,9 @@ const known = new Map(
   ].map((entry) => [keyOf(entry), entry])
 );
 const found = new Map(
-  [...stories.values()].flat().map((entry) => [keyOf(entry), entry])
+  [...stories.values()].flatMap(({ entries }) =>
+    entries.map((entry) => [keyOf(entry), entry])
+  )
 );
 const fixed = [...known].filter(([key]) => !found.has(key));
 

@@ -35,11 +35,19 @@ export type Rule = keyof typeof RULES;
 
 export interface Finding extends ControlInfo {
   rule: Rule;
+  /** For `popup-axe`, the axe rule that failed. */
+  axeRule?: string;
   detail?: string;
 }
 
-const MAX_STOPS = 150;
-const MAX_POPUPS = 6;
+/** What the check found, and anything it had to leave out. */
+export interface Result {
+  findings: Finding[];
+  skipped: string[];
+}
+
+const MAX_STOPS = 250;
+const MAX_POPUPS = 20;
 /** How long focus or a popup may take before it counts as a failure. */
 const SETTLE_MS = 1000;
 
@@ -49,15 +57,27 @@ const readStop = (page: Page): Promise<TabStop> =>
   page.evaluate(() => window.__keyboardCheck!.stop());
 
 /** Presses Tab from the start of the story to the end. */
-async function walkWithTab(page: Page): Promise<Finding[]> {
+async function walkWithTab(page: Page): Promise<Result> {
   const findings: Finding[] = [];
-  let last: ControlInfo = { control: 'story', isOwnSlot: false, label: '' };
+  const skipped: string[] = [];
+  let last: ControlInfo = {
+    control: 'story',
+    isOwnSlot: false,
+    label: '',
+    stableLabel: '',
+  };
   let repeats = 0;
 
   await page.evaluate(() => window.__keyboardCheck!.startWalk());
-  for (let press = 0; press < MAX_STOPS; press++) {
-    await page.keyboard.press('Tab');
-    let stop = await readStop(page);
+  let next: TabStop | undefined;
+  for (let press = 0; ; press++) {
+    if (press === MAX_STOPS) {
+      skipped.push(`Tab stops after the first ${MAX_STOPS}`);
+      break;
+    }
+    if (!next) await page.keyboard.press('Tab');
+    let stop: TabStop = next ?? (await readStop(page));
+    next = undefined;
     if (stop.at === 'page') {
       // Components may move focus a moment later.
       await wait(150);
@@ -69,8 +89,8 @@ async function walkWithTab(page: Page): Promise<Finding[]> {
       break;
     }
 
-    const { control, isOwnSlot, label } = stop;
-    last = { control, isOwnSlot, label };
+    const { control, isOwnSlot, label, stableLabel } = stop;
+    last = { control, isOwnSlot, label, stableLabel };
     if (stop.repeated) {
       repeats++;
       if (stop.innerStops === Infinity && repeats > 20) break;
@@ -83,7 +103,7 @@ async function walkWithTab(page: Page): Promise<Finding[]> {
       await page.keyboard.press('Tab');
       const after = await readStop(page);
       if (after.at === 'control' && !after.repeated) {
-        repeats = 0;
+        next = after;
         continue;
       }
       if (after.at === 'control') findings.push({ rule: 'tab-trap', ...last });
@@ -98,7 +118,7 @@ async function walkWithTab(page: Page): Promise<Finding[]> {
     if (!stop.focusShown) findings.push({ rule: 'focus-hidden', ...last });
   }
   await page.evaluate(() => window.__keyboardCheck!.endWalk());
-  return findings;
+  return { findings, skipped };
 }
 
 async function popupStateWhen(
@@ -117,12 +137,12 @@ async function popupStateWhen(
   }
 }
 
-const leftTrigger = ({ focus, hasActiveOption }: PopupState) =>
-  hasActiveOption || (focus !== 'trigger' && focus !== 'page');
+const isInPopup = ({ focus, hasActiveOption }: PopupState) =>
+  focus === 'popup' || (focus === 'trigger' && hasActiveOption);
 
 /** An editor's menu may give focus back to the text instead of its button. */
 const isReturned = ({ focus }: PopupState) =>
-  focus === 'trigger' || focus === 'text';
+  focus === 'trigger' || focus === 'editor';
 
 const describeFocus = ({ focus }: PopupState) =>
   focus === 'page'
@@ -135,16 +155,21 @@ const describeFocus = ({ focus }: PopupState) =>
 async function checkPopups(
   page: Page,
   { axe }: { axe: boolean }
-): Promise<Finding[]> {
+): Promise<Result> {
   const findings: Finding[] = [];
+  const skipped: string[] = [];
   const triggers = await page.evaluate(() =>
     window.__keyboardCheck!.triggers()
   );
 
-  for (const [index, trigger] of triggers.slice(0, MAX_POPUPS).entries()) {
+  for (const [index, trigger] of triggers.entries()) {
+    if (index === MAX_POPUPS) {
+      skipped.push(`${triggers.length - index} more popup buttons`);
+      break;
+    }
     const { isListbox, ...info } = trigger;
-    const fail = (rule: Rule, detail?: string) =>
-      findings.push({ rule, ...info, detail });
+    const fail = (rule: Rule, detail?: string, axeRule?: string) =>
+      findings.push({ rule, ...info, detail, axeRule });
 
     const focused = await page.evaluate(
       (i) => window.__keyboardCheck!.focusTrigger(i),
@@ -152,7 +177,7 @@ async function checkPopups(
     );
     if (!focused) continue;
     await page.keyboard.press('Enter');
-    let state = await popupStateWhen(page, index, (s) => s.open && leftTrigger(s));
+    let state = await popupStateWhen(page, index, (s) => s.open && isInPopup(s));
     if (!state.open) {
       // The button hid or moved focus itself, so Enter never reached it.
       if (state.focus !== 'trigger') continue;
@@ -165,25 +190,22 @@ async function checkPopups(
       if (!state.open) continue;
       fail('popup-enter');
     } else {
-      if (!leftTrigger(state) && isListbox) {
+      if (!isInPopup(state) && isListbox) {
         await page.keyboard.press('ArrowDown');
-        state = await popupStateWhen(page, index, leftTrigger);
+        state = await popupStateWhen(page, index, isInPopup);
       }
-      if (!leftTrigger(state)) fail('popup-focus', describeFocus(state));
+      if (!isInPopup(state)) fail('popup-focus', describeFocus(state));
     }
 
     if (
       axe &&
       (await page.evaluate(() => window.__keyboardCheck!.markPopup()))
     ) {
-      const violations = await getViolations(page, `[${POPUP_MARK}]`);
-      if (violations.length)
-        fail(
-          'popup-axe',
-          violations
-            .map(({ id, help, nodes }) => `${id} (${help}): ${nodes[0].html}`)
-            .join('\n    ')
-        );
+      for (const { id, help, nodes } of await getViolations(
+        page,
+        `[${POPUP_MARK}]`
+      ))
+        fail('popup-axe', `${id} (${help}): ${nodes[0].html}`, id);
     }
 
     await page.keyboard.press('Escape');
@@ -194,25 +216,35 @@ async function checkPopups(
     );
     if (!state.closed) {
       fail('popup-escape');
-      // The popup now covers the story, so later ones can't be judged.
+      await page.evaluate(
+        (i) => window.__keyboardCheck!.clickTrigger(i),
+        index
+      );
+      state = await popupStateWhen(page, index, (s) => s.closed);
+      if (state.closed) continue;
+      // It still covers the story, so later ones can't be judged.
+      const left = triggers.length - index - 1;
+      if (left) skipped.push(`${left} popup buttons after one that stayed open`);
       break;
     }
     if (!isReturned(state)) fail('popup-return', describeFocus(state));
   }
-  return findings;
+  return { findings, skipped };
 }
 
 /** Uses the story now on the page with the keyboard and returns what failed. */
 export async function checkKeyboard(
   page: Page,
   options: { axe: boolean }
-): Promise<Finding[]> {
+): Promise<Result> {
   await page.evaluate(installPageHelpers, POPUP_MARK);
   try {
-    return [
-      ...(await walkWithTab(page)),
-      ...(await checkPopups(page, options)),
-    ];
+    const walk = await walkWithTab(page);
+    const popups = await checkPopups(page, options);
+    return {
+      findings: [...walk.findings, ...popups.findings],
+      skipped: [...walk.skipped, ...popups.skipped],
+    };
   } finally {
     await page.evaluate(() => window.__keyboardCheck?.cleanUp());
   }

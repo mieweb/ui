@@ -160,6 +160,48 @@ const cases: { name: string; html: string; rules: string[] }[] = [
     }),
     rules: ['popup-axe'],
   },
+  {
+    name: 'finds a menu that only says it closed',
+    html: popup({
+      onEscape: "trigger.setAttribute('aria-expanded', false); trigger.focus()",
+    }),
+    rules: ['popup-escape'],
+  },
+  {
+    name: 'finds a menu that puts focus on another control',
+    html:
+      popup({ onOpen: 'other.focus()' }) + '<button id="other">Other</button>',
+    rules: ['popup-focus'],
+  },
+  {
+    name: 'accepts focus on a new control in a popup with no role',
+    html: popup().replace('id="popup" role="menu"', 'id="popup"'),
+    rules: [],
+  },
+  {
+    name: 'finds a menu that gives focus to an unrelated search field',
+    html:
+      popup({ onEscape: 'close(); search.focus()' }) +
+      '<input id="search" aria-label="Search">',
+    rules: ['popup-return'],
+  },
+  {
+    name: 'accepts a toolbar menu that gives focus back to its editor',
+    html:
+      popup({ onEscape: 'close(); text.focus()' }) +
+      '<div id="text" contenteditable role="textbox" aria-label="Notes">Hi</div>',
+    rules: [],
+  },
+  {
+    name: 'finds a second menu that has a different name',
+    html: `${popup()}<button aria-haspopup="menu" aria-expanded="false" onclick="this.setAttribute('aria-expanded', true); more.hidden = false">More</button><div id="more" role="menu" aria-label="More" hidden><button role="menuitem">Edit</button></div>`,
+    rules: ['popup-focus', 'popup-escape'],
+  },
+  {
+    name: 'checks the control after one that Escape frees',
+    html: `<style>button:first-of-type:focus{outline:2px solid blue} #next{outline:none}</style><button onkeydown="if (event.key === 'Escape') this.free = true; if (event.key === 'Tab' && !this.free) event.preventDefault()">Editor</button><button id="next">Next</button>`,
+    rules: ['focus-hidden'],
+  },
 ];
 
 for (const { name, html, rules } of cases)
@@ -168,6 +210,34 @@ for (const { name, html, rules } of cases)
       `<!doctype html><html lang="en"><title>Story</title><body><div id="storybook-root">${html}</div></body></html>`
     );
     await injectAxe(page);
-    const findings = await checkKeyboard(page, { axe: true });
+    const { findings } = await checkKeyboard(page, { axe: true });
     expect(findings.map(({ rule }) => rule)).toEqual(rules);
   });
+
+test('checks a button repeated on every row once', async ({ page }) => {
+  const row = (file: string) =>
+    `<li><button aria-haspopup="menu" aria-expanded="false" aria-label="Actions for ${file}" onclick="this.setAttribute('aria-expanded', this.ariaExpanded !== 'true')">…</button></li>`;
+  await page.setContent(
+    `<div id="storybook-root"><ul>${row('a.pdf')}${row('b.pdf')}</ul></div>`
+  );
+  const { findings } = await checkKeyboard(page, { axe: false });
+  expect(findings.map(({ stableLabel }) => stableLabel)).toEqual([
+    'Actions for …',
+    'Actions for …',
+  ]);
+  expect(findings.map(({ rule }) => rule)).toEqual([
+    'popup-focus',
+    'popup-escape',
+  ]);
+});
+
+test('says when a story has too many Tab stops to check them all', async ({
+  page,
+}) => {
+  await page.setContent(
+    `<div id="storybook-root">${'<button>Save</button>'.repeat(260)}</div>`
+  );
+  const { findings, skipped } = await checkKeyboard(page, { axe: false });
+  expect(findings).toEqual([]);
+  expect(skipped).toEqual(['Tab stops after the first 250']);
+});

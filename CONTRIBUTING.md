@@ -451,7 +451,12 @@ Tab stop: screen reader users read it with the screen reader's own keys, so
 don't add `tabIndex` to text to satisfy this check.
 
 Two patterns pass by design. A listbox may keep focus on its button if it sets
-`aria-activedescendant`, and an editor's menu may give focus back to the text.
+`aria-activedescendant`, and a menu in an editor's toolbar may give focus back to
+the text.
+
+Repeated buttons, such as one in every table row, are checked once. A story with
+more than 250 Tab stops or 20 different popup buttons is checked up to that
+point, and the CI log names it.
 
 Failures that existed when the check was added are in
 [baseline.json](.storybook/keyboard-check/baseline.json). They don't fail CI;

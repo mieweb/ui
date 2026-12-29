@@ -1,15 +1,15 @@
 {
   "everywhere": {
     "popup-axe": [
-      "chat-composer-agent-trigger",
-      "collab-status-trigger",
-      "composer-model-selector-trigger",
-      "composer-selector-trigger",
-      "country-dropdown-trigger",
-      "date-range-trigger",
-      "language-selector-trigger",
-      "superchat-action-copy",
-      "user-picker-trigger"
+      "chat-composer-agent-trigger (color-contrast)",
+      "collab-status-trigger (color-contrast)",
+      "composer-model-selector-trigger (color-contrast)",
+      "composer-selector-trigger (color-contrast)",
+      "country-dropdown-trigger (aria-required-children)",
+      "date-range-trigger (color-contrast)",
+      "language-selector-trigger (color-contrast)",
+      "superchat-action-copy (color-contrast)",
+      "user-picker-trigger (aria-required-children)"
     ],
     "popup-escape": [
       "user-picker-trigger"
@@ -29,7 +29,9 @@
   "components": {
     "BlueHive/Providers/ProviderSearchFilters": {
       "popup-axe": [
-        "provider-service-select > button: All services"
+        "provider-service-select > button: All services (aria-input-field-name)",
+        "provider-service-select > button: All services (aria-required-children)",
+        "provider-service-select > button: All services (color-contrast)"
       ],
       "popup-enter": [
         "provider-service-select > button: All services"
@@ -53,31 +55,35 @@
     },
     "Components/Grids/Table": {
       "popup-axe": [
-        "table-head > button: Options for Name"
+        "table-head > button: Options for … (aria-required-children)"
       ]
     },
     "Components/Layout/SiteHeader": {
       "popup-escape": [
-        "site-header-user-menu > button"
+        "site-header-user-menu > button",
+        "site-header-user-menu > button: JD"
       ],
       "popup-focus": [
-        "site-header-user-menu > button"
+        "site-header-user-menu > button",
+        "site-header-user-menu > button: JD"
       ]
     },
     "Healthcare/Clinical lists/ConditionEditor": {
       "popup-axe": [
-        "button: Grid actions"
+        "button: Grid actions (aria-required-children)"
       ]
     },
     "Healthcare/Encounter & orders/EncounterVisit": {
       "popup-focus": [
+        "encounter-visit-document > button: Heading",
         "encounter-visit-document > button: More tools",
+        "encounter-visit-document > button: Table",
         "encounter-visit-document > button: Type"
       ]
     },
     "Healthcare/Encounter & orders/HealthSurveillance": {
       "popup-axe": [
-        "button: Grid actions"
+        "button: Grid actions (aria-required-children)"
       ]
     },
     "Healthcare/Encounter & orders/PatientHeader": {
@@ -114,16 +120,18 @@
     "Modules/Dashboards/Dashboard Widgets (Demo)": {
       "popup-focus": [
         "button: Patient actions menu",
-        "table-cell > button: Row actions for row #"
+        "table-cell > button: Row actions for …"
       ]
     },
     "Modules/Dashboards/DashboardWidget": {
       "popup-focus": [
-        "table-cell > button: Row actions for row #"
+        "table-cell > button: Row actions for …"
       ]
     },
     "Modules/Editors/RichEditor": {
       "popup-focus": [
+        "button: Heading",
+        "button: Lists",
         "button: More tools",
         "button: Type"
       ],
@@ -136,24 +144,30 @@
     },
     "Modules/Editors/RichMediaCaptureEditor": {
       "popup-focus": [
+        "rich-media-capture-editor > button: Heading",
+        "rich-media-capture-editor > button: Table",
         "rich-media-capture-editor > button: Type"
       ]
     },
     "Modules/Editors/RichTextEsheet": {
       "popup-focus": [
+        "richtext-esheet-document > button: Heading",
         "richtext-esheet-document > button: More tools",
+        "richtext-esheet-document > button: Table",
         "richtext-esheet-document > button: Type"
       ]
     },
     "Modules/Editors/TextAreaRich (Kerebron)": {
       "popup-focus": [
+        "textarea-rich-body > button: Heading",
+        "textarea-rich-body > button: Lists",
         "textarea-rich-body > button: More tools",
         "textarea-rich-body > button: Type"
       ]
     },
     "Modules/Files/FileManager": {
       "popup-focus": [
-        "file-manager-actions > button: File actions for medical_license.pdf"
+        "file-manager-actions > button: File actions for …"
       ]
     },
     "Modules/Media/MediaPlayer": {
@@ -175,12 +189,12 @@
     },
     "Modules/Records/RecordLayout": {
       "popup-axe": [
-        "button: More actions"
+        "button: More actions (color-contrast)"
       ]
     },
     "Modules/SuperChat/Inbox": {
       "popup-axe": [
-        "button: Grid actions"
+        "button: Grid actions (aria-required-children)"
       ],
       "tab-lost": [
         "*"
@@ -188,7 +202,7 @@
     },
     "Modules/SuperChat/SuperChat (Panel)": {
       "popup-axe": [
-        "button: Grid actions"
+        "button: Grid actions (aria-required-children)"
       ],
       "tab-lost": [
         "*"
