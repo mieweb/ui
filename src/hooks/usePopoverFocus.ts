@@ -15,17 +15,35 @@ const ARROW_KEY_ITEMS = '[role^="menuitem"], [role="option"]';
 
 const NO_REFS: ReadonlyArray<RefObject<HTMLElement | null>> = [];
 
-/** Handles Tab for each open popover, in the order they opened. */
-const tabHandlers: ((event: globalThis.KeyboardEvent) => void)[] = [];
+interface OpenPopover {
+  popover: HTMLElement;
+  triggerRef: RefObject<HTMLElement | null>;
+  handleKeyDown: (event: globalThis.KeyboardEvent) => void;
+}
+
+const openPopovers: OpenPopover[] = [];
 
 /**
- * The newest popover goes first. One opened from inside another, such as a
+ * The innermost popover goes first. One opened from inside another, such as a
  * `Dropdown` in a list, closes and puts focus back on its trigger; the outer
- * one then carries on from there.
+ * one then carries on from there. Which holds the other's trigger decides, not
+ * which opened first: when both mount open, React runs the inner effect first.
  */
 function handleTab(event: globalThis.KeyboardEvent) {
-  for (const handler of [...tabHandlers].reverse())
-    if (tabHandlers.includes(handler)) handler(event);
+  const waiting = [...openPopovers];
+  while (waiting.length > 0) {
+    const innermost = waiting.findIndex(
+      ({ popover }) =>
+        !waiting.some(
+          (other) =>
+            other.popover !== popover &&
+            popover.contains(other.triggerRef.current)
+        )
+    );
+    const [next] = waiting.splice(Math.max(innermost, 0), 1);
+    // An inner one's close may have closed it too.
+    if (openPopovers.includes(next)) next.handleKeyDown(event);
+  }
 }
 
 export interface UsePopoverFocusOptions {
@@ -244,11 +262,12 @@ export function usePopoverFocus({
     // On the body: after React's handlers, which run there for a portal, so the
     // content can handle Tab itself, and before a focus trap's on the document.
     const { body } = document;
-    if (tabHandlers.push(handleKeyDown) === 1)
+    const entry = { popover, triggerRef, handleKeyDown };
+    if (openPopovers.push(entry) === 1)
       body.addEventListener('keydown', handleTab);
     return () => {
-      tabHandlers.splice(tabHandlers.indexOf(handleKeyDown), 1);
-      if (tabHandlers.length === 0)
+      openPopovers.splice(openPopovers.indexOf(entry), 1);
+      if (openPopovers.length === 0)
         body.removeEventListener('keydown', handleTab);
     };
   }, [open, popoverRef, tabBehavior, triggerRef]);

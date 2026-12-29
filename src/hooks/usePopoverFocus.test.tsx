@@ -264,8 +264,9 @@ describe('usePopoverFocus', () => {
   });
 
   describe('with a Dropdown inside', () => {
-    function Nested() {
-      const [open, setOpen] = React.useState(false);
+    function Nested({ defaultOpen = false }) {
+      const [open, setOpen] = React.useState(defaultOpen);
+      const [menuOpen, setMenuOpen] = React.useState(defaultOpen);
       const triggerRef = React.useRef<HTMLButtonElement>(null);
       const popoverRef = React.useRef<HTMLDivElement>(null);
       usePopoverFocus({
@@ -283,7 +284,11 @@ describe('usePopoverFocus', () => {
             createPortal(
               <div ref={popoverRef} data-testid="popover">
                 <button>One</button>
-                <Dropdown trigger={<button>Menu</button>}>
+                <Dropdown
+                  open={menuOpen}
+                  onOpenChange={setMenuOpen}
+                  trigger={<button>Menu</button>}
+                >
                   <DropdownItem>First</DropdownItem>
                   <DropdownItem>Last</DropdownItem>
                 </Dropdown>
@@ -307,6 +312,16 @@ describe('usePopoverFocus', () => {
     it('closes both when Tab leaves from the menu', async () => {
       await openMenu();
       fireEvent.keyDown(document.activeElement!, { key: 'Tab' });
+      expect(screen.queryByRole('menu')).toBeNull();
+      expect(popover()).toBeNull();
+      expect(button('Open')).toHaveFocus();
+    });
+
+    it('closes both when they mounted open together', () => {
+      render(<Nested defaultOpen />);
+      const last = screen.getByRole('menuitem', { name: 'Last' });
+      last.focus();
+      fireEvent.keyDown(last, { key: 'Tab' });
       expect(screen.queryByRole('menu')).toBeNull();
       expect(popover()).toBeNull();
       expect(button('Open')).toHaveFocus();

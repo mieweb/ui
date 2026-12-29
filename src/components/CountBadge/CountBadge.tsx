@@ -3,7 +3,11 @@ import { createPortal, flushSync } from 'react-dom';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '../../utils/cn';
 import { useAnchoredPosition } from '../../hooks/useAnchoredPosition';
-import { controlledElements, tabbablesIn } from '../../hooks/useFocusTrap';
+import {
+  controlledElements,
+  isTabbable,
+  tabbablesIn,
+} from '../../hooks/useFocusTrap';
 import { usePopoverFocus } from '../../hooks/usePopoverFocus';
 import {
   MoreHorizontalIcon,
@@ -698,16 +702,17 @@ const CountBadge = React.forwardRef<HTMLButtonElement, CountBadgeProps>(
       () => ({
         get current() {
           const row = lastRow.current;
-          if (row?.button.isConnected) return row.button;
           const list = floatingRef.current;
           const buttons = list ? tabbablesIn(list) : [];
           return (
             [
+              row?.button,
               buttons[row?.index ?? 0],
               buttons.at(-1),
               badgeRef.current,
               ...nearbyControls.current,
-            ].find((element) => element?.isConnected) ?? null
+            ].find((element) => element?.isConnected && isTabbable(element)) ??
+            null
           );
         },
       }),
@@ -733,11 +738,14 @@ const CountBadge = React.forwardRef<HTMLButtonElement, CountBadgeProps>(
       ];
     }, [listShown, floatingRef]);
 
-    // The host may remove a row some time after its dialog closed. Read during
-    // render, before the commit takes away the button that has focus.
+    // The host may remove a row some time after its dialog closed, or while its
+    // menu is open. Read during render, before the commit takes away the button
+    // or menu item that has focus.
     const focusInList =
       typeof document !== 'undefined' &&
-      Boolean(floatingRef.current?.contains(document.activeElement));
+      [floatingRef, ...rowMenuRefs].some((ref) =>
+        ref.current?.contains(document.activeElement)
+      );
     React.useEffect(() => {
       if (open && focusInList && document.activeElement === document.body)
         returnFocusRef.current?.focus();

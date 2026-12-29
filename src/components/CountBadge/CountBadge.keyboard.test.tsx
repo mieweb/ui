@@ -308,6 +308,49 @@ describe('CountBadge focus after a dialog', () => {
     }
   );
 
+  it('skips a badge and nearby controls that can’t take focus', async () => {
+    function DisablingHost() {
+      const [items, setItems] = React.useState([ITEMS[0]]);
+      const done = items.length === 0;
+      return (
+        <>
+          <button>Before</button>
+          <CountBadge
+            label="Tasks"
+            count={items.length}
+            items={items}
+            showZero
+            disabled={done}
+            onDelete={() => setItems([])}
+          />
+          <button disabled={done}>After</button>
+        </>
+      );
+    }
+    const user = await openList(<DisablingHost />);
+    await choose(user, 'Labs', 'Delete');
+    await confirmDelete(user);
+    expect(badge()).toBeDisabled();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Before' })).toHaveFocus()
+    );
+  });
+
+  it('moves to a row that is left when its menu goes with it', async () => {
+    const props = { label: 'Tasks', onView: () => {} };
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <CountBadge {...props} count={3} items={ITEMS} />
+    );
+    await user.click(badge());
+    act(() => dots('Labs').focus());
+    await user.keyboard('{Enter}');
+    expect(item('View')).toHaveFocus();
+    rerender(<CountBadge {...props} count={2} items={ITEMS.slice(1)} />);
+    await waitFor(() => expect(dots('Order')).toHaveFocus());
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
   it('leaves focus alone when rows change while it’s elsewhere', async () => {
     const props = { label: 'Tasks', onView: () => {} };
     const user = userEvent.setup();

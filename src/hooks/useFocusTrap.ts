@@ -6,7 +6,7 @@ const CANDIDATES =
   'button, a[href], area[href], input, select, textarea, iframe, [tabindex], [contenteditable="true"]';
 
 /** Whether Tab can land on `element`: enabled, in the tab order, not inert, shown. */
-function isTabbable(element: HTMLElement): boolean {
+export function isTabbable(element: HTMLElement): boolean {
   if (element.tabIndex < 0 || element.matches(':disabled')) return false;
   if (element.closest('[inert]')) return false;
   // Hidden by CSS (display: none, visibility: hidden) on any ancestor.
