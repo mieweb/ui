@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { screen, fireEvent, act, waitFor } from '@testing-library/react';
 import { renderWithTheme } from '../../test/test-utils';
 import { Tooltip, type TooltipPlacement } from './Tooltip';
@@ -92,5 +92,98 @@ describe('Tooltip logical placements', () => {
     // recalculate the already-open tooltip's position (lands in a rAF).
     await setDirection(wrapper, 'rtl');
     await waitFor(() => expect(tooltip.style.left).toBe(RIGHT_OF_TRIGGER));
+  });
+});
+
+describe('Tooltip interactions', () => {
+  it('preserves focus handlers and descriptions and dismisses keyboard help on Escape', () => {
+    const onFocus = vi.fn();
+    const onBlur = vi.fn();
+    renderWithTheme(
+      <Tooltip content="tip">
+        <button onFocus={onFocus} onBlur={onBlur} aria-describedby="hint">
+          Record
+        </button>
+      </Tooltip>
+    );
+    const trigger = screen.getByRole('button');
+    act(() => trigger.focus());
+    expect(onFocus).toHaveBeenCalledTimes(1);
+    const tip = screen.getByRole('tooltip', { hidden: true });
+    expect(trigger.getAttribute('aria-describedby')).toBe('hint ' + tip.id);
+    fireEvent.keyDown(trigger, { key: 'Escape' });
+    expect(screen.queryByRole('tooltip', { hidden: true })).toBeNull();
+    expect(trigger.getAttribute('aria-describedby')).toBe('hint');
+    expect(document.activeElement).toBe(trigger);
+    act(() => trigger.blur());
+    expect(onBlur).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores touch hover, compatibility mouse events and tap focus on a text input', () => {
+    const change = vi.fn();
+    renderWithTheme(
+      <Tooltip content="tip" onOpenChange={change} delay={0}>
+        <input aria-label="Search" />
+      </Tooltip>
+    );
+    const trigger = screen.getByRole('textbox');
+    // jsdom's pointer event fallback drops pointerType.
+    for (const type of ['pointerover', 'pointerdown', 'pointerup']) {
+      fireEvent(
+        trigger,
+        Object.assign(new MouseEvent(type, { bubbles: true }), {
+          pointerType: 'touch',
+        })
+      );
+    }
+    fireEvent.mouseOver(trigger);
+    act(() => trigger.focus());
+    fireEvent.click(trigger);
+    expect(change).not.toHaveBeenCalled();
+    act(() => trigger.blur());
+    act(() => trigger.focus());
+    expect(change).toHaveBeenCalledWith(true);
+  });
+
+  it('dismisses a pending or open hover on scroll, Escape and pointer press', () => {
+    vi.useFakeTimers();
+    try {
+      renderWithTheme(
+        <Tooltip content="tip">
+          <button>Record</button>
+        </Tooltip>
+      );
+      const trigger = screen.getByRole('button');
+      const tip = () => screen.queryByRole('tooltip', { hidden: true });
+      for (const dismiss of [
+        () => fireEvent.scroll(trigger),
+        () => fireEvent.keyDown(document, { key: 'Escape' }),
+        () => fireEvent.pointerDown(document.body, { pointerType: 'touch' }),
+      ]) {
+        fireEvent.pointerOver(trigger, { pointerType: 'mouse' });
+        dismiss();
+        act(() => vi.advanceTimersByTime(250));
+        expect(tip()).toBeNull();
+        fireEvent.pointerOver(trigger, { pointerType: 'mouse' });
+        act(() => vi.advanceTimersByTime(250));
+        expect(tip()).toBeTruthy();
+        dismiss();
+        expect(tip()).toBeNull();
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('requests dismissal from a controlled host without overriding it', () => {
+    const change = vi.fn();
+    renderWithTheme(
+      <Tooltip content="tip" open onOpenChange={change}>
+        <button>Record</button>
+      </Tooltip>
+    );
+    fireEvent.scroll(window);
+    expect(change).toHaveBeenCalledWith(false);
+    expect(screen.getByRole('tooltip', { hidden: true })).toBeTruthy();
   });
 });

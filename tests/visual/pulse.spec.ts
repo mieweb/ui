@@ -75,3 +75,37 @@ test('the Pulse ribbon inserts a video into the document', async ({ page }) => {
   await expect(page.getByText('Sample video inserted.')).toBeVisible();
   await expect(page.locator('#storybook-root video')).toHaveCount(1);
 });
+
+test.describe('touch input on the shared capture ribbon', () => {
+  test.use({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 740 },
+  });
+
+  test('tapping Pulse and re-docking do not leave tooltips over the composer', async ({
+    page,
+  }) => {
+    await gotoStory(page, 'editors-pulse--chat-attachment');
+    const tip = page.getByRole('tooltip');
+    await page.getByRole('button', { name: 'Record video', exact: true }).tap();
+    await expect(page.locator('[data-slot="attachment-preview"]')).toHaveCount(
+      1
+    );
+    // Both compatibility mouse events and programmatic focus can show a tip.
+    await page.waitForTimeout(350);
+    await expect(tip).toHaveCount(0);
+    await page.getByRole('button', { name: 'Undock capture ribbon' }).tap();
+    await page.getByRole('button', { name: 'Add to message' }).tap();
+    await page.getByRole('menuitem', { name: 'Dock capture ribbon' }).tap();
+    await expect(
+      page.getByRole('button', { name: 'Capture image' })
+    ).toBeFocused();
+    await page.waitForTimeout(350);
+    await expect(tip).toHaveCount(0);
+    await page.keyboard.press('Tab');
+    await expect(tip).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(tip).toHaveCount(0);
+  });
+});
