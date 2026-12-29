@@ -4,7 +4,8 @@ import { ChevronRight as ChevronRightIcon } from 'lucide-react';
 import { cn } from '../../utils/cn';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { isRtl, useDirection } from '../../hooks/useDirection';
-import { useEscapeKey } from '../../hooks/useEscapeKey';
+import { tabbablesIn } from '../../hooks/useFocusTrap';
+import { usePopoverFocus } from '../../hooks/usePopoverFocus';
 import {
   useAnchoredPosition,
   type AnchoredPlacement,
@@ -12,12 +13,19 @@ import {
 } from '../../hooks/useAnchoredPosition';
 import { Animated, AnimatedPresence } from '../../motion';
 import { inputVariants } from '../Input';
+import {
+  MENU_ITEM,
+  menuItemForKey,
+  menuItemsIn,
+  type TypeAhead,
+} from './menuKeys';
 
 export type DropdownPlacement = AnchoredPlacement;
 
 export interface DropdownProps {
   /** The trigger element (usually a button) */
   trigger: React.ReactElement<{
+    id?: string;
     onClick?: () => void;
     disabled?: boolean;
     'aria-haspopup'?: string;
@@ -366,7 +374,87 @@ function getSelectableValues(children: React.ReactNode): string[] {
 }
 
 /**
+ * Groups the items after each `DropdownLabel` or `DropdownHeader` under it. A
+ * screen reader in a menu reads only what has focus, so it would skip that text
+ * unless it names a group. A label's group ends at the next separator or label.
+ */
+function groupMenuItems(
+  children: React.ReactNode,
+  idPrefix: string
+): React.ReactNode {
+  const nodes = React.Children.toArray(children);
+  const isHeader = (node: React.ReactNode) =>
+    isDropdownElement(node, DropdownHeader);
+  const isLabel = (node: React.ReactNode) =>
+    isDropdownElement(node, DropdownLabel);
+  const isFragment = (
+    node: React.ReactNode
+  ): node is React.ReactElement<{ children?: React.ReactNode }> =>
+    React.isValidElement(node) && node.type === React.Fragment;
+  if (!nodes.some((n) => isHeader(n) || isLabel(n) || isFragment(n)))
+    return children;
+
+  const grouped: React.ReactNode[] = [];
+  let index = 0;
+  while (index < nodes.length) {
+    const node = nodes[index];
+    const id = `${idPrefix}-${index}`;
+    index += 1;
+    if (isFragment(node)) {
+      grouped.push(
+        React.cloneElement(
+          node,
+          undefined,
+          groupMenuItems(node.props.children, id)
+        )
+      );
+      continue;
+    }
+    if (!isHeader(node) && !isLabel(node)) {
+      grouped.push(node);
+      continue;
+    }
+    let end = nodes.length;
+    if (isLabel(node)) {
+      const next = nodes.findIndex(
+        (n, i) =>
+          i >= index && (isLabel(n) || isDropdownElement(n, DropdownSeparator))
+      );
+      if (next !== -1) end = next;
+    }
+    const heading = node as React.ReactElement<{ id?: string }>;
+    const headingId = heading.props.id ?? id;
+    grouped.push(React.cloneElement(heading, { id: headingId }));
+    if (end > index) {
+      grouped.push(
+        // `contents`: the group must not change how its items are laid out.
+        <div
+          key={`${headingId}-group`}
+          role="group"
+          aria-labelledby={headingId}
+          className="contents"
+        >
+          {groupMenuItems(nodes.slice(index, end), id)}
+        </div>
+      );
+    }
+    index = end;
+  }
+  return grouped;
+}
+
+function MenuGroups({ children }: { children: React.ReactNode }) {
+  return <>{groupMenuItems(children, React.useId())}</>;
+}
+
+/**
  * An accessible dropdown menu component.
+ *
+ * Opened from the keyboard (Enter, Space or an arrow key on the trigger), it
+ * moves focus to an item; opened with the mouse, it leaves focus alone. Arrow
+ * keys, Home, End and letters move between items. Escape closes it and returns
+ * focus to the trigger. Tab closes it and carries on from the trigger, after
+ * any fields in it.
  *
  * @example
  * ```tsx
@@ -407,7 +495,13 @@ function Dropdown({
   >([]);
   const containerRef = React.useRef<HTMLDivElement>(null);
   const searchInputRef = React.useRef<HTMLInputElement>(null);
+  const menuRef = React.useRef<HTMLDivElement>(null);
   const menuId = React.useId();
+  const generatedTriggerId = React.useId();
+  const triggerId = trigger.props.id ?? generatedTriggerId;
+  // The item to focus on open, set by the key that opened the menu.
+  const openAtRef = React.useRef<'first' | 'last' | null>(null);
+  const typeAheadRef = React.useRef<TypeAhead>({ text: '', at: 0 });
 
   const isControlled = controlledOpen !== undefined;
   const isSelectedValuesControlled = controlledSelectedValues !== undefined;
@@ -426,11 +520,16 @@ function Dropdown({
     [isControlled, onOpenChange]
   );
 
-  const handleToggle = React.useCallback(() => {
-    if (!disabled) {
-      setOpen(!isOpen);
-    }
-  }, [disabled, isOpen, setOpen]);
+  const handleToggle = React.useCallback(
+    (event?: React.MouseEvent) => {
+      if (!disabled) {
+        // Enter and Space click with detail 0.
+        openAtRef.current = event?.detail === 0 ? 'first' : null;
+        setOpen(!isOpen);
+      }
+    },
+    [disabled, isOpen, setOpen]
+  );
 
   const handleClose = React.useCallback(() => {
     setOpen(false);
@@ -478,8 +577,6 @@ function Dropdown({
     }),
     [multiSelect, selectedValues, toggleSelectedValue, registerOutsideRef]
   );
-
-  useEscapeKey(handleClose, isOpen);
 
   // The trigger's computed direction, not the document's: a dropdown inside
   // a local `dir` island must position and render to the island's direction.
@@ -547,6 +644,99 @@ function Dropdown({
   );
   useClickOutside(outsideRefs, handleClose, isOpen);
 
+  // The trigger element itself, or the control inside a wrapper around it.
+  const triggerFocusRef = React.useMemo(
+    () => ({
+      get current() {
+        const element = triggerDomRef.current;
+        if (!element || element.tabIndex >= 0) return element;
+        return tabbablesIn(element)[0] ?? element;
+      },
+    }),
+    [triggerDomRef]
+  );
+  usePopoverFocus({
+    open: isOpen,
+    onClose: handleClose,
+    triggerRef: triggerFocusRef,
+    popoverRef: floatingRef,
+    nestedRefs: extraOutsideRefs,
+    initialFocus: () => {
+      const openAt = openAtRef.current;
+      openAtRef.current = null;
+      return searchable ? 'first' : openAt;
+    },
+    tabBehavior: 'close',
+    // useClickOutside above does.
+    closeOnPressOutside: false,
+  });
+
+  // Keys on the trigger. The menu's keys come here too, through the portal.
+  const handleTriggerKeyDown = (event: React.KeyboardEvent) => {
+    const target = event.target as HTMLElement;
+    if (
+      event.defaultPrevented ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      !containerRef.current?.contains(target) ||
+      target.closest('input, textarea, select, [contenteditable="true"]')
+    )
+      return;
+    const openAt = { ArrowDown: 'first', ArrowUp: 'last' }[event.key] as
+      | 'first'
+      | 'last'
+      | undefined;
+    if (isOpen) {
+      // Opened with the mouse, so focus is still here. The menu comes next.
+      const isTab = event.key === 'Tab' && !event.shiftKey;
+      if (!openAt && !isTab) return;
+      const items = isTab ? [] : menuItemsIn(menuRef.current);
+      const stops =
+        items.length > 0 || !floatingRef.current
+          ? items
+          : tabbablesIn(floatingRef.current);
+      const next = stops.at(openAt === 'last' ? -1 : 0);
+      if (!next) return;
+      next.focus();
+    } else {
+      if (
+        !openAt ||
+        disabled ||
+        target !== triggerDomRef.current ||
+        target.getAttribute('aria-disabled') === 'true'
+      )
+        return;
+      openAtRef.current = openAt;
+      setOpen(true);
+    }
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
+  // Submenus' keys come here too, through their portals.
+  const handleMenuKeyDown = (event: React.KeyboardEvent) => {
+    if (
+      event.defaultPrevented ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey
+    )
+      return;
+    const target = event.target as HTMLElement;
+    let next: HTMLElement | undefined;
+    if (target === searchInputRef.current) {
+      if (event.key === 'ArrowDown') next = menuItemsIn(menuRef.current)[0];
+    } else if (target.matches(MENU_ITEM)) {
+      next = menuItemForKey(event.key, target, typeAheadRef.current);
+    }
+    if (!next) return;
+    event.preventDefault();
+    // Handled, so a list or toolbar around the trigger must not move too.
+    event.stopPropagation();
+    next.focus();
+  };
+
   // Scrolling what holds the trigger (a thread, a list) closes the menu: it's
   // fixed to the screen, so it would float on over whatever scrolled under.
   // Scrolling inside the menu or a submenu leaves it open, as do the scroll
@@ -582,18 +772,12 @@ function Dropdown({
   }, [isOpen, outsideRefs, handleClose]);
 
   React.useEffect(() => {
-    if (!isOpen) {
-      setSearchQuery('');
-      return;
-    }
-
-    if (searchable) {
-      requestAnimationFrame(() => searchInputRef.current?.focus());
-    }
-  }, [isOpen, searchable]);
+    if (!isOpen) setSearchQuery('');
+  }, [isOpen]);
 
   // Clone trigger to add event handlers
   const triggerElement = React.cloneElement(trigger, {
+    id: triggerId,
     onClick: handleToggle,
     'aria-haspopup': 'menu',
     'aria-expanded': isOpen,
@@ -644,12 +828,15 @@ function Dropdown({
 
   return (
     <DropdownContext.Provider value={dropdownContext}>
+      {/* Only listens: the trigger inside is the control. */}
+      {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
       <div
         ref={(node) => {
           containerRef.current = node;
           anchorRef.current = node;
         }}
         className="relative inline-flex"
+        onKeyDown={handleTriggerKeyDown}
       >
         {triggerElement}
         {typeof document !== 'undefined' &&
@@ -680,6 +867,7 @@ function Dropdown({
                     className
                   )}
                   fallbackClassName={DROPDOWN_FALLBACK_ANIMATION}
+                  onKeyDown={handleMenuKeyDown}
                 >
                   {searchable && (
                     <div
@@ -705,8 +893,10 @@ function Dropdown({
                     </div>
                   )}
                   <div
+                    ref={menuRef}
                     id={menuId}
                     role="menu"
+                    aria-labelledby={triggerId}
                     className="min-h-0 overflow-y-auto"
                   >
                     {multiSelect &&
@@ -729,7 +919,7 @@ function Dropdown({
                       )}
                     {searchable ? (
                       hasSearchResults ? (
-                        filteredChildren
+                        <MenuGroups>{filteredChildren}</MenuGroups>
                       ) : (
                         <div
                           className="text-muted-foreground px-3 py-4 text-center text-sm"
@@ -739,7 +929,7 @@ function Dropdown({
                         </div>
                       )
                     ) : (
-                      children
+                      <MenuGroups>{children}</MenuGroups>
                     )}
                   </div>
                 </Animated>
@@ -834,14 +1024,16 @@ export type DropdownContentProps = React.HTMLAttributes<HTMLDivElement>;
  * A container for dropdown menu items with proper padding.
  */
 const DropdownContent = React.forwardRef<HTMLDivElement, DropdownContentProps>(
-  ({ className, ...props }, ref) => {
+  ({ className, children, ...props }, ref) => {
     return (
       <div
         ref={ref}
         data-slot="dropdown-content"
         className={cn('p-2', className)}
         {...props}
-      />
+      >
+        <MenuGroups>{children}</MenuGroups>
+      </div>
     );
   }
 );
@@ -994,6 +1186,7 @@ const DropdownItem = React.forwardRef<HTMLButtonElement, DropdownItemProps>(
           'flex w-full items-center gap-3 rounded-lg px-3 py-2 text-start text-sm',
           'transition-colors duration-150',
           'focus:outline-none',
+          'focus-visible:ring-ring focus-visible:ring-2 focus-visible:ring-inset',
           variant === 'default' && [
             'text-neutral-700 dark:text-neutral-300',
             'hover:bg-neutral-100 dark:hover:bg-neutral-700',
@@ -1089,6 +1282,7 @@ function DropdownSubmenu({
   const direction = useDirection(triggerRef);
   const rtl = direction === 'rtl';
   const menuId = React.useId();
+  const triggerId = React.useId();
   const dropdownContext = React.useContext(DropdownContext);
   const closeTimer = React.useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined
@@ -1131,9 +1325,7 @@ function DropdownSubmenu({
     // The flyout positions in a layout effect; wait a frame so it's measurable
     // and visible before moving focus.
     requestAnimationFrame(() => {
-      floatingRef.current
-        ?.querySelector<HTMLElement>('[data-slot="dropdown-item"]')
-        ?.focus();
+      menuItemsIn(floatingRef.current)[0]?.focus();
     });
   };
 
@@ -1144,6 +1336,7 @@ function DropdownSubmenu({
           anchorRef.current = node;
           triggerRef.current = node;
         }}
+        id={triggerId}
         type="button"
         role="menuitem"
         disabled={disabled}
@@ -1155,6 +1348,7 @@ function DropdownSubmenu({
           'flex w-full items-center gap-3 rounded-lg px-3 py-2 text-start text-sm',
           'transition-colors duration-150',
           'focus:outline-none',
+          'focus-visible:ring-ring focus-visible:ring-2 focus-visible:ring-inset',
           'text-neutral-700 dark:text-neutral-300',
           'hover:bg-neutral-100 dark:hover:bg-neutral-700',
           'focus:bg-neutral-100 dark:focus:bg-neutral-700',
@@ -1230,6 +1424,7 @@ function DropdownSubmenu({
                 dir={direction}
                 id={menuId}
                 role="menu"
+                aria-labelledby={triggerId}
                 // Programmatically focusable (a11y: interactive role); focus
                 // lands on the menu items themselves.
                 tabIndex={-1}
@@ -1261,7 +1456,9 @@ function DropdownSubmenu({
                   }
                 }}
               >
-                <div className="min-h-0 overflow-y-auto">{children}</div>
+                <div className="min-h-0 overflow-y-auto">
+                  <MenuGroups>{children}</MenuGroups>
+                </div>
               </Animated>
             )}
           </AnimatedPresence>,
@@ -1302,14 +1499,17 @@ DropdownSeparator.displayName = 'DropdownSeparator';
  * A label/header for a group of dropdown items.
  */
 function DropdownLabel({
+  id,
   className,
   children,
 }: {
+  id?: string;
   className?: string;
   children: React.ReactNode;
 }) {
   return (
     <div
+      id={id}
       data-slot="dropdown-label"
       className={cn(
         'px-3 py-1.5 text-xs font-semibold tracking-wider uppercase',

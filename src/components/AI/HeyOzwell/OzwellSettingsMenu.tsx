@@ -45,6 +45,7 @@ function ItemLabel({ label, sub }: { label: string; sub: string }) {
 const itemClasses = cn(
   'flex w-full items-center gap-3 rounded-lg px-3 py-2 text-start text-sm',
   'transition-colors duration-150 focus:outline-none',
+  'focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
   'text-neutral-700 dark:text-neutral-300',
   'hover:bg-neutral-100 dark:hover:bg-neutral-700',
   'focus:bg-neutral-100 dark:focus:bg-neutral-700'

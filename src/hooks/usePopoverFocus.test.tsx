@@ -55,7 +55,11 @@ function Popover({
           >
             Text
             {controls.map((name) => (
-              <button key={name} type="button">
+              <button
+                key={name}
+                type="button"
+                role={tabBehavior === 'close' ? 'menuitem' : undefined}
+              >
                 {name}
               </button>
             ))}
@@ -200,9 +204,12 @@ describe('usePopoverFocus', () => {
       'closes at once in "close" mode (shift: %s)',
       async (shiftKey) => {
         await openPopover(<Popover tabBehavior="close" />);
-        expect(fireEvent.keyDown(button('One'), { key: 'Tab', shiftKey })).toBe(
-          true
-        );
+        expect(
+          fireEvent.keyDown(screen.getByRole('menuitem', { name: 'One' }), {
+            key: 'Tab',
+            shiftKey,
+          })
+        ).toBe(true);
         expect(popover()).toBeNull();
         expect(button('Open')).toHaveFocus();
       }
