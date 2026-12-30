@@ -801,15 +801,16 @@ const CountBadge = React.forwardRef<HTMLButtonElement, CountBadgeProps>(
     };
 
     // The host may remove a row some time after its dialog closed, or while its
-    // menu is open. Read during render, before the commit takes away the button
-    // or menu item that has focus.
-    const focusInList =
+    // menu is open, and the badge goes with the last one. Read during render,
+    // before the commit takes away what has focus.
+    const hasFocus = (ref: { current: HTMLElement | null }) =>
       typeof document !== 'undefined' &&
-      [floatingRef, ...rowMenuRefs].some((ref) =>
-        ref.current?.contains(document.activeElement)
-      );
+      Boolean(ref.current?.contains(document.activeElement));
+    const focusInList = [floatingRef, ...rowMenuRefs].some(hasFocus);
+    const focusOnBadge = hasFocus(badgeRef);
     React.useEffect(() => {
-      if (open && focusInList && document.activeElement === document.body)
+      if (document.activeElement !== document.body) return;
+      if ((open && focusInList) || focusOnBadge)
         returnFocusRef.current?.focus();
     });
 

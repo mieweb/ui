@@ -309,6 +309,17 @@ describe('CountBadge focus after a dialog', () => {
     }
   );
 
+  it('moves to the next control when a click deletes the last row later', async () => {
+    const user = await openList(<Host items={[ITEMS[0]]} deleteAfter={20} />);
+    await choose(user, 'Labs', 'Delete');
+    // The click closes the list, so focus is on the badge when it goes.
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(badge()).toHaveFocus();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'After' })).toHaveFocus()
+    );
+  });
+
   it('skips a badge and nearby controls that can’t take focus', async () => {
     function DisablingHost() {
       const [items, setItems] = React.useState([ITEMS[0]]);
