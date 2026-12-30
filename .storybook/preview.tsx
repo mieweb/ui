@@ -569,6 +569,8 @@ const preview: Preview = {
             ['Overview', '*'],
             'Encounter & orders',
             ['Overview', '*'],
+            'Prescribing',
+            ['Overview', '*'],
           ],
           'BlueHive',
           [

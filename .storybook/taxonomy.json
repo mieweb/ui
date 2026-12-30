@@ -85,7 +85,7 @@
     {
       "name": "Healthcare",
       "scope": "scope:domain-specific",
-      "families": ["Clinical lists", "Encounter & orders"]
+      "families": ["Clinical lists", "Encounter & orders", "Prescribing"]
     },
     {
       "name": "BlueHive",

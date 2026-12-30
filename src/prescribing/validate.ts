@@ -261,7 +261,10 @@ export function validatePrescription(
   const transmitOnly: ActionStage[] = ['transmit'];
   // A legacy draft without an intent is held to the strictest one.
   const transmission =
-    details.transmission === undefined ? 'transmit' : details.transmission;
+    details.transmission === 'print' || details.transmission === 'none'
+      ? details.transmission
+      : 'transmit';
+  result.transmission = transmission;
   const transmits = transmission === 'transmit';
   const coded = details.code !== undefined || draft.code !== undefined;
   const pathway =

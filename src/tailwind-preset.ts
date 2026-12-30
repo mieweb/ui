@@ -308,6 +308,14 @@ export const miewebUISafelist = [
   'grid-cols-[2fr_1fr_1fr_0.8fr_1fr_2rem]',
   // MedicationEditor route / frequency / PRN row.
   'grid-cols-[1fr_1fr_auto]',
+  // PrescriptionReadiness issue list and floating summary panel.
+  'bottom-4',
+  'max-h-[20dvh]',
+  'max-w-md',
+  'space-y-2',
+  'w-[calc(100%_-_2rem)]',
+  'list-disc',
+  'ps-5',
   // MedHistoryReconciliation list + detail panel, comparison, stacked pairs, toggles.
   'align-top',
   'table-fixed',

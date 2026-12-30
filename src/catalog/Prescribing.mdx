@@ -1,0 +1,41 @@
+import { Meta } from '@storybook/addon-docs/blocks';
+
+<Meta title="Healthcare/Prescribing/Overview" />
+
+# Prescribing
+
+> **Is the prescription ready, and what still stands in the way?** Drafts are always savable;
+> readiness is a separate, revision-scoped result. The pure validator `validatePrescription`
+> (`@mieweb/ui/prescribing`) computes it from the draft, the host's facts (patient, prescriber,
+> pharmacy, product, schedules) and a `PrescriptionPolicy`. The same function runs in the browser
+> for an instant preview and on the EHR server to enforce it. Components here only **display**
+> readiness and report actions; the host persists, signs, prints and sends.
+
+## Which one?
+
+| Component                                                                    | Use it when                                                                                                                                                                                                        | Not when                                                                                                                                                                     |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [PrescriptionReadiness](?path=/docs/prescribing-prescriptionreadiness--docs) | Showing whether a prescription draft is ready to review, print or send, and why not: `PrescriptionReadinessBadge` for a compact status, `PrescriptionIssueSummary` for the reasons (inline, collapsible, floating) | The row is medication **history** — [MedicationList](?path=/docs/clinical-lists-medicationlist--docs) reconciliation; you need to edit the prescription — `MedicationEditor` |
+
+## Install / entry points
+
+| Entry                    | Exports                                                                                                                                                                            | Peers |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| `@mieweb/ui`             | `PrescriptionReadinessBadge`, `PrescriptionIssueSummary`, `createPrescriptionPreview`, `getPrescriptionReadinessState`, `getPrescriptionIssues`, `usePrescriptionClock`            | none  |
+| `@mieweb/ui/prescribing` | `validatePrescription`, `PrescriptionDetails` and the other contract types, `demoPrescriptionPolicy`, `compoundSchedule`, `toPharmacyFact` — pure, no React, safe on a Node server | none  |
+
+## How they fit together
+
+- **One type for the prescription.** `Medication` (MedicationList) extends `PrescriptionDetails`, so the record
+  `MedicationEditor` saves is the record the validator checks.
+- **Intent decides the path.** `transmission: 'transmit'` goes through review → sign → send and needs a pharmacy
+  route; `print` is ready once the details are complete (wet signature); `none` only records the prescription.
+- **Local preview, host authority.** `createPrescriptionPreview` runs the validator locally until a current host
+  result for the same order revision, context and policy replaces it. Only the host can confirm _Ready for review_
+  or _Ready to send_.
+
+## Shared limitations
+
+- No clinical knowledge: interactions, dose ranges, formulary and PDMP are host services.
+- `demoPrescriptionPolicy` is a demonstration profile, not a certified network checklist.
+- Validator issue text is English; hosts localize by issue `code`.

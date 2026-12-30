@@ -231,6 +231,11 @@ export interface PrescriptionValidationResult {
   dataState: 'incomplete' | 'invalid' | 'complete' | 'unknown';
   checks: { review: GateState; transmit: GateState };
   issues: PrescriptionIssue[];
+  /**
+   * The intent the draft was evaluated for. `print` and `none` never go
+   * through signing or transmission. Absent means `transmit`.
+   */
+  transmission?: MedicationTransmission;
 }
 export interface PrescriptionReadiness {
   validation: PrescriptionValidationResult;
