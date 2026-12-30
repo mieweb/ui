@@ -43,7 +43,7 @@ Every issue lists the stages it `blocks`. Most block all three (`review`, `sign`
 The pathway is `product` unless the drug is uncoded and `uncodedType` is `CP` or `SP`. `pathwayExemptFields` lists the required fields each pathway skips; neither needs `context.product`.
 
 - **SCRIPT version.** `policy.scriptVersion >= '2023011'` requires `compoundIngredients`, each with name, strength, quantity and unit. Under 2017071 they're optional.
-- **Schedule.** `compoundSchedule()` returns the most restrictive ingredient schedule (`DrugCoded/DEASchedule`); refill limits and EPCS use it. Controlled drugs are assumed coded: an uncoded ingredient counts as non-controlled, a coded one without a catalog schedule is `unknown`, Schedule I is not prescribable. A compound listing no ingredients falls back to `context.controlledSchedule`.
+- **Schedule.** `compoundSchedule()` returns the most restrictive ingredient schedule (`DrugCoded/DEASchedule`); refill limits and EPCS use it. An ingredient without a schedule counts as non-controlled (the host supplies schedules for controlled ingredients; local controls use `markedRestricted` or a jurisdiction schedule); an unrecognized schedule is `unknown`, Schedule I is not prescribable, and a controlled ingredient must be coded. A compound listing no ingredients falls back to `context.controlledSchedule`.
 - **Jurisdiction.** `context.jurisdictionSchedule`, when present, is merged with `stricterSchedule()`. `markedRestricted` only adds EPCS transmit requirements; it never triggers schedule refill limits.
 
 ## Tests

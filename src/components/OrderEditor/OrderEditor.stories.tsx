@@ -77,7 +77,7 @@ The host owns the orders array; the editor returns the complete \`AssessmentOrde
 - **Medication path** loses fields \`AssessmentOrder\` has no home for (\`priority\`, \`timing\`, \`bodySite\`, \`referTo\` are preserved from \`base\`; \`uncodedType\` and \`compoundIngredients\` round-trip too, but the remaining NCPDP-only fields — prescriber, patient sig, quantity, days supply, refills, DAW, and \`pharmacyId\` / \`transmission\` (the \`pharmacy\` prop isn't passed through) — exist only inside the editor session and are folded to \`display\` / \`detail\` / \`indication\` / \`notes\` on save). \`collectCompoundIngredients\` passes straight through to the inner \`MedicationEditor\`; the rest of \`MedicationEditorOptions\` (sig presets, prescribers, sig terms) isn't exposed here yet.
 - **Responsive / RTL.** Single-column stack inside the modal; no breakpoint variants, no RTL handling beyond the inputs.
 - **Theming / i18n.** Semantic tokens; all nouns, section headings, placeholders ("Search labs — e.g. a1c"), radio labels and status copy are English constants with no \`labels\` prop.
-- **Dependencies / entry.** \`Modal\`, \`Input\`, \`Textarea\`, \`Label\`, \`RadioGroup\`, \`Button\`, \`MedicationList\` (\`MedicationEditor\`, \`parseSig\`, \`labelToMedicationFields\`), \`Assessment\` types; main \`@mieweb/ui\` entry, no peers. \`CodeLookup\` is not in the package build.`,
+- **Dependencies / entry.** \`Modal\`, \`Input\`, \`Textarea\`, \`Label\`, \`RadioGroup\`, \`Button\`, \`MedicationList\` (\`MedicationEditor\`, \`isCatalogProductCode\`, \`labelToMedicationFields\`), \`Assessment\` types; main \`@mieweb/ui\` entry, no peers. \`CodeLookup\` is not in the package build.`,
       },
     },
     catalog: {

@@ -333,11 +333,17 @@ describe('compound and supply pathways', () => {
     expect(result.codes).toEqual(['PHARMACY_EPCS']);
     expect(result.checks).toEqual({ review: 'pass', transmit: 'fail' });
   });
-  it('treats an uncoded ingredient as non-controlled but a coded one without a schedule as unknown', () => {
+  it('treats an ingredient without a schedule as non-controlled, and an unrecognized one as unknown', () => {
     expect(check(compound([ingredient(undefined, false)])).dataState).toBe(
       'complete'
     );
-    const unknown = check(compound([ingredient('V'), ingredient()]));
+    expect(check(compound([ingredient()])).dataState).toBe('complete');
+    const unknown = check(
+      compound([
+        ingredient('V'),
+        { ...ingredient(), controlledSchedule: 'VI' as never },
+      ])
+    );
     expect(unknown.dataState).toBe('unknown');
     expect(unknown.issues[0].fieldPath).toBe(
       'prescription.compoundIngredients[1].controlledSchedule'

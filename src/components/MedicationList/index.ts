@@ -24,6 +24,7 @@ export {
   doseFormToQuantityUnit,
   labelToMedicationFields,
   lookupToMedicationFields,
+  isCatalogProductCode,
   type MedicationEditorProps,
   type MedicationEditorOptions,
   type SigPreset,

@@ -37,9 +37,10 @@ export type CompoundScheduleResult =
 
 /**
  * A compound's schedule is its most restrictive ingredient's
- * (`DrugCoded/DEASchedule`). Controlled drugs are assumed to be coded, so an
- * uncoded ingredient counts as non-controlled; a coded ingredient without a
- * catalog schedule leaves the result unknown.
+ * (`DrugCoded/DEASchedule`). An ingredient without a schedule counts as
+ * non-controlled — the host supplies schedules for controlled ingredients,
+ * and local controls are covered by `markedRestricted` or a jurisdiction
+ * schedule. A schedule that isn't a known value leaves the result unknown.
  */
 export function compoundSchedule(
   ingredients: readonly Pick<
@@ -50,9 +51,7 @@ export function compoundSchedule(
   let value: ControlledSchedule = 'non-controlled';
   let fromIngredient: number | undefined;
   for (const [index, ingredient] of ingredients.entries()) {
-    const schedule = ingredient.code
-      ? ingredient.controlledSchedule
-      : (ingredient.controlledSchedule ?? 'non-controlled');
+    const schedule = ingredient.controlledSchedule ?? 'non-controlled';
     if (!isCatalogSchedule(schedule))
       return { state: 'unknown', ingredient: index };
     if (schedule === 'I')

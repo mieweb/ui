@@ -809,7 +809,7 @@ export function validatePrescription(
       add(
         'INGREDIENT_SCHEDULE_UNKNOWN',
         `prescription.compoundIngredients[${derived.ingredient}].controlledSchedule`,
-        `Ingredient ${derived.ingredient + 1}: its controlled-substance schedule is unknown; reselect it from the catalog.`,
+        `Ingredient ${derived.ingredient + 1}: its controlled-substance schedule is not recognized; reselect it from the catalog.`,
         'edit-prescription',
         'federal'
       );

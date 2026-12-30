@@ -26,8 +26,8 @@ export interface CompoundIngredient {
   /** Code reference, if coded via CodeLookup */
   code?: DrugCoding;
   /**
-   * DEA schedule from the catalog (CompoundIngredient/DEASchedule). Required
-   * for a coded ingredient; an uncoded ingredient is treated as non-controlled.
+   * DEA schedule from the catalog (CompoundIngredient/DEASchedule). Absent
+   * means non-controlled.
    */
   controlledSchedule?: CatalogSchedule;
   /** Dose form, e.g. "powder" (DrugCoded/FormCode) */

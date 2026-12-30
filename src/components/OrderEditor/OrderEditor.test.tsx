@@ -31,6 +31,32 @@ describe('orderToMedication / medicationToOrder', () => {
     );
   });
 
+  it('fills strength and dose form only from a product code, and never parses the sig', () => {
+    const med = orderToMedication({
+      orderId: 'o2',
+      type: 'medication',
+      display: 'lisinopril 20 mg tablet',
+      detail: '1 tab po qd',
+      code: { fullid: 'FDB183474', codetype: 'FDB', fullcode: '183474' },
+    });
+    expect(med).toMatchObject({
+      strength: '20 mg',
+      doseForm: 'tablet',
+      quantityUnit: 'tablet',
+      sig: '1 tab po qd',
+    });
+    expect(med.route).toBeUndefined();
+    expect(med.frequency).toBeUndefined();
+
+    const freeText = orderToMedication({
+      orderId: 'o3',
+      type: 'medication',
+      display: 'lisinopril 20 mg tablet',
+    });
+    expect(freeText.strength).toBeUndefined();
+    expect(freeText.doseForm).toBeUndefined();
+  });
+
   it('clears uncodedType and compoundIngredients once the medication is coded', () => {
     const med: Medication = {
       id: 'o1',
