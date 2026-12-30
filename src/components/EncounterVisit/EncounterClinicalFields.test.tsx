@@ -152,8 +152,6 @@ describe('Encounter coded clinical fields', () => {
         {
           name: 'lisinopril 10 mg tablet',
           status: 'unreconciled',
-          strength: '10 mg',
-          doseForm: 'tablet',
           code: {
             system: 'RxNORM',
             code: '314076',
@@ -162,6 +160,10 @@ describe('Encounter coded clinical fields', () => {
         },
       ],
     });
+    // An RxNorm label only suggests strength and dose form (see MedicationEditor).
+    expect(
+      latest<{ medications: object[] }>().medications[0]
+    ).not.toHaveProperty('strength');
     expect(onResponse.mock.calls.at(-1)![0]).toMatchObject({
       attributes: { host: 'retained' },
       _ai: false,
@@ -190,6 +192,15 @@ describe('Encounter coded clinical fields', () => {
     fireEvent.change(sig, {
       target: { value: '1 tablet by mouth daily' },
     });
+    // Route and frequency parsed from the directions are accepted explicitly.
+    fireEvent.click(
+      dialog.getByRole('button', { name: 'Route: oral, use suggestion' })
+    );
+    fireEvent.click(
+      dialog.getByRole('button', {
+        name: 'Frequency: Once daily, use suggestion',
+      })
+    );
     fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
     expect(latest()).toMatchObject({
       medications: [

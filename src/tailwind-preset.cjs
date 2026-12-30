@@ -897,6 +897,8 @@ module.exports = {
     'grid-cols-[1fr_280px]',
     // MedicationEditor compound ingredient rows (drug/form/strength/qty/unit/remove).
     'grid-cols-[2fr_1fr_1fr_0.8fr_1fr_2rem]',
+    // MedicationEditor route / frequency / PRN row.
+    'grid-cols-[1fr_1fr_auto]',
     // MedHistoryReconciliation list + detail panel, comparison, stacked pairs, toggles.
     'align-top',
     'table-fixed',

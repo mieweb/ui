@@ -4,6 +4,8 @@
 
 /** @type {Record<string, string>} */
 export const entries = {
+  // Pure validator; no React. Checked by scripts/check-prescribing-entries.mjs
+  prescribing: 'src/prescribing.ts',
   index: 'src/index.ts',
   'ag-grid': 'src/ag-grid.ts',
   globe: 'src/globe.ts',

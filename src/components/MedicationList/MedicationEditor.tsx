@@ -60,6 +60,7 @@ import { Button, type ButtonProps } from '../Button';
 import { Input } from '../Input';
 import { Textarea } from '../Textarea';
 import { Label } from '../Label';
+import { Checkbox } from '../Checkbox';
 import { RadioGroup, Radio } from '../Radio';
 import { DateInput } from '../DateInput';
 import { Select, type SelectOption } from '../Select';
@@ -268,15 +269,6 @@ function presetSig(preset: SigPreset, doseForm?: string): string {
   return [sigDoseFor(doseForm), preset.sig].filter(Boolean).join(' ');
 }
 
-/** Patient sig plus the route / frequency / PRN derived from it. */
-function patientSigFields(
-  patientSig: string,
-  terms?: SigTerm[]
-): Partial<Medication> {
-  const { route, frequency, prn } = parseSig(patientSig, terms);
-  return { patientSig, route, frequency, prn: prn || undefined };
-}
-
 /**
  * Derive the label-parsed Medication fields — strength, dose form, and the
  * form-implied quantity unit — from a drug display label,
@@ -294,6 +286,17 @@ export function labelToMedicationFields(label: string): Partial<Medication> {
   };
 }
 
+/**
+ * Whether a code identifies one product, so its catalog label's strength and
+ * dose form are catalog data. An FDB product code (codetype `FDB`, the MEDID)
+ * is tied to one strength and dose form; an FDB drug-name code (`FDB MEDNAME`)
+ * is not, and RxNorm codes come at every level (ingredient, dose form,
+ * product) without telling them apart — their labels only suggest values.
+ */
+export function isCatalogProductCode(system: string | undefined): boolean {
+  return system?.trim().toUpperCase() === 'FDB';
+}
+
 /** Code reference for a CodeLookup pick. */
 function lookupCode(result: MedicationLookupResult): MedicationCode {
   return {
@@ -304,10 +307,11 @@ function lookupCode(result: MedicationLookupResult): MedicationCode {
 }
 
 /**
- * Derive Medication fields from a CodeLookup pick: name, code reference,
- * and — parsed from the label — strength, dose form, and quantity unit.
- * A coded medication has no uncoded type. Used by the editor and by inline
- * add-search flows.
+ * Derive Medication fields from a CodeLookup pick: name and code reference,
+ * plus — for a product code ({@link isCatalogProductCode}) — the strength,
+ * dose form, and quantity unit its label names. Other picks leave those for
+ * the prescriber to confirm. A coded medication has no uncoded type. Used by
+ * the editor and by inline add-search flows.
  */
 export function lookupToMedicationFields(
   result: MedicationLookupResult
@@ -316,7 +320,8 @@ export function lookupToMedicationFields(
     name: result.label,
     code: lookupCode(result),
     uncodedType: undefined,
-    ...labelToMedicationFields(result.label),
+    ...(isCatalogProductCode(result.codetype) &&
+      labelToMedicationFields(result.label)),
   };
 }
 
@@ -424,6 +429,60 @@ function PresetChip({
   );
 }
 
+/** A parsed value the prescriber can accept into its field. */
+interface Suggestion {
+  key: string;
+  /** The field's label, e.g. "Strength" */
+  field: string;
+  value: string;
+  onAccept: () => void;
+}
+
+/**
+ * Values parsed from the medication name or the directions. The parsers are
+ * heuristics, so nothing is filled in until the prescriber accepts a value.
+ */
+function SuggestionChips({
+  title,
+  suggestions,
+}: {
+  title: string;
+  suggestions: Suggestion[];
+}) {
+  const m = useMessages();
+  return (
+    // Always mounted so the polite region announces suggestions as they appear.
+    <div aria-live="polite">
+      {suggestions.length > 0 && (
+        <div
+          role="group"
+          aria-label={title}
+          className="flex flex-wrap items-center gap-2"
+        >
+          <span className="text-muted-foreground text-xs">{title}</span>
+          {suggestions.map(({ key, field, value, onAccept }) => (
+            <Button
+              key={key}
+              type="button"
+              size="sm"
+              variant="outline"
+              className="shrink-0 rounded-full"
+              // starts with the visible text so voice control works
+              aria-label={m('{field}: {value}, use suggestion', {
+                field,
+                value,
+              })}
+              onClick={onAccept}
+            >
+              {m('{field}: {value}', { field, value })}
+            </Button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Compound / Supply toggles for an uncoded medication (pick one or none). */
 function UncodedTypePicker({
   value,
@@ -528,6 +587,11 @@ function CompoundIngredientRow({
   onRemove: () => void;
 }) {
   const label = `ingredient ${index + 1}`;
+  // The name's parsed strength / form are offered in each field's list.
+  const parsed = isCatalogProductCode(ingredient.code?.system)
+    ? {}
+    : parseMedicationLabel(ingredient.name);
+  const offer = (value: string | undefined) => (value ? [value] : []);
 
   const handleDoseFormChange = (doseForm: string) => {
     onChange({
@@ -574,7 +638,7 @@ function CompoundIngredientRow({
         id={`ingredient-${index}-form`}
         aria-label={`Form, ${label}`}
         value={ingredient.doseForm ?? ''}
-        suggestions={[]}
+        suggestions={offer(parsed.doseForm)}
         placeholder="Form"
         onChange={handleDoseFormChange}
       />
@@ -582,7 +646,7 @@ function CompoundIngredientRow({
         id={`ingredient-${index}-strength`}
         aria-label={`Strength, ${label}`}
         value={ingredient.strength ?? ''}
-        suggestions={[]}
+        suggestions={offer(parsed.strength)}
         placeholder="Strength"
         onChange={(strength) => onChange({ strength })}
       />
@@ -698,10 +762,8 @@ export function MedicationEditor({
       ? undefined
       : (codeLookup ?? ambientCodeLookup ?? undefined);
 
-  // Sig helpers with the host's dictionary terms
+  // Sig expansion with the host's dictionary terms
   const expand = (shorthand: string) => expandSig(shorthand, sigTerms);
-  const sigFieldsFor = (patientSig: string) =>
-    patientSigFields(patientSig, sigTerms);
 
   const [draft, setDraft] = React.useState<Medication>(() =>
     medication
@@ -711,8 +773,7 @@ export function MedicationEditor({
           endDate: isoDateToDisplay(medication.endDate),
           // Records saved before `patientSig` existed only carry `sig`.
           ...(medication.patientSig === undefined &&
-            medication.sig &&
-            sigFieldsFor(expand(medication.sig))),
+            medication.sig && { patientSig: expand(medication.sig) }),
         }
       : { id: newId(), name: '', status: 'unreconciled' }
   );
@@ -750,7 +811,7 @@ export function MedicationEditor({
       return {
         ...next,
         sig,
-        ...(patientSigFollows && sigFieldsFor(expand(sig))),
+        ...(patientSigFollows && { patientSig: expand(sig) }),
       };
     });
 
@@ -766,8 +827,8 @@ export function MedicationEditor({
   const handleCodeSelect = (result: MedicationLookupResult) => {
     if (requireCode && (!result.codetype.trim() || !result.fullcode.trim()))
       return;
-    // Populate strength / dose form / quantity unit from the coded label,
-    // dropping the previous drug's values when the new label has none.
+    // A product code fills strength / dose form / quantity unit; any other
+    // pick drops the previous drug's values for the prescriber to confirm.
     lastPickRef.current = result;
     setDrugFamily(null);
     patch({
@@ -824,8 +885,13 @@ export function MedicationEditor({
     );
     const specified = next.strength.trim() || next.doseForm.trim();
     if (specified && matches.length === 1) {
-      // One product left — code it (fills the other field too).
-      patch(lookupToMedicationFields(matches[0].product));
+      // One product left — code it. The prescriber chose its strength and
+      // dose form, so they're kept even when the code isn't a product code.
+      const { product } = matches[0];
+      patch({
+        ...labelToMedicationFields(product.label),
+        ...lookupToMedicationFields(product),
+      });
     } else {
       // Ambiguous or unknown combination — stay coded at the drug level.
       const { drug } = drugFamily;
@@ -884,25 +950,85 @@ export function MedicationEditor({
       : `${coded} (${draft.name})`;
   })();
 
+  // —— Suggestions ——
+  // Parsed values are offered, never filled in. A product code's strength and
+  // dose form are catalog data (see lookupToMedicationFields), so its label
+  // offers nothing.
+  const labelParse = isCatalogProductCode(draft.code?.system)
+    ? {}
+    : parseMedicationLabel(draft.name);
+  const directions = draft.patientSig?.trim() || expand(draft.sig ?? '');
+  const sigParse = directions
+    ? parseSig(directions, sigTerms)
+    : { route: undefined, frequency: undefined, prn: false };
+  const differs = (value: string | undefined, current: string | undefined) =>
+    Boolean(value) && !sameText(value!, current ?? '');
+  const labelSuggestions: Suggestion[] = [];
+  if (differs(labelParse.strength, draft.strength)) {
+    const strength = labelParse.strength!;
+    labelSuggestions.push({
+      key: 'strength',
+      field: m('Strength'),
+      value: strength,
+      onAccept: () => handleStrengthFormChange({ strength }),
+    });
+  }
+  if (differs(labelParse.doseForm, draft.doseForm)) {
+    const doseForm = labelParse.doseForm!;
+    labelSuggestions.push({
+      key: 'doseForm',
+      field: m('Dose form'),
+      value: doseForm,
+      onAccept: () => handleStrengthFormChange({ doseForm }),
+    });
+  }
+  const sigSuggestions: Suggestion[] = [];
+  if (differs(sigParse.route, draft.route)) {
+    const route = sigParse.route!;
+    sigSuggestions.push({
+      key: 'route',
+      field: m('Route'),
+      value: route,
+      onAccept: () => patch({ route }),
+    });
+  }
+  if (differs(sigParse.frequency, draft.frequency)) {
+    const frequency = sigParse.frequency!;
+    sigSuggestions.push({
+      key: 'frequency',
+      field: m('Frequency'),
+      value: frequency,
+      onAccept: () => patch({ frequency }),
+    });
+  }
+  if (sigParse.prn && !draft.prn) {
+    sigSuggestions.push({
+      key: 'prn',
+      field: m('As needed (PRN)'),
+      value: m('yes'),
+      onAccept: () => patch({ prn: true }),
+    });
+  }
+
   const handlePatientSigChange = (patientSig: string) => {
     // Hand-editing the patient sig stops it following the practitioner sig;
     // clearing it resumes.
     setPatientSigFollows(patientSig.trim() === '');
-    patch(sigFieldsFor(patientSig));
+    patch({ patientSig });
   };
 
   const handleSigChange = (sig: string) => {
     setAppliedPreset(null);
     patch({
       sig,
-      ...(patientSigFollows && sigFieldsFor(expand(sig))),
+      ...(patientSigFollows && { patientSig: expand(sig) }),
     });
   };
 
   const handlePresetSelect = (preset: SigPreset) => {
     // A preset is an explicit choice — it always rewrites the patient sig.
     const sig = presetSig(preset, draft.doseForm);
-    const fields = { sig, ...sigFieldsFor(expand(sig)) };
+    const fields = { sig, patientSig: expand(sig) };
     setAppliedPreset(preset);
     setPatientSigFollows(true);
     patch(fields);
@@ -1093,6 +1219,10 @@ export function MedicationEditor({
                 />
               </div>
             </div>
+            <SuggestionChips
+              title={m('Suggested from the name:')}
+              suggestions={labelSuggestions}
+            />
             {collectCompoundIngredients && draft.uncodedType === 'CP' && (
               <div
                 role="group"
@@ -1197,22 +1327,38 @@ export function MedicationEditor({
                 onChange={(e) => handlePatientSigChange(e.target.value)}
                 rows={2}
               />
-              <p className="text-muted-foreground text-xs" aria-live="polite">
-                {draft.route || draft.frequency || draft.prn ? (
-                  <>
-                    {m('Derived:')}{' '}
-                    {[
-                      draft.route && m('route {route}', { route: draft.route }),
-                      draft.frequency && m(draft.frequency.toLowerCase()),
-                      draft.prn && m('PRN (as needed)'),
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </>
-                ) : (
-                  m('Route, frequency, and PRN are derived from the directions')
-                )}
-              </p>
+            </div>
+            <SuggestionChips
+              title={m('Suggested from the directions:')}
+              suggestions={sigSuggestions}
+            />
+            <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="med-route">{m('Route')}</Label>
+                <Input
+                  id="med-route"
+                  value={draft.route ?? ''}
+                  onChange={(e) =>
+                    patch({ route: e.target.value || undefined })
+                  }
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="med-frequency">{m('Frequency')}</Label>
+                <Input
+                  id="med-frequency"
+                  value={draft.frequency ?? ''}
+                  onChange={(e) =>
+                    patch({ frequency: e.target.value || undefined })
+                  }
+                />
+              </div>
+              <Checkbox
+                className="mb-2"
+                label={m('As needed (PRN)')}
+                checked={Boolean(draft.prn)}
+                onChange={(e) => patch({ prn: e.target.checked || undefined })}
+              />
             </div>
           </section>
 

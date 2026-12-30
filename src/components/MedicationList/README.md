@@ -83,29 +83,31 @@ import { CodeLookup } from '…/CodeLookup'; // app bundlers only, see below
 
 Modal editor capturing the NCPDP SCRIPT NewRx `MedicationPrescribed` field
 set, with CodeLookup-based drug coding. Mount with a `key` per target so a
-different medication reseeds the draft.
+different medication reseeds the draft. The prescription fields are declared
+once, as `PrescriptionDetails` in `@mieweb/ui/prescribing`; `Medication`
+extends it, so the same record feeds the shared validator.
 
-| Editor field                                  | `Medication` prop              | NCPDP element                        |
-| --------------------------------------------- | ------------------------------ | ------------------------------------ |
-| Medication (search/name)                      | `name`                         | DrugDescription                      |
-| — code (auto from lookup)                     | `code {system, code, display}` | DrugCoded / ProductCode / DrugDBCode |
-| Compound / Supply (uncoded only)              | `uncodedType` (`'CP'`/`'SP'`)  | — (required to e-send uncoded)       |
-| Strength (auto from label)                    | `strength`                     | Strength + StrengthUnitOfMeasure     |
-| Dose form (auto from label)                   | `doseForm`                     | DrugCoded/FormCode                   |
-| Practitioner sig                              | `sig`                          | — (expanded into the patient sig)    |
-| Sig (patient directions)                      | `patientSig`                   | Sig/SigText                          |
-| — route/frequency/PRN (auto from patient sig) | `route`, `frequency`, `prn`    | Sig structured elements              |
-| Days supply (30d / 90d presets)               | `daysSupply`                   | DaysSupply                           |
-| Quantity                                      | `quantity`                     | Quantity/Value                       |
-| Quantity unit (dropdown, defaults from form)  | `quantityUnit`                 | Quantity/QuantityUnitOfMeasure       |
-| Refills (−/+ stepper, 0–99)                   | `refills`                      | NumberOfRefills                      |
-| Indication                                    | `indication`                   | Diagnosis/Primary                    |
-| Prescriber                                    | `prescriber`                   | Prescriber                           |
-| Substitution (radio)                          | `substitution` (`'0'`/`'1'`)   | Substitutions (DAW)                  |
-| Start / End date                              | `startDate`, `endDate`         | WrittenDate / EffectiveDate          |
-| Pharmacy notes                                | `pharmacyNotes`                | Note                                 |
-| Pharmacy (with the `pharmacy` prop)           | `pharmacyId`                   | Pharmacy                             |
-| Transmission (Transmit / Print / None)        | `transmission`                 | — (the host acts on the choice)      |
+| Editor field                                 | `Medication` prop              | NCPDP element                        |
+| -------------------------------------------- | ------------------------------ | ------------------------------------ |
+| Medication (search/name)                     | `name`                         | DrugDescription                      |
+| — code (auto from lookup)                    | `code {system, code, display}` | DrugCoded / ProductCode / DrugDBCode |
+| Compound / Supply (uncoded only)             | `uncodedType` (`'CP'`/`'SP'`)  | — (required to e-send uncoded)       |
+| Strength (FDB product code, else suggested)  | `strength`                     | Strength + StrengthUnitOfMeasure     |
+| Dose form (FDB product code, else suggested) | `doseForm`                     | DrugCoded/FormCode                   |
+| Practitioner sig                             | `sig`                          | — (expanded into the patient sig)    |
+| Sig (patient directions)                     | `patientSig`                   | Sig/SigText                          |
+| Route / Frequency / As needed (suggested)    | `route`, `frequency`, `prn`    | Sig structured elements              |
+| Days supply (30d / 90d presets)              | `daysSupply`                   | DaysSupply                           |
+| Quantity                                     | `quantity`                     | Quantity/Value                       |
+| Quantity unit (dropdown, defaults from form) | `quantityUnit`                 | Quantity/QuantityUnitOfMeasure       |
+| Refills (−/+ stepper, 0–99)                  | `refills`                      | NumberOfRefills                      |
+| Indication                                   | `indication`                   | Diagnosis/Primary                    |
+| Prescriber                                   | `prescriber`                   | Prescriber                           |
+| Substitution (radio)                         | `substitution` (`'0'`/`'1'`)   | Substitutions (DAW)                  |
+| Start / End date                             | `startDate`, `endDate`         | WrittenDate / EffectiveDate          |
+| Pharmacy notes                               | `pharmacyNotes`                | Note                                 |
+| Pharmacy (with the `pharmacy` prop)          | `pharmacyId`                   | Pharmacy                             |
+| Transmission (Transmit / Print / None)       | `transmission`                 | — (the host acts on the choice)      |
 
 Optional editor props (also accepted by `MedicationReconciliation` as
 `editorOptions`):
@@ -141,12 +143,20 @@ initialFilters?, onFiltersChange? }`. Adds a Pharmacy row
   never sends or prints; the host performs the saved choice. No other
   readiness rules (prescriber, EPCS, uncoded CP/SP) are enforced here.
 
-Derived fields ("auto"):
+Derived fields and suggestions. The label and sig parsers are heuristics, so
+their results are only filled in when the code itself vouches for them;
+otherwise they're offered as "Suggested from …" chips the prescriber accepts
+field by field (`Strength: 20 mg` → fills Strength).
 
-- Picking a coded result parses the label — "lisinopril 20 mg tablet" fills
-  `strength: "20 mg"`, `doseForm: "tablet"`, and `quantityUnit: "tablet"`
-  (via `parseMedicationLabel`, exported). The dose form keeps qualifiers
-  ("Xanax XR 1 mg tablet,extended release" → `tablet,extended release`).
+- Picking an **FDB product code** (codetype `FDB`, the MEDID — tied to one
+  strength and dose form; `isCatalogProductCode`, exported) fills
+  `strength`, `doseForm` and `quantityUnit` from its label (via
+  `parseMedicationLabel`, exported): "lisinopril 20 mg tablet" →
+  `strength: "20 mg"`, `doseForm: "tablet"`, `quantityUnit: "tablet"`. The
+  dose form keeps qualifiers ("Xanax XR 1 mg tablet,extended release" →
+  `tablet,extended release`). Any other pick (RxNorm, `FDB MEDNAME`) or
+  free text only suggests them. `lookupToMedicationFields` and
+  `orderToMedication` follow the same rule.
 - Picking a **drug-level** result (no strength or form, e.g. "Xanax" FDB
   MEDNAME) turns Strength and Dose form into autocompletes listing that
   drug's products (from CodeLookup's `onSelectFamily`; rows without both a
@@ -185,10 +195,14 @@ Derived fields ("auto"):
   resumes following); a patient sig that didn't come from `sig` is never
   overwritten. A medication with only `sig` opens with `patientSig`
   pre-filled from its expansion.
-- Route, frequency, and PRN are parsed live from the patient sig (via
-  `parseSig`, exported): "1 tablet by mouth daily as needed" derives
-  `route: oral`, `frequency: Once daily`, `prn: true`, shown under the
-  patient sig field.
+- Route, frequency, and PRN are editable fields under the patient sig. The
+  directions (patient sig, or the expanded practitioner sig) are parsed
+  live (via `parseSig`, exported): "1 tablet by mouth daily as needed"
+  suggests `Route: oral`, `Frequency: Once daily` and `As needed (PRN):
+yes` — including after a directions preset. An accepted value stays when
+  the directions change; the new parse is offered instead.
+- A compound ingredient's Form and Strength fields list the values parsed
+  from its name (unless it's an FDB product code, which fills them).
 - List rows show `sig` (the practitioner sig).
 
 Directions presets: a preset's timing is prefixed with the dose + route the

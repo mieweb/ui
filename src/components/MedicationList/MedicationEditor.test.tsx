@@ -79,6 +79,125 @@ function renderEditor(
 }
 
 const patientSigInput = () => screen.getByLabelText('Sig (patient directions)');
+// Text / selector queries: role queries over the whole editor are slow.
+const acceptSuggestion = (visible: string) => {
+  const button = document.querySelector(
+    `button[aria-label="${visible}, use suggestion"]`
+  );
+  if (!button) throw new Error(`No suggestion "${visible}"`);
+  fireEvent.click(button);
+};
+const suggestionButtons = () =>
+  Array.from(
+    document.querySelectorAll('[aria-label^="Suggested from"] button'),
+    (b) => b.textContent
+  );
+
+/** Stand-in for the injected CodeLookup: one button that picks `result`. */
+function lookupPicking(result: MedicationLookupResult) {
+  return function PickLookup({ onSelect }: MedicationLookupProps) {
+    return (
+      <button type="button" onClick={() => onSelect?.(result)}>
+        Pick {result.label}
+      </button>
+    );
+  };
+}
+
+describe('MedicationEditor — confirm-only parsing', () => {
+  it('fills strength and dose form from an FDB product code only', () => {
+    const product = {
+      label: 'lisinopril 20 mg tablet',
+      codetype: 'FDB',
+      fullcode: '183474',
+    };
+    renderEditor({
+      codeLookup: { component: lookupPicking(product), indexUrl: '/codify' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^Pick/ }));
+    expect(screen.getByLabelText('Strength')).toHaveValue('20 mg');
+    expect(screen.getByLabelText('Dose form')).toHaveValue('tablet');
+    expect(suggestionButtons()).toEqual([]);
+  });
+
+  it('only suggests the strength and dose form of an RxNorm label', () => {
+    renderEditor({
+      codeLookup: {
+        component: lookupPicking({
+          label: 'lisinopril 20 MG Oral Tablet',
+          codetype: 'RxNORM',
+          fullcode: '314077',
+        }),
+        indexUrl: '/codify',
+      },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^Pick/ }));
+    expect(screen.getByLabelText('Strength')).toHaveValue('');
+    expect(screen.getByLabelText('Dose form')).toHaveValue('');
+    expect(suggestionButtons()).toContain('Strength: 20 mg');
+  });
+
+  it('offers a free-text name’s strength and dose form until accepted', () => {
+    renderEditor();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Medication' }), {
+      target: { value: 'naproxen 500 mg tablet' },
+    });
+    expect(screen.getByLabelText('Strength')).toHaveValue('');
+    expect(suggestionButtons()).toEqual([
+      'Strength: 500 mg',
+      'Dose form: tablet',
+    ]);
+
+    acceptSuggestion('Strength: 500 mg');
+    acceptSuggestion('Dose form: tablet');
+    expect(screen.getByLabelText('Strength')).toHaveValue('500 mg');
+    expect(screen.getByLabelText('Dose form')).toHaveValue('tablet');
+    expect(screen.getByLabelText('Quantity unit')).toHaveTextContent('Tablets');
+    expect(suggestionButtons()).toEqual([]);
+  });
+
+  it('offers route, frequency and PRN from the directions without filling them', () => {
+    renderEditor();
+    fireEvent.change(screen.getByLabelText('Practitioner sig'), {
+      target: { value: '1 tab po bid prn' },
+    });
+    expect(screen.getByLabelText('Route')).toHaveValue('');
+    expect(screen.getByLabelText('Frequency')).toHaveValue('');
+    expect(suggestionButtons()).toEqual([
+      'Route: oral',
+      'Frequency: Twice daily',
+      'As needed (PRN): yes',
+    ]);
+
+    acceptSuggestion('Route: oral');
+    acceptSuggestion('As needed (PRN): yes');
+    expect(screen.getByLabelText('Route')).toHaveValue('oral');
+    expect(screen.getByLabelText('As needed (PRN)')).toBeChecked();
+  });
+
+  it('keeps an accepted value when the directions change, offering the new one', () => {
+    renderEditor();
+    const sig = screen.getByLabelText('Practitioner sig');
+    fireEvent.change(sig, { target: { value: '1 tab po bid' } });
+    acceptSuggestion('Frequency: Twice daily');
+    fireEvent.change(sig, { target: { value: '1 tab po qd' } });
+    expect(screen.getByLabelText('Frequency')).toHaveValue('Twice daily');
+    expect(suggestionButtons()).toEqual([
+      'Route: oral',
+      'Frequency: Once daily',
+    ]);
+  });
+
+  it('treats a preset’s route and frequency as suggestions too', () => {
+    renderEditor({ sigPresets: [{ label: 'Twice a day', sig: 'bid' }] });
+    fireEvent.change(screen.getByLabelText('Dose form'), {
+      target: { value: 'tablet' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Twice a day' }));
+    expect(screen.getByLabelText('Route')).toHaveValue('');
+    expect(suggestionButtons()).toContain('Route: oral');
+  });
+});
 
 describe('MedicationEditor', () => {
   it('fills the patient sig from the practitioner sig until it is hand-edited', () => {
@@ -248,6 +367,8 @@ describe('MedicationEditor', () => {
     fireEvent.change(screen.getByLabelText('Practitioner sig'), {
       target: { value: '1 tab po bid' },
     });
+    acceptSuggestion('Route: oral');
+    acceptSuggestion('Frequency: Twice daily');
     fireEvent.change(screen.getByLabelText('Prescriber'), {
       target: { value: 'Dr. Ruiz' },
     });

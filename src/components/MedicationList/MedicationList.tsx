@@ -30,6 +30,11 @@ import {
 } from '../../hooks/useDragReorder';
 import { RowActionToolbar, RowIconButton } from '../RowActionToolbar';
 import { useLiveAnnouncement } from '../../hooks/useLiveAnnouncement';
+import type {
+  DrugCoding,
+  PrescriptionDetails,
+  UncodedMedicationType,
+} from '../../prescribing/types';
 
 // =============================================================================
 // Types
@@ -43,18 +48,14 @@ export type MedicationStatus =
   | 'not-taking'
   | 'unknown';
 
-/** Coding-system reference for a medication (RxNorm / FDB / NDC …). */
-export interface MedicationCode {
-  /** Coding system, e.g. 'RxNORM', 'FDB', 'NDC' */
-  system: string;
-  /** Code within the system */
-  code: string;
-  /** Human-readable label the code was selected under */
-  display?: string;
-}
+export type {
+  CompoundIngredient,
+  MedicationTransmission,
+  UncodedMedicationType,
+} from '../../prescribing/types';
 
-/** Kind of an uncoded (free-text) medication: 'CP' compound, 'SP' supply. */
-export type UncodedMedicationType = 'CP' | 'SP';
+/** Coding-system reference for a medication (RxNorm / FDB / NDC …). */
+export type MedicationCode = DrugCoding;
 
 /**
  * All {@link UncodedMedicationType} values, in display order. Used instead
@@ -74,38 +75,19 @@ export const UNCODED_TYPE_LABELS: Record<UncodedMedicationType, string> = {
   SP: 'Supply',
 };
 
-/** A single ingredient in a compound medication (`uncodedType === 'CP'`). */
-export interface CompoundIngredient {
-  /** Ingredient display name */
-  name: string;
-  /** Code reference, if coded via CodeLookup */
-  code?: MedicationCode;
-  /** Dose form, e.g. "powder" (DrugCoded/FormCode) */
-  doseForm?: string;
-  /** Strength, e.g. "50 mg" (Strength + StrengthUnitOfMeasure) */
-  strength?: string;
-  /** Quantity of this ingredient in the compound (Quantity/Value) */
-  quantity?: string;
-  /** Quantity unit of measure (Quantity/QuantityUnitOfMeasure) */
-  quantityUnit?: string;
-}
-
 /**
  * A single medication in the presenting-medications list.
  *
- * Prescription-detail fields follow the NCPDP SCRIPT NewRx
+ * Prescription-detail fields come from `PrescriptionDetails`
+ * (`@mieweb/ui/prescribing`), which follows the NCPDP SCRIPT NewRx
  * `MedicationPrescribed` composite — see the README for the field mapping.
  * All are optional: a bare `{ id, name, status }` renders fine.
  */
-export interface Medication {
+export interface Medication extends PrescriptionDetails {
   /** Stable unique id */
   id: string;
   /** Display name, e.g. "lisinopril 10 mg tablet" (NCPDP DrugDescription) */
   name: string;
-  /** Practitioner sig as written by the prescriber, e.g. "1 tab po bid" */
-  sig?: string;
-  /** Patient-facing directions (NCPDP Sig/SigText), expanded from `sig` */
-  patientSig?: string;
   /** Current reconciliation status */
   status: MedicationStatus;
   /** Whether the medication's end date has passed */
@@ -116,73 +98,7 @@ export interface Medication {
   note?: string;
   /** Follow-up task attached to the medication */
   task?: string;
-
-  // —— Coding (NCPDP DrugCoded) ——
-  /** Code reference (RxNorm / FDB / NDC) */
-  code?: MedicationCode;
-  /**
-   * What an uncoded medication is — 'CP' compound or 'SP' supply. Required
-   * to e-transmit an uncoded prescription; cleared once the medication is
-   * coded.
-   */
-  uncodedType?: UncodedMedicationType;
-  /**
-   * Structured ingredients for a compound medication (`uncodedType ===
-   * 'CP'`), when the host collects them (`collectCompoundIngredients`).
-   */
-  compoundIngredients?: CompoundIngredient[];
-
-  // —— NCPDP SCRIPT NewRx prescription fields ——
-  /** Strength, e.g. "10 mg" (Strength + StrengthUnitOfMeasure) */
-  strength?: string;
-  /** Dose form, e.g. "tablet" (DrugCoded/FormCode) */
-  doseForm?: string;
-  /** Quantity dispensed (Quantity/Value) */
-  quantity?: string;
-  /** Quantity unit of measure (Quantity/QuantityUnitOfMeasure) */
-  quantityUnit?: string;
-  /** Days supply (DaysSupply) */
-  daysSupply?: string;
-  /** Route of administration, e.g. "oral" */
-  route?: string;
-  /** Administration frequency, e.g. "Twice daily" */
-  frequency?: string;
-  /** As-needed flag (PRN) */
-  prn?: boolean;
-  /** Number of refills (NumberOfRefills) */
-  refills?: string;
-  /** Substitution / DAW: '0' permitted, '1' dispense as written */
-  substitution?: '0' | '1';
-  /** Start / written date (ISO yyyy-mm-dd) */
-  startDate?: string;
-  /** End date (ISO yyyy-mm-dd) */
-  endDate?: string;
-  /** Indication / diagnosis the medication treats */
-  indication?: string;
-  /** Prescriber — an option `value` from `prescribers`, or free text (Prescriber) */
-  prescriber?: string;
-  /** Note to pharmacy (Note) */
-  pharmacyNotes?: string;
-
-  // —— Pharmacy & transmission ——
-  /**
-   * Destination pharmacy (`pharmId`: NCPDP ID, or `"N" + npi` for an
-   * NPI-only pharmacy). A string so NPI ids and leading zeros survive; the
-   * host maps it to its own storage. Matches `PrescriptionDetails.pharmacyId`.
-   */
-  pharmacyId?: string;
-  /**
-   * How the prescriber chose to send it. Saved with the prescription; the
-   * host performs it — the library never sends or prints.
-   */
-  transmission?: MedicationTransmission;
 }
-
-/**
- * `transmit` e-prescribes or faxes (see `transmitRoute`), `print` prints for
- * the patient, `none` records the prescription only.
- */
-export type MedicationTransmission = 'transmit' | 'print' | 'none';
 
 /** Non-status row actions revealed on hover. */
 export type MedicationAction =

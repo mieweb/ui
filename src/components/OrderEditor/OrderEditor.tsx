@@ -47,8 +47,8 @@ import { Label } from '../Label';
 import { RadioGroup, Radio } from '../Radio';
 import {
   MedicationEditor,
+  isCatalogProductCode,
   labelToMedicationFields,
-  parseSig,
   type CodeLookupConfig,
   type Medication,
 } from '../MedicationList';
@@ -127,11 +127,11 @@ export interface OrderEditorProps {
 // Medication mapping — AssessmentOrder ⇄ Medication (for MedicationEditor)
 // =============================================================================
 
-/** Map an order onto the `Medication` shape `MedicationEditor` edits —
- * strength/dose form/quantity unit are parsed from the display label and
- * route/frequency/PRN from the sig, so the editor opens fully populated. */
+/** Map an order onto the `Medication` shape `MedicationEditor` edits. A
+ * product code fills strength / dose form / quantity unit from its catalog
+ * label; otherwise those and route / frequency / PRN are left for the editor
+ * to offer as suggestions, since the parsers are heuristics. */
 export function orderToMedication(order: AssessmentOrder): Medication {
-  const sig = order.detail ? parseSig(order.detail) : undefined;
   return {
     id: order.orderId,
     name: order.display,
@@ -141,12 +141,8 @@ export function orderToMedication(order: AssessmentOrder): Medication {
     pharmacyNotes: order.notes,
     uncodedType: order.uncodedType,
     compoundIngredients: order.compoundIngredients,
-    ...labelToMedicationFields(order.display),
-    ...(sig && {
-      route: sig.route,
-      frequency: sig.frequency,
-      prn: sig.prn || undefined,
-    }),
+    ...(isCatalogProductCode(order.code?.codetype) &&
+      labelToMedicationFields(order.display)),
     code: order.code
       ? {
           system: order.code.codetype,
