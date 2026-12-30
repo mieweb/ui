@@ -1,4 +1,9 @@
 /* global ImageData */
+// Ambient types for tesseract-wasm, so projects that typecheck this source
+// directly (DataVis's local-ui build) see them too. An `import` can't load
+// them: the file declares an ambient module rather than being one.
+// eslint-disable-next-line @typescript-eslint/triple-slash-reference
+/// <reference path="../../types/tesseract-wasm.d.ts" />
 /** Only advertise local OCR when the host has published its same-origin assets. */
 export function canUseBusinessCardOcr(assetRoot?: string): boolean {
   if (
