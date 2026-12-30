@@ -69,3 +69,49 @@ test('CountBadge - arrow keys scroll a list with no row actions', async ({
     .poll(() => scroller.evaluate((element) => element.scrollTop))
     .toBeGreaterThan(0);
 });
+
+test('returns to the badge after a dialog that only hides', async ({
+  page,
+}) => {
+  await gotoStory(page, 'data-display-countbadge--hover-menu-custom-actions');
+  const badge = page.locator('[data-slot="count-badge"]').first();
+  // A host dialog that stays on the page, shown by the first action. The page
+  // never stops changing, as with an animation.
+  await page.evaluate(() => {
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    dialog.hidden = true;
+    const done = document.createElement('button');
+    done.textContent = 'Done';
+    done.onclick = () => (dialog.hidden = true);
+    dialog.append(done);
+    document.body.append(dialog);
+    document.addEventListener(
+      'click',
+      (event) => {
+        if (!(event.target as Element).closest('[role="menuitem"]')) return;
+        setTimeout(() => {
+          dialog.hidden = false;
+          done.focus();
+        });
+      },
+      true
+    );
+    const spinner = document.body.appendChild(document.createElement('i'));
+    setInterval(() => (spinner.style.opacity = `${Math.random()}`), 5);
+  });
+
+  await badge.click();
+  await page
+    .getByRole('button', { name: /^Actions for/ })
+    .first()
+    .click();
+  await page.getByRole('menuitem').first().click();
+  const done = page.getByRole('button', { name: 'Done' });
+  await expect(done).toBeFocused();
+  // The click closes the list, and with it the button that had focus.
+  await done.click();
+  await expect(page.locator('[data-slot="count-badge-menu"]')).toHaveCount(0);
+  await expect(badge).toBeFocused();
+});

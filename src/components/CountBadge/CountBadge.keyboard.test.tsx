@@ -9,6 +9,7 @@ import {
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import { MotionProvider } from '../../motion/MotionProvider';
 import { Modal, ModalBody, ModalHeader, ModalTitle } from '../Modal';
 import { CountBadge, type CountBadgeItem } from './CountBadge';
 
@@ -433,6 +434,106 @@ describe('CountBadge focus after a dialog', () => {
       await choose(user, 'Order', 'Finish');
       await user.click(screen.getByRole('button', { name: 'Both' }));
       await waitFor(() => expect(badge()).toHaveFocus());
+    });
+
+    it('waits for a dialog that animates out', async () => {
+      const user = await openList(
+        <MotionProvider>
+          <RemovingHost />
+        </MotionProvider>
+      );
+      await choose(user, 'Order', 'Finish');
+      await press(user, 'Both');
+      await waitFor(() => expect(dots('Meds')).toHaveFocus());
+      expect(screen.queryByRole('dialog', { name: 'Finish' })).toBeNull();
+    });
+
+    it('works when the badge doesn’t render as the dialog closes', async () => {
+      const Badge = React.memo(CountBadge);
+      const dialog = { show: (_: CountBadgeItem) => {} };
+      const actions = [
+        {
+          key: 'done',
+          label: 'Finish',
+          onClick: (chosen: CountBadgeItem) => dialog.show(chosen),
+        },
+      ];
+      function Dialog({ onRemove }: { onRemove: (id: string) => void }) {
+        const [target, setTarget] = React.useState<CountBadgeItem | null>(null);
+        dialog.show = setTarget;
+        return (
+          <Modal open={!!target} onOpenChange={() => setTarget(null)}>
+            <ModalBody>
+              <button onClick={() => onRemove(target!.id)}>Remove</button>
+              <button onClick={() => setTarget(null)}>Close</button>
+            </ModalBody>
+          </Modal>
+        );
+      }
+      function SplitHost() {
+        const [items, setItems] = React.useState(ITEMS);
+        const remove = (id: string) =>
+          setItems((all) => all.filter((entry) => entry.id !== id));
+        return (
+          <>
+            <Badge label="Tasks" count={3} items={items} actions={actions} />
+            <Dialog onRemove={remove} />
+          </>
+        );
+      }
+      const user = await openList(<SplitHost />);
+      await choose(user, 'Order', 'Finish');
+      await press(user, 'Remove');
+      await press(user, 'Close');
+      await waitFor(() => expect(dots('Meds')).toHaveFocus());
+    });
+
+    it('works with a dialog that stays on the page while hidden', async () => {
+      // jsdom has no checkVisibility.
+      const { prototype } = HTMLElement;
+      prototype.checkVisibility = function () {
+        return !this.closest('[hidden]');
+      };
+      function HidingHost() {
+        const [items, setItems] = React.useState(ITEMS);
+        const [target, setTarget] = React.useState<CountBadgeItem | null>(null);
+        const field = React.useRef<HTMLButtonElement>(null);
+        React.useEffect(() => {
+          if (target) field.current?.focus();
+        }, [target]);
+        return (
+          <>
+            <CountBadge
+              label="Tasks"
+              count={items.length}
+              items={items}
+              actions={[{ key: 'done', label: 'Finish', onClick: setTarget }]}
+            />
+            <div role="dialog" aria-modal="true" hidden={!target}>
+              <button
+                ref={field}
+                onClick={(event) => {
+                  setItems((all) => all.filter((entry) => entry !== target));
+                  setTarget(null);
+                  // Browsers blur what gets hidden.
+                  event.currentTarget.blur();
+                }}
+              >
+                Both
+              </button>
+            </div>
+          </>
+        );
+      }
+      try {
+        const user = await openList(<HidingHost />);
+        await choose(user, 'Order', 'Finish');
+        expect(screen.getByRole('button', { name: 'Both' })).toHaveFocus();
+        await user.keyboard('{Enter}');
+        await waitFor(() => expect(dots('Meds')).toHaveFocus());
+      } finally {
+        Reflect.deleteProperty(prototype, 'checkVisibility');
+      }
     });
 
     it('moves to the next control when the badge is in a dialog and hides', async () => {

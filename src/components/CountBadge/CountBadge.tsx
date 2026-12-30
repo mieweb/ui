@@ -5,6 +5,7 @@ import { cn } from '../../utils/cn';
 import { useAnchoredPosition } from '../../hooks/useAnchoredPosition';
 import {
   controlledElements,
+  isShown,
   isTabbable,
   tabbablesIn,
 } from '../../hooks/useFocusTrap';
@@ -747,19 +748,18 @@ const CountBadge = React.forwardRef<HTMLButtonElement, CountBadgeProps>(
       ];
     }, [listShown, floatingRef]);
 
-    // Set from choosing an action until focus moves on, not counting a dialog
-    // the host opens for it. That dialog can't return focus to a button that
-    // was removed with its row, or with the list.
-    const chosenAction = React.useRef<{
-      isDialogOpen: () => boolean;
-      stop: () => void;
-    } | null>(null);
-    React.useEffect(() => () => chosenAction.current?.stop(), []);
-    const trackAction = () => {
-      chosenAction.current?.stop();
-      const openDialogs = () => [
-        ...document.querySelectorAll('[aria-modal="true"], dialog[open]'),
-      ];
+    // A dialog the host opens for an action can't return focus to a button that
+    // was removed with its row, or with the list. So from choosing an action
+    // until focus moves on, watch for the dialog to close and leave focus on
+    // the page. It may close without this component rendering.
+    const stopWatching = React.useRef<(() => void) | null>(null);
+    React.useEffect(() => () => stopWatching.current?.(), []);
+    const watchForDialog = () => {
+      stopWatching.current?.();
+      const openDialogs = () =>
+        [
+          ...document.querySelectorAll('[aria-modal="true"], dialog[open]'),
+        ].filter(isShown);
       // The badge may be in a dialog itself.
       const alreadyOpen = openDialogs();
       const isDialogOpen = () =>
@@ -767,14 +767,37 @@ const CountBadge = React.forwardRef<HTMLButtonElement, CountBadgeProps>(
       const handleMove = () => {
         if (!isDialogOpen()) stop();
       };
+      let timer = 0;
+      const handleChange = () => {
+        if (timer || isDialogOpen()) return;
+        // Later, as the dialog may return focus itself, and browsers take it
+        // from something hidden a frame after.
+        timer = window.setTimeout(() => {
+          timer = 0;
+          if (document.activeElement !== document.body || isDialogOpen())
+            return;
+          stop();
+          returnFocusRef.current?.focus();
+        }, 50);
+      };
+      const observer = new MutationObserver(handleChange);
       const stop = () => {
+        window.clearTimeout(timer);
+        observer.disconnect();
         document.removeEventListener('focusin', handleMove, true);
         document.removeEventListener('pointerdown', handleMove, true);
-        chosenAction.current = null;
+        document.removeEventListener('transitionend', handleChange, true);
+        stopWatching.current = null;
       };
+      observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributeFilter: ['aria-modal', 'class', 'hidden', 'open', 'style'],
+      });
       document.addEventListener('focusin', handleMove, true);
       document.addEventListener('pointerdown', handleMove, true);
-      chosenAction.current = { isDialogOpen, stop };
+      document.addEventListener('transitionend', handleChange, true);
+      stopWatching.current = stop;
     };
 
     // The host may remove a row some time after its dialog closed, or while its
@@ -786,10 +809,8 @@ const CountBadge = React.forwardRef<HTMLButtonElement, CountBadgeProps>(
         ref.current?.contains(document.activeElement)
       );
     React.useEffect(() => {
-      if (document.activeElement !== document.body) return;
-      // Not while the dialog is open, even if it has let go of focus.
-      const afterDialog = chosenAction.current?.isDialogOpen() === false;
-      if ((open && focusInList) || afterDialog) returnFocusRef.current?.focus();
+      if (open && focusInList && document.activeElement === document.body)
+        returnFocusRef.current?.focus();
     });
 
     const entityLabel = deleteLabel ?? 'item';
@@ -852,7 +873,7 @@ const CountBadge = React.forwardRef<HTMLButtonElement, CountBadgeProps>(
                 onRowFocus={(button, index) => {
                   lastRow.current = { button, index };
                 }}
-                onAction={trackAction}
+                onAction={watchForDialog}
                 style={menuStyle}
               />,
               document.body
