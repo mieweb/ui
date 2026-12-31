@@ -3034,12 +3034,24 @@ describe('SuperChat', () => {
         mockMetrics(thread);
         thread.scrollTop = 120;
         fireEvent.scroll(thread);
-        const first = thread.querySelector('[role="article"]')!;
-        first.getBoundingClientRect = () => new window.DOMRect(0, 78, 390, 60);
+        const [first, visible] = thread.querySelectorAll('[role="article"]');
+        // The older page adds 78px, but the first retained author's
+        // wrapped name disappears into the group, removing 36px.
+        const loaded = () =>
+          thread.querySelectorAll('[role="article"]').length > 2;
+        first.getBoundingClientRect = () =>
+          new window.DOMRect(
+            0,
+            loaded() ? -22 : -100,
+            390,
+            loaded() ? 64 : 100
+          );
+        visible.getBoundingClientRect = () =>
+          new window.DOMRect(0, loaded() ? 48 : 6, 390, 60);
         rerender(
           <SuperChat conversation={history(true)} currentParticipantId="u1" />
         );
-        expect(thread.scrollTop).toBe(198);
+        expect(thread.scrollTop).toBe(162);
         expect(thread.querySelector('[data-slot="superchat-turn"]')).toBeNull();
         expect(screen.queryByText('New messages')).toBeNull();
       }

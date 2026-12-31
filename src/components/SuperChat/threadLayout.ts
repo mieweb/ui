@@ -41,6 +41,26 @@ export function continuesGroup(
   return !!day && day === toDateTime(previous.time, 'local')?.toISODate();
 }
 
+/** Reverse the posts, keeping marked headers before their local day's rows. */
+export function newestFirst(chronological: SuperChatMessage[]) {
+  const rows = chronological.slice().reverse();
+  // A divider normally has the earliest time in its day. Move it past
+  // only its own day's rows, preserving the relative order of all posts.
+  for (let i = 0; i < rows.length; i++) {
+    const divider = rows[i];
+    if (divider.type !== 'system' || !divider.dayDivider) continue;
+    const end = toDateTime(divider.time, 'local')?.endOf('day').toMillis();
+    if (end == null) continue;
+    let start = i;
+    while (start > 0 && new Date(rows[start - 1].time).getTime() <= end) {
+      rows[start] = rows[start - 1];
+      start--;
+    }
+    rows[start] = divider;
+  }
+  return rows;
+}
+
 /** Use the host's localized labels even when a divider has scrolled out of the virtual window. */
 export function dayLabels(thread: SuperChatMessage[]) {
   const labels = new Map<string, string>();

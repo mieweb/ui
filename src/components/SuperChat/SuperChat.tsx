@@ -64,8 +64,14 @@ import {
 import { VirtualThread, type VirtualThreadLayout } from './VirtualThread';
 import { useTurnLayout } from './useTurnLayout';
 import { toDateTime } from '../../views/types';
-import { continuesGroup, dayLabels, useCompactThread } from './threadLayout';
+import {
+  continuesGroup,
+  dayLabels,
+  newestFirst,
+  useCompactThread,
+} from './threadLayout';
 import { FloatingDate } from './FloatingDate';
+import { HistoryAnchor } from './HistoryAnchor';
 import { getReplyContexts, isReplyReconfirmed } from './revisions';
 import { useReplyConfirmations } from './useReplyConfirmations';
 import {
@@ -939,7 +945,6 @@ export function SuperChat({
   // user's message together with someone else's (or a placeholder), and
   // timestamps can reorder the batch, so the newest message alone is not a
   // reliable signal.
-  const lastScrollTop = React.useRef(0);
   const prevThreadLengthRef = React.useRef(threadLength);
   const prevMessageIdsRef = React.useRef<Set<string>>(
     new Set(conversation.thread.map((message) => message.id))
@@ -990,24 +995,7 @@ export function SuperChat({
       firstPost >= added &&
       sorted.slice(firstPost).every((m) => prevIds.has(m.id))
     ) {
-      // The virtualizer anchors by key. In a regular thread restore the
-      // old first row's offset even in browsers without scroll anchoring.
-      const content = threadContentRef.current;
-      const first = content?.children[firstPost];
-      const oldPosition = content?.children[firstPost - added];
-      if (
-        order === 'asc' &&
-        !virtualized &&
-        !isAtBottom &&
-        threadRef.current &&
-        oldPosition &&
-        first
-      ) {
-        threadRef.current.scrollTop =
-          lastScrollTop.current +
-          first.getBoundingClientRect().top -
-          oldPosition.getBoundingClientRect().top;
-      }
+      // HistoryAnchor and VirtualThread preserve the visible post during layout.
       return;
     }
     if (grew && activeView === 'media') pendingMediaAppendRef.current = true;
@@ -1094,9 +1082,9 @@ export function SuperChat({
     // Kept as the reader scrolls: by the time this effect is cleaned up the
     // media view has already taken the thread out of the page, where its
     // scrollTop reads 0.
-    lastScrollTop.current = container.scrollTop;
+    let scrollTop = container.scrollTop;
     const record = () => {
-      lastScrollTop.current = container.scrollTop;
+      scrollTop = container.scrollTop;
     };
     container.addEventListener('scroll', record, { passive: true });
     return () => {
@@ -1104,7 +1092,7 @@ export function SuperChat({
       threadSnapshotRef.current = {
         conversationId: conversation.id,
         order,
-        scrollTop: lastScrollTop.current,
+        scrollTop,
         atBottom: atBottomRef.current,
       };
     };
@@ -1157,7 +1145,7 @@ export function SuperChat({
     const sorted = [...conversation.thread].sort(byTime);
     const replyContexts = getReplyContexts(sorted, previousContexts.current);
     return {
-      orderedThread: order === 'desc' ? sorted.reverse() : sorted,
+      orderedThread: order === 'desc' ? newestFirst(sorted) : sorted,
       replyContexts,
     };
   }, [conversation.thread, order]);
@@ -1874,6 +1862,13 @@ export function SuperChat({
                 className={cn(threadClassName, 'motion-reduce:transition-none')}
                 style={{ marginBlockStart: turnLayout?.inset || undefined }}
               >
+                {order === 'asc' && !isAtBottom && (
+                  <HistoryAnchor
+                    key={conversation.id}
+                    threadRef={threadRef}
+                    items={orderedThread}
+                  />
+                )}
                 <div ref={threadContentRef} className={rowSpacing}>
                   {(turnIndex === -1
                     ? orderedThread

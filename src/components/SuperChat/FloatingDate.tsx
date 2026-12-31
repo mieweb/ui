@@ -38,6 +38,7 @@ function atLine(content: Element, line: number) {
 
 interface StickyDay {
   label: string;
+  logOffset: number;
   nextTop?: number;
 }
 
@@ -55,7 +56,8 @@ export function FloatingDate({
   React.useLayoutEffect(() => {
     const thread = threadRef.current;
     const content = contentRef.current;
-    if (!thread || !content) return;
+    const viewport = thread?.parentElement;
+    if (!thread || !content || !viewport) return;
     let frame = 0;
     let timer: ReturnType<typeof setTimeout>;
     let pinned: HTMLElement | undefined;
@@ -88,13 +90,18 @@ export function FloatingDate({
         setFading(false);
       }
       if (!label || !mode) return setDay(undefined);
+      // Keyboard panning can inset the log inside its viewport. Move its
+      // clipping edge and its pill together, including on resize without scroll.
+      const logOffset = top - viewport.getBoundingClientRect().top;
       const nextTop = next?.dataset.dayDivider
         ? next.getBoundingClientRect().top - top
         : undefined;
       setDay((old) =>
-        old?.label === label && old.nextTop === nextTop
+        old?.label === label &&
+        old.nextTop === nextTop &&
+        old.logOffset === logOffset
           ? old
-          : { label, nextTop }
+          : { label, nextTop, logOffset }
       );
     };
     const schedule = () => {
@@ -169,6 +176,7 @@ export function FloatingDate({
   return (
     <div
       aria-hidden="true"
+      style={{ top: day.logOffset }}
       className="pointer-events-none absolute inset-0 z-10 overflow-hidden"
     >
       <div
