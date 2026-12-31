@@ -77,3 +77,78 @@ test('editing a message replaces the preview with its next link', async ({
   );
   await expect(page.locator(card)).toHaveCount(2);
 });
+
+const choices = 'superchat-superchat-panel--link-preview-choices';
+const enterpriseHealth = 'https://www.enterprisehealth.com';
+
+for (const [name, width, globals] of [
+  ['phone', 390, 'brand:enterprise-health'],
+  ['desktop', 960, 'brand:enterprise-health'],
+  ['rtl-dark', 390, 'brand:bluehive;direction:rtl;theme:dark'],
+] as const) {
+  test(`link sharing choices on ${name}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const requests: string[] = [];
+    page.on('request', (request) => {
+      const url = new URL(request.url());
+      if (
+        url.hostname === 'www.enterprisehealth.com' ||
+        url.pathname.endsWith('link-preview.jpg')
+      )
+        requests.push(url.hostname);
+    });
+    await gotoStory(page, choices, { globals });
+    await expectDocumentDirection(page, name === 'rtl-dark' ? 'rtl' : 'ltr');
+    const image = page.getByRole('img', { name: 'Enterprise Health logo' });
+    await expect(image).toBeVisible();
+    await expect(image).toHaveAttribute('src', /^blob:/);
+    await image.evaluate((element: HTMLImageElement) => element.decode());
+    const message = page.getByRole('textbox', { name: 'Message', exact: true });
+    const mode = page.getByRole('combobox', { name: 'Link preview' });
+    await expect(mode).toHaveCount(0);
+    await message.fill(enterpriseHealth);
+    await expect(mode).toHaveValue('text');
+    await mode.selectOption('image');
+    await page.evaluate(() => document.fonts.ready);
+    await expect(page).toHaveScreenshot(`superchat-link-choices-${name}.png`);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth)
+    ).toBe(width);
+    await expect(mode).toBeInViewport();
+    await expect(
+      page.getByRole('button', { name: 'Send message', exact: true })
+    ).toBeInViewport();
+    expect(requests).toEqual(['localhost']);
+  });
+}
+
+test('the sender chooses an independent preview for each new message', async ({
+  page,
+}) => {
+  await gotoStory(page, choices);
+  const input = page.getByRole('textbox', { name: 'Message', exact: true });
+  const mode = page.getByRole('combobox', { name: 'Link preview' });
+  const rows = page.getByRole('article');
+  let count = await rows.count();
+  await injectAxe(page);
+  for (const choice of ['url', 'text', 'image']) {
+    await input.fill(enterpriseHealth);
+    await expect(mode).toHaveValue('text');
+    await mode.selectOption(choice);
+    if (choice === 'url') {
+      await checkA11y(page, '[data-slot="superchat-link-preview-mode"]');
+    }
+    await page
+      .getByRole('button', { name: 'Send message', exact: true })
+      .click();
+    await expect(rows).toHaveCount(++count);
+    await expect(mode).toHaveCount(0);
+    await expect(rows.last()).toContainText(enterpriseHealth);
+    await expect(rows.last().locator(card)).toHaveCount(
+      choice === 'url' ? 0 : 1
+    );
+    await expect(
+      rows.last().getByRole('img', { name: 'Enterprise Health logo' })
+    ).toHaveCount(choice === 'image' ? 1 : 0);
+  }
+});

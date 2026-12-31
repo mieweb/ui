@@ -1,5 +1,12 @@
-import { describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { SuperChat } from './SuperChat';
 import { SuperChatInbox } from './SuperChatInbox';
 import type {
@@ -61,6 +68,7 @@ describe('SuperChat link previews', () => {
     await waitFor(() => expect(cards()).toHaveLength(1));
     expect(resolveLinkPreview).toHaveBeenCalledExactlyOnceWith(url, {
       messageId: message.id,
+      mode: 'text',
       signal: expect.any(AbortSignal),
     });
     const [card] = cards();
@@ -204,5 +212,173 @@ describe('SuperChat link previews', () => {
     expect(cards()[0]).toHaveAttribute('href', next);
     rerender(panel(resolve, { ...message, text: 'Link removed' }));
     expect(cards()).toHaveLength(0);
+  });
+});
+
+describe('SuperChat preview choices', () => {
+  const page = 'https://www.enterprisehealth.com';
+  const image = new Blob(['thumbnail'], { type: 'image/png' });
+  const preview = {
+    title: 'Enterprise Health',
+    imageAlt: 'Enterprise Health logo',
+    image,
+  };
+  const input = () => screen.getByLabelText('Message');
+  const choice = () => screen.getByRole('combobox', { name: 'Link preview' });
+  const change = (value: string) =>
+    fireEvent.change(input(), { target: { value } });
+
+  it('keeps the host controls and sends the selected mode without looking up a draft', async () => {
+    const user = userEvent.setup();
+    const resolve = vi.fn(async () => preview);
+    const sent = vi.fn();
+    render(
+      <SuperChat
+        conversation={conversation()}
+        currentParticipantId="me"
+        resolveLinkPreview={resolve}
+        onMessageSent={sent}
+        composerProps={{
+          leadingSlot: <button type="button">Host action</button>,
+        }}
+      />
+    );
+    const hostAction = screen.getByRole('button', { name: 'Host action' });
+    change('Visit us');
+    expect(screen.queryByLabelText('Link preview')).toBeNull();
+    for (const mode of ['image', 'url', 'text']) {
+      change(page);
+      expect(choice()).toHaveValue('text');
+      expect(hostAction).toBeVisible();
+      await user.selectOptions(choice(), mode);
+      change('See ' + page);
+      expect(choice()).toHaveValue(mode);
+      await user.click(screen.getByLabelText('Send message'));
+      expect(sent).toHaveBeenLastCalledWith(
+        'See ' + page,
+        expect.objectContaining({ linkPreviewMode: mode })
+      );
+      expect(screen.queryByLabelText('Link preview')).toBeNull();
+    }
+    expect(resolve).not.toHaveBeenCalled();
+  });
+
+  it('restores the choice after a failed send and resets it when switching Inbox conversations', async () => {
+    const user = userEvent.setup();
+    const resolve = vi.fn(async () => preview);
+    const sent = vi.fn().mockRejectedValueOnce(new Error('Offline'));
+    const inbox = (id: string) => (
+      <SuperChatInbox
+        conversations={[conversation(), { ...conversation(), id: 'second' }]}
+        currentParticipantId="me"
+        activeConversationId={id}
+        showSidebar={false}
+        resolveLinkPreview={resolve}
+        onMessageSent={sent}
+        messageLabels={{
+          linkPreview: 'Vista previa del enlace',
+          linkPreviewUrl: 'Solo la dirección del enlace',
+        }}
+      />
+    );
+    const { rerender } = render(inbox('room'));
+    change('[Health](' + page + ')');
+    const localized = () => screen.getByLabelText('Vista previa del enlace');
+    await user.selectOptions(localized(), 'Solo la dirección del enlace');
+    await user.click(screen.getByLabelText('Send message'));
+    await waitFor(() => expect(localized()).toHaveValue('url'));
+    expect(sent).toHaveBeenCalledExactlyOnceWith(
+      '[Health](' + page + ')',
+      expect.objectContaining({ linkPreviewMode: 'url' })
+    );
+    rerender(inbox('second'));
+    expect(localized()).toHaveValue('text');
+    expect(resolve).not.toHaveBeenCalled();
+  });
+
+  it('skips URL-only requests, ignores images in text mode and releases image URLs on edits and unmount', async () => {
+    const create = vi
+      .spyOn(URL, 'createObjectURL')
+      .mockReturnValueOnce('blob:first')
+      .mockReturnValueOnce('blob:second');
+    const revoke = vi.spyOn(URL, 'revokeObjectURL');
+    onTestFinished(() => {
+      create.mockRestore();
+      revoke.mockRestore();
+    });
+    const resolve = vi.fn<SuperChatLinkPreviewResolver>(async () => preview);
+    const view = (
+      linkPreviewMode: SuperChatMessage['linkPreviewMode'],
+      text = page
+    ) => panel(resolve, { ...message, text, linkPreviewMode });
+    const { rerender, unmount } = render(view('url'));
+    expect(link(page)).toBeInTheDocument();
+    expect(resolve).not.toHaveBeenCalled();
+    rerender(view('text'));
+    expect(await screen.findByText(preview.title)).toBeVisible();
+    expect(create).not.toHaveBeenCalled();
+    rerender(view('image'));
+    expect(await screen.findByAltText(preview.imageAlt)).toHaveAttribute(
+      'src',
+      'blob:first'
+    );
+    expect(resolve).toHaveBeenLastCalledWith(
+      page,
+      expect.objectContaining({ mode: 'image' })
+    );
+    expect(create).toHaveBeenCalledExactlyOnceWith(image);
+    expect(cards()[0]).toHaveAttribute('href', page);
+    rerender(view('image', second));
+    expect(revoke).toHaveBeenCalledExactlyOnceWith('blob:first');
+    expect(await screen.findByAltText(preview.imageAlt)).toHaveAttribute(
+      'src',
+      'blob:second'
+    );
+    fireEvent.error(screen.getByAltText(preview.imageAlt));
+    expect(screen.queryByAltText(preview.imageAlt)).toBeNull();
+    expect(cards()[0]).toHaveTextContent(preview.title);
+    unmount();
+    expect(revoke).toHaveBeenCalledTimes(2);
+    expect(revoke).toHaveBeenLastCalledWith('blob:second');
+  });
+
+  it('returns to URL only before a slow thumbnail finishes and drops its result', async () => {
+    let finish!: (value: typeof preview) => void;
+    const resolve = vi.fn<SuperChatLinkPreviewResolver>(
+      () =>
+        new Promise((done) => {
+          finish = done;
+        })
+    );
+    const { rerender } = render(
+      panel(resolve, { ...message, linkPreviewMode: 'image' })
+    );
+    await waitFor(() => expect(resolve).toHaveBeenCalledTimes(1));
+    rerender(panel(resolve, { ...message, linkPreviewMode: 'url' }));
+    expect(resolve.mock.calls[0][1].signal.aborted).toBe(true);
+    await act(async () => finish(preview));
+    expect(cards()).toHaveLength(0);
+    expect(resolve).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to a text card for missing or unsupported image data', async () => {
+    const resolve = vi
+      .fn<SuperChatLinkPreviewResolver>()
+      .mockResolvedValueOnce({ title: 'No image' })
+      .mockResolvedValueOnce({
+        title: 'Not a raster',
+        image: new Blob(['<svg/>'], { type: 'image/svg+xml' }),
+      });
+    render(
+      panel(
+        resolve,
+        { ...message, linkPreviewMode: 'image' },
+        { ...message, id: 'm2', text: second, linkPreviewMode: 'image' }
+      )
+    );
+    await waitFor(() => expect(cards()).toHaveLength(2));
+    expect(screen.getByText('No image')).toBeVisible();
+    expect(screen.getByText('Not a raster')).toBeVisible();
+    for (const card of cards()) expect(card.querySelector('img')).toBeNull();
   });
 });

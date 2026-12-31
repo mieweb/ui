@@ -3,6 +3,7 @@ import { ExternalLink } from 'lucide-react';
 import type {
   AIRenderTextContent,
   SuperChatLinkPreview,
+  SuperChatLinkPreviewMode,
   SuperChatLinkPreviewResolver,
   SuperChatMessage,
 } from './types';
@@ -13,6 +14,7 @@ interface Destination {
 }
 
 interface PreviewRequest extends Destination {
+  mode: Exclude<SuperChatLinkPreviewMode, 'url'>;
   resolve: SuperChatLinkPreviewResolver;
 }
 
@@ -56,10 +58,12 @@ export function MessageLinkPreview({
   resolve,
 }: MessageLinkPreviewProps) {
   const messageId = message.id;
+  const mode = message.linkPreviewMode === 'image' ? 'image' : 'text';
   const [request, setRequest] = React.useState<PreviewRequest>();
   const [result, setResult] = React.useState<{
     request: PreviewRequest;
-    preview: SuperChatLinkPreview;
+    preview: Omit<SuperChatLinkPreview, 'image'>;
+    imageSrc?: string;
   }>();
 
   // Check the committed text before paint. Edits and renderer changes can
@@ -70,28 +74,53 @@ export function MessageLinkPreview({
     const next = firstDestination(bubbleRef.current);
     setRequest((current) => {
       if (!next) return undefined;
-      if (current?.href === next.href && current.resolve === resolve)
+      if (
+        current?.href === next.href &&
+        current.resolve === resolve &&
+        current.mode === mode
+      )
         return current;
-      return { ...next, resolve };
+      return { ...next, resolve, mode };
     });
-  }, [bubbleRef, message, renderText, resolve]);
+  }, [bubbleRef, message, mode, renderText, resolve]);
 
   React.useEffect(() => {
     if (!request) return;
     const controller = new AbortController();
     const { signal } = controller;
+    let imageSrc: string | undefined;
     async function load(link: PreviewRequest) {
       try {
-        const preview = await link.resolve(link.href, { messageId, signal });
-        if (!signal.aborted && preview?.title.trim()) {
-          setResult({ request: link, preview });
+        const preview = await link.resolve(link.href, {
+          messageId,
+          signal,
+          mode: link.mode,
+        });
+        if (signal.aborted || !preview?.title.trim()) return;
+        const { image, ...metadata } = preview;
+        // Only the host fetches thumbnails. A web page cannot supply an img src.
+        if (
+          link.mode === 'image' &&
+          image instanceof Blob &&
+          image.size &&
+          /^image\/(png|jpeg|webp|gif|avif)$/i.test(image.type)
+        ) {
+          try {
+            imageSrc = URL.createObjectURL(image);
+          } catch {
+            // Text remains useful in environments without object URLs.
+          }
         }
+        setResult({ request: link, preview: metadata, imageSrc });
       } catch {
         // A rejected or cancelled preview leaves the original link intact.
       }
     }
     void load(request);
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      if (imageSrc) URL.revokeObjectURL(imageSrc);
+    };
   }, [request, messageId]);
 
   if (!request || result?.request !== request) return null;
@@ -104,6 +133,19 @@ export function MessageLinkPreview({
       rel="noopener noreferrer"
       className="border-border bg-background text-foreground hover:bg-muted focus-visible:ring-ring flex w-80 max-w-[85%] flex-col gap-1 rounded-xl border px-3 py-2 text-start [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:outline-none"
     >
+      {result.imageSrc && (
+        <img
+          data-slot="superchat-link-preview-image"
+          className="bg-muted aspect-video w-full rounded-lg object-contain"
+          src={result.imageSrc}
+          alt={result.preview.imageAlt ?? ''}
+          onError={() =>
+            setResult((current) =>
+              current === result ? { ...current, imageSrc: undefined } : current
+            )
+          }
+        />
+      )}
       <span className="text-muted-foreground flex items-start gap-2 text-xs">
         <bdi
           dir="ltr"

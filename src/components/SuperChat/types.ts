@@ -226,6 +226,11 @@ export interface SuperChatMediaLabels {
 export interface SuperChatMessageLabels {
   /** Prefix of a scheduled message's indicator, before its time. */
   scheduled: string;
+  /** Link appearance selector in the composer. */
+  linkPreview?: string;
+  linkPreviewUrl?: string;
+  linkPreviewText?: string;
+  linkPreviewImage?: string;
   /** Revision history and reply review. */
   edited?: string;
   revisionHistory?: string;
@@ -313,6 +318,8 @@ export interface SuperChatMessage {
   participantId: string;
   /** Plain-text body (rendered through the Markdown pipeline). */
   text?: string;
+  /** Author's choice for this message. Defaults to text when previews are enabled. */
+  linkPreviewMode?: SuperChatLinkPreviewMode;
   /**
    * Optional rich content blocks (text / tool_use / tool_result / thinking /
    * code), reused from the AI module for tool-call visualization etc.
@@ -434,17 +441,28 @@ export interface SuperChatConversation {
 /** Builds an href for a reference item (e.g. doc/rx/appt deep link). */
 export type SuperChatLinkBuilder = (ref: SuperChatRef) => string | undefined;
 
-/** Plain text displayed alongside a link's actual destination hostname. */
+/** URL only, a text card, or a card with a host-supplied thumbnail. */
+export type SuperChatLinkPreviewMode = 'url' | 'text' | 'image';
+
+/** Host-approved metadata displayed alongside the link's actual hostname. */
 export interface SuperChatLinkPreview {
   title: string;
   description?: string;
   siteName?: string;
+  /** Optional raster thumbnail bytes. SuperChat never loads a remote preview image URL. */
+  image?: Blob;
+  /** Describe a meaningful thumbnail. Omit for a decorative image. */
+  imageAlt?: string;
 }
 
 /** The host controls which URLs may be looked up and returns null to skip one. */
 export type SuperChatLinkPreviewResolver = (
   url: string,
-  context: { messageId: string; signal: AbortSignal }
+  context: {
+    messageId: string;
+    signal: AbortSignal;
+    mode: Exclude<SuperChatLinkPreviewMode, 'url'>;
+  }
 ) => Promise<SuperChatLinkPreview | null>;
 
 /** What {@link SuperChatRenderMessageFooter} knows about the message it renders under. */

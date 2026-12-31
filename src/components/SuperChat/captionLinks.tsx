@@ -50,6 +50,19 @@ const LINK = new RegExp(
   'gi'
 );
 
+/** Only a hint for the composer. Actual previews use the rendered anchors. */
+export function hasDraftLink(text: string): boolean {
+  for (const [, , labelled, autolink, bare] of text.matchAll(LINK)) {
+    try {
+      const url = new URL(labelled ?? autolink ?? bare);
+      if (!url.username && !url.password) return true;
+    } catch {
+      // Continue past incomplete addresses while the user types.
+    }
+  }
+  return false;
+}
+
 /**
  * A media item's caption with its links tappable, as they are in the thread.
  * Inline only (the media view clamps the caption to two lines, which block

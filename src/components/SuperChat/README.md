@@ -357,7 +357,7 @@ styling (`[data-slot="…"]`), querying in tests, or discussing the UI.
 | **Message actions slot** | `superchat-message-actions-slot`       | `div`                                  | Beside the text bubble, on its outer side by the avatar: the overflow (⋯) and the actions bar.                                             |
 | **Message meta**         | `superchat-message-meta`               | `div`                                  | Author name, role label, and timestamp.                                                                                                    |
 | **Bubble**               | `superchat-bubble`                     | `div`                                  | The styled container holding rendered Markdown / rich blocks.                                                                              |
-| **Link preview**         | `superchat-link-preview`               | `a`                                    | Optional text card under a message that opens the original URL in a new tab.                                                               |
+| **Link preview**         | `superchat-link-preview`               | `a`                                    | Optional text or image card that opens the original URL in a new tab.                                                                     |
 | **Tool-call group**      | `ai-tool-call-group`                   | `div`                                  | A run of consecutive tool calls (with `toolCallGroup`), with approve/deny controls.                                                        |
 | **Thinking**             | `ai-message-thinking`                  | `div` → `button` (disclosure)          | Collapsible reasoning from a `thinking` block, outside the answer body.                                                                    |
 | **Message actions**      | `superchat-message-actions`            | `div`                                  | Hover-revealed icon stack in the actions slot, in the avatar's column level with the bubble; buttons expose `superchat-action-{id}` slots. |
@@ -1016,46 +1016,56 @@ const bytes = await attachmentCache.usage(); // current total
 
 ## Link previews
 
-Try [Link Previews](https://ui.mieweb.org/?path=/story/superchat-superchat-panel--link-previews).
-Edit the last message and remove the arrival guide. The map moves into first
-place and its card replaces the guide. The example looks up both pages in
-memory. The volunteer roster stays a plain link.
+Try [Link Preview Choices](https://ui.mieweb.org/?path=/story/superchat-superchat-panel--link-preview-choices).
+Paste `https://www.enterprisehealth.com`, choose the presentation in the composer and send.
+The demo uses a local copy of the thumbnail that mxchat generated from the
+[Enterprise Health homepage](https://www.enterprisehealth.com/).
+In [Link Previews](https://ui.mieweb.org/?path=/story/superchat-superchat-panel--link-previews),
+edit the last message and remove the arrival guide to see the next link take its place.
 
 Use a preview to help readers decide whether to open a webpage. For a person
 or ticket your app recognizes, use the [References plugin](https://ui.mieweb.org/?path=/story/superchat-superchat-panel--references)
-to show a [ReferenceChip](https://ui.mieweb.org/?path=/docs/editors-referencechip--docs)
-inline instead.
+to show a [ReferenceChip](https://ui.mieweb.org/?path=/docs/editors-referencechip--docs) inline.
 
-Previews are off by default. Pass `resolveLinkPreview(url, { messageId, signal })`
-to [SuperChat](https://ui.mieweb.org/?path=/docs/superchat-superchat-panel--docs)
-or [SuperChatInbox](https://ui.mieweb.org/?path=/docs/superchat-inbox--docs).
-The panel considers only the first eligible link in each message. The default
-Markdown renderer recognizes bare URLs and labelled links with absolute HTTP
-or HTTPS destinations and no embedded credentials. In a custom
-`renderTextContent`, render `MarkdownLink` or mark eligible anchors with
-`data-superchat-link`. The panel skips pending, failed, streaming and scheduled
-messages and hides the card while the author edits the text.
+Pass a stable `resolveLinkPreview` to [SuperChat](https://ui.mieweb.org/?path=/docs/superchat-superchat-panel--docs)
+or [SuperChatInbox](https://ui.mieweb.org/?path=/docs/superchat-inbox--docs) to opt in.
+The composer shows the choice when a link is in the draft. Typing makes no preview request.
 
-Return a title and optional description and site name as plain text. The card
-shows the original URL’s hostname and opens that URL. It renders no HTML or
-images. A missing title, a rejected lookup or `null` leaves the link alone.
-Forward `signal` to cancel work when the link changes or the message unmounts.
-Keep the resolver stable between renders. Replace it when the reader or access
-policy changes. A mounted message can trigger a lookup even when it is offscreen
-or the mobile inbox is showing its list. Enable the resolver only after consent.
-Custom renderers should include the marked link when rendering the message
-and pass new message data when its destination changes.
+| Choice | Persist as `linkPreviewMode` | What the reader sees |
+| --- | --- | --- |
+| URL only | `url` | Original link. SuperChat skips the resolver. |
+| Text | `text` | Title, actual hostname and optional site and description. This is the default. |
+| Image | `image` | Text card with a host-supplied thumbnail when available. |
 
-### Using a Matrix homeserver
+Save `meta.linkPreviewMode` from `onMessageSent(text, meta)` on the new
+`SuperChatMessage`, including an explicit `url`. Preserve it through edits and
+reloads. Each new draft starts in Text mode. Localize the control through
+`messageLabels.linkPreview`, `linkPreviewUrl`, `linkPreviewText` and `linkPreviewImage`.
 
-**Ask the reader before enabling lookups.** A preview can disclose the URL to
-the homeserver and cause it to contact the destination. Keep previews off in
-encrypted rooms and skip sensitive links such as private invitations. This
-example sends only exact, approved public HTTPS URLs to a trusted same-origin
-homeserver. Keep credentials, query strings and fragments out of the list.
-They can contain invitation or session tokens. The app supplies the reader’s
-preference and authenticates [`GET /_matrix/client/v1/media/preview_url`](https://spec.matrix.org/latest/client-server-api/#get_matrixclientv1mediapreview_url)
-with the current Matrix access token.
+**Enable previews only with reader consent.** A mounted message can trigger a
+lookup even offscreen or while the mobile inbox shows its list. Omit the resolver
+in private or encrypted rooms. Replace it when the reader or access policy changes.
+The first eligible rendered link wins. The default Markdown renderer recognizes
+absolute HTTP and HTTPS destinations without credentials. Custom renderers can use
+`MarkdownLink` or mark eligible anchors with `data-superchat-link`. Pending, failed,
+streaming and scheduled messages skip previews. Inline editing hides the card.
+
+### Matrix and native app resolvers
+
+The resolver receives `(url, { mode, messageId, signal })`. Return plain text
+and, for Image, an optional bounded raster `Blob` and `imageAlt`. Forward the
+abort signal so work stops on edits and unmount. SuperChat makes a temporary
+object URL for the bytes and revokes it on cleanup. Permit `blob:` in your
+`img-src` policy. The card always opens the original message URL. A missing
+title, a rejected lookup or `null` leaves the original link intact.
+
+With mxchat, the [Matrix preview endpoint](https://spec.matrix.org/latest/client-server-api/#get_matrixclientv1mediapreview_url)
+returns an authenticated local media reference for an image. The host retrieves
+the thumbnail from its own server using the current account. Keep the access
+token out of URLs and do not load a page-supplied remote image in the browser.
+The [mxchat integration guide](https://github.com/mieweb/mxchat/blob/87455ad799134c3b97b317972a42a2e5f8decc88/docs/link-previews.md)
+covers the server policy and an alternative for Capacitor apps that supply
+their own native resolver.
 
 ```tsx
 import {
@@ -1063,33 +1073,18 @@ import {
   type SuperChatLinkPreviewResolver,
 } from '@mieweb/ui/components/SuperChat';
 
-const publicPages = new Set(['https://docs.example.org/arrival']);
-const preview: SuperChatLinkPreviewResolver = async (url, { signal }) => {
-  if (!publicPages.has(url)) return null;
-  const query = new URLSearchParams({ url });
-  const response = await fetch(
-    `/_matrix/client/v1/media/preview_url?${query}`,
-    {
-      headers: { Authorization: `Bearer ${accessToken}` },
-      signal,
-    }
-  );
-  if (!response.ok) return null;
-  const data = await response.json();
-  const text = (value: unknown) =>
-    typeof value === 'string' ? value.trim() : undefined;
-  const title = text(data?.['og:title']);
-  if (!title) return null;
-  return {
-    title,
-    description: text(data?.['og:description']),
-    siteName: text(data?.['og:site_name']),
-  };
+// appPreviews owns the approved destinations and authenticated transport.
+const preview: SuperChatLinkPreviewResolver = async (url, { mode, signal }) => {
+  if (!appPreviews.allows(url)) return null;
+  return appPreviews.lookup(url, { includeImage: mode === 'image', signal });
 };
 
 <SuperChat
   conversation={conversation}
   resolveLinkPreview={previewsEnabled && !encrypted ? preview : undefined}
+  onMessageSent={(text, { linkPreviewMode }) =>
+    sendMessage({ text, linkPreviewMode })
+  }
 />;
 ```
 

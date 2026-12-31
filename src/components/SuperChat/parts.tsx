@@ -1743,6 +1743,7 @@ export const MessageRow = React.memo(function MessageRow({
         )}
 
         {resolveLinkPreview &&
+          message.linkPreviewMode !== 'url' &&
           showBubble &&
           !isEditing &&
           !streaming &&

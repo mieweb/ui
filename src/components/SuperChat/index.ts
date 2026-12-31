@@ -69,6 +69,7 @@ export type {
   SuperChatRef,
   SuperChatLinkBuilder,
   SuperChatLinkPreview,
+  SuperChatLinkPreviewMode,
   SuperChatLinkPreviewResolver,
   SuperChatMessageFooterContext,
   SuperChatRenderMessageFooter,

@@ -417,6 +417,7 @@ function DemoPanel({
           id: `m-${Date.now()}`,
           participantId: props.currentParticipantId ?? 'u1',
           text: body,
+          linkPreviewMode: meta.linkPreviewMode,
           mentions: meta.mentions,
           label: sentMessageLabel?.(meta),
           time: nextTime().toISOString(),
@@ -1225,6 +1226,76 @@ export const LinkPreviews: Story = {
       {...args}
       initial={clinicConversation}
       resolveLinkPreview={resolveClinicLink}
+      allowAttachments={false}
+    />
+  ),
+};
+
+const enterpriseHealth = 'https://www.enterprisehealth.com';
+
+// This local fixture is the server's re-encoded og:image for the public
+// homepage. A story render never sends the reader's IP to the linked site.
+const resolveEnterpriseHealth: SuperChatLinkPreviewResolver = async (
+  url,
+  { mode, signal }
+) => {
+  if (new URL(url).href !== enterpriseHealth + '/') return null;
+  const preview = {
+    title:
+      'Enterprise Health | EHR for Employee Health & Occupational Medicine',
+    description:
+      'An electronic health record for teams providing employee and occupational health care.',
+  };
+  if (mode !== 'image') return preview;
+  const response = await fetch('/enterprise-health/link-preview.jpg', {
+    signal,
+  });
+  return response.ok
+    ? {
+        ...preview,
+        image: await response.blob(),
+        imageAlt: 'Enterprise Health logo',
+      }
+    : preview;
+};
+
+const sharingConversation: SuperChatConversation = {
+  id: 'sharing-a-page',
+  title: 'Employee health',
+  participants: [participants.me, participants.nurse],
+  thread: [
+    {
+      id: 'website',
+      participantId: participants.nurse.id,
+      text: `Is this the site for the welcome email?\n\n${enterpriseHealth}`,
+      linkPreviewMode: 'url',
+      time: '2026-06-12T13:00:00Z',
+    },
+    {
+      id: 'announcement',
+      participantId: participants.me.id,
+      text: `Yes. Here’s how it looks with the logo.\n\n${enterpriseHealth}`,
+      linkPreviewMode: 'image',
+      time: '2026-06-12T13:01:00Z',
+    },
+  ],
+};
+
+export const LinkPreviewChoices: Story = {
+  args: { currentParticipantId: participants.me.id },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Paste https://www.enterprisehealth.com into the composer. Choose **URL only**, **Text** or **Image** and send. The first message skips the lookup and the second shows the cached Enterprise Health thumbnail. This example only resolves the Enterprise Health homepage. See [Link previews](?path=/docs/modules-superchat-overview--docs#link-previews) for Matrix and native app integration.',
+      },
+    },
+  },
+  render: (args) => (
+    <InteractivePanel
+      {...args}
+      initial={sharingConversation}
+      resolveLinkPreview={resolveEnterpriseHealth}
       allowAttachments={false}
     />
   ),
