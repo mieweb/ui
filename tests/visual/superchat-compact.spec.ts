@@ -94,6 +94,31 @@ for (const virtualized of [false, true]) {
     await expect(date).toBeHidden();
   });
 
+  test(`SuperChat keeps the date while hovering immediately after a scroll (${mode})`, async ({
+    page,
+  }) => {
+    await page.clock.install();
+    const { thread, date } = await openFloatingThread(page, virtualized);
+    await thread.evaluate((el) =>
+      el.scrollBy({ top: -12, behavior: 'instant' })
+    );
+    await expectPinned(thread, date, 'Wed, Dec 9');
+    await thread
+      .locator('[data-slot="superchat-message-meta"]')
+      .last()
+      .getByText(/\d+:\d+/)
+      .hover();
+    // Advance past the scroll timeout and finish any CSS fade it started.
+    await page.clock.fastForward(1500);
+    await date.evaluate(async (pill) => {
+      const fades = pill.parentElement!.getAnimations();
+      await Promise.allSettled(fades.map((animation) => animation.finished));
+    });
+    await expectPinned(thread, date, 'Wed, Dec 9');
+    await page.mouse.move(0, 0);
+    await expect(date).toBeHidden();
+  });
+
   test(`SuperChat leads each newest-first day with its own divider (${mode})`, async ({
     page,
   }) => {

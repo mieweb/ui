@@ -130,7 +130,7 @@ export function FloatingDate({
       if (event.pointerType === 'touch' || !(event.target instanceof Element))
         return;
       const meta = event.target.closest(metaSelector);
-      if (meta && mode !== 'scroll') inspect(meta);
+      if (meta) inspect(meta);
     };
     const leave = (event: globalThis.PointerEvent) => {
       if (
