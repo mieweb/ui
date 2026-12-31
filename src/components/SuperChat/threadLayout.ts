@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { toDateTime } from '../../views/types';
+import { messageDay } from './messageTime';
 import type { SuperChatMessage } from './types';
 
 /** The conversation can be narrow even in a desktop inbox with a wide sidebar. */
@@ -37,8 +37,8 @@ export function continuesGroup(
   )
     return false;
 
-  const day = toDateTime(message.time, 'local')?.toISODate();
-  return !!day && day === toDateTime(previous.time, 'local')?.toISODate();
+  const day = messageDay(message.time);
+  return !!day && day === messageDay(previous.time);
 }
 
 /** Reverse the posts, keeping marked headers before their local day's rows. */
@@ -49,10 +49,10 @@ export function newestFirst(chronological: SuperChatMessage[]) {
   for (let i = 0; i < rows.length; i++) {
     const divider = rows[i];
     if (divider.type !== 'system' || !divider.dayDivider) continue;
-    const end = toDateTime(divider.time, 'local')?.endOf('day').toMillis();
-    if (end == null) continue;
+    const day = messageDay(divider.time);
+    if (!day) continue;
     let start = i;
-    while (start > 0 && new Date(rows[start - 1].time).getTime() <= end) {
+    while (start > 0 && messageDay(rows[start - 1].time) === day) {
       rows[start] = rows[start - 1];
       start--;
     }
@@ -67,7 +67,7 @@ export function dayLabels(thread: SuperChatMessage[]) {
   for (const message of thread) {
     if (message.type !== 'system' || !message.dayDivider || !message.text)
       continue;
-    const day = toDateTime(message.time, 'local')?.toISODate();
+    const day = messageDay(message.time);
     if (day) labels.set(day, message.text);
   }
   return labels;

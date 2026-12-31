@@ -34,6 +34,7 @@ import type { MCPToolCall } from '../AI/types';
 import { SparklesIcon } from '../AI/icons';
 import { MessageFiles } from './MessageFiles';
 import { messageSource } from './messageSource';
+import { messageDate } from './messageTime';
 import { RevisionTime, type RevisionView } from './RevisionDialog';
 import { getReviewedEdit } from './revisions';
 import type { ReplyConfirmation } from './useReplyConfirmations';
@@ -65,7 +66,7 @@ import type {
 // ============================================================================
 
 export function formatTime(time: Date | string): string {
-  return new Date(time).toLocaleTimeString(undefined, {
+  return messageDate(time).toLocaleTimeString(undefined, {
     hour: 'numeric',
     minute: '2-digit',
   });
@@ -73,7 +74,7 @@ export function formatTime(time: Date | string): string {
 
 /** "Thu, Oct 1, 9:00 AM" in the user's locale — for times that may not be today. */
 export function formatDateTime(time: Date | string): string {
-  return new Date(time).toLocaleString(undefined, {
+  return messageDate(time).toLocaleString(undefined, {
     weekday: 'short',
     month: 'short',
     day: 'numeric',
@@ -83,13 +84,13 @@ export function formatDateTime(time: Date | string): string {
 }
 
 export function byTime(a: SuperChatMessage, b: SuperChatMessage): number {
-  return new Date(a.time).getTime() - new Date(b.time).getTime();
+  return messageDate(a.time).getTime() - messageDate(b.time).getTime();
 }
 
 export function lastActivityOf(c: SuperChatConversation): number {
-  if (c.lastActivity) return new Date(c.lastActivity).getTime();
+  if (c.lastActivity) return messageDate(c.lastActivity).getTime();
   const last = lastMessageByTime(c.thread);
-  return last ? new Date(last.time).getTime() : 0;
+  return last ? messageDate(last.time).getTime() : 0;
 }
 
 export function lastMessageByTime(
@@ -98,7 +99,7 @@ export function lastMessageByTime(
   let latest: SuperChatMessage | undefined;
   let latestTime = -Infinity;
   for (const message of thread) {
-    const t = new Date(message.time).getTime();
+    const t = messageDate(message.time).getTime();
     if (t >= latestTime) {
       latest = message;
       latestTime = t;

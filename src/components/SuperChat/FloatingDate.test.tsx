@@ -2,6 +2,37 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import { SuperChat } from './SuperChat';
 
+it('leaves a divider visible when the initial measurement finds it at the pin line', async () => {
+  // In jsdom the only row sits at the top of the log. No scroll or focus
+  // has requested a floating replacement.
+  render(
+    <SuperChat
+      floatingDate
+      conversation={{
+        id: 'plans',
+        title: 'Plans',
+        participants: [],
+        thread: [
+          {
+            id: 'day',
+            participantId: 'system',
+            type: 'system',
+            dayDivider: true,
+            text: 'Today',
+            time: '2026-12-08',
+          },
+        ],
+      }}
+    />
+  );
+  await act(
+    () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+  );
+  expect(
+    within(screen.getByRole('log')).getByRole('status')
+  ).not.toHaveAttribute('data-pinned');
+});
+
 it('updates the inspected date when the host relabels a day without scrolling or resizing', async () => {
   const time = '2026-12-08T10:30:00';
   const panel = (label: string) => (

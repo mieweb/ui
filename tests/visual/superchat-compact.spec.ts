@@ -215,10 +215,19 @@ async function expectDayHandoff(
 
   await moveDivider(80);
   await expectPinned(thread, date, previous);
-  await expectPush();
-  await moveDivider(8);
-  await expectPinned(thread, date, next);
-  await expect(divider).toHaveCSS('opacity', '0');
+  // At the pin line the original label is still on screen. Both Escape and
+  // the idle fade must give it back when the floating copy goes away.
+  for (const dismiss of ['escape', 'idle']) {
+    await expectPush();
+    await moveDivider(8);
+    await expectPinned(thread, date, next);
+    await expect(divider).toHaveCSS('opacity', '0');
+    if (dismiss === 'escape') await thread.page().keyboard.press('Escape');
+    await expect(date).toBeHidden();
+    await expect(divider).not.toHaveAttribute('data-pinned');
+    await expect(divider).toHaveCSS('opacity', '1');
+    await expect(divider).toBeInViewport();
+  }
   await moveDivider(-40);
   await expectPinned(thread, date, next);
   await expectPush();

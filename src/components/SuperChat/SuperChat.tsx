@@ -63,7 +63,7 @@ import {
 } from './parts';
 import { VirtualThread, type VirtualThreadLayout } from './VirtualThread';
 import { useTurnLayout } from './useTurnLayout';
-import { toDateTime } from '../../views/types';
+import { messageDay } from './messageTime';
 import {
   continuesGroup,
   dayLabels,
@@ -1220,9 +1220,7 @@ export function SuperChat({
   );
   const rowSpacing = compact ? 'space-y-2' : 'space-y-4';
   const renderMessageRow = (m: SuperChatMessage, index: number) => {
-    const day = dates?.size
-      ? toDateTime(m.time, 'local')?.toISODate()
-      : undefined;
+    const day = dates?.size ? messageDay(m.time) : undefined;
     const sources = replyContexts.get(m.id);
     const isSelf =
       !!currentParticipantId && m.participantId === currentParticipantId;

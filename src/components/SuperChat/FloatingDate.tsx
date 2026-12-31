@@ -38,6 +38,7 @@ function atLine(content: Element, line: number) {
 
 interface StickyDay {
   key: string;
+  divider?: HTMLElement;
   logOffset: number;
   nextTop?: number;
 }
@@ -62,15 +63,8 @@ export function FloatingDate({
     if (!thread || !content || !viewport) return;
     let frame = 0;
     let timer: ReturnType<typeof setTimeout>;
-    let pinned: HTMLElement | undefined;
     let mode: 'scroll' | 'inspect' | undefined;
 
-    const pin = (divider?: HTMLElement) => {
-      if (divider === pinned) return;
-      pinned?.removeAttribute('data-pinned');
-      pinned = divider;
-      pinned?.setAttribute('data-pinned', 'true');
-    };
     const hide = () => {
       clearTimeout(timer);
       cancelAnimationFrame(frame);
@@ -82,7 +76,6 @@ export function FloatingDate({
       const top = thread.getBoundingClientRect().top;
       const { current, next } = atLine(content, top + inset);
       const key = current?.dataset.dateKey;
-      pin(key && current?.dataset.dayDivider ? current : undefined);
       if (inspectedKey) {
         // If the requested day's divider is still in view, leave it there
         // instead of showing a second copy above the current day.
@@ -94,16 +87,18 @@ export function FloatingDate({
       if (!key || !mode) return setDay(undefined);
       // Keyboard panning can inset the log inside its viewport. Move its
       // clipping edge and its pill together, including on resize without scroll.
+      const divider = current?.dataset.dayDivider ? current : undefined;
       const logOffset = top - viewport.getBoundingClientRect().top;
       const nextTop = next?.dataset.dayDivider
         ? next.getBoundingClientRect().top - top
         : undefined;
       setDay((old) =>
         old?.key === key &&
+        old.divider === divider &&
         old.nextTop === nextTop &&
         old.logOffset === logOffset
           ? old
-          : { key, nextTop, logOffset }
+          : { key, divider, nextTop, logOffset }
       );
     };
     const schedule = () => {
@@ -120,6 +115,9 @@ export function FloatingDate({
       clearTimeout(timer);
       timer = setTimeout(() => {
         mode = undefined;
+        // Hand a visible divider straight back to the row. A detached
+        // pill can fade without leaving a blank or overlapping label.
+        setDay((old) => (old?.divider ? undefined : old));
         setFading(true);
       }, 1200);
     };
@@ -162,7 +160,6 @@ export function FloatingDate({
     return () => {
       clearTimeout(timer);
       cancelAnimationFrame(frame);
-      pin();
       observer?.disconnect();
       thread.removeEventListener('scroll', scroll);
       thread.removeEventListener('pointerover', hover);
@@ -176,6 +173,14 @@ export function FloatingDate({
   // Read the current translation on render, even when changing the locale
   // leaves every row the same size and no scroll or resize event fires.
   const label = day && labels.get(day.key);
+  // Hide the original only while its replacement is actually mounted.
+  const divider = label ? day?.divider : undefined;
+  React.useLayoutEffect(() => {
+    if (!divider) return;
+    divider.setAttribute('data-pinned', 'true');
+    return () => divider.removeAttribute('data-pinned');
+  }, [divider]);
+
   if (!day || !label) return null;
   return (
     <div

@@ -326,7 +326,9 @@ retains its own time, accessible author name and actions.
 
 To show a date between days, supply a system message with `dayDivider: true`
 and localized `text`. Give the divider a timestamp on the same local calendar
-day as the messages it labels. For oldest-first threads, place it just before
+day as the messages it labels. A date such as `2026-12-08` means local
+midnight. Timestamps with an offset belong to the local day of that instant.
+For oldest-first threads, place the divider just before
 that day's first message. With `order="desc"`, the same divider appears
 above the newest message of that day. Other system rows remain plain notices.
 
