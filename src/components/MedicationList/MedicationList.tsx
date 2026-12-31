@@ -32,6 +32,7 @@ import { RowActionToolbar, RowIconButton } from '../RowActionToolbar';
 import { useLiveAnnouncement } from '../../hooks/useLiveAnnouncement';
 import type {
   DrugCoding,
+  PrescribingIntent,
   PrescriptionDetails,
   UncodedMedicationType,
 } from '../../prescribing/types';
@@ -98,6 +99,13 @@ export interface Medication extends PrescriptionDetails {
   note?: string;
   /** Follow-up task attached to the medication */
   task?: string;
+  /**
+   * `prescribe` opts the row into prescription readiness; history and
+   * administration rows (the default) keep plain reconciliation.
+   */
+  prescribingIntent?: PrescribingIntent;
+  /** Content revision the host's readiness result was computed for. */
+  prescriptionRevision?: string;
 }
 
 /** Non-status row actions revealed on hover. */

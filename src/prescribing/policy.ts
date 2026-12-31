@@ -26,6 +26,8 @@ export interface PrescriptionPolicy {
   requireResolvedProduct: boolean;
   maxContextAgeMs: number;
   allowCompound: boolean;
+  /** Require `prnReason` when `prn` is set. */
+  requirePrnReason?: boolean;
   scheduleRefillLimits: Partial<Record<'II' | 'III' | 'IV' | 'V', number>>;
   requiredChecks: Record<ActionStage, PrescriptionService[]>;
   pdmp: {
@@ -74,6 +76,7 @@ export const demoPrescriptionPolicy: PrescriptionPolicy = {
   requireResolvedProduct: true,
   maxContextAgeMs: 86400000,
   allowCompound: true,
+  requirePrnReason: false,
   scheduleRefillLimits: { II: 0, III: 5, IV: 5 },
   requiredChecks: {
     review: ['validation', 'interactions', 'pregnancy', 'dosing'],

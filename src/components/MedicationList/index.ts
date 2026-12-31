@@ -37,6 +37,7 @@ export { type MedicationPharmacyConfig } from './MedicationPharmacyFields';
 
 export {
   parseSig,
+  parseSigDose,
   expandSig,
   calculateQuantity,
   parseDurationDays,

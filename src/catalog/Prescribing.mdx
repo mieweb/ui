@@ -28,6 +28,9 @@ import { Meta } from '@storybook/addon-docs/blocks';
 
 - **One type for the prescription.** `Medication` (MedicationList) extends `PrescriptionDetails`, so the record
   `MedicationEditor` saves is the record the validator checks.
+- **The editor shows it while you type.** `MedicationEditor`'s `prescribing` prop previews readiness locally:
+  a floating `PrescriptionIssueSummary` under its header and each issue beside its field. Saving is never
+  blocked.
 - **Intent decides the path.** `transmission: 'transmit'` goes through review → sign → send and needs a pharmacy
   route; `print` is ready once the details are complete (wet signature); `none` only records the prescription.
 - **Local preview, host authority.** `createPrescriptionPreview` runs the validator locally until a current host

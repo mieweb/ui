@@ -164,6 +164,8 @@ describe('MedicationEditor — confirm-only parsing', () => {
     expect(screen.getByLabelText('Route')).toHaveValue('');
     expect(screen.getByLabelText('Frequency')).toHaveValue('');
     expect(suggestionButtons()).toEqual([
+      'Dose: 1',
+      'Dose unit: tablet',
       'Route: oral',
       'Frequency: Twice daily',
       'As needed (PRN): yes',
@@ -183,6 +185,8 @@ describe('MedicationEditor — confirm-only parsing', () => {
     fireEvent.change(sig, { target: { value: '1 tab po qd' } });
     expect(screen.getByLabelText('Frequency')).toHaveValue('Twice daily');
     expect(suggestionButtons()).toEqual([
+      'Dose: 1',
+      'Dose unit: tablet',
       'Route: oral',
       'Frequency: Once daily',
     ]);

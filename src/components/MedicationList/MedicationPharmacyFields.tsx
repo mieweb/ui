@@ -5,7 +5,6 @@ import { useMessages } from '../../utils/messages';
 import {
   PharmacyField,
   transmitRoute,
-  type TransmitRoute,
   type PharmacyCandidate,
   type PharmacyDataSource,
   type PharmacySearchFilters,
@@ -37,14 +36,17 @@ export interface MedicationPharmacyFieldsProps {
   transmission: MedicationTransmission | undefined;
   onChange: (patch: Partial<PharmacyPatch>) => void;
   /**
-   * Reports the chosen pharmacy's route once it is known. Until the first
-   * report (lookup pending or failed) the route is unconfirmed.
+   * Reports the chosen pharmacy once the lookup resolves it (`null` when
+   * none is chosen). Until the first report (lookup pending or failed) the
+   * route is unconfirmed.
    */
-  onRouteChange: (route: TransmitRoute | null) => void;
+  onPharmacyChange: (pharmacy: PharmacyCandidate | null) => void;
+  /**
+   * Hide the "not confirmed yet" note when the editor shows readiness, which
+   * reports the same thing as a transmit-only issue.
+   */
+  hidePendingNote?: boolean;
 }
-
-/** Id of the note explaining why Transmit can't be saved yet. */
-export const TRANSMISSION_NOTE_ID = 'med-transmission-note';
 
 /**
  * Pharmacy and Transmission rows of the prescription editor. Transmit is
@@ -56,7 +58,8 @@ export function MedicationPharmacyFields({
   pharmacyId,
   transmission,
   onChange,
-  onRouteChange,
+  onPharmacyChange,
+  hidePendingNote = false,
 }: MedicationPharmacyFieldsProps) {
   const m = useMessages();
   const [pharmacy, setPharmacy] = React.useState<PharmacyCandidate | null>(
@@ -70,8 +73,8 @@ export function MedicationPharmacyFields({
   choiceRef.current = choice;
   const onChangeRef = React.useRef(onChange);
   onChangeRef.current = onChange;
-  const onRouteChangeRef = React.useRef(onRouteChange);
-  onRouteChangeRef.current = onRouteChange;
+  const onPharmacyChangeRef = React.useRef(onPharmacyChange);
+  onPharmacyChangeRef.current = onPharmacyChange;
 
   const handlePharmacy = React.useCallback(
     (pharmId: string, candidate: PharmacyCandidate | null) => {
@@ -79,7 +82,7 @@ export function MedicationPharmacyFields({
       setLoaded(true);
       const next: Partial<PharmacyPatch> = { pharmacyId: pharmId || undefined };
       const candidateRoute = candidate ? transmitRoute(candidate) : null;
-      onRouteChangeRef.current(candidateRoute);
+      onPharmacyChangeRef.current(candidate);
       if (!candidateRoute && choiceRef.current === 'transmit') {
         next.transmission = 'none';
         setAnnouncement(
@@ -110,12 +113,12 @@ export function MedicationPharmacyFields({
           )
         : m('Choose a pharmacy to transmit.')
       : undefined;
-  // A saved Transmit waits for the pharmacy lookup (which may be slow or
-  // fail); the editor won't save it until the route is confirmed.
+  // A saved Transmit stays the prescriber's intent while the pharmacy lookup
+  // is pending or failed; it can't be sent until the route is confirmed.
   const pendingNote =
-    choice === 'transmit' && !route
+    !hidePendingNote && choice === 'transmit' && !route
       ? m(
-          'Transmit can be saved once the pharmacy is confirmed. Choose Print or None to save now.'
+          'The pharmacy isn’t confirmed yet. Transmit is saved as your choice, but the prescription can’t be sent until the pharmacy is confirmed.'
         )
       : '';
 
@@ -160,7 +163,6 @@ export function MedicationPharmacyFields({
         {announcement}
       </p>
       <p
-        id={TRANSMISSION_NOTE_ID}
         role="status"
         aria-live="polite"
         className="text-muted-foreground text-xs empty:hidden"

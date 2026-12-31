@@ -178,6 +178,8 @@ export function validatePrescription(
       'requireResolvedProduct',
       'allowCompound',
     ].every((k) => typeof policy[k] === 'boolean') &&
+    (policy.requirePrnReason === undefined ||
+      typeof policy.requirePrnReason === 'boolean') &&
     typeof policy.maxContextAgeMs === 'number' &&
     Number.isFinite(policy.maxContextAgeMs) &&
     policy.maxContextAgeMs > 0 &&
@@ -416,7 +418,11 @@ export function validatePrescription(
       invalid = true;
     }
   }
-  if (details.prn === true && !nonempty(details.prnReason)) {
+  if (
+    details.prn === true &&
+    p.requirePrnReason === true &&
+    !nonempty(details.prnReason)
+  ) {
     add(
       'PRN_REASON_REQUIRED',
       'prescription.prnReason',

@@ -605,6 +605,50 @@ export function parseSig(
   };
 }
 
+const MASS_UNIT_BY_MG: Record<number, string> = {
+  1: 'mg',
+  0.001: 'mcg',
+  1000: 'g',
+};
+
+/** "1/2" → "0.5"; plain decimals as written; anything else → undefined. */
+function doseAmount(text: string): string | undefined {
+  if (/^\d{1,6}(?:\.\d{1,4})?$/.test(text)) return text;
+  const m = /^(\d{1,4})\/(\d{1,4})$/.exec(text);
+  return m && Number(m[2]) ? String(Number(m[1]) / Number(m[2])) : undefined;
+}
+
+/**
+ * The dose a sig states — an amount followed by a unit — e.g.
+ * "1 tab po bid" → { dose: '1', doseUnit: 'tablet' }, "500 mg po q6h" →
+ * { dose: '500', doseUnit: 'mg' }. Only the first amount + unit pair counts;
+ * ranges ("1-2"), blanks ("__") and converted units ("1 tsp") give nothing,
+ * so a suggestion is never a guess.
+ */
+export function parseSigDose(
+  sig: string,
+  terms?: SigTerm[]
+): { dose?: string; doseUnit?: string } {
+  const lookup = lookupFor(terms);
+  const tokens = tokenize(sig);
+  const spans = scan(tokens, (p) => matchPhrase(p, lookup));
+  for (let i = 0; i + 1 < spans.length; i++) {
+    const { start, end } = spans[i];
+    const dose = doseAmount(clean(tokens.slice(start, end + 1).join(' ')));
+    const term = spans[i + 1].hit?.entry?.term;
+    if (!dose || !term) continue;
+    const doseUnit = term.mg
+      ? MASS_UNIT_BY_MG[term.mg]
+      : term.ml
+        ? term.ml === 1
+          ? 'mL'
+          : undefined
+        : term.unit;
+    if (doseUnit) return { dose, doseUnit };
+  }
+  return {};
+}
+
 // =============================================================================
 // Dose forms — the sig dose a preset gets, and what quantity counts
 // =============================================================================

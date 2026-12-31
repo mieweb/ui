@@ -13,6 +13,11 @@ import {
   type MedicationEditorOptions,
 } from './MedicationEditor';
 import { CodeLookup } from '../CodeLookup';
+import type { PrescriptionValidationOptions } from '../PrescriptionReadiness';
+import {
+  completeUiPrescription,
+  prescribingUiConfiguration,
+} from '../PrescriptionReadiness/storyData';
 import { Button } from '../Button';
 import {
   createFakePharmacySource,
@@ -54,7 +59,7 @@ The **presenting-medications list with medication reconciliation**: review a pat
 - You are placing a **new medication order** inside the visit's plan — [Assessment](?path=/docs/encounter-orders-assessment--docs) with [OrderEditor](?path=/docs/encounter-orders-ordereditor--docs), which morphs into this folder's \`MedicationEditor\` for \`type: 'medication'\` orders.
 - You just need a read-only medication summary in a banner — [PatientHeader](?path=/docs/encounter-orders-patientheader--docs)'s \`showMedicationBanner\` renders name / dose pills; use \`MedicationList readOnly\` only when the grouped status view matters.
 - You are importing an **outside medication history** (pharmacy fill history, HIE, another provider) and need to find duplicates against the chart before anything is written — [MedHistoryReconciliation](?path=/docs/clinical-lists-medhistoryreconciliation--docs). Its imported records arrive here as Unreconciled.
-- You need drug–drug interaction, dose-range or formulary checks — nothing here validates clinical content.
+- You need drug–drug interaction, dose-range or formulary checks — nothing here validates clinical content. \`MedicationEditor\`'s \`prescribing\` prop only checks that a prescription is **complete** (fields, units, pharmacy route, EPCS) with the shared validator and shows the result through [PrescriptionReadiness](?path=/docs/prescribing-prescriptionreadiness--docs); clinical checks are host services.
 
 ### Example
 
@@ -119,6 +124,11 @@ const [meds, setMeds] = useState<Medication[]>(encounter.presentingMedications);
           type: 'composes with',
           target: 'encounter-orders-ordereditor',
           why: "OrderEditor morphs into this folder's MedicationEditor for medication orders and maps AssessmentOrder ⇄ Medication.",
+        },
+        {
+          type: 'composes with',
+          target: 'prescribing-prescriptionreadiness',
+          why: "MedicationEditor's prescribing prop previews readiness as the prescriber types: a floating PrescriptionIssueSummary and each issue beside its field. Saving is never blocked.",
         },
         {
           type: 'uses',
@@ -596,9 +606,11 @@ toggle.
 function PrescribeHost({
   medication,
   patId = 'preferred-and-recent',
+  prescribing,
 }: {
   medication: Medication;
   patId?: StoryPatientId;
+  prescribing?: PrescriptionValidationOptions;
 }) {
   const [source] = useState(() => createFakePharmacySource());
   const [open, setOpen] = useState(true);
@@ -626,6 +638,7 @@ function PrescribeHost({
         codeLookup={false}
         prescribers={sampleEditorOptions.prescribers}
         pharmacy={{ source, patId, stateOptions: storyStateOptions }}
+        prescribing={prescribing}
         onSave={setSaved}
         onClose={() => setOpen(false)}
       />
@@ -678,4 +691,43 @@ export const PrescribeTransmitUnavailable: StoryObj<typeof MedicationEditor> = {
     />
   ),
   parameters: { docs: { story: { inline: false, iframeHeight: 900 } } },
+};
+
+/**
+ * The editor checking a draft as the prescriber types. The story's
+ * validation inputs describe order \`rx-ui-1\`, revision 1.
+ */
+export const PrescribeWithReadiness: StoryObj<typeof MedicationEditor> = {
+  render: () => (
+    <PrescribeHost
+      prescribing={prescribingUiConfiguration}
+      medication={{
+        ...completeUiPrescription,
+        id: 'rx-ui-1',
+        name: 'SimDrug A',
+        status: 'unreconciled',
+        sig: undefined,
+        patientSig: undefined,
+        quantity: undefined,
+      }}
+    />
+  ),
+  parameters: {
+    docs: {
+      story: { inline: false, iframeHeight: 900 },
+      description: {
+        story: `
+**Readiness while editing.** With \`prescribing\` (the shared validator's
+inputs), \`MedicationEditor\` shows a floating
+[PrescriptionIssueSummary](?path=/docs/prescribing-prescriptionreadiness--docs)
+under the header and each issue beside its field. This draft is missing its
+directions and quantity: type them and the issues clear. **Save always
+works** — a draft is savable whatever its readiness; readiness only gates
+review, signing and sending. The pharmacy the field resolves replaces the
+host's pharmacy fact, so choosing a print-only pharmacy shows why Transmit
+can't be sent.
+        `,
+      },
+    },
+  },
 };

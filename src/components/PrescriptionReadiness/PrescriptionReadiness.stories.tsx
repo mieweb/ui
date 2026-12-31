@@ -14,7 +14,16 @@ const meta: Meta<typeof PrescriptionIssueSummary> = {
   tags: ['autodocs', 'scope:domain-specific', 'maturity:beta'],
   parameters: {
     layout: 'padded',
-    catalog: { entry: '@mieweb/ui' },
+    catalog: {
+      entry: '@mieweb/ui',
+      relationships: [
+        {
+          type: 'composes with',
+          target: 'clinical-lists-medicationlist',
+          why: "MedicationEditor's prescribing prop renders this summary while the prescriber types, with each issue also shown beside its field.",
+        },
+      ],
+    },
     docs: {
       description: {
         component: `### What it's for
@@ -38,6 +47,7 @@ A prescription can be saved as a draft but needs completing before it's reviewed
 ### Don't use it when
 
 - The row is medication **history** (no prescribing intent): use [MedicationList](?path=/docs/clinical-lists-medicationlist--docs)'s reconciliation statuses.
+- You're editing the prescription: pass \`prescribing\` to [MedicationEditor](?path=/docs/clinical-lists-medicationlist--docs), which shows this summary and puts each issue beside its field.
 - You need clinical checks (interactions, dose ranges, formulary) or to sign or send: this only displays results; the host runs those services and actions.
 
 ### Example

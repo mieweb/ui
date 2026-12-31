@@ -117,7 +117,14 @@ describe('shared prescription validator', () => {
       demoPrescriptionPolicy
     ).issues.map((i) => i.code);
     expect(codes).toContain('CONTROLLED_REFILL_LIMIT');
-    expect(codes).toContain('PRN_REASON_REQUIRED');
+    // The PRN reason is a policy option, off in the demo profile.
+    expect(codes).not.toContain('PRN_REASON_REQUIRED');
+    expect(
+      validatePrescription(input, {
+        ...demoPrescriptionPolicy,
+        requirePrnReason: true,
+      }).issues.map((i) => i.code)
+    ).toContain('PRN_REASON_REQUIRED');
   });
   it('distinguishes therapy date from written date and checks fixed date boundaries', () => {
     const input = fixture();

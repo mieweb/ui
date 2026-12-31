@@ -80,6 +80,7 @@ import {
   expandSig,
   parseDurationDays,
   parseSig,
+  parseSigDose,
   sigDoseFor,
   type QuantityCalcFailure,
   type SigTerm,
@@ -97,10 +98,22 @@ import { cn } from '../../utils/cn';
 import { useCodeLookupConfig } from '../CodeLookup/context';
 import {
   MedicationPharmacyFields,
-  TRANSMISSION_NOTE_ID,
   type MedicationPharmacyConfig,
 } from './MedicationPharmacyFields';
-import type { TransmitRoute } from '../Pharmacy';
+import type { PharmacyCandidate } from '../Pharmacy';
+import {
+  PrescriptionIssueSummary,
+  type PrescriptionValidationOptions,
+} from '../PrescriptionReadiness';
+import type {
+  PrescriptionIssue,
+  PrescriptionReadiness,
+} from '../../prescribing/types';
+import {
+  editorIssueField,
+  FieldIssues,
+  useEditorReadiness,
+} from './MedicationEditorReadiness';
 
 // =============================================================================
 // Types
@@ -194,8 +207,31 @@ export interface MedicationEditorProps {
   pharmacy?: MedicationPharmacyConfig;
   /** Called when the editor is dismissed without saving */
   onClose: () => void;
-  /** Called with the complete medication on save */
-  onSave: (medication: Medication) => void;
+  /**
+   * Called with the complete medication on save. Return a promise to keep
+   * the dialog open (and its fields disabled) until the host has saved it;
+   * a rejection keeps the dialog open and shows its message.
+   */
+  onSave: (medication: Medication) => void | Promise<void>;
+  /**
+   * Shared validator inputs (`@mieweb/ui/prescribing`). When set, the editor
+   * previews readiness as the prescriber types and shows issues beside their
+   * fields. Saving is never blocked: drafts are always savable.
+   */
+  prescribing?: PrescriptionValidationOptions;
+  /** The host's latest result for this draft; replaced by the local preview once edited. */
+  readiness?: PrescriptionReadiness;
+  /** Fixed ISO clock for simulations and tests. */
+  prescriptionNow?: string;
+  /** Field path to focus on open, e.g. an issue's `fieldPath`. */
+  initialIssueField?: string;
+  /**
+   * Host navigation for issues the form can't fix (patient, prescriber,
+   * pharmacy, clinical review). Field issues focus their field instead.
+   */
+  onIssueAction?: (issue: PrescriptionIssue) => void;
+  /** Show the prescription without editing; issues stay visible. */
+  readOnly?: boolean;
 }
 
 /** Shared editor options `MedicationReconciliation` passes through. */
@@ -231,6 +267,21 @@ function unitLabel(unit: string): string {
  * form's implied unit (via {@link formToUnit}) is the default, but some
  * providers prefer to dispense in a different unit (e.g. grams of a cream
  * instead of applications). */
+/** Common dose units offered in the Dose unit field (free text is allowed). */
+const DOSE_UNITS = [
+  'tablet',
+  'capsule',
+  'mg',
+  'mcg',
+  'g',
+  'mL',
+  'drop',
+  'puff',
+  'spray',
+  'patch',
+  'unit',
+];
+
 const QUANTITY_UNITS = [
   'tablet',
   'capsule',
@@ -525,6 +576,9 @@ function SuggestField({
   placeholder,
   onChange,
   'aria-label': ariaLabel,
+  'aria-invalid': ariaInvalid,
+  'aria-describedby': ariaDescribedBy,
+  hasError,
 }: {
   id: string;
   value: string;
@@ -532,12 +586,18 @@ function SuggestField({
   placeholder: string;
   onChange: (value: string) => void;
   'aria-label'?: string;
+  'aria-invalid'?: boolean;
+  'aria-describedby'?: string;
+  hasError?: boolean;
 }) {
   if (suggestions.length === 0) {
     return (
       <Input
         id={id}
+        hasError={hasError}
         aria-label={ariaLabel}
+        aria-invalid={ariaInvalid}
+        aria-describedby={ariaDescribedBy}
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />
@@ -560,7 +620,15 @@ function SuggestField({
       clearOnSelect={false}
       placeholder={placeholder}
       aria-label={ariaLabel}
-      inputProps={{ id }}
+      // Same error border Input draws for hasError.
+      inputClassName={
+        hasError ? 'border-destructive focus:ring-destructive' : undefined
+      }
+      inputProps={{
+        id,
+        'aria-invalid': ariaInvalid,
+        'aria-describedby': ariaDescribedBy,
+      }}
     />
   );
 }
@@ -683,10 +751,15 @@ function RefillsStepper({
   id,
   value,
   onChange,
+  hasError,
+  ...aria
 }: {
   id: string;
   value: string;
   onChange: (value: string) => void;
+  'aria-invalid'?: boolean;
+  'aria-describedby'?: string;
+  hasError?: boolean;
 }) {
   const parsed = Number.parseInt(value, 10);
   const count = Number.isFinite(parsed) ? parsed : 0;
@@ -709,6 +782,8 @@ function RefillsStepper({
       </Button>
       <Input
         id={id}
+        {...aria}
+        hasError={hasError}
         inputMode="numeric"
         maxLength={MAX_REFILLS_DIGITS}
         className="w-11 px-2 text-center"
@@ -753,6 +828,12 @@ export function MedicationEditor({
   pharmacy,
   onClose,
   onSave,
+  prescribing,
+  readiness,
+  prescriptionNow,
+  initialIssueField,
+  onIssueAction,
+  readOnly = false,
 }: MedicationEditorProps): React.JSX.Element | null {
   const m = useMessages();
   // Default the lookup to the ambient provider; `false` forces plain text.
@@ -790,12 +871,37 @@ export function MedicationEditor({
       medication.patientSig === expand(medication.sig ?? '')
   );
 
-  // Focus the medication search / name input when the dialog opens.
-  const bodyRef = React.useRef<HTMLDivElement>(null);
-  React.useEffect(() => {
-    const input = bodyRef.current?.querySelector('input');
-    input?.focus();
+  const bodyRef = React.useRef<React.ComponentRef<'fieldset'>>(null);
+  /** Focus a field's first enabled control (fieldPath may be an issue path). */
+  const focusField = React.useCallback((fieldPath?: string) => {
+    const body = bodyRef.current;
+    const field = editorIssueField(fieldPath);
+    const enabled =
+      'input:not([disabled]), textarea:not([disabled]), select:not([disabled]), button:not([disabled])';
+    const target = field
+      ? body?.querySelector<HTMLElement>(`[data-prescription-field="${field}"]`)
+      : undefined;
+    (
+      (target?.matches(enabled)
+        ? target
+        : target?.querySelector<HTMLElement>(enabled)) ??
+      body?.querySelector<HTMLElement>(enabled)
+    )?.focus();
   }, []);
+  // On open, focus the issue's field, else the medication search / name.
+  React.useEffect(() => {
+    focusField(initialIssueField);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per mount
+  }, []);
+
+  // Drafts are always savable; `edited` drops the host's result for the
+  // local preview, and `saving` holds the dialog while onSave settles.
+  const [edited, setEdited] = React.useState(false);
+  const [saving, setSaving] = React.useState(false);
+  const [saveError, setSaveError] = React.useState('');
+  const [pharmacyCandidate, setPharmacyCandidate] = React.useState<
+    PharmacyCandidate | null | undefined
+  >(undefined);
 
   // The last preset applied; its dose follows the dose form until the
   // practitioner sig is edited by hand.
@@ -803,7 +909,9 @@ export function MedicationEditor({
     null
   );
 
-  const patch = (p: Partial<Medication>) =>
+  const patch = (p: Partial<Medication>) => {
+    setEdited(true);
+    setSaveError('');
     setDraft((prev) => {
       const next = { ...prev, ...p };
       if (!appliedPreset || next.doseForm === prev.doseForm) return next;
@@ -814,6 +922,7 @@ export function MedicationEditor({
         ...(patientSigFollows && { patientSig: expand(sig) }),
       };
     });
+  };
 
   // A drug-level pick ("Xanax", no strength or form) offers its products'
   // strengths and dose forms; choosing them codes the specific product.
@@ -983,6 +1092,25 @@ export function MedicationEditor({
     });
   }
   const sigSuggestions: Suggestion[] = [];
+  const sigDose = directions ? parseSigDose(directions, sigTerms) : {};
+  if (differs(sigDose.dose, draft.dose)) {
+    const dose = sigDose.dose!;
+    sigSuggestions.push({
+      key: 'dose',
+      field: m('Dose'),
+      value: dose,
+      onAccept: () => patch({ dose }),
+    });
+  }
+  if (differs(sigDose.doseUnit, draft.doseUnit)) {
+    const doseUnit = sigDose.doseUnit!;
+    sigSuggestions.push({
+      key: 'doseUnit',
+      field: m('Dose unit'),
+      value: doseUnit,
+      onAccept: () => patch({ doseUnit }),
+    });
+  }
   if (differs(sigParse.route, draft.route)) {
     const route = sigParse.route!;
     sigSuggestions.push({
@@ -1100,34 +1228,109 @@ export function MedicationEditor({
   // an originally coded medication must keep (or replace) its code.
   const unchangedLegacyName =
     medication && !medication.code && draft.name === medication.name;
-  // Transmit is saved only to a pharmacy whose route is confirmed; a pending
-  // or failed lookup leaves it unconfirmed. Print and None always save.
-  const [pharmacyRoute, setPharmacyRoute] = React.useState<
-    TransmitRoute | null | undefined
-  >(undefined);
-  const transmitUnconfirmed =
-    Boolean(pharmacy) && draft.transmission === 'transmit' && !pharmacyRoute;
+  // Drafts always save, whatever their readiness; an unconfirmed pharmacy
+  // route only stops the prescription being sent.
   const canSave =
+    !readOnly &&
+    !saving &&
     draft.name.trim().length > 0 &&
-    (!requireCode || hasCode || Boolean(unchangedLegacyName)) &&
-    !transmitUnconfirmed;
+    (!requireCode || hasCode || Boolean(unchangedLegacyName));
+
+  /** The draft as saved — and as the validator previews it. */
+  const toSaved = (med: Medication): Medication => {
+    const uncodedType = med.code ? undefined : med.uncodedType;
+    return {
+      ...med,
+      name: med.name.trim(),
+      startDate: displayDateToIso(med.startDate),
+      endDate: displayDateToIso(med.endDate),
+      // only an uncoded medication has an uncoded type
+      uncodedType,
+      // ingredients only apply to a compound; drop blank rows
+      compoundIngredients:
+        uncodedType === 'CP'
+          ? med.compoundIngredients?.filter((i) => i.name.trim())
+          : undefined,
+      // the editor shows "None" until another choice is made
+      ...(pharmacy && { transmission: med.transmission ?? 'none' }),
+    };
+  };
+
+  const {
+    enabled: showReadiness,
+    readinessProps,
+    fieldIssues,
+    issueProps,
+    inputIssueProps,
+  } = useEditorReadiness({
+    medication: toSaved(draft),
+    prescribing,
+    readiness,
+    edited,
+    prescriptionNow,
+    pharmacyCandidate,
+    ownsPharmacy: Boolean(pharmacy),
+  });
+  /** A field's issues, rendered beside it. */
+  const issuesFor = (field: string) => (
+    <FieldIssues field={field} issues={fieldIssues(field)} />
+  );
+  const handleIssueAction = (issue: PrescriptionIssue) => {
+    if (issue.remediation === 'edit-prescription') focusField(issue.fieldPath);
+    else if (onIssueAction) onIssueAction(issue);
+    else focusField(issue.fieldPath);
+  };
+
+  const handleSave = async () => {
+    if (!canSave) return;
+    setSaving(true);
+    setSaveError('');
+    try {
+      await onSave(toSaved(draft));
+      onClose();
+    } catch (error) {
+      setSaveError(
+        error instanceof Error && error.message
+          ? error.message
+          : m('The prescription couldn’t be saved. Try again.')
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
 
   if (!open) return null;
 
   return (
-    <Modal open onOpenChange={(o) => !o && onClose()} size="2xl">
+    <Modal open onOpenChange={(o) => !o && !saving && onClose()} size="2xl">
       <ModalHeader>
         <ModalTitle>
           {medication ? m('Correct Medication') : m('Add Medication')}
         </ModalTitle>
         <ModalClose aria-label={m('Close')} />
       </ModalHeader>
+      {showReadiness && (
+        <PrescriptionIssueSummary
+          {...readinessProps}
+          presentation="floating"
+          floatingPlacement="container"
+          className="mx-6 mb-3 w-auto"
+          onIssueAction={readOnly ? undefined : handleIssueAction}
+          readOnly={readOnly}
+        />
+      )}
       <ModalBody>
-        <div ref={bodyRef} className="space-y-5" onBlur={handleFieldBlur}>
+        {/* A disabled fieldset disables every control while saving or read-only. */}
+        <fieldset
+          ref={bodyRef}
+          disabled={readOnly || saving}
+          className="m-0 min-w-0 space-y-5 border-0 p-0"
+          onBlur={handleFieldBlur}
+        >
           {/* ——— Medication + coding ——— */}
           <section className="space-y-3" aria-label={m('Medication')}>
             {effectiveCodeLookup ? (
-              <div className="space-y-1.5">
+              <div className="space-y-1.5" data-prescription-field="name">
                 <Label htmlFor="med-search">{m('Medication')}</Label>
                 <effectiveCodeLookup.component
                   indexUrl={effectiveCodeLookup.indexUrl}
@@ -1157,18 +1360,21 @@ export function MedicationEditor({
                 <p className="text-muted-foreground text-xs" aria-live="polite">
                   {codeHint}
                 </p>
+                {issuesFor('name')}
               </div>
             ) : (
-              <div className="space-y-1.5">
+              <div className="space-y-1.5" data-prescription-field="name">
                 <Label htmlFor="med-name">{m('Medication')}</Label>
                 <Input
                   id="med-name"
+                  {...inputIssueProps('name')}
                   value={draft.name}
                   readOnly={requireCode}
                   onChange={(e) =>
                     patch({ name: e.target.value, code: undefined })
                   }
                 />
+                {issuesFor('name')}
               </div>
             )}
             {!draft.code && draft.name.trim() && (
@@ -1177,11 +1383,12 @@ export function MedicationEditor({
                 onChange={(uncodedType) => patch({ uncodedType })}
               />
             )}
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5" data-prescription-field="strength">
                 <Label htmlFor="med-strength">{m('Strength')}</Label>
                 <SuggestField
                   id="med-strength"
+                  {...inputIssueProps('strength')}
                   value={draft.strength ?? ''}
                   suggestions={
                     drugFamily
@@ -1197,11 +1404,13 @@ export function MedicationEditor({
                     handleStrengthFormChange({ strength })
                   }
                 />
+                {issuesFor('strength')}
               </div>
-              <div className="space-y-1.5">
+              <div className="space-y-1.5" data-prescription-field="doseForm">
                 <Label htmlFor="med-form">{m('Dose form')}</Label>
                 <SuggestField
                   id="med-form"
+                  {...inputIssueProps('doseForm')}
                   value={draft.doseForm ?? ''}
                   suggestions={
                     drugFamily
@@ -1217,6 +1426,7 @@ export function MedicationEditor({
                     handleStrengthFormChange({ doseForm })
                   }
                 />
+                {issuesFor('doseForm')}
               </div>
             </div>
             <SuggestionChips
@@ -1227,6 +1437,10 @@ export function MedicationEditor({
               <div
                 role="group"
                 aria-labelledby={ingredientsHeadingId}
+                aria-describedby={
+                  issueProps('compoundIngredients')['aria-describedby']
+                }
+                data-prescription-field="compoundIngredients"
                 className="space-y-2"
               >
                 <p
@@ -1275,6 +1489,7 @@ export function MedicationEditor({
                   <PlusIcon className="h-4 w-4" aria-hidden="true" />
                   Add ingredient
                 </Button>
+                {issuesFor('compoundIngredients')}
               </div>
             )}
           </section>
@@ -1305,61 +1520,103 @@ export function MedicationEditor({
                 })}
               </div>
             )}
-            <div className="space-y-1.5">
+            <div className="space-y-1.5" data-prescription-field="sig">
               <Label htmlFor="med-sig">{m('Practitioner sig')}</Label>
               <Input
                 id="med-sig"
                 placeholder="e.g. 1 tab po bid with food"
-                aria-describedby="med-sig-hint"
+                {...inputIssueProps('sig', 'med-sig-hint')}
                 value={draft.sig ?? ''}
                 onChange={(e) => handleSigChange(e.target.value)}
               />
               <p id="med-sig-hint" className="text-muted-foreground text-xs">
                 Shorthand expands into the patient directions below
               </p>
+              {issuesFor('sig')}
             </div>
-            <div className="space-y-1.5">
+            <div className="space-y-1.5" data-prescription-field="patientSig">
               <Label htmlFor="med-patient-sig">Sig (patient directions)</Label>
               <Textarea
                 id="med-patient-sig"
                 richText={false}
+                {...inputIssueProps('patientSig')}
                 value={draft.patientSig ?? ''}
                 onChange={(e) => handlePatientSigChange(e.target.value)}
                 rows={2}
               />
+              {issuesFor('patientSig')}
             </div>
             <SuggestionChips
               title={m('Suggested from the directions:')}
               suggestions={sigSuggestions}
             />
-            <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-3">
-              <div className="space-y-1.5">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5" data-prescription-field="dose">
+                <Label htmlFor="med-dose">{m('Dose')}</Label>
+                <Input
+                  id="med-dose"
+                  inputMode="decimal"
+                  {...inputIssueProps('dose')}
+                  value={draft.dose ?? ''}
+                  onChange={(e) => patch({ dose: e.target.value || undefined })}
+                />
+                {issuesFor('dose')}
+              </div>
+              <div className="space-y-1.5" data-prescription-field="doseUnit">
+                <Label htmlFor="med-dose-unit">{m('Dose unit')}</Label>
+                <SuggestField
+                  id="med-dose-unit"
+                  {...inputIssueProps('doseUnit')}
+                  value={draft.doseUnit ?? ''}
+                  suggestions={DOSE_UNITS}
+                  placeholder={m('e.g. tablet, mg, mL')}
+                  onChange={(doseUnit) =>
+                    patch({ doseUnit: doseUnit || undefined })
+                  }
+                />
+                {issuesFor('doseUnit')}
+              </div>
+            </div>
+            <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[1fr_1fr_auto]">
+              <div className="space-y-1.5" data-prescription-field="route">
                 <Label htmlFor="med-route">{m('Route')}</Label>
                 <Input
                   id="med-route"
+                  {...inputIssueProps('route')}
                   value={draft.route ?? ''}
                   onChange={(e) =>
                     patch({ route: e.target.value || undefined })
                   }
                 />
               </div>
-              <div className="space-y-1.5">
+              <div className="space-y-1.5" data-prescription-field="frequency">
                 <Label htmlFor="med-frequency">{m('Frequency')}</Label>
                 <Input
                   id="med-frequency"
+                  {...inputIssueProps('frequency')}
                   value={draft.frequency ?? ''}
                   onChange={(e) =>
                     patch({ frequency: e.target.value || undefined })
                   }
                 />
               </div>
-              <Checkbox
-                className="mb-2"
-                label={m('As needed (PRN)')}
-                checked={Boolean(draft.prn)}
-                onChange={(e) => patch({ prn: e.target.checked || undefined })}
-              />
+              <div data-prescription-field="prn">
+                <Checkbox
+                  className="mb-2"
+                  label={m('As needed (PRN)')}
+                  {...issueProps('prn')}
+                  checked={Boolean(draft.prn)}
+                  onChange={(e) =>
+                    patch({ prn: e.target.checked || undefined })
+                  }
+                />
+              </div>
             </div>
+            {/* Route / frequency / PRN issues, below the row so it stays aligned. */}
+            {issuesFor('route')}
+            {issuesFor('frequency')}
+            {issuesFor('prn')}
+            {issuesFor('prnReason')}
           </section>
 
           {/* ——— Prescription ——— */}
@@ -1367,12 +1624,13 @@ export function MedicationEditor({
             <h4 className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
               Prescription
             </h4>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5" data-prescription-field="daysSupply">
                 <Label htmlFor="med-days">Days supply</Label>
                 <div className="flex items-center gap-1">
                   <Input
                     id="med-days"
+                    {...inputIssueProps('daysSupply')}
                     className="min-w-0"
                     value={draft.daysSupply ?? ''}
                     onChange={(e) => patch({ daysSupply: e.target.value })}
@@ -1390,24 +1648,37 @@ export function MedicationEditor({
                     </PresetChip>
                   ))}
                 </div>
+                {issuesFor('daysSupply')}
               </div>
-              <div className="space-y-1.5">
+              <div className="space-y-1.5" data-prescription-field="refills">
                 <Label htmlFor="med-refills">Refills</Label>
                 <RefillsStepper
                   id="med-refills"
+                  {...inputIssueProps('refills')}
                   value={draft.refills ?? ''}
                   onChange={(refills) => patch({ refills })}
                 />
+                {issuesFor('refills')}
               </div>
             </div>
-            <div className="space-y-1.5">
+            <div className="space-y-1.5" data-prescription-field="quantity">
               <Label htmlFor="med-qty">Quantity</Label>
               <div className="flex items-center gap-1">
                 <Input
                   id="med-qty"
                   inputMode="decimal"
                   className="min-w-0"
-                  aria-describedby="med-qty-note"
+                  {...inputIssueProps(
+                    'quantity',
+                    [
+                      'med-qty-note',
+                      fieldIssues('quantityUnit').length
+                        ? 'med-quantityUnit-issues'
+                        : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ')
+                  )}
                   value={draft.quantity ?? ''}
                   onChange={(e) => patch({ quantity: e.target.value })}
                 />
@@ -1441,47 +1712,58 @@ export function MedicationEditor({
               >
                 {quantityNote}
               </p>
+              {issuesFor('quantity')}
+              {issuesFor('quantityUnit')}
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5" data-prescription-field="indication">
                 <Label htmlFor="med-indication">Indication</Label>
                 <Input
                   id="med-indication"
+                  {...inputIssueProps('indication')}
                   value={draft.indication ?? ''}
                   onChange={(e) => patch({ indication: e.target.value })}
                 />
+                {issuesFor('indication')}
               </div>
-              {prescribers ? (
-                <Select
-                  id="med-prescriber"
-                  label="Prescriber"
-                  placeholder="Select prescriber"
-                  options={prescribers}
-                  value={draft.prescriber}
-                  onValueChange={(prescriber) => patch({ prescriber })}
-                />
-              ) : (
-                <div className="space-y-1.5">
-                  <Label htmlFor="med-prescriber">Prescriber</Label>
-                  <Input
+              <div className="space-y-1.5" data-prescription-field="prescriber">
+                {prescribers ? (
+                  <Select
                     id="med-prescriber"
-                    value={draft.prescriber ?? ''}
-                    onChange={(e) => patch({ prescriber: e.target.value })}
+                    label="Prescriber"
+                    placeholder="Select prescriber"
+                    options={prescribers}
+                    value={draft.prescriber}
+                    onValueChange={(prescriber) => patch({ prescriber })}
                   />
-                </div>
-              )}
+                ) : (
+                  <>
+                    <Label htmlFor="med-prescriber">Prescriber</Label>
+                    <Input
+                      id="med-prescriber"
+                      {...inputIssueProps('prescriber')}
+                      value={draft.prescriber ?? ''}
+                      onChange={(e) => patch({ prescriber: e.target.value })}
+                    />
+                  </>
+                )}
+                {issuesFor('prescriber')}
+              </div>
             </div>
-            <RadioGroup
-              name="med-substitution"
-              label="Substitution"
-              value={draft.substitution ?? '0'}
-              onValueChange={(v) => patch({ substitution: v as '0' | '1' })}
-              orientation="horizontal"
-              size="sm"
-            >
-              <Radio value="0" label="Substitution permitted" />
-              <Radio value="1" label="Dispense as written (DAW)" />
-            </RadioGroup>
+            <div data-prescription-field="substitution">
+              <RadioGroup
+                name="med-substitution"
+                label="Substitution"
+                value={draft.substitution ?? '0'}
+                onValueChange={(v) => patch({ substitution: v as '0' | '1' })}
+                orientation="horizontal"
+                size="sm"
+              >
+                <Radio value="0" label="Substitution permitted" />
+                <Radio value="1" label="Dispense as written (DAW)" />
+              </RadioGroup>
+              {issuesFor('substitution')}
+            </div>
           </section>
 
           {/* ——— Dates & notes ——— */}
@@ -1489,79 +1771,76 @@ export function MedicationEditor({
             <h4 className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
               {m('Dates & notes')}
             </h4>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5" data-prescription-field="startDate">
                 <Label htmlFor="med-start">{m('Start date')}</Label>
                 <DateInput
                   id="med-start"
                   showCalendar
+                  {...inputIssueProps('startDate')}
                   value={draft.startDate ?? ''}
                   onChange={(v) => patch({ startDate: v })}
                 />
+                {issuesFor('startDate')}
               </div>
-              <div className="space-y-1.5">
+              <div className="space-y-1.5" data-prescription-field="endDate">
                 <Label htmlFor="med-end">{m('End date')}</Label>
                 <DateInput
                   id="med-end"
                   showCalendar
+                  {...inputIssueProps('endDate')}
                   value={draft.endDate ?? ''}
                   onChange={(v) => patch({ endDate: v })}
                 />
+                {issuesFor('endDate')}
               </div>
             </div>
             {pharmacy && (
-              <MedicationPharmacyFields
-                config={pharmacy}
-                pharmacyId={draft.pharmacyId}
-                transmission={draft.transmission}
-                onChange={patch}
-                onRouteChange={setPharmacyRoute}
-              />
+              <div className="space-y-3" data-prescription-field="pharmacyId">
+                <MedicationPharmacyFields
+                  config={pharmacy}
+                  pharmacyId={draft.pharmacyId}
+                  transmission={draft.transmission}
+                  onChange={patch}
+                  onPharmacyChange={setPharmacyCandidate}
+                  hidePendingNote={showReadiness}
+                />
+                {issuesFor('pharmacyId')}
+                {issuesFor('transmission')}
+              </div>
             )}
-            <div className="space-y-1.5">
+            <div
+              className="space-y-1.5"
+              data-prescription-field="pharmacyNotes"
+            >
               <Label htmlFor="med-pharmacy-notes">{m('Pharmacy notes')}</Label>
               <Textarea
                 id="med-pharmacy-notes"
                 richText={false}
+                {...inputIssueProps('pharmacyNotes')}
                 value={draft.pharmacyNotes ?? ''}
                 onChange={(e) => patch({ pharmacyNotes: e.target.value })}
                 rows={2}
               />
             </div>
           </section>
-        </div>
+        </fieldset>
       </ModalBody>
       <ModalFooter>
-        <Button variant="secondary" onClick={onClose}>
-          {m('Cancel')}
-        </Button>
-        <Button
-          onClick={() => {
-            const uncodedType = draft.code ? undefined : draft.uncodedType;
-            onSave({
-              ...draft,
-              name: draft.name.trim(),
-              startDate: displayDateToIso(draft.startDate),
-              endDate: displayDateToIso(draft.endDate),
-              // only an uncoded medication has an uncoded type
-              uncodedType,
-              // ingredients only apply to a compound; drop blank rows
-              compoundIngredients:
-                uncodedType === 'CP'
-                  ? draft.compoundIngredients?.filter((i) => i.name.trim())
-                  : undefined,
-              // the editor shows "None" until another choice is made
-              ...(pharmacy && { transmission: draft.transmission ?? 'none' }),
-            });
-            onClose();
-          }}
-          disabled={!canSave}
-          aria-describedby={
-            transmitUnconfirmed ? TRANSMISSION_NOTE_ID : undefined
-          }
+        <p
+          role="alert"
+          className="text-destructive me-auto text-sm empty:hidden"
         >
-          {m('Save')}
+          {saveError}
+        </p>
+        <Button variant="secondary" onClick={onClose} disabled={saving}>
+          {readOnly ? m('Close') : m('Cancel')}
         </Button>
+        {!readOnly && (
+          <Button onClick={handleSave} disabled={!canSave}>
+            {saving ? m('Saving…') : m('Save')}
+          </Button>
+        )}
       </ModalFooter>
     </Modal>
   );

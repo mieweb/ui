@@ -197,9 +197,11 @@ describe('MedicationEditor pharmacy & transmission', () => {
   describe('a saved Transmit before the pharmacy is confirmed', () => {
     const saveButton = () => screen.getByRole('button', { name: 'Save' });
     const pendingNote =
-      'Transmit can be saved once the pharmacy is confirmed. Choose Print or None to save now.';
+      'The pharmacy isn’t confirmed yet. Transmit is saved as your choice, but the prescription can’t be sent until the pharmacy is confirmed.';
 
-    it('waits for a slow lookup, then saves Transmit to a capable pharmacy', async () => {
+    // Drafts always save; Transmit is the prescriber's intent and readiness
+    // decides whether it can be sent.
+    it('saves Transmit as the choice while the lookup is pending, and drops the note once confirmed', async () => {
       const { onSave } = renderEditor({
         medication: {
           ...lisinopril,
@@ -211,13 +213,11 @@ describe('MedicationEditor pharmacy & transmission', () => {
           patId: 'preferred-and-recent',
         },
       });
-      expect(saveButton()).toBeDisabled();
-      expect(saveButton()).toHaveAccessibleDescription(pendingNote);
-      save();
-      expect(onSave).not.toHaveBeenCalled();
-
-      await waitFor(() => expect(saveButton()).toBeEnabled());
-      expect(screen.queryByText(pendingNote)).not.toBeInTheDocument();
+      expect(saveButton()).toBeEnabled();
+      expect(screen.getByText(pendingNote)).toBeInTheDocument();
+      await waitFor(() =>
+        expect(screen.queryByText(pendingNote)).not.toBeInTheDocument()
+      );
       save();
       expect(onSave).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -227,7 +227,7 @@ describe('MedicationEditor pharmacy & transmission', () => {
       );
     });
 
-    it('waits for a slow lookup, then falls back to None for a print-only pharmacy', async () => {
+    it('falls back to None once a slow lookup shows a print-only pharmacy', async () => {
       const { onSave } = renderEditor({
         medication: {
           ...lisinopril,
@@ -239,15 +239,18 @@ describe('MedicationEditor pharmacy & transmission', () => {
           patId: 'preferred-and-recent',
         },
       });
-      expect(saveButton()).toBeDisabled();
-      await waitFor(() => expect(saveButton()).toBeEnabled());
+      await waitFor(() =>
+        expect(
+          within(transmission()).getByRole('radio', { name: 'None' })
+        ).toBeChecked()
+      );
       save();
       expect(onSave).toHaveBeenCalledWith(
         expect.objectContaining({ transmission: 'none' })
       );
     });
 
-    it('never saves Transmit when the lookup fails, but saves Print or None', async () => {
+    it('keeps Transmit as the choice when the lookup fails, with the note', async () => {
       const { onSave } = renderEditor({
         medication: {
           ...lisinopril,
@@ -260,18 +263,13 @@ describe('MedicationEditor pharmacy & transmission', () => {
         },
       });
       await screen.findByText('The pharmacy list could not be loaded.');
-      expect(saveButton()).toBeDisabled();
       expect(screen.getByText(pendingNote)).toBeInTheDocument();
-
-      fireEvent.click(
-        within(transmission()).getByRole('radio', { name: 'Print' })
-      );
       expect(saveButton()).toBeEnabled();
       save();
       expect(onSave).toHaveBeenCalledWith(
         expect.objectContaining({
           pharmacyId: P.main.pharmId,
-          transmission: 'print',
+          transmission: 'transmit',
         })
       );
     });

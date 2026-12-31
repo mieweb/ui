@@ -306,8 +306,12 @@ export const miewebUISafelist = [
   'sm:!grid',
   // MedicationEditor compound ingredient rows (drug/form/strength/qty/unit/remove).
   'grid-cols-[2fr_1fr_1fr_0.8fr_1fr_2rem]',
-  // MedicationEditor route / frequency / PRN row.
-  'grid-cols-[1fr_1fr_auto]',
+  // MedicationEditor route / frequency / PRN row (stacked when narrow),
+  // field issues, and the floating readiness summary.
+  'sm:grid-cols-[1fr_1fr_auto]',
+  'mx-6',
+  'mb-3',
+  'w-auto',
   // PrescriptionReadiness issue list and floating summary panel.
   'bottom-4',
   'max-h-[20dvh]',

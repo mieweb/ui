@@ -4,6 +4,7 @@ import {
   expandSig,
   parseDurationDays,
   parseSig,
+  parseSigDose,
   type QuantityCalcInput,
 } from './sig';
 
@@ -195,6 +196,28 @@ describe('shared dictionary', () => {
       prn: true,
     });
     expect(parseSig('apply __ in __ eye bid').route).toBe('ophthalmic');
+  });
+});
+
+describe('parseSigDose', () => {
+  it.each([
+    ['1 tab po bid', { dose: '1', doseUnit: 'tablet' }],
+    ['Take 2 capsules by mouth daily.', { dose: '2', doseUnit: 'capsule' }],
+    ['500 mg po q6h', { dose: '500', doseUnit: 'mg' }],
+    ['1/2 tab po qd', { dose: '0.5', doseUnit: 'tablet' }],
+    ['10 ml po tid', { dose: '10', doseUnit: 'mL' }],
+  ])('reads the stated dose of %j', (sig, dose) => {
+    expect(parseSigDose(sig)).toEqual(dose);
+  });
+
+  it.each([
+    '1-2 tabs po q4-6h',
+    '__ ml po bid',
+    '1 tsp po bid',
+    'apply bid',
+    '',
+  ])('never guesses a dose from %j', (sig) => {
+    expect(parseSigDose(sig)).toEqual({});
   });
 });
 

@@ -96,6 +96,7 @@ extends it, so the same record feeds the shared validator.
 | Dose form (FDB product code, else suggested) | `doseForm`                     | DrugCoded/FormCode                   |
 | Practitioner sig                             | `sig`                          | — (expanded into the patient sig)    |
 | Sig (patient directions)                     | `patientSig`                   | Sig/SigText                          |
+| Dose / Dose unit (suggested)                 | `dose`, `doseUnit`             | Sig structured elements              |
 | Route / Frequency / As needed (suggested)    | `route`, `frequency`, `prn`    | Sig structured elements              |
 | Days supply (30d / 90d presets)              | `daysSupply`                   | DaysSupply                           |
 | Quantity                                     | `quantity`                     | Quantity/Value                       |
@@ -124,7 +125,7 @@ Optional editor props (also accepted by `MedicationReconciliation` as
   (`uncodedType === 'CP'`); stored in `compoundIngredients`. Hidden when
   omitted or when the medication isn't a compound.
 
-Editor-only prop (not part of `editorOptions`):
+Editor-only props (not part of `editorOptions`):
 
 - `pharmacy` — `{ source, patId, showIds?, stateOptions?, canMakePreferred?,
 initialFilters?, onFiltersChange? }`. Adds a Pharmacy row
@@ -135,13 +136,36 @@ initialFilters?, onFiltersChange? }`. Adds a Pharmacy row
   receive it — `transmitRoute(pharmacy)` is `'esend'` (NCPDP + NewRx) or
   `'fax'` (has a fax number) — and its label says which. Otherwise it stays
   visible but disabled with the reason as its description, and a saved
-  `transmit` falls back to `none` with a polite announcement. Until the
-  pharmacy lookup confirms a route (still loading, or failed), a saved
-  `transmit` can't be saved: Save is disabled and a note beside
-  Transmission, linked to Save with `aria-describedby`, says to wait or
-  choose Print or None, which always save. The library
-  never sends or prints; the host performs the saved choice. No other
-  readiness rules (prescriber, EPCS, uncoded CP/SP) are enforced here.
+  `transmit` falls back to `none` with a polite announcement. Transmission
+  is the prescriber's **intent**: while the pharmacy lookup hasn't
+  confirmed a route (still loading, or failed), Transmit still saves and a
+  note beside Transmission says the prescription can't be sent until the
+  pharmacy is confirmed. With `prescribing`, that becomes a transmit-only
+  readiness issue instead of the note. The library never sends or prints;
+  the host performs the saved choice once readiness allows it.
+- `prescribing` — the shared validator's inputs
+  (`PrescribingConfiguration` from `@mieweb/ui/prescribing`: order identity
+  and revision, context facts, policy). The editor previews readiness as
+  the prescriber types: a floating `PrescriptionIssueSummary` under the
+  header, and each issue beside its field (`aria-invalid`,
+  `aria-describedby`). With the `pharmacy` prop, the pharmacy the field
+  resolves replaces the context's pharmacy fact, so the preview checks the
+  route the prescriber sees. **Saving is never blocked** — drafts are always
+  savable; readiness only gates review, signing and sending.
+- `readiness` — the host's latest result for this draft; shown until the
+  prescriber edits, when the local preview takes over until the host
+  re-evaluates. Scoped by `medication.id` and `prescriptionRevision` (or
+  `prescribing.input.orderRevision`), so a result for another revision
+  reads as not checked.
+- `initialIssueField` — a field path (e.g. an issue's `fieldPath`) to focus
+  on open. `onIssueAction` receives issues the form can't fix (patient,
+  prescriber, pharmacy, clinical review); field issues focus their field.
+- `readOnly` — display only: every control is disabled, Save is hidden and
+  issues stay visible. `prescriptionNow` fixes the readiness clock for
+  simulations and tests.
+- `onSave` may return a promise: the dialog stays open with its fields
+  disabled ("Saving…") until it resolves, and a rejection keeps it open
+  with the error's message.
 
 Derived fields and suggestions. The label and sig parsers are heuristics, so
 their results are only filled in when the code itself vouches for them;
@@ -195,6 +219,10 @@ field by field (`Strength: 20 mg` → fills Strength).
   resumes following); a patient sig that didn't come from `sig` is never
   overwritten. A medication with only `sig` opens with `patientSig`
   pre-filled from its expansion.
+- Dose and Dose unit are editable fields under the patient sig; the
+  directions' stated dose ("1 tab", "500 mg", "10 mL" — via `parseSigDose`,
+  exported) is offered as `Dose: 1` / `Dose unit: tablet` suggestions.
+  Ranges, blanks and converted units ("1 tsp") give no suggestion.
 - Route, frequency, and PRN are editable fields under the patient sig. The
   directions (patient sig, or the expanded practitioner sig) are parsed
   live (via `parseSig`, exported): "1 tablet by mouth daily as needed"

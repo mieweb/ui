@@ -19,18 +19,18 @@ test.describe('MedicationEditor suggestions', () => {
       const route = suggestions.getByRole('button', {
         name: 'Route: oral, use suggestion',
       });
-      const frequency = suggestions.getByRole('button', {
-        name: 'Frequency: Once daily, use suggestion',
-      });
       await expect(route).toBeVisible();
       await expect(dialog.getByLabel('Route', { exact: true })).toHaveValue('');
 
-      // Chips flow from the inline start in either direction.
-      const r = await route.boundingBox();
-      const f = await frequency.boundingBox();
-      expect(r && f).toBeTruthy();
-      if (direction === 'ltr') expect(r!.x).toBeLessThan(f!.x);
-      else expect(r!.x).toBeGreaterThan(f!.x);
+      // Chips flow from the inline start in either direction; the first
+      // (Dose) sits at the inline end of the group's label.
+      const chips = suggestions.getByRole('button');
+      const label = await suggestions.locator('span').first().boundingBox();
+      const first = await chips.first().boundingBox();
+      expect(label && first).toBeTruthy();
+      if (direction === 'ltr')
+        expect(first!.x).toBeGreaterThan(label!.x + label!.width - 1);
+      else expect(first!.x + first!.width).toBeLessThan(label!.x + 1);
 
       await page.evaluate(() => document.fonts.ready);
       const section = dialog.getByRole('region', { name: 'Directions' });
