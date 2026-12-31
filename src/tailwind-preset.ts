@@ -167,6 +167,10 @@ export const miewebUISafelist = [
   'space-y-0.5',
   'md:overflow-visible',
   // Compact SuperChat day dividers and floating date.
+  'py-0',
+  'bg-muted/90',
+  'ring-muted/90',
+  'data-[pinned]:opacity-0',
   'inset-x-3',
   'h-px',
   'bg-border',

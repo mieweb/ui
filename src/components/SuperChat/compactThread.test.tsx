@@ -142,6 +142,16 @@ describe('compact SuperChat threads', () => {
     expect(badge()).toBeNull();
 
     rerender(inbox(true));
+    const content = screen.getByRole('log').firstElementChild!;
+    let offset = 0;
+    Array.from(content.children).forEach((row, index) => {
+      row.getBoundingClientRect = () =>
+        new window.DOMRect(0, 16 + index * 60 - offset, 390, 52);
+    });
+    // No duplicate while the date still travels with the first post.
+    hover();
+    expect(badge()).toBeNull();
+    offset = 80;
     hover();
     expect(badge()).toHaveTextContent(day.text);
     expect(

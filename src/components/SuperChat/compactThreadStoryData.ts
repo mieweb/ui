@@ -80,6 +80,24 @@ export function createCompactThread(extended: boolean) {
   day(DateTime.local(2026, 12, 8, 10, 26), tuesday);
   if (extended) {
     day(DateTime.local(2026, 12, 9, 9), [
+      ['u2', 'I’ve got both boards in the lab.'],
+      ['u1', 'Is the blue cable still on the newer one?'],
+      ['u2', 'Yes.'],
+      ['u2', 'I marked the other one with tape.'],
+      ['u1', 'Great. Can you run the same test on that one?'],
+      ['u2', 'Starting it now.'],
+      ['u2', 'The log came back.'],
+      ['u1', 'Did you catch the first line this time?'],
+      ['u2', 'I did.'],
+      ['u2', 'The old board waits a second before it sends anything.'],
+      ['u1', 'That might explain the difference.'],
+      ['u1', 'Let’s try the same delay on the new board.'],
+      ['u2', 'I’ll set it up.'],
+      ['u1', 'Should I bring the spare cable?'],
+      ['u2', 'Please do.'],
+      ['u2', 'I’ve saved both logs for comparison.'],
+      ['u1', 'Which bench are you at?'],
+      ['u2', 'The one by the window.'],
       ['u2', 'Ready when you are.'],
       ['u1', 'On my way.'],
     ]);

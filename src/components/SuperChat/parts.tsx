@@ -1179,10 +1179,11 @@ export const MessageRow = React.memo(function MessageRow({
     return (
       <div
         data-slot="superchat-system-message"
-        data-day-divider={divider || undefined}
+        data-day-divider={message.dayDivider || undefined}
+        data-date-label={dateLabel}
         role="status"
         className={cn(
-          'text-center text-xs',
+          'text-center text-xs data-[pinned]:opacity-0',
           compact
             ? 'text-muted-foreground [overflow-wrap:anywhere]'
             : 'my-1 text-neutral-500 dark:text-neutral-400',
@@ -1206,6 +1207,7 @@ export const MessageRow = React.memo(function MessageRow({
     return (
       <div
         data-slot="superchat-reference"
+        data-date-label={dateLabel}
         className={cn('flex', isSelf && 'justify-end')}
       >
         <RefItemCard

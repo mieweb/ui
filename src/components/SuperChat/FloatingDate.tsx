@@ -2,115 +2,149 @@ import * as React from 'react';
 import { cn } from '../../utils/cn';
 import { Badge } from '../Badge';
 
-const messageSelector = '[data-slot="superchat-message"][data-date-label]';
+const inset = 8;
 const metaSelector = '[data-slot="superchat-message-meta"]';
-
-interface Anchor {
-  row: HTMLElement;
-  inspecting: boolean;
-}
+const rowSelector =
+  '[data-slot="superchat-message"],[data-slot="superchat-system-message"],[data-slot="superchat-reference"]';
 
 /**
- * A temporary copy of the host's day label outside the live log and measured
- * rows. The row carries its own date even after its divider is virtualized out.
+ * Find the last row to cross the sticky line. Searching the mounted rows by
+ * position works in a gap, inside a tall message and after a virtualized
+ * divider has unmounted. The following row can push this date off the top.
  */
+function atLine(content: Element, line: number) {
+  const rows = content.children;
+  let low = 0;
+  let high = rows.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (rows[mid].getBoundingClientRect().top <= line) low = mid + 1;
+    else high = mid;
+  }
+  const rowAt = (index: number) => {
+    const item = rows[index] as HTMLElement | undefined;
+    if (!item) return;
+    // Virtual rows contain positioning and spacing wrappers.
+    return item.matches(rowSelector)
+      ? item
+      : item.querySelector<HTMLElement>(rowSelector);
+  };
+  const current = rows[low - 1];
+  // A locally sent turn wraps the last group of ordinary rows.
+  if (current?.matches('[data-slot="superchat-turn"]'))
+    return atLine(current, line);
+  return { current: rowAt(low - 1), next: rowAt(low) };
+}
+
+interface StickyDay {
+  label: string;
+  nextTop?: number;
+}
+
+/** The inline divider retains its size and accessible name while pinned. */
 export function FloatingDate({
   threadRef,
+  contentRef,
 }: {
   threadRef: React.RefObject<HTMLDivElement | null>;
+  contentRef: React.RefObject<HTMLDivElement | null>;
 }) {
-  const badge = React.useRef<HTMLSpanElement>(null);
-  const [anchor, setAnchor] = React.useState<Anchor>();
-  const [position, setPosition] = React.useState({ fits: false, top: 8 });
+  const [day, setDay] = React.useState<StickyDay>();
+  const [fading, setFading] = React.useState(false);
 
   React.useLayoutEffect(() => {
-    const viewport = threadRef.current?.parentElement;
-    const pill = badge.current;
-    if (!viewport || !anchor || !pill) return;
-    const { row, inspecting } = anchor;
-    const bubble = row.querySelector<HTMLElement>(
-      '[data-slot="superchat-bubble"]'
-    );
-    // Hover and keyboard focus refer to the sender line of the chosen row.
-    // Scrolling follows the bubble passing under the top of the viewport.
-    const target = inspecting ? row.querySelector(metaSelector) : bubble;
-    const bounds = viewport.getBoundingClientRect();
-    const rect = target?.getBoundingClientRect();
-    if (!rect) {
-      setPosition({ fits: false, top: 8 });
-      return;
-    }
-    const fits = row.clientWidth - rect.width >= pill.offsetWidth + 40;
-    const top = !inspecting
-      ? 8
-      : fits
-        ? rect.top - bounds.top
-        : rect.top - bounds.top - pill.offsetHeight - 4;
-    setPosition({
-      fits,
-      top: Math.max(0, Math.min(top, bounds.height - pill.offsetHeight)),
-    });
-  }, [anchor, threadRef]);
-
-  React.useEffect(() => {
     const thread = threadRef.current;
-    if (!thread) return;
+    const content = contentRef.current;
+    if (!thread || !content) return;
     let frame = 0;
     let timer: ReturnType<typeof setTimeout>;
+    let pinned: HTMLElement | undefined;
+    let mode: 'scroll' | 'inspect' | undefined;
+
+    const pin = (divider?: HTMLElement) => {
+      if (divider === pinned) return;
+      pinned?.removeAttribute('data-pinned');
+      pinned = divider;
+      pinned?.setAttribute('data-pinned', 'true');
+    };
     const hide = () => {
       clearTimeout(timer);
       cancelAnimationFrame(frame);
       frame = 0;
-      setAnchor(undefined);
+      mode = undefined;
+      setDay(undefined);
     };
-    const reveal = (target: Element | null, inspecting: boolean) => {
-      const row = target?.closest<HTMLElement>(messageSelector);
-      if (!row || !thread.contains(row)) return hide();
-      clearTimeout(timer);
-      setAnchor((old) =>
-        old?.row === row && old.inspecting === inspecting
+    const update = (inspectedLabel?: string) => {
+      const top = thread.getBoundingClientRect().top;
+      const { current, next } = atLine(content, top + inset);
+      const label = current?.dataset.dateLabel;
+      pin(label && current?.dataset.dayDivider ? current : undefined);
+      if (inspectedLabel) {
+        // If the requested day's divider is still in view, leave it there
+        // instead of showing a second copy above the current day.
+        if (label !== inspectedLabel) return;
+        clearTimeout(timer);
+        mode = 'inspect';
+        setFading(false);
+      }
+      if (!label || !mode) return setDay(undefined);
+      const nextTop = next?.dataset.dayDivider
+        ? next.getBoundingClientRect().top - top
+        : undefined;
+      setDay((old) =>
+        old?.label === label && old.nextTop === nextTop
           ? old
-          : { row, inspecting }
+          : { label, nextTop }
       );
-      if (!inspecting) timer = setTimeout(hide, 1200);
     };
-    const scroll = () => {
+    const schedule = () => {
       if (frame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
-        const bounds = thread.getBoundingClientRect();
-        // Hit testing avoids scanning the thread and handles absolute virtual
-        // rows. Sample again when the top point falls in a gap between rows.
-        const at = (offset: number) =>
-          thread.ownerDocument.elementFromPoint(
-            bounds.x + bounds.width / 2,
-            bounds.top + offset
-          );
-        const top = at(16);
-        reveal(
-          top?.closest(
-            messageSelector + ', [data-slot="superchat-system-message"]'
-          ) ?? at(34),
-          false
-        );
+        update();
       });
+    };
+    const scroll = () => {
+      mode = 'scroll';
+      setFading(false);
+      schedule();
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        mode = undefined;
+        setFading(true);
+      }, 1200);
+    };
+    const inspect = (target: Element | null) => {
+      const label =
+        target?.closest<HTMLElement>(rowSelector)?.dataset.dateLabel;
+      if (label) update(label);
+      else hide();
     };
     const hover = (event: globalThis.PointerEvent) => {
       if (event.pointerType === 'touch' || !(event.target instanceof Element))
         return;
       const meta = event.target.closest(metaSelector);
-      if (meta && !frame) reveal(meta, true);
+      if (meta && mode !== 'scroll') inspect(meta);
     };
     const leave = (event: globalThis.PointerEvent) => {
-      if (event.target instanceof Element && event.target.closest(metaSelector))
-        setAnchor((old) => (old?.inspecting ? undefined : old));
+      if (
+        mode === 'inspect' &&
+        event.target instanceof Element &&
+        event.target.closest(metaSelector)
+      )
+        hide();
     };
-    const focus = (event: FocusEvent) => {
-      reveal(event.target instanceof Element ? event.target : null, true);
-    };
+    const focus = (event: FocusEvent) =>
+      inspect(event.target instanceof Element ? event.target : null);
     const dismiss = (event: KeyboardEvent) => {
       if (event.key === 'Escape') hide();
     };
+    const observer =
+      typeof ResizeObserver === 'undefined'
+        ? undefined
+        : new ResizeObserver(schedule);
+    observer?.observe(thread);
+    observer?.observe(content);
     thread.addEventListener('scroll', scroll, { passive: true });
     thread.addEventListener('pointerover', hover);
     thread.addEventListener('pointerout', leave);
@@ -120,6 +154,8 @@ export function FloatingDate({
     return () => {
       clearTimeout(timer);
       cancelAnimationFrame(frame);
+      pin();
+      observer?.disconnect();
       thread.removeEventListener('scroll', scroll);
       thread.removeEventListener('pointerover', hover);
       thread.removeEventListener('pointerout', leave);
@@ -127,31 +163,43 @@ export function FloatingDate({
       thread.removeEventListener('focusout', hide);
       thread.ownerDocument.removeEventListener('keydown', dismiss);
     };
-  }, [threadRef]);
+  }, [threadRef, contentRef]);
 
-  if (!anchor) return null;
+  if (!day) return null;
   return (
     <div
       aria-hidden="true"
-      style={{ top: position.top }}
-      className={cn(
-        'pointer-events-none absolute inset-x-3 z-10 flex',
-        !position.fits
-          ? 'justify-center'
-          : anchor.row.dataset.self === 'true'
-            ? 'justify-start'
-            : 'justify-end'
-      )}
+      className="pointer-events-none absolute inset-0 z-10 overflow-hidden"
     >
-      <Badge
-        ref={badge}
-        data-slot="superchat-floating-date"
-        variant="secondary"
-        size="sm"
-        className="max-w-full [overflow-wrap:anywhere] shadow-sm"
+      <div
+        className={cn(
+          'absolute inset-x-3 flex justify-center transition-opacity duration-150',
+          fading && 'opacity-0'
+        )}
+        onTransitionEnd={(event) => {
+          if (event.propertyName === 'opacity' && fading) setDay(undefined);
+        }}
+        style={{
+          top: inset,
+          // Leave one gap above the approaching divider. The percentage is
+          // the actual badge height, including a wrapped or enlarged label.
+          transform:
+            day.nextTop === undefined
+              ? undefined
+              : `translateY(min(0px, calc(${day.nextTop - inset * 2}px - 100%)))`,
+        }}
       >
-        <bdi>{anchor.row.dataset.dateLabel}</bdi>
-      </Badge>
+        {/* Extend the pill with a ring so the label keeps the inline
+            divider's line height and baseline as it docks. */}
+        <Badge
+          data-slot="superchat-floating-date"
+          variant="outline"
+          size="sm"
+          className="bg-muted/90 text-foreground ring-muted/90 max-w-full border-0 py-0 font-normal [overflow-wrap:anywhere] shadow-sm ring-2 backdrop-blur-sm"
+        >
+          <bdi>{day.label}</bdi>
+        </Badge>
+      </div>
     </div>
   );
 }

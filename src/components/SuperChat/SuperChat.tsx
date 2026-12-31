@@ -213,7 +213,7 @@ export interface SuperChatProps {
    * messages) stay responsive. Off by default — enable for long histories.
    */
   virtualized?: boolean;
-  /** Briefly repeat the host's dayDivider label on scroll, timestamp hover or message focus. */
+  /** Pin the current day divider at the top while scrolling or inspecting a message. */
   floatingDate?: boolean;
   /** Build hrefs for `ref` thread items. */
   linkBuilder?: SuperChatLinkBuilder;
@@ -1903,6 +1903,7 @@ export function SuperChat({
             <FloatingDate
               key={JSON.stringify([conversation.id, virtualized, order])}
               threadRef={threadRef}
+              contentRef={threadContentRef}
             />
           )}
           {/* The wrapper is a zero-height strip pinned to the viewport bottom:

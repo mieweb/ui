@@ -137,7 +137,7 @@ const meta: Meta<typeof SuperChat> = {
     floatingDate: {
       control: 'boolean',
       description:
-        'Briefly show the day on scroll, timestamp hover or keyboard focus within a message. Mark each date with a `dayDivider` system message and supply its localized label.',
+        'Pin the current day at the top center as messages scroll. Supply a localized system message with `dayDivider: true` for each day.',
       table: { category: 'Behavior' },
     },
     currentParticipantId: {
@@ -592,7 +592,7 @@ export const FloatingDate: Story = {
     docs: {
       description: {
         story:
-          'Scroll up through Tuesday’s 25 messages, hover a timestamp or tab to a message action. Compare the date’s position beside short replies and long messages. Turn off `floatingDate` to keep just the inline dividers.',
+          'Scroll up to Tuesday’s 25 messages, then scroll back down. Watch Wednesday’s date push Tuesday’s off the top. Reverse direction to bring Tuesday back. Pause for 1.2 seconds to see the pinned date fade. Hover a sender or time, or tab to an action, to show the date again. Escape hides it. Switch `virtualized` to compare both renderers.',
       },
     },
   },
