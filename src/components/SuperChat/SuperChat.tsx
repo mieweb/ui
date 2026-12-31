@@ -1440,9 +1440,20 @@ export function SuperChat({
 
   const [linkMode, setLinkMode] =
     React.useState<SuperChatLinkPreviewMode>('text');
-  // A send waiting for uploads uses the draft (including this choice) when they finish.
-  const linkModeRef = React.useRef(linkMode);
-  linkModeRef.current = linkMode;
+  // Pending sends retain their room's choice even after the panel switches rooms.
+  const linkModeDraftRef = React.useRef({
+    conversationId: conversation.id,
+    mode: linkMode,
+  });
+  if (linkModeDraftRef.current.conversationId !== conversation.id) {
+    linkModeDraftRef.current = {
+      conversationId: conversation.id,
+      mode: 'text',
+    };
+  } else {
+    linkModeDraftRef.current.mode = linkMode;
+  }
+  const linkModeDraft = linkModeDraftRef.current;
   const showLinkMode = !!resolveLinkPreview && hasDraftLink(visibleDraft);
   React.useEffect(() => {
     if (!showLinkMode) setLinkMode('text');
@@ -1497,14 +1508,9 @@ export function SuperChat({
       if (readOnly) return;
       const epoch = draftEpochRef.current;
       const conversationId = conversation.id;
-      // A delayed send for another room must keep its original choice.
-      const selectedMode =
-        conversationRef.current.id === conversationId
-          ? linkModeRef.current
-          : linkMode;
       const linkPreviewMode =
         resolveLinkPreview && hasDraftLink(message.content)
-          ? selectedMode
+          ? linkModeDraft.mode
           : undefined;
       setSendingIn((current) => new Set(current).add(conversationId));
       try {
@@ -1581,7 +1587,7 @@ export function SuperChat({
     [
       conversation,
       onMessageSent,
-      linkMode,
+      linkModeDraft,
       resolveLinkPreview,
       composerProps?.triggers,
       readOnly,

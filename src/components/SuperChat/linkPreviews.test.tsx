@@ -347,6 +347,49 @@ describe('SuperChat preview choices', () => {
     expect(resolve).not.toHaveBeenCalled();
   });
 
+  it('keeps the latest preview choice for a send waiting on an upload across an Inbox switch', async () => {
+    const user = userEvent.setup();
+    let finishUpload!: (result: unknown) => void;
+    const uploadAttachment = vi.fn(
+      () => new Promise<unknown>((resolve) => (finishUpload = resolve))
+    );
+    const resolve = vi.fn(async () => preview);
+    const sent = vi.fn();
+    const inbox = (id: string) => (
+      <SuperChatInbox
+        conversations={[conversation(), { ...conversation(), id: 'second' }]}
+        currentParticipantId="me"
+        activeConversationId={id}
+        showSidebar={false}
+        resolveLinkPreview={resolve}
+        onMessageSent={sent}
+        composerProps={{ uploadAttachment }}
+      />
+    );
+    const { container, rerender } = render(inbox('room'));
+    change(page);
+    await user.upload(
+      container.querySelector<HTMLInputElement>('input[type="file"]')!,
+      new File(['report'], 'report.pdf', { type: 'application/pdf' })
+    );
+    await user.click(screen.getByLabelText('Send message'));
+    expect(sent).not.toHaveBeenCalled();
+    await user.selectOptions(choice(), 'url');
+    rerender(inbox('second'));
+    expect(choice()).toHaveValue('text');
+    await user.selectOptions(choice(), 'image');
+    await act(async () => finishUpload({ id: 'uploaded' }));
+    await waitFor(() => expect(sent).toHaveBeenCalledTimes(1));
+    expect(sent).toHaveBeenCalledWith(
+      page,
+      expect.objectContaining({
+        conversation: expect.objectContaining({ id: 'room' }),
+        linkPreviewMode: 'url',
+      })
+    );
+    expect(resolve).not.toHaveBeenCalled();
+  });
+
   it('skips URL-only requests, ignores images in text mode and releases image URLs on edits and unmount', async () => {
     const create = vi
       .spyOn(URL, 'createObjectURL')
