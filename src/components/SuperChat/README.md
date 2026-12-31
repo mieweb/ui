@@ -357,7 +357,7 @@ styling (`[data-slot="…"]`), querying in tests, or discussing the UI.
 | **Message actions slot** | `superchat-message-actions-slot`       | `div`                                  | Beside the text bubble, on its outer side by the avatar: the overflow (⋯) and the actions bar.                                             |
 | **Message meta**         | `superchat-message-meta`               | `div`                                  | Author name, role label, and timestamp.                                                                                                    |
 | **Bubble**               | `superchat-bubble`                     | `div`                                  | The styled container holding rendered Markdown / rich blocks.                                                                              |
-| **Link preview**         | `superchat-link-preview`               | `a`                                    | Optional text or image card that opens the original URL in a new tab.                                                                     |
+| **Link preview**         | `superchat-link-preview`               | `a`                                    | Optional text or image card that opens the original URL in a new tab.                                                                      |
 | **Tool-call group**      | `ai-tool-call-group`                   | `div`                                  | A run of consecutive tool calls (with `toolCallGroup`), with approve/deny controls.                                                        |
 | **Thinking**             | `ai-message-thinking`                  | `div` → `button` (disclosure)          | Collapsible reasoning from a `thinking` block, outside the answer body.                                                                    |
 | **Message actions**      | `superchat-message-actions`            | `div`                                  | Hover-revealed icon stack in the actions slot, in the avatar's column level with the bubble; buttons expose `superchat-action-{id}` slots. |
@@ -1031,15 +1031,17 @@ Pass a stable `resolveLinkPreview` to [SuperChat](https://ui.mieweb.org/?path=/d
 or [SuperChatInbox](https://ui.mieweb.org/?path=/docs/superchat-inbox--docs) to opt in.
 The composer shows the choice when a link is in the draft. Typing makes no preview request.
 
-| Choice | Persist as `linkPreviewMode` | What the reader sees |
-| --- | --- | --- |
-| URL only | `url` | Original link. SuperChat skips the resolver. |
-| Text | `text` | Title, actual hostname and optional site and description. This is the default. |
-| Image | `image` | Text card with a host-supplied thumbnail when available. |
+| Choice   | Persist as `linkPreviewMode` | What the reader sees                                                           |
+| -------- | ---------------------------- | ------------------------------------------------------------------------------ |
+| URL only | `url`                        | Original link. SuperChat skips the resolver.                                   |
+| Text     | `text`                       | Title, actual hostname and optional site and description. This is the default. |
+| Image    | `image`                      | Text card with a host-supplied thumbnail when available.                       |
 
 Save `meta.linkPreviewMode` from `onMessageSent(text, meta)` on the new
 `SuperChatMessage`, including an explicit `url`. Preserve it through edits and
-reloads. Each new draft starts in Text mode. Localize the control through
+reloads. Each new draft starts in Text mode. The composer select uses
+`data-slot="superchat-link-preview-mode"` and the optional card image uses
+`data-slot="superchat-link-preview-image"`. Localize the control through
 `messageLabels.linkPreview`, `linkPreviewUrl`, `linkPreviewText` and `linkPreviewImage`.
 
 **Enable previews only with reader consent.** A mounted message can trigger a
