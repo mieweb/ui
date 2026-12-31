@@ -349,8 +349,9 @@ center of the thread, where it stays without the horizontal rules. The next
 date pushes it up and takes its place. Scrolling back reverses the handoff.
 
 The pinned date fades after 1.2 seconds without scrolling. Hover a sender or
-timestamp, or focus a message action, to bring back the date at the top
-center. Press Escape to hide it. A date still visible in the thread stays
+timestamp, or focus a message action, to show the date at the top center.
+It stays visible while that control remains in view and belongs to the day
+at the top of the log. Press Escape to hide it. A date still visible in the thread stays
 in place. Only days with a marked divider have a floating date, and the
 original divider stays in the message log. When the host updates the divider’s
 localized text, the pinned date updates immediately.

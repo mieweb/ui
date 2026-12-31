@@ -64,6 +64,8 @@ export function FloatingDate({
     let frame = 0;
     let timer: ReturnType<typeof setTimeout>;
     let mode: 'scroll' | 'inspect' | undefined;
+    let hovered: Element | null = null;
+    let focused: Element | null = null;
 
     const hide = () => {
       clearTimeout(timer);
@@ -72,19 +74,31 @@ export function FloatingDate({
       mode = undefined;
       setDay(undefined);
     };
-    const update = (inspectedKey?: string) => {
-      const top = thread.getBoundingClientRect().top;
+    const update = (target?: Element) => {
+      const bounds = thread.getBoundingClientRect();
+      const { top } = bounds;
       const { current, next } = atLine(content, top + inset);
       const key = current?.dataset.dateKey;
-      if (inspectedKey) {
-        // If the requested day's divider is still in view, leave it there
-        // instead of showing a second copy above the current day.
-        if (key !== inspectedKey) return;
+      if (target) {
+        // A virtualized control can unmount, or a focused action can scroll
+        // out of view. Never replace a different day's visible divider.
+        if (
+          !thread.contains(target) ||
+          !key ||
+          target.closest<HTMLElement>(rowSelector)?.dataset.dateKey !== key
+        )
+          return false;
+        const rect = target.getBoundingClientRect();
+        if (bounds.height && (rect.bottom <= top || rect.top >= bounds.bottom))
+          return false;
         clearTimeout(timer);
         mode = 'inspect';
         setFading(false);
       }
-      if (!key || !mode) return setDay(undefined);
+      if (!key || !mode) {
+        setDay(undefined);
+        return false;
+      }
       // Keyboard panning can inset the log inside its viewport. Move its
       // clipping edge and its pill together, including on resize without scroll.
       const divider = current?.dataset.dayDivider ? current : undefined;
@@ -100,12 +114,20 @@ export function FloatingDate({
           ? old
           : { key, divider, nextTop, logOffset }
       );
+      return true;
+    };
+    const inspect = () => {
+      if ((hovered && update(hovered)) || (focused && update(focused)))
+        return true;
+      if (mode === 'inspect') hide();
+      return false;
     };
     const schedule = () => {
       if (frame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
-        update();
+        if (mode === 'inspect') inspect();
+        else update();
       });
     };
     const scroll = () => {
@@ -114,6 +136,8 @@ export function FloatingDate({
       schedule();
       clearTimeout(timer);
       timer = setTimeout(() => {
+        // A small scroll need not end a hover or keyboard inspection.
+        if (inspect()) return;
         mode = undefined;
         // Hand a visible divider straight back to the row. A detached
         // pill can fade without leaving a blank or overlapping label.
@@ -121,29 +145,33 @@ export function FloatingDate({
         setFading(true);
       }, 1200);
     };
-    const inspect = (target: Element | null) => {
-      const key = target?.closest<HTMLElement>(rowSelector)?.dataset.dateKey;
-      if (key) update(key);
-      else hide();
-    };
     const hover = (event: globalThis.PointerEvent) => {
       if (event.pointerType === 'touch' || !(event.target instanceof Element))
         return;
-      const meta = event.target.closest(metaSelector);
-      if (meta) inspect(meta);
+      hovered = event.target.closest(metaSelector);
+      if (hovered) inspect();
     };
     const leave = (event: globalThis.PointerEvent) => {
       if (
-        mode === 'inspect' &&
-        event.target instanceof Element &&
-        event.target.closest(metaSelector)
+        !(event.target instanceof Element) ||
+        !hovered?.contains(event.target)
       )
-        hide();
+        return;
+      hovered = null;
+      inspect();
     };
-    const focus = (event: FocusEvent) =>
-      inspect(event.target instanceof Element ? event.target : null);
+    const focus = (event: FocusEvent) => {
+      focused =
+        event.type === 'focusin' && event.target instanceof Element
+          ? event.target
+          : null;
+      inspect();
+    };
     const dismiss = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') hide();
+      if (event.key !== 'Escape') return;
+      hovered = null;
+      focused = null;
+      hide();
     };
     const observer =
       typeof ResizeObserver === 'undefined'
@@ -155,7 +183,7 @@ export function FloatingDate({
     thread.addEventListener('pointerover', hover);
     thread.addEventListener('pointerout', leave);
     thread.addEventListener('focusin', focus);
-    thread.addEventListener('focusout', hide);
+    thread.addEventListener('focusout', focus);
     thread.ownerDocument.addEventListener('keydown', dismiss);
     return () => {
       clearTimeout(timer);
@@ -165,7 +193,7 @@ export function FloatingDate({
       thread.removeEventListener('pointerover', hover);
       thread.removeEventListener('pointerout', leave);
       thread.removeEventListener('focusin', focus);
-      thread.removeEventListener('focusout', hide);
+      thread.removeEventListener('focusout', focus);
       thread.ownerDocument.removeEventListener('keydown', dismiss);
     };
   }, [threadRef, contentRef]);

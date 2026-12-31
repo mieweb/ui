@@ -94,28 +94,54 @@ for (const virtualized of [false, true]) {
     await expect(date).toBeHidden();
   });
 
-  test(`SuperChat keeps the date while hovering immediately after a scroll (${mode})`, async ({
+  test(`SuperChat keeps the date while inspecting a visible message across scrolls (${mode})`, async ({
     page,
   }) => {
     await page.clock.install();
     const { thread, date } = await openFloatingThread(page, virtualized);
-    await thread.evaluate((el) =>
-      el.scrollBy({ top: -12, behavior: 'instant' })
-    );
-    await expectPinned(thread, date, 'Wed, Dec 9');
-    await thread
+    const post = thread.locator('[data-slot="superchat-message"]').nth(-3);
+    const timestamp = post
       .locator('[data-slot="superchat-message-meta"]')
-      .last()
       .getByText(/\d+:\d+/)
-      .hover();
-    // Advance past the scroll timeout and finish any CSS fade it started.
-    await page.clock.fastForward(1500);
-    await date.evaluate(async (pill) => {
-      const fades = pill.parentElement!.getAnimations();
-      await Promise.allSettled(fades.map((animation) => animation.finished));
-    });
-    await expectPinned(thread, date, 'Wed, Dec 9');
+      .last();
+    const action = post.getByRole('button').first();
+    const scroll = async (delta: number) => {
+      await thread.evaluate(
+        (el, top) =>
+          new Promise<void>((resolve) => {
+            el.addEventListener('scroll', () => resolve(), { once: true });
+            el.scrollBy({ top, behavior: 'instant' });
+          }),
+        delta
+      );
+      await expectPinned(thread, date, 'Wed, Dec 9');
+    };
+    const expectHeld = async () => {
+      // Advance past the scroll timeout and finish any CSS fade it started.
+      await page.clock.fastForward(1500);
+      await date.evaluate(async (pill) => {
+        const fades = pill.parentElement!.getAnimations();
+        await Promise.allSettled(fades.map((animation) => animation.finished));
+      });
+      await expectPinned(thread, date, 'Wed, Dec 9');
+    };
+
+    await scroll(-12);
+    await timestamp.hover();
+    await expectHeld();
+    await scroll(-3);
+    await expectHeld();
     await page.mouse.move(0, 0);
+    await expect(date).toBeHidden();
+
+    await action.focus();
+    await scroll(-3);
+    await expect(action).toBeFocused();
+    await expectHeld();
+    // A focused action below the fold must no longer hold the date open.
+    await scroll(-320);
+    await expect(action).not.toBeInViewport();
+    await page.clock.fastForward(1500);
     await expect(date).toBeHidden();
   });
 
