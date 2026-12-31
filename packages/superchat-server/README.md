@@ -18,6 +18,10 @@ shows Riley replying after that edit. **Correct answer** makes Riley’s reply
 tentative because Sam has now changed the answer. Reconfirm as Riley to see
 the next event.
 
+The [SuperChat Lab example](../../examples/superchat-lab/README.md) runs the
+same chat through Hono, Fastify and Meteor. Use it to import or export a
+synthetic conversation and compare revision histories and participant events.
+
 ## Try the package locally
 
 Build the tarball from this checkout. The package has its own npm lockfile.

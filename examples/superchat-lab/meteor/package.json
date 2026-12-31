@@ -1,0 +1,14 @@
+{
+  "name": "superchat-lab-meteor",
+  "private": true,
+  "meteor": {
+    "mainModule": {
+      "server": "server/main.js",
+      "client": false
+    }
+  },
+  "dependencies": {
+    "@babel/runtime": "7.29.7",
+    "@mieweb/superchat-server": "file:../../../packages/superchat-server"
+  }
+}
