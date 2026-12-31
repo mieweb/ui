@@ -1,0 +1,48 @@
+{
+  "name": "@mieweb/superchat-server",
+  "version": "0.1.0-alpha.0",
+  "description": "Host-controlled SuperChat revision history, reply confirmation and event delivery for Meteor, Hono and Fastify.",
+  "license": "SEE LICENSE IN LICENSE",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mieweb/ui.git",
+    "directory": "packages/superchat-server"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "meteor.js"
+  ],
+  "exports": {
+    ".": "./dist/index.js",
+    "./meteor": "./dist/meteor.js",
+    "./hono": "./dist/hono.js",
+    "./fastify": "./dist/fastify.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepack": "npm run build",
+    "test": "npm run build && node --test test/*.test.mjs"
+  },
+  "peerDependencies": {
+    "fastify": "^5.12.10",
+    "hono": "^5.0.3"
+  },
+  "peerDependenciesMeta": {
+    "fastify": {
+      "optional": true
+    },
+    "hono": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "fastify": "5.12.10",
+    "hono": "5.0.3",
+    "typescript": "~5.9.3"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts"
+}
