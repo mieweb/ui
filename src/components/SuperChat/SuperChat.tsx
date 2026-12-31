@@ -1232,6 +1232,7 @@ export function SuperChat({
         message={m}
         compact={compact}
         continuation={compact && continuesGroup(m, orderedThread[index - 1])}
+        dateKey={day ?? undefined}
         dateLabel={day ? dates?.get(day) : undefined}
         participant={participantById.get(m.participantId)}
         isSelf={isSelf}
@@ -1897,6 +1898,7 @@ export function SuperChat({
           {!!dates?.size && (
             <FloatingDate
               key={JSON.stringify([conversation.id, virtualized, order])}
+              labels={dates}
               threadRef={threadRef}
               contentRef={threadContentRef}
             />

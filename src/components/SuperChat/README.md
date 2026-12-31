@@ -350,7 +350,8 @@ The pinned date fades after 1.2 seconds without scrolling. Hover a sender or
 timestamp, or focus a message action, to bring back the date at the top
 center. Press Escape to hide it. A date still visible in the thread stays
 in place. Only days with a marked divider have a floating date, and the
-original divider stays in the message log.
+original divider stays in the message log. When the host updates the divider’s
+localized text, the pinned date updates immediately.
 
 In the [Floating Date story](https://ui.mieweb.org/?path=/story/superchat-superchat-panel--floating-date),
 scroll up to Tuesday’s 25 messages and then back down to Wednesday. Toggle

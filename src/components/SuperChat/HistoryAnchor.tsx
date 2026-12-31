@@ -7,7 +7,7 @@ interface Props {
 }
 
 interface Snapshot {
-  post: Element;
+  content: Element;
   offset: number;
 }
 
@@ -45,9 +45,22 @@ export class HistoryAnchor extends React.Component<
       else high = mid;
     }
     const post = posts[low];
-    if (!post) return null;
-    const offset = post.getBoundingClientRect().top - bounds.top;
-    return offset < thread.clientHeight ? { post, offset } : null;
+    if (
+      !post ||
+      post.getBoundingClientRect().top - bounds.top >= thread.clientHeight
+    )
+      return null;
+
+    // Grouping may collapse a wrapped sender name above the text. Keep the
+    // content the reader sees steady, including in attachment-only messages.
+    const content =
+      post.querySelector(
+        '[data-slot="superchat-bubble"], [data-slot="superchat-message-attachments"]'
+      ) ?? post;
+    return {
+      content,
+      offset: content.getBoundingClientRect().top - bounds.top,
+    };
   }
 
   componentDidUpdate(
@@ -56,10 +69,10 @@ export class HistoryAnchor extends React.Component<
     snapshot?: Snapshot | null
   ) {
     const thread = this.props.threadRef.current;
-    if (!snapshot || !thread?.contains(snapshot.post)) return;
+    if (!snapshot || !thread?.contains(snapshot.content)) return;
     // Only compensate for the displacement left after browser scroll anchoring.
     const offset =
-      snapshot.post.getBoundingClientRect().top -
+      snapshot.content.getBoundingClientRect().top -
       thread.getBoundingClientRect().top;
     thread.scrollTop += offset - snapshot.offset;
   }

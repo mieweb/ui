@@ -37,16 +37,18 @@ function atLine(content: Element, line: number) {
 }
 
 interface StickyDay {
-  label: string;
+  key: string;
   logOffset: number;
   nextTop?: number;
 }
 
 /** The inline divider retains its size and accessible name while pinned. */
 export function FloatingDate({
+  labels,
   threadRef,
   contentRef,
 }: {
+  labels: ReadonlyMap<string, string>;
   threadRef: React.RefObject<HTMLDivElement | null>;
   contentRef: React.RefObject<HTMLDivElement | null>;
 }) {
@@ -76,20 +78,20 @@ export function FloatingDate({
       mode = undefined;
       setDay(undefined);
     };
-    const update = (inspectedLabel?: string) => {
+    const update = (inspectedKey?: string) => {
       const top = thread.getBoundingClientRect().top;
       const { current, next } = atLine(content, top + inset);
-      const label = current?.dataset.dateLabel;
-      pin(label && current?.dataset.dayDivider ? current : undefined);
-      if (inspectedLabel) {
+      const key = current?.dataset.dateKey;
+      pin(key && current?.dataset.dayDivider ? current : undefined);
+      if (inspectedKey) {
         // If the requested day's divider is still in view, leave it there
         // instead of showing a second copy above the current day.
-        if (label !== inspectedLabel) return;
+        if (key !== inspectedKey) return;
         clearTimeout(timer);
         mode = 'inspect';
         setFading(false);
       }
-      if (!label || !mode) return setDay(undefined);
+      if (!key || !mode) return setDay(undefined);
       // Keyboard panning can inset the log inside its viewport. Move its
       // clipping edge and its pill together, including on resize without scroll.
       const logOffset = top - viewport.getBoundingClientRect().top;
@@ -97,11 +99,11 @@ export function FloatingDate({
         ? next.getBoundingClientRect().top - top
         : undefined;
       setDay((old) =>
-        old?.label === label &&
+        old?.key === key &&
         old.nextTop === nextTop &&
         old.logOffset === logOffset
           ? old
-          : { label, nextTop, logOffset }
+          : { key, nextTop, logOffset }
       );
     };
     const schedule = () => {
@@ -122,9 +124,8 @@ export function FloatingDate({
       }, 1200);
     };
     const inspect = (target: Element | null) => {
-      const label =
-        target?.closest<HTMLElement>(rowSelector)?.dataset.dateLabel;
-      if (label) update(label);
+      const key = target?.closest<HTMLElement>(rowSelector)?.dataset.dateKey;
+      if (key) update(key);
       else hide();
     };
     const hover = (event: globalThis.PointerEvent) => {
@@ -172,7 +173,10 @@ export function FloatingDate({
     };
   }, [threadRef, contentRef]);
 
-  if (!day) return null;
+  // Read the current translation on render, even when changing the locale
+  // leaves every row the same size and no scroll or resize event fires.
+  const label = day && labels.get(day.key);
+  if (!day || !label) return null;
   return (
     <div
       aria-hidden="true"
@@ -205,7 +209,7 @@ export function FloatingDate({
           size="sm"
           className="bg-muted/90 text-foreground ring-muted/90 max-w-full border-0 py-0 font-normal [overflow-wrap:anywhere] shadow-sm ring-2 backdrop-blur-sm"
         >
-          <bdi>{day.label}</bdi>
+          <bdi>{label}</bdi>
         </Badge>
       </div>
     </div>

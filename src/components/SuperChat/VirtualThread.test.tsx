@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { render } from '@testing-library/react';
+import { act, render, waitFor } from '@testing-library/react';
 import { VirtualThread, type VirtualThreadLayout } from './VirtualThread';
 import type { SuperChatMessage } from './types';
 
@@ -114,6 +114,51 @@ describe('VirtualThread', () => {
       }
     }
   );
+
+  it('keeps the visible text when prepending history groups a tall last post', async () => {
+    // The first page has one 600px post. The older row adds 78px but
+    // removes the 36px wrapped sender line from the retained post.
+    const observe = vi.spyOn(window.ResizeObserver.prototype, 'observe');
+    const height = vi
+      .spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.dataset.index == null) return 400;
+        if (this.textContent === 'm1') return 78;
+        return this.dataset.index === '0' ? 600 : 564;
+      });
+    try {
+      const page = (messages: SuperChatMessage[]) => (
+        <Thread
+          layoutKey="first"
+          layout={stored('other')}
+          messages={messages}
+        />
+      );
+      const { container, rerender } = render(page(items.slice(1)));
+      const log = container.querySelector<HTMLElement>('[data-slot="thread"]')!;
+      const post = log.querySelector<HTMLElement>('[data-index="0"]')!;
+      Object.defineProperty(log, 'scrollHeight', { value: 642 });
+      const scroll = vi.fn();
+      log.scrollTo = scroll;
+      log.scrollTop = 120;
+      rerender(page(items));
+      // The jsdom observer in test/setup fires once per observe(). Repeat
+      // that observation after grouping, then let scrollToIndex reconcile.
+      const index = observe.mock.calls.findIndex(([node]) => node === post);
+      const observer = observe.mock.contexts[
+        index
+      ] as globalThis.ResizeObserver;
+      act(() => observer.observe(post));
+      await waitFor(() =>
+        expect(scroll).toHaveBeenLastCalledWith(
+          expect.objectContaining({ top: 120 + 78 - 36 })
+        )
+      );
+    } finally {
+      observe.mockRestore();
+      height.mockRestore();
+    }
+  });
 
   it('ignores rows stored under another key', () => {
     const { container } = render(

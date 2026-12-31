@@ -869,6 +869,8 @@ interface MessageRowProps {
   isSelf: boolean;
   compact: boolean;
   continuation: boolean;
+  /** Local calendar day, independent of its translated label. */
+  dateKey?: string;
   /** Keeps the floating day available on each message to assistive technology. */
   dateLabel?: string;
   renderText: AIRenderTextContent;
@@ -984,6 +986,7 @@ export const MessageRow = React.memo(function MessageRow({
   isSelf,
   compact,
   continuation,
+  dateKey,
   dateLabel,
   renderText,
   linkBuilder,
@@ -1180,7 +1183,7 @@ export const MessageRow = React.memo(function MessageRow({
       <div
         data-slot="superchat-system-message"
         data-day-divider={message.dayDivider || undefined}
-        data-date-label={dateLabel}
+        data-date-key={dateLabel && dateKey}
         role="status"
         className={cn(
           'text-center text-xs data-[pinned]:opacity-0',
@@ -1207,7 +1210,7 @@ export const MessageRow = React.memo(function MessageRow({
     return (
       <div
         data-slot="superchat-reference"
-        data-date-label={dateLabel}
+        data-date-key={dateLabel && dateKey}
         className={cn('flex', isSelf && 'justify-end')}
       >
         <RefItemCard
@@ -1444,7 +1447,7 @@ export const MessageRow = React.memo(function MessageRow({
   return (
     <div
       data-slot="superchat-message"
-      data-date-label={dateLabel}
+      data-date-key={dateLabel && dateKey}
       data-self={isSelf}
       data-continuation={continuation || undefined}
       role="article"

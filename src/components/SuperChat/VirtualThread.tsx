@@ -94,17 +94,23 @@ export function VirtualThread({
     const row = last.rows.find(
       (r) => r.end > top && items[r.index + added]?.id === r.key
     );
-    if (row) return { index: row.index + added, inset: row.start - top };
+    // The sender header can shrink above the visible text when posts group.
+    // Track the bottom of the retained post via the start of the next row.
+    if (row) return { index: row.index + added + 1, inset: row.end - top };
   }, [items, layoutKey, order, scrollRef]);
   const virtualizer = useVirtualizer({
+    // Keep the retained keys in the mounted window during the prepend.
+    anchorTo: anchor ? 'end' : 'start',
     scrollPaddingStart: anchor?.inset ?? 0,
-    count: items.length,
+    // A zero-height end marker lets scrollToIndex track the bottom of a
+    // tall final message while the inserted rows are still being measured.
+    count: items.length + 1,
     getScrollElement: () => scrollRef.current,
     // Rough first guess; real heights are measured via measureElement.
-    estimateSize: () => 88,
+    estimateSize: (index) => (index === items.length ? 0 : 88),
     overscan: 10,
     getItemKey: React.useCallback(
-      (index: number) => items[index]?.id ?? index,
+      (index: number) => items[index]?.id ?? -1,
       [items]
     ),
     initialMeasurementsCache: initialLayout?.measurements,
@@ -149,7 +155,7 @@ export function VirtualThread({
       >
         {virtualItems.map((virtualRow) => {
           const message = items[virtualRow.index];
-          if (!message) return null;
+          if (!message) return null; // The end marker has no DOM or gap.
           return (
             <div
               key={virtualRow.key}
