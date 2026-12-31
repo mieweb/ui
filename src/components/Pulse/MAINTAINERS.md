@@ -24,7 +24,9 @@ and for the embedded editor's new playback controls.
   action between its menu and dock. Keep the native camera directly reachable
   at phone widths. Hosts with a page-wide recorder use
   `createPulseCaptureAction` to reuse that flow without opening a second one.
-  Standalone app shortcuts belong to the host and stay separate.
+  Keep `createPulseAppCaptureAction` (`pulse-app`) distinct from the embedded
+  camera (`pulse-record`). The host owns the app link, QR code and upload state
+  across changes to the ribbon's layout.
 - The chat and editor action types are type-only imports. Keep the SDK fake,
   demo media and full editors in Storybook and tests.
 

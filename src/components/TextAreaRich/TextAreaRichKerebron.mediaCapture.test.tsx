@@ -191,11 +191,21 @@ describe('TextAreaRichKerebron mediaCapture', () => {
 
   it('lists the captures in the block menu only while the ribbon is undocked', async () => {
     const page = png();
+    const busy = {
+      id: 'app',
+      label: 'Open app',
+      icon: null,
+      disabled: true,
+      run: vi.fn(),
+    };
     renderWithTheme(
       <TextAreaRichKerebron
         value=""
         onChange={noop}
-        mediaCapture={{ scanDocument: async () => [page] }}
+        mediaCapture={{
+          scanDocument: async () => [page],
+          extraCaptures: [busy],
+        }}
       />
     );
 
@@ -212,6 +222,10 @@ describe('TextAreaRichKerebron mediaCapture', () => {
     for (const name of ['Capture image', 'Attach files']) {
       expect(await screen.findByRole('menuitem', { name })).toBeInTheDocument();
     }
+    const app = screen.getByRole('menuitem', { name: busy.label });
+    expect(app).toBeDisabled();
+    fireEvent.click(app);
+    expect(busy.run).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('menuitem', { name: 'Scan document' }));
 
     await waitFor(() => expect(insertFiles).toHaveBeenCalledWith([page]));

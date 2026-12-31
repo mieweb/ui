@@ -19,6 +19,7 @@ import { useMessages } from '../../utils/messages';
 import type { CaptureAction, CaptureGroup } from './captureCore';
 
 const groupOrder: CaptureGroup[] = ['record', 'capture'];
+const enabledMenuItem = '[role="menuitem"]:not(:disabled)';
 const groupLabels: Record<CaptureGroup, string> = {
   record: 'Record:',
   capture: 'Capture:',
@@ -39,7 +40,7 @@ function moveToolbarFocus(event: React.KeyboardEvent<HTMLDivElement>) {
   const next = rtl ? 'ArrowLeft' : 'ArrowRight';
   if (![previous, next, 'Home', 'End'].includes(event.key)) return;
   const buttons = Array.from(toolbar.querySelectorAll('button')).filter(
-    (button) => !button.closest('[inert]')
+    (button) => !button.disabled && !button.closest('[inert]')
   );
   if (!buttons.length) return;
   const last = buttons.length - 1;
@@ -137,8 +138,9 @@ export function CaptureRibbon({
 
   const focusFirstItem = React.useCallback((node: HTMLDivElement | null) => {
     if (!node) return;
+    // Keep Escape and Tab working even when all overflow items are busy.
     const focus = () =>
-      node.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
+      (node.querySelector<HTMLButtonElement>(enabledMenuItem) ?? node).focus();
     focus();
     requestAnimationFrame(() => {
       if (node.isConnected) focus();
@@ -154,6 +156,7 @@ export function CaptureRibbon({
       <button
         type="button"
         data-capture-action={c.id}
+        disabled={c.disabled}
         onClick={(event) => {
           if (
             compact &&
@@ -167,7 +170,7 @@ export function CaptureRibbon({
         aria-pressed={c.active}
         className={cn(
           'flex h-7 min-w-7 shrink-0 items-center justify-center gap-1 rounded-lg px-1.5 text-xs font-medium tabular-nums',
-          'focus-visible:ring-primary-500 focus-visible:ring-2 focus-visible:outline-none',
+          'focus-visible:ring-primary-500 focus-visible:ring-2 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-40',
           c.active
             ? 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300'
             : 'text-neutral-700 hover:bg-neutral-200 dark:text-neutral-300 dark:hover:bg-neutral-700'
@@ -269,6 +272,7 @@ export function CaptureRibbon({
             >
               <DropdownContent
                 ref={focusFirstItem}
+                tabIndex={-1}
                 onKeyDown={(event) => {
                   event.stopPropagation();
                   if (event.key === 'Escape' || event.key === 'Tab') {
@@ -283,9 +287,10 @@ export function CaptureRibbon({
                   event.preventDefault();
                   const items = Array.from(
                     event.currentTarget.querySelectorAll<HTMLButtonElement>(
-                      '[role="menuitem"]'
+                      enabledMenuItem
                     )
                   );
+                  if (!items.length) return;
                   const index = items.indexOf(
                     document.activeElement as HTMLButtonElement
                   );
@@ -315,6 +320,7 @@ export function CaptureRibbon({
                           <DropdownItem
                             key={capture.id}
                             aria-label={capture.label}
+                            disabled={capture.disabled}
                             icon={capture.icon}
                             onClick={() => {
                               if (moreRef.current)

@@ -1411,6 +1411,7 @@ const TextAreaRichKerebron = React.forwardRef<
                     <DropdownItem
                       key={`capture:${action.id}`}
                       icon={action.icon}
+                      disabled={action.disabled}
                       onClick={() => {
                         setBlockMenuOpen(false);
                         focusEditor();

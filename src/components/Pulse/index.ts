@@ -3,6 +3,7 @@ export {
   PulseEditor,
   usePulseCapture,
   createPulseCaptureAction,
+  createPulseAppCaptureAction,
   type PulseRecorderProps,
   type PulseEditorProps,
   type PulseCaptureOptions,

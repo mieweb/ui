@@ -98,6 +98,46 @@ describe('CaptureRibbon overflow', () => {
     expect(screen.getByRole('button', { name: 'Scan document' })).toBeVisible();
   });
 
+  it('skips disabled buttons and menu items in the compact keyboard order', async () => {
+    measureWidth();
+    const captures = actions();
+    captures[0].disabled = true;
+    captures[2].disabled = true;
+    renderWithTheme(<CaptureRibbon captures={captures} />);
+    const image = screen.getByRole('button', { name: 'Capture image' });
+    const file = screen.getByRole('button', { name: 'Attach files' });
+    expect(file).toBeDisabled();
+    fireEvent.click(file);
+    expect(captures[2].run).not.toHaveBeenCalled();
+    act(() => image.focus());
+    fireEvent.keyDown(image, { key: 'ArrowRight' });
+    const more = screen.getByRole('button', { name: 'More capture actions' });
+    expect(more).toHaveFocus();
+    fireEvent.keyDown(more, { key: 'ArrowDown' });
+    const scan = await screen.findByRole('menuitem', { name: 'Scan document' });
+    expect(scan).toHaveFocus();
+    const audio = screen.getByRole('menuitem', { name: 'Record audio' });
+    expect(audio).toBeDisabled();
+    fireEvent.click(audio);
+    expect(captures[0].run).not.toHaveBeenCalled();
+    fireEvent.keyDown(scan, { key: 'Home' });
+    expect(scan).toHaveFocus();
+  });
+
+  it('lets Escape close an overflow menu with only disabled items', async () => {
+    measureWidth();
+    const disabled = { ...actions()[0], disabled: true };
+    renderWithTheme(<CaptureRibbon captures={[disabled]} />);
+    const more = screen.getByRole('button', { name: 'More capture actions' });
+    fireEvent.keyDown(more, { key: 'ArrowDown' });
+    const item = await screen.findByRole('menuitem');
+    expect(item).toBeDisabled();
+    expect(screen.getByRole('menu')).toContainElement(document.activeElement);
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(more).toHaveFocus();
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
   it('closes on Escape and excludes unavailable actions', async () => {
     measureWidth();
     renderWithTheme(
