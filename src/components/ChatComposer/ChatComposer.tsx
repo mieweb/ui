@@ -1966,6 +1966,7 @@ export const ChatComposer = React.forwardRef<
                   <DropdownItem
                     key={`capture:${action.id}`}
                     icon={action.icon}
+                    disabled={action.disabled}
                     onClick={() => {
                       setAddMenuOpen(false);
                       addButtonRef.current?.focus();

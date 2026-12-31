@@ -3,10 +3,13 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import type { DraftSummary, PulseClient } from '@mieweb/pulse-embed';
 import '@mieweb/ui/kerebron.css';
 
+import { useMessages } from '../../utils/messages';
+import { Button } from '../Button';
 import { ChatComposer, type ChatComposerHandle } from '../ChatComposer';
 import type { RichEditorHandle } from '../RichEditor';
 import { RichMediaCaptureEditor } from '../RichMediaCaptureEditor';
 import {
+  createPulseAppCaptureAction,
   PulseDrafts,
   PulseEditor,
   PulsePlayer,
@@ -51,14 +54,20 @@ for (const result of await client.pendingResults()) await handleResult(result);
 
 ### Capture ribbons
 
-Use the [chat attachment example](?path=/story/editors-pulse--chat-attachment) to try the embedded camera. **Record video** stays on the compact ribbon. Undock to move it to **+**. A shortcut to the standalone Pulse app can stay in the host’s \`leadingSlot\` throughout.
+Try both paths in [Chat Attachment](?path=/story/editors-pulse--chat-attachment). **Record video** uses the embedded camera to stage a clip. **Open Pulse app** hands off to the standalone app so someone can continue an existing project. Both stay on the compact ribbon and move into **+** when undocked.
 
 \`\`\`tsx
-const { extraCaptures } = usePulseCapture({
+const camera = usePulseCapture({
   client, context: conversation, onComplete: handleResult, onError: showError,
 });
+const app = createPulseAppCaptureAction({
+  label: t('openPulseApp'), run: openAppOrShowPairingCode, disabled: reserving,
+});
+const extraCaptures = [...camera.extraCaptures, app];
 <ChatComposer captureRibbon={{ defaultMode: 'docked', extraCaptures }} />
 \`\`\`
+
+Import both helpers from \`@mieweb/ui/pulse\`. The app action works by itself when the host has a pairing flow but no native recorder. Its localized label names the button and menu item. Pass an optional decorative \`icon\` to replace the external-link glyph. The host owns the app link, pairing code, upload state and destination. Keep them outside the toolbar so undocking preserves any pending handoff.
 
 SuperChat forwards \`composerProps.captureRibbon\`. For [document capture](?path=/story/editors-pulse--document-video), pass \`extraCaptures\` directly to \`RichMediaCaptureEditor\`. For a standalone \`CaptureRibbon\`, include these actions in \`captures\`. Supply the action once per surface. Reserve \`addMenuItems\` for a separate menu.
 
@@ -82,7 +91,7 @@ Deduplicate by request ID and status. A later result can update an interrupted f
         {
           type: 'composes with',
           target: 'chat-chatcomposer',
-          why: 'Pass extraCaptures to captureRibbon and stage the returned file with the composer’s addFiles handle.',
+          why: 'Offer the standalone app and embedded camera together in captureRibbon. Only the camera example stages a file through addFiles.',
         },
         {
           type: 'composes with',
@@ -196,12 +205,15 @@ type StoryHost = ReturnType<typeof useStoryHost>;
 
 function CaptureDemo({ document }: { document: boolean }) {
   const host = useStoryHost();
+  const m = useMessages();
   return (
     <div className="grid max-w-2xl gap-3">
       <p className="text-muted-foreground text-sm">
         {document
           ? 'Choose Record video on the ribbon to insert the sample at the cursor.'
-          : 'Choose Record video to attach a sample. Undock the ribbon to find the same action under +. Sending stays local to this demo.'}
+          : m(
+              'Choose Record video to attach a sample, or Open Pulse app to simulate a handoff. Undock the ribbon to find both under +. Nothing leaves this demo.'
+            )}
       </p>
       {host.client && (
         <CaptureTarget {...host} client={host.client} document={document} />
@@ -221,7 +233,14 @@ function CaptureTarget({
   const composer = useRef<ChatComposerHandle>(null);
   const editor = useRef<RichEditorHandle>(null);
   const [message, setMessage] = useState('');
+  const [handoff, setHandoff] = useState(false);
+  const m = useMessages();
   const capture = usePulseCapture({ client, context, onComplete, onError });
+  const app = createPulseAppCaptureAction({
+    label: m('Open Pulse app'),
+    run: () => setHandoff(true),
+    disabled: handoff,
+  });
 
   useEffect(() => {
     if (!file) return;
@@ -263,7 +282,7 @@ function CaptureTarget({
           ref={composer}
           captureRibbon={{
             defaultMode: 'docked',
-            extraCaptures: capture.extraCaptures,
+            extraCaptures: [...capture.extraCaptures, app],
           }}
           onSend={({ attachments }) =>
             setMessage(
@@ -274,6 +293,22 @@ function CaptureTarget({
           }
           onError={setMessage}
         />
+      )}
+      {handoff && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span role="status">
+            {m('Simulating a handoff to Pulse for {label}.', {
+              label: context.label,
+            })}
+          </span>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => setHandoff(false)}
+          >
+            {m('Return from Pulse')}
+          </Button>
+        </div>
       )}
       <p role="status">{capture.isOpen ? 'Opening video…' : message}</p>
     </>

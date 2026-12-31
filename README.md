@@ -210,27 +210,34 @@ the action list is empty and the other capture options are unchanged.
 
 ```tsx
 import { ChatComposer } from '@mieweb/ui';
-import { usePulseCapture } from '@mieweb/ui/pulse';
+import { createPulseAppCaptureAction, usePulseCapture } from '@mieweb/ui/pulse';
 
 // Inside a component mounted after the host has configured the client.
-const { extraCaptures } = usePulseCapture({
+const camera = usePulseCapture({
   client,
   context: conversation,
   onComplete: handleResult,
   onError: showError,
 });
+const app = createPulseAppCaptureAction({
+  label: t('openPulseApp'),
+  run: openAppOrShowPairingCode,
+  disabled: reserving,
+});
+const extraCaptures = [...camera.extraCaptures, app];
 
 return (
   <ChatComposer
     captureRibbon={{ defaultMode: 'docked', extraCaptures }}
-    leadingSlot={<OpenPulseApp />}
     onSend={sendMessage}
   />
 );
 ```
 
-`OpenPulseApp` is an optional host shortcut to the standalone app, where users
-can continue an existing project. It is independent of the embedded camera.
+The [standalone Pulse shortcut](https://ui.mieweb.org/?path=/story/editors-pulse--chat-attachment)
+can appear on its own or beside the embedded camera. The host supplies the app
+link or QR code and can pass a decorative `icon` to replace the external-link
+glyph. Keep upload state in the host so it survives docking and undocking.
 For SuperChat, forward this configuration through `composerProps.captureRibbon`.
 Pass `extraCaptures` directly to `CaptureDock` or `RichMediaCaptureEditor`, or
 include the actions in `CaptureRibbon`’s `captures`. Use the hook’s

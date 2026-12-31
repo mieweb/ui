@@ -13,7 +13,9 @@ import { createPulseClient, type FlowResult } from '@mieweb/pulse-embed';
 
 import { MessagesProvider } from '../../utils/messages';
 import type { MediaPlayerRef } from '../MediaPlayer';
+import { ChatComposer } from '../ChatComposer';
 import {
+  createPulseAppCaptureAction,
   createPulseCaptureAction,
   PulseDrafts,
   PulseEditor,
@@ -226,6 +228,67 @@ describe('Pulse flows', () => {
     expect(run).not.toHaveBeenCalled();
     action.run();
     expect(run).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the standalone app distinct from embedded recording across docking and a pending handoff', async () => {
+    const run = vi.fn();
+    const record = vi.fn();
+    const label = 'Abrir la aplicación Pulse en otro dispositivo';
+    const camera = createPulseCaptureAction({
+      label: 'Grabar vídeo',
+      run: record,
+    });
+    const composer = (disabled: boolean) => (
+      <ChatComposer
+        captureRibbon={{
+          defaultMode: 'docked',
+          actions: [],
+          extraCaptures: [
+            createPulseAppCaptureAction({ label, run, disabled }),
+            camera,
+          ],
+        }}
+      />
+    );
+    const { rerender } = render(composer(false));
+    const app = screen.getByRole('button', { name: label });
+    expect(app).toHaveAttribute('data-capture-action', 'pulse-app');
+    expect(app.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+    fireEvent.click(app);
+    expect(run).toHaveBeenCalledOnce();
+    expect(record).not.toHaveBeenCalled();
+
+    rerender(composer(true));
+    expect(app).toBeDisabled();
+    fireEvent.click(app);
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Undock capture ribbon' })
+    );
+    const add = screen.getByRole('button', { name: 'Add to message' });
+    fireEvent.keyDown(add, { key: 'ArrowDown' });
+    const item = await screen.findByRole('menuitem', { name: label });
+    expect(item).toBeDisabled();
+    await waitFor(() =>
+      expect(screen.getByRole('menuitem', { name: camera.label })).toHaveFocus()
+    );
+    fireEvent.click(item);
+    expect(run).toHaveBeenCalledOnce();
+
+    rerender(composer(false));
+    fireEvent.click(screen.getByRole('menuitem', { name: label }));
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(record).not.toHaveBeenCalled();
+    expect(add).toHaveFocus();
+  });
+
+  it('accepts a host logo and keeps the app shortcut on narrow ribbons', () => {
+    const icon = <img alt="" src="pulse.svg" />;
+    const action = createPulseAppCaptureAction({
+      label: 'Open Pulse app',
+      icon,
+      run: vi.fn(),
+    });
+    expect(action).toMatchObject({ keepVisible: true, icon });
   });
 
   it('offers both capture surfaces, prevents duplicate delivery and reports handler errors', async () => {

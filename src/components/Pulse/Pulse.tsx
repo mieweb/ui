@@ -9,7 +9,7 @@ import type {
 } from '@mieweb/pulse-embed';
 import { getPulse } from '@mieweb/pulse-embed';
 import { usePulseAvailability } from '@mieweb/pulse-embed/react';
-import { Pencil, Video } from 'lucide-react';
+import { ExternalLink, Pencil, Video } from 'lucide-react';
 
 import { useMessages } from '../../utils/messages';
 import { Button, type ButtonProps } from '../Button';
@@ -179,6 +179,30 @@ export function createPulseCaptureAction({
     icon: <Video aria-hidden size={18} />,
     group: 'record',
     keepVisible: true,
+    run,
+  };
+}
+
+/**
+ * Launch the standalone Pulse app alongside or independently of PulseKit.
+ * The host supplies a localized label and opens its app link or pairing UI.
+ * Pass a decorative brand icon to replace the external-link glyph.
+ */
+export function createPulseAppCaptureAction({
+  label,
+  run,
+  icon,
+  disabled,
+}: Pick<CaptureAction, 'label' | 'run' | 'disabled'> & {
+  icon?: React.ReactNode;
+}): CaptureAction {
+  return {
+    id: 'pulse-app',
+    label,
+    icon: icon ?? <ExternalLink aria-hidden size={18} />,
+    group: 'record',
+    keepVisible: true,
+    disabled,
     run,
   };
 }

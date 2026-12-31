@@ -55,7 +55,9 @@ const meta: Meta<typeof RichMediaCaptureEditor> = {
 
 The ribbon shares capture controls with [ChatComposer](?path=/docs/chat-chatcomposer--docs), but targets a persistent rich document (mieweb/ui#733). **The component name is a working name pending stakeholder sign-off.**
 
-In narrow containers, the ribbon keeps **Capture image** and **Attach files** inline and puts other actions in **More capture actions**, without wrapping or horizontal scrolling. An active recording's stop control stays inline. Wide containers show the full grouped ribbon.
+In narrow containers, the ribbon keeps **Capture image**, **Attach files**, active recording controls and actions marked \`keepVisible\` inline. Other actions move into **More capture actions**. Wide containers show the full grouped ribbon.
+
+For [Pulse camera capture](?path=/story/editors-pulse--document-video), insert the returned file at the cursor. To also offer a [standalone Pulse app handoff](?path=/story/editors-pulse--chat-attachment), add \`createPulseAppCaptureAction\` to \`extraCaptures\`. The host opens its pairing UI and decides where to deliver the result. Set \`disabled\` while a request is pending.
 
 Ships from the **\`@mieweb/ui/kerebron\`** entry with the same peer/WASM setup as [RichEditor](?path=/docs/editors-richeditor--docs).
 

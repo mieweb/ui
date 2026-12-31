@@ -45,6 +45,13 @@ test('a narrow RTL composer keeps Pulse directly reachable alongside the file pi
     exact: true,
   });
   await expect(video).toBeInViewport();
+  const app = ribbon.getByRole('button', { name: 'Open Pulse app' });
+  await expect(app).toBeInViewport();
+  await app.press('Enter');
+  await expect(app).toBeDisabled();
+  await expect(page.locator('[data-slot="attachment-preview"]')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Return from Pulse' }).click();
+  await expect(app).toBeEnabled();
   await expect(
     ribbon.getByRole('button', { name: 'Attach files' })
   ).toBeInViewport();
@@ -61,6 +68,14 @@ test('the Pulse menu action attaches one video to the composer', async ({
   await gotoStory(page, 'editors-pulse--chat-attachment');
   await page.getByRole('button', { name: 'Undock capture ribbon' }).click();
   await page.getByRole('button', { name: 'Add to message' }).click();
+  await page.getByRole('menuitem', { name: 'Open Pulse app' }).click();
+  await expect(
+    page.getByRole('button', { name: 'Return from Pulse' })
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Add to message' }).click();
+  await expect(
+    page.getByRole('menuitem', { name: 'Open Pulse app' })
+  ).toBeDisabled();
   await page.getByRole('menuitem', { name: 'Record video' }).click();
   await expect(page.locator('[data-slot="attachment-preview"]')).toHaveCount(1);
   await page.getByRole('button', { name: 'Send message' }).click();
