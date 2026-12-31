@@ -434,6 +434,19 @@ export interface SuperChatConversation {
 /** Builds an href for a reference item (e.g. doc/rx/appt deep link). */
 export type SuperChatLinkBuilder = (ref: SuperChatRef) => string | undefined;
 
+/** Plain text displayed alongside a link's actual destination hostname. */
+export interface SuperChatLinkPreview {
+  title: string;
+  description?: string;
+  siteName?: string;
+}
+
+/** The host controls which URLs may be looked up and returns null to skip one. */
+export type SuperChatLinkPreviewResolver = (
+  url: string,
+  context: { messageId: string; signal: AbortSignal }
+) => Promise<SuperChatLinkPreview | null>;
+
 /** What {@link SuperChatRenderMessageFooter} knows about the message it renders under. */
 export interface SuperChatMessageFooterContext {
   /** The conversation the message belongs to (latest host state). */

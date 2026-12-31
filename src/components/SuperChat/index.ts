@@ -68,6 +68,8 @@ export type {
   SuperChatCopyFormat,
   SuperChatRef,
   SuperChatLinkBuilder,
+  SuperChatLinkPreview,
+  SuperChatLinkPreviewResolver,
   SuperChatMessageFooterContext,
   SuperChatRenderMessageFooter,
   ComposerAttachment,

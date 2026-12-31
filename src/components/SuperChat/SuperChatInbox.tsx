@@ -98,6 +98,8 @@ export interface SuperChatInboxProps extends SuperChatPanelPassthroughProps {
   renderPlugins?: SuperChatRenderPlugin[];
   /** Override the entire text renderer (advanced). */
   renderTextContent?: AIRenderTextContent;
+  /** Host-provided link previews for the active panel (see {@link SuperChatProps.resolveLinkPreview}). */
+  resolveLinkPreview?: SuperChatProps['resolveLinkPreview'];
   /** Treat content as trusted and skip sanitization (host-authored only). */
   trustedContent?: boolean;
   /** Disable the composer. */
@@ -234,6 +236,7 @@ export function SuperChatInbox({
   currentParticipantId,
   renderPlugins,
   renderTextContent,
+  resolveLinkPreview,
   trustedContent,
   readOnly,
   composerProps,
@@ -434,6 +437,7 @@ export function SuperChatInbox({
           currentParticipantId={currentParticipantId}
           renderPlugins={renderPlugins}
           renderTextContent={renderTextContent}
+          resolveLinkPreview={resolveLinkPreview}
           trustedContent={trustedContent}
           readOnly={readOnly}
           composerProps={composerProps}

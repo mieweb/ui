@@ -78,6 +78,7 @@ import type {
   SuperChatConversation,
   SuperChatCopyFormat,
   SuperChatLinkBuilder,
+  SuperChatLinkPreviewResolver,
   SuperChatMessage,
   SuperChatMediaFeedProps,
   SuperChatMediaItem,
@@ -141,6 +142,12 @@ export interface SuperChatProps {
   renderPlugins?: SuperChatRenderPlugin[];
   /** Override the entire text renderer (advanced). */
   renderTextContent?: AIRenderTextContent;
+  /**
+   * Optionally resolve the first HTTP(S) link in each settled message.
+   * Custom text renderers opt anchors in with `data-superchat-link`.
+   * The host owns privacy checks and caching. Return null to skip a card.
+   */
+  resolveLinkPreview?: SuperChatLinkPreviewResolver;
   /** Treat content as trusted and skip sanitization (host-authored only). */
   trustedContent?: boolean;
   /** Disable the composer. */
@@ -476,6 +483,7 @@ export function SuperChat({
   currentParticipantId,
   renderPlugins,
   renderTextContent,
+  resolveLinkPreview,
   trustedContent,
   readOnly,
   composerProps,
@@ -1191,6 +1199,7 @@ export function SuperChat({
         participant={participantById.get(m.participantId)}
         isSelf={isSelf}
         renderText={renderText}
+        resolveLinkPreview={resolveLinkPreview}
         linkBuilder={linkBuilder}
         onReferenceClick={onReferenceClick}
         editable={editable}
