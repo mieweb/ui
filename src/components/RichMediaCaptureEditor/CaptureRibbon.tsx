@@ -170,7 +170,7 @@ export function CaptureRibbon({
         aria-pressed={c.active}
         className={cn(
           'flex h-7 min-w-7 shrink-0 items-center justify-center gap-1 rounded-lg px-1.5 text-xs font-medium tabular-nums',
-          'focus-visible:ring-primary-500 focus-visible:ring-2 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-40',
+          'focus-visible:ring-primary-500 focus-visible:ring-2 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50',
           c.active
             ? 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300'
             : 'text-neutral-700 hover:bg-neutral-200 dark:text-neutral-300 dark:hover:bg-neutral-700'
@@ -294,15 +294,13 @@ export function CaptureRibbon({
                   const index = items.indexOf(
                     document.activeElement as HTMLButtonElement
                   );
-                  const next =
-                    event.key === 'Home'
-                      ? 0
-                      : event.key === 'End'
-                        ? items.length - 1
-                        : (index +
-                            (event.key === 'ArrowDown' ? 1 : -1) +
-                            items.length) %
-                          items.length;
+                  // Focus can still be on the menu if every item was disabled on open.
+                  let next: number;
+                  if (event.key === 'Home') next = 0;
+                  else if (event.key === 'End') next = items.length - 1;
+                  else if (event.key === 'ArrowDown')
+                    next = (index + 1) % items.length;
+                  else next = index <= 0 ? items.length - 1 : index - 1;
                   items[next]?.focus();
                 }}
               >

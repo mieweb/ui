@@ -124,6 +124,25 @@ describe('CaptureRibbon overflow', () => {
     expect(scan).toHaveFocus();
   });
 
+  it('moves up from the menu to the last action when disabled items become available', async () => {
+    measureWidth();
+    const captures = actions();
+    const { rerender } = renderWithTheme(
+      <CaptureRibbon
+        captures={captures.map((c) => ({ ...c, disabled: true }))}
+      />
+    );
+    const more = screen.getByRole('button', { name: 'More capture actions' });
+    fireEvent.keyDown(more, { key: 'ArrowDown' });
+    const menu = await screen.findByRole('menu');
+    expect(menu.contains(document.activeElement)).toBe(true);
+    rerender(<CaptureRibbon captures={captures} />);
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' });
+    expect(
+      screen.getByRole('menuitem', { name: 'Scan document' })
+    ).toHaveFocus();
+  });
+
   it('lets Escape close an overflow menu with only disabled items', async () => {
     measureWidth();
     const disabled = { ...actions()[0], disabled: true };
