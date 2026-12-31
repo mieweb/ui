@@ -132,7 +132,9 @@ describe('CaptureRibbon overflow', () => {
     fireEvent.keyDown(more, { key: 'ArrowDown' });
     const item = await screen.findByRole('menuitem');
     expect(item).toBeDisabled();
-    expect(screen.getByRole('menu')).toContainElement(document.activeElement);
+    expect(screen.getByRole('menu').contains(document.activeElement)).toBe(
+      true
+    );
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
     expect(more).toHaveFocus();
     expect(screen.queryByRole('menu')).toBeNull();
