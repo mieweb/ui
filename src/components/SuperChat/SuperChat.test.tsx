@@ -3001,6 +3001,87 @@ describe('SuperChat', () => {
       expect(screen.getByLabelText('Scroll to bottom')).toBeInTheDocument();
     });
 
+    it.each([
+      { withDivider: false, insideFirst: false },
+      { withDivider: true, insideFirst: false },
+      { withDivider: true, insideFirst: true },
+    ])(
+      'preserves visible text when prepending own history (divider $withDivider, inside first post $insideFirst)',
+      ({ withDivider, insideFirst }) => {
+        const earlier = {
+          id: 'earlier',
+          participantId: 'u1',
+          text: 'Earlier post',
+          time: '2026-06-07T08:50:00Z',
+        };
+        const history = (prepend: boolean): SuperChatConversation => {
+          const posts = prepend
+            ? [earlier, ...conversation.thread]
+            : conversation.thread;
+          const divider = {
+            id: 'day',
+            type: 'system' as const,
+            dayDivider: true,
+            participantId: 'system',
+            text: 'Sun, Jun 7',
+            time: posts[0].time,
+          };
+          return {
+            ...conversation,
+            thread: withDivider ? [divider, ...posts] : posts,
+          };
+        };
+        const { container, rerender } = render(
+          <SuperChat conversation={history(false)} currentParticipantId="u1" />
+        );
+        const thread = getThread(container);
+        mockMetrics(thread);
+        thread.scrollTop = 120;
+        fireEvent.scroll(thread);
+        const [first, visible] = thread.querySelectorAll('[role="article"]');
+        // The older page adds 78px, but the first retained author's
+        // wrapped name disappears into the group, removing 36px.
+        const loaded = () =>
+          thread.querySelectorAll('[role="article"]').length > 2;
+        const firstHeight = insideFirst ? 600 : 100;
+        first.getBoundingClientRect = () =>
+          new window.DOMRect(
+            0,
+            loaded() ? -22 : -100,
+            390,
+            firstHeight - (loaded() ? 36 : 0)
+          );
+        const firstBubble = first.querySelector(
+          '[data-slot="superchat-bubble"]'
+        )!;
+        firstBubble.getBoundingClientRect = () =>
+          new window.DOMRect(0, loaded() ? -3 : -45, 320, firstHeight - 55);
+        visible.getBoundingClientRect = () =>
+          new window.DOMRect(
+            0,
+            firstHeight - 94 + (loaded() ? 42 : 0),
+            390,
+            60
+          );
+        const nextBubble = visible.querySelector(
+          '[data-slot="superchat-bubble"]'
+        )!;
+        nextBubble.getBoundingClientRect = () =>
+          new window.DOMRect(
+            0,
+            visible.getBoundingClientRect().top + 19,
+            320,
+            41
+          );
+        rerender(
+          <SuperChat conversation={history(true)} currentParticipantId="u1" />
+        );
+        expect(thread.scrollTop).toBe(162);
+        expect(thread.querySelector('[data-slot="superchat-turn"]')).toBeNull();
+        expect(screen.queryByText('New messages')).toBeNull();
+      }
+    );
+
     it('preserves the reading position when a message arrives while scrolled up, and flags it', async () => {
       const { fireEvent } = await import('@testing-library/react');
       const { container, rerender } = render(

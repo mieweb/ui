@@ -314,6 +314,8 @@ export interface SuperChatMessage {
   id: string;
   /** Item type. Defaults to `'message'`. */
   type?: SuperChatItemType;
+  /** Marks a system row as a day boundary. Supply the localized day in text. */
+  dayDivider?: boolean;
   /** Participant who authored the item. */
   participantId: string;
   /** Plain-text body (rendered through the Markdown pipeline). */
