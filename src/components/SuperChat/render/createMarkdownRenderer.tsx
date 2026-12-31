@@ -160,6 +160,7 @@ export function MarkdownLink({
   return (
     <a
       {...props}
+      data-superchat-link=""
       className={cn(
         'text-primary-800 hover:text-primary-900 dark:text-primary-300 underline underline-offset-2',
         props.className

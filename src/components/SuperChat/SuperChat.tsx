@@ -49,7 +49,7 @@ import {
   messagePreview,
   previewOfAttachments,
 } from './media';
-import { linkifyCaption } from './captionLinks';
+import { hasDraftLink, linkifyCaption } from './captionLinks';
 import type { MessageMention, NewMessage } from '../Messaging/types';
 import { createMarkdownRenderer } from './render/createMarkdownRenderer';
 import {
@@ -87,6 +87,8 @@ import type {
   SuperChatConversation,
   SuperChatCopyFormat,
   SuperChatLinkBuilder,
+  SuperChatLinkPreviewMode,
+  SuperChatLinkPreviewResolver,
   SuperChatMessage,
   SuperChatMediaFeedProps,
   SuperChatMediaItem,
@@ -150,6 +152,12 @@ export interface SuperChatProps {
   renderPlugins?: SuperChatRenderPlugin[];
   /** Override the entire text renderer (advanced). */
   renderTextContent?: AIRenderTextContent;
+  /**
+   * Optionally resolve the first HTTP(S) link in each settled message.
+   * Custom text renderers opt anchors in with `data-superchat-link`.
+   * The host owns privacy checks and caching. Return null to skip a card.
+   */
+  resolveLinkPreview?: SuperChatLinkPreviewResolver;
   /** Treat content as trusted and skip sanitization (host-authored only). */
   trustedContent?: boolean;
   /** Disable the composer. */
@@ -313,6 +321,8 @@ export interface SuperChatProps {
       mentionRecords: MessageMention[];
       attachments: ComposerAttachment[];
       sendOption?: string;
+      /** Persist on the message when present, including an explicit URL-only choice. */
+      linkPreviewMode?: SuperChatLinkPreviewMode;
     }
   ) => void | Promise<void>;
   /**
@@ -487,6 +497,7 @@ export function SuperChat({
   currentParticipantId,
   renderPlugins,
   renderTextContent,
+  resolveLinkPreview,
   trustedContent,
   readOnly,
   composerProps,
@@ -1235,6 +1246,7 @@ export function SuperChat({
         participant={participantById.get(m.participantId)}
         isSelf={isSelf}
         renderText={renderText}
+        resolveLinkPreview={resolveLinkPreview}
         linkBuilder={linkBuilder}
         onReferenceClick={onReferenceClick}
         editable={editable}
@@ -1426,6 +1438,27 @@ export function SuperChat({
       ? joinDictation(draft, dictationPreview)
       : draft;
 
+  const [linkMode, setLinkMode] =
+    React.useState<SuperChatLinkPreviewMode>('text');
+  // Pending sends retain their room's choice even after the panel switches rooms.
+  const linkModeDraftRef = React.useRef({
+    conversationId: conversation.id,
+    mode: linkMode,
+  });
+  if (linkModeDraftRef.current.conversationId !== conversation.id) {
+    linkModeDraftRef.current = {
+      conversationId: conversation.id,
+      mode: 'text',
+    };
+  } else {
+    linkModeDraftRef.current.mode = linkMode;
+  }
+  const linkModeDraft = linkModeDraftRef.current;
+  const showLinkMode = !!resolveLinkPreview && hasDraftLink(visibleDraft);
+  React.useEffect(() => {
+    if (!showLinkMode) setLinkMode('text');
+  }, [showLinkMode]);
+
   // Reports only real changes, not the initial empty draft.
   const onDraftChangeRef = React.useRef(onDraftChange);
   onDraftChangeRef.current = onDraftChange;
@@ -1457,6 +1490,7 @@ export function SuperChat({
   React.useEffect(() => {
     if (stagedForRef.current === conversation.id) return;
     stagedForRef.current = conversation.id;
+    setLinkMode('text');
     pendingComposerEditRef.current = false;
     dictationTakeRef.current = null;
     setDictationPreview('');
@@ -1474,6 +1508,10 @@ export function SuperChat({
       if (readOnly) return;
       const epoch = draftEpochRef.current;
       const conversationId = conversation.id;
+      const linkPreviewMode =
+        resolveLinkPreview && hasDraftLink(message.content)
+          ? linkModeDraft.mode
+          : undefined;
       setSendingIn((current) => new Set(current).add(conversationId));
       try {
         const text = message.content;
@@ -1508,6 +1546,7 @@ export function SuperChat({
             mentions,
             mentionRecords,
             attachments,
+            ...(linkPreviewMode && { linkPreviewMode }),
             ...(sendMeta?.sendOption !== undefined
               ? { sendOption: sendMeta.sendOption }
               : {}),
@@ -1521,6 +1560,7 @@ export function SuperChat({
         if (conversationRef.current.id === conversationId) {
           if (draftEpochRef.current === epoch) {
             setDraft(message.content);
+            if (linkPreviewMode) setLinkMode(linkPreviewMode);
             // With the text, the people picked for it (`onMentionSearch`).
             if (message.mentions) {
               composerRef.current?.restoreMentions(message.mentions);
@@ -1547,6 +1587,8 @@ export function SuperChat({
     [
       conversation,
       onMessageSent,
+      linkModeDraft,
+      resolveLinkPreview,
       composerProps?.triggers,
       readOnly,
       attachmentDataUrls,
@@ -2042,14 +2084,33 @@ export function SuperChat({
         }
         {...composerProps}
         leadingSlot={
-          !showHeader && bulkButton ? (
+          (!showHeader && bulkButton) ||
+          composerProps?.leadingSlot != null ||
+          showLinkMode ? (
             <>
-              {bulkButton}
+              {!showHeader && bulkButton}
               {composerProps?.leadingSlot}
+              {showLinkMode && (
+                <select
+                  data-slot="superchat-link-preview-mode"
+                  aria-label={rowLabels.linkPreview}
+                  title={rowLabels.linkPreview}
+                  disabled={readOnly || composerProps?.disabled}
+                  className="border-border bg-background text-foreground focus-visible:ring-ring min-h-8 w-24 max-w-full min-w-0 cursor-pointer truncate rounded-md border px-1.5 text-xs focus-visible:ring-2 focus-visible:outline-none"
+                  value={linkMode}
+                  onChange={(event) =>
+                    setLinkMode(
+                      event.currentTarget.value as SuperChatLinkPreviewMode
+                    )
+                  }
+                >
+                  <option value="url">{rowLabels.linkPreviewUrl}</option>
+                  <option value="text">{rowLabels.linkPreviewText}</option>
+                  <option value="image">{rowLabels.linkPreviewImage}</option>
+                </select>
+              )}
             </>
-          ) : (
-            composerProps?.leadingSlot
-          )
+          ) : undefined
         }
         micBehavior={dictationActive ? 'always' : composerProps?.micBehavior}
         mentionOptions={mentionOptions}

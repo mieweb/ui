@@ -20,6 +20,10 @@ import type {
 
 export const DEFAULT_MESSAGE_LABELS: Required<SuperChatMessageLabels> = {
   scheduled: 'Scheduled',
+  linkPreview: 'Link preview',
+  linkPreviewUrl: 'URL only',
+  linkPreviewText: 'Text',
+  linkPreviewImage: 'Image',
   edited: '(edited)',
   revisionHistory: 'Revision history',
   original: 'Original',

@@ -33,6 +33,7 @@ import { ChatBubble, AITypingIndicator, ThinkingBlock } from '../AI/AIMessage';
 import type { MCPToolCall } from '../AI/types';
 import { SparklesIcon } from '../AI/icons';
 import { MessageFiles } from './MessageFiles';
+import { MessageLinkPreview } from './MessageLinkPreview';
 import { messageSource } from './messageSource';
 import { messageDate } from './messageTime';
 import { RevisionTime, type RevisionView } from './RevisionDialog';
@@ -52,6 +53,7 @@ import type {
   SuperChatConversation,
   SuperChatCopyFormat,
   SuperChatLinkBuilder,
+  SuperChatLinkPreviewResolver,
   SuperChatMessage,
   SuperChatAttachmentLabels,
   SuperChatMessageEdits,
@@ -846,7 +848,7 @@ function MessageContentBlocks({
       nodes.push(
         // The writer's own direction, not the page's: English in an RTL page
         // keeps its full stop at the end.
-        <div key={i} dir="auto" className={proseClass}>
+        <div key={i} dir="auto" data-superchat-text="" className={proseClass}>
           {renderText(block.text, textContext)}
         </div>
       );
@@ -875,6 +877,7 @@ interface MessageRowProps {
   /** Keeps the floating day available on each message to assistive technology. */
   dateLabel?: string;
   renderText: AIRenderTextContent;
+  resolveLinkPreview?: SuperChatLinkPreviewResolver;
   linkBuilder?: SuperChatLinkBuilder;
   onReferenceClick?: (ref: SuperChatRef) => void;
   /** Whether self-authored text messages expose an inline "Edit" affordance. */
@@ -990,6 +993,7 @@ export const MessageRow = React.memo(function MessageRow({
   dateKey,
   dateLabel,
   renderText,
+  resolveLinkPreview,
   linkBuilder,
   onReferenceClick,
   editable,
@@ -1754,6 +1758,7 @@ export const MessageRow = React.memo(function MessageRow({
                   {message.text && (
                     <div
                       dir="auto"
+                      data-superchat-text=""
                       className="prose prose-sm dark:prose-invert max-w-none **:wrap-break-word"
                     >
                       {renderText(message.text, {
@@ -1782,6 +1787,22 @@ export const MessageRow = React.memo(function MessageRow({
             )}
           </div>
         )}
+
+        {resolveLinkPreview &&
+          message.linkPreviewMode !== 'url' &&
+          showBubble &&
+          !isEditing &&
+          !streaming &&
+          !failed &&
+          !sending &&
+          !message.scheduledFor && (
+            <MessageLinkPreview
+              bubbleRef={bubbleRef}
+              message={message}
+              renderText={renderText}
+              resolve={resolveLinkPreview}
+            />
+          )}
 
         {/* Attachments follow the text, each its own tile on the author's
             side, as in a messaging app: a picture is never framed by the text

@@ -23,7 +23,12 @@ import {
   sampleReferenceLink,
   sampleTriggers,
 } from '../ReferenceChip/storyData';
-import type { SuperChatConversation, SuperChatMessage } from './index';
+import type {
+  SuperChatConversation,
+  SuperChatLinkPreview,
+  SuperChatLinkPreviewResolver,
+  SuperChatMessage,
+} from './index';
 import {
   conversation,
   markdownShowcaseConversation,
@@ -150,6 +155,12 @@ const meta: Meta<typeof SuperChat> = {
     conversation: { control: false, table: { category: 'Data' } },
     renderPlugins: { control: false, table: { category: 'Rendering' } },
     renderTextContent: { control: false, table: { category: 'Rendering' } },
+    resolveLinkPreview: {
+      control: false,
+      description:
+        'Optional host callback for the first eligible link in each settled message. Return a title, optional description and site name, or null to keep the plain link. See Link Previews.',
+      table: { category: 'Callbacks' },
+    },
     linkBuilder: { control: false, table: { category: 'Rendering' } },
     className: { control: false },
     onMessageSent: {
@@ -189,6 +200,8 @@ const meta: Meta<typeof SuperChat> = {
 **The single-conversation panel of SuperChat: header (title, participant face-pile, optional back/close), a \`role="log"\` thread ordered by \`time\`, and a mention-aware composer — rendering exactly one \`conversation\` the host owns.** \`SuperChat\` takes \`conversation: SuperChatConversation\` (\`participants: Participant[]\` with \`kind\` \`human\` | \`agent\` | \`system\`, \`color\`, \`avatar\`; \`thread: SuperChatMessage[]\` with \`participantId\`, \`text\` and/or \`content\` blocks, \`time\`, \`status\`, \`editedAt\`, \`scheduledFor\` (a pending, dashed bubble with a "Scheduled · {time}" indicator — prefix via \`messageLabels\`), \`ref\`), \`currentParticipantId\` (drives alignment and compose identity), \`renderPlugins?: SuperChatRenderPlugin[]\` (composed by \`createMarkdownRenderer\` into one \`renderTextContent\`: GFM Markdown + \`rehype-sanitize\` by default), \`renderTextContent\` (replace the renderer entirely), \`trustedContent\` (skip sanitisation), \`readOnly\`, \`order\` \`asc\` | \`desc\`, \`virtualized\` (windowed rows via \`@tanstack/react-virtual\`), \`acceptedFileTypes: AttachmentKind[]\`, \`linkBuilder(ref)\`, and callbacks \`onMessageSent(text, { conversation, mentions, attachments, sendOption })\` (\`sendOption\`: the id of the \`composerProps.sendOptions\` entry the user sent with), \`onMessageEdited(messageId, text, { conversation, removedMedia, removedFiles, reconfirmEdits? })\` (enables inline Edit on your own text messages; the editor can also take attachments off), \`onConversationClosed\`, \`onReferenceClick\`, \`onBack\`. A message's \`media\` (pictures, clips, recordings) and \`files\` (documents) follow its text as tiles on the author's side, each fitting \`mediaMaxSize\` (\`renderMessageMedia\` draws your own card); opening one switches to the media view (\`view\`, \`defaultView\`, \`onViewChange\`, \`mediaFeedProps\`, \`mediaLabels\`). See the Inbox [Attachment groups](?path=/story/superchat-inbox--attachment-groups), [Attachments sending](?path=/story/superchat-inbox--attachments-sending) and [Editing attachments](?path=/story/superchat-inbox--editing-attachments) stories. Each message is an \`article\` with a Copy menu (rich + Markdown / Markdown / plain), speaker colour accent via \`ChatBubble\`, and \`MCPToolCallDisplay\` for tool blocks. Also exported from the same entry: \`SuperChatConversations\`, \`SuperChatInbox\`, \`createMarkdownRenderer\`, \`MarkdownLink\` (the default link, for a plugin that overrides \`a\` for only some links), \`TextRenderContext\` / \`useTextRenderContext\`; rich plugins live in \`@mieweb/ui/components/SuperChat/plugins\` — among them \`createReferencesPlugin({ triggers })\`, which draws links to people and tickets as \`ReferenceChip\`s (see the **References** story).
 
 **Video playback.** The panel opens the selected clip in [MediaFeed](?path=/docs/media-mediafeed--docs) and keeps the composer mounted. See the [component hierarchy](?path=/docs/modules-superchat-overview--docs#from-conversation-to-playback) or try the [Inbox Playground](?path=/story/superchat-inbox--playground).
+
+**[Link previews](?path=/story/superchat-superchat-panel--link-previews)** help readers decide whether to open a shared webpage. Pass \`resolveLinkPreview\` after the reader opts in. The [integration guide](?path=/docs/modules-superchat-overview--docs#link-previews) shows how to use a Matrix homeserver. For people and tickets your app already knows, use [References](?path=/story/superchat-superchat-panel--references) to keep the name or ticket key inline.
 
 **Conversation actions** (rename, share, copy link, delete, a files toggle) go in \`headerActions\`, at the end of the header before Close and beside Back on small screens; \`composerProps.headerSlot\` is for content above the message box instead. Use the standalone panel when your own layout or navigation hosts it; in \`SuperChatInbox\` the same prop keeps the built-in selection and mobile Back. Either way you supply accessible controls and implement what they do. See the Inbox [Header actions](?path=/story/superchat-inbox--header-actions) story.
 
@@ -411,6 +424,7 @@ function DemoPanel({
           id: `m-${Date.now()}`,
           participantId: props.currentParticipantId ?? 'u1',
           text: body,
+          linkPreviewMode: meta.linkPreviewMode,
           mentions: meta.mentions,
           label: sentMessageLabel?.(meta),
           time: nextTime().toISOString(),
@@ -1204,6 +1218,150 @@ export const MarkdownShowcase: Story = {
   ),
 };
 
+const clinicMap = 'https://maps.example.org/clinic';
+const arrivalGuide = 'https://docs.example.org/arrival';
+const clinicPages = new Map<string, SuperChatLinkPreview>([
+  [
+    clinicMap,
+    {
+      siteName: 'Facilities',
+      title: 'West entrance and parking',
+      description:
+        'Park in lot B and follow the covered walkway to the west doors.',
+    },
+  ],
+  [
+    arrivalGuide,
+    {
+      siteName: 'Volunteer handbook',
+      title: 'Saturday clinic arrival guide',
+      description:
+        'Pick up your badge at the welcome desk before the 8 AM briefing.',
+    },
+  ],
+]);
+
+const resolveClinicLink: SuperChatLinkPreviewResolver = async (
+  url,
+  { signal }
+) => (signal.aborted ? null : (clinicPages.get(url) ?? null));
+
+const clinicConversation: SuperChatConversation = {
+  id: 'saturday-clinic',
+  title: 'Saturday clinic',
+  participants: [participants.me, participants.nurse],
+  thread: [
+    {
+      id: 'map',
+      participantId: participants.nurse.id,
+      text: `Is this the right map for Saturday?\n\n${clinicMap}`,
+      time: '2026-06-12T13:00:00Z',
+    },
+    {
+      id: 'roster',
+      participantId: participants.nurse.id,
+      text: 'I’ll send it to the [volunteers](https://team.example.org/roster).',
+      time: '2026-06-12T13:01:00Z',
+    },
+    {
+      id: 'directions',
+      participantId: participants.me.id,
+      text: `Yes, please share the [arrival guide](${arrivalGuide}) and the [map](${clinicMap}).`,
+      time: '2026-06-12T13:02:00Z',
+    },
+  ],
+};
+
+export const LinkPreviews: Story = {
+  args: { currentParticipantId: participants.me.id },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Edit the last message and remove the arrival guide. The map becomes the first link and replaces the guide’s card. The volunteer roster stays a plain link. The resolver reads two sample pages from memory and makes no network requests. See [Link previews](?path=/docs/modules-superchat-overview--docs#link-previews) for the Matrix integration.',
+      },
+    },
+  },
+  render: (args) => (
+    <InteractivePanel
+      {...args}
+      initial={clinicConversation}
+      resolveLinkPreview={resolveClinicLink}
+      allowAttachments={false}
+    />
+  ),
+};
+
+const enterpriseHealth = 'https://www.enterprisehealth.com';
+
+// This local fixture is the server's re-encoded og:image for the public
+// homepage. A story render never sends the reader's IP to the linked site.
+const resolveEnterpriseHealth: SuperChatLinkPreviewResolver = async (
+  url,
+  { mode, signal }
+) => {
+  if (new URL(url).href !== enterpriseHealth + '/') return null;
+  const preview = {
+    title:
+      'Enterprise Health | EHR for Employee Health & Occupational Medicine',
+    description:
+      'An electronic health record for teams providing employee and occupational health care.',
+  };
+  if (mode !== 'image') return preview;
+  const response = await fetch('/enterprise-health/link-preview.jpg', {
+    signal,
+  });
+  return response.ok
+    ? {
+        ...preview,
+        image: await response.blob(),
+        imageAlt: 'Enterprise Health logo',
+      }
+    : preview;
+};
+
+const sharingConversation: SuperChatConversation = {
+  id: 'sharing-a-page',
+  title: 'Employee health',
+  participants: [participants.me, participants.nurse],
+  thread: [
+    {
+      id: 'website',
+      participantId: participants.nurse.id,
+      text: `Is this the site for the welcome email?\n\n${enterpriseHealth}`,
+      linkPreviewMode: 'url',
+      time: '2026-06-12T13:00:00Z',
+    },
+    {
+      id: 'announcement',
+      participantId: participants.me.id,
+      text: `Yes. Here’s how it looks with the logo.\n\n${enterpriseHealth}`,
+      linkPreviewMode: 'image',
+      time: '2026-06-12T13:01:00Z',
+    },
+  ],
+};
+
+export const LinkPreviewChoices: Story = {
+  args: { currentParticipantId: participants.me.id },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Paste https://www.enterprisehealth.com into the composer. Choose **URL only**, **Text** or **Image** and send. The first message skips the lookup and the second shows the cached Enterprise Health thumbnail. This example only resolves the Enterprise Health homepage. See [Link previews](?path=/docs/modules-superchat-overview--docs#link-previews) for Matrix and native app integration.',
+      },
+    },
+  },
+  render: (args) => (
+    <InteractivePanel
+      {...args}
+      initial={sharingConversation}
+      resolveLinkPreview={resolveEnterpriseHealth}
+      allowAttachments={false}
+    />
+  ),
+};
+
 // ============================================================================
 // References (people and tickets named in a message)
 // ============================================================================
@@ -1321,6 +1479,7 @@ export const References: Story = {
           '',
           'After sending, the message shows the records reported in `meta.mentionRecords` and the recipients identified by `meta.mentions`.',
           'The composer and `createReferencesPlugin` share the same triggers to save and render each linked mention as a [`ReferenceChip`](?path=/docs/editors-referencechip--docs).',
+          'For a shared webpage, use [Link Previews](?path=/story/superchat-superchat-panel--link-previews) to show its title and destination below the message.',
         ].join('\n'),
       },
     },

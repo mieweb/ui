@@ -24,6 +24,8 @@ const URL_PIECE = String.raw`[^\s()${DELIMITERS}]|${parenGroup(String.raw`\s${DE
  */
 const URL_END = String.raw`[^\s()${DELIMITERS}.,;:!?\]'"*_~]|${parenGroup(String.raw`\s${DELIMITERS}`)}`;
 
+const BARE_ADDRESS = String.raw`(?:${URL_PIECE})*(?:${URL_END})`;
+
 /**
  * A Markdown link's optional title after its address (`"…"`, `'…'` or `(…)`,
  * as CommonMark allows). Matched so the link still is one; never shown, as the
@@ -46,9 +48,32 @@ const LINK_TITLE = String.raw`(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?[ \
 const LINK = new RegExp(
   String.raw`\[([^[\]\n]+)\]\((https?:\/\/(?:${URL_PIECE})+)${LINK_TITLE}\)` +
     String.raw`|<(https?:\/\/[^\s<>]+)>` +
-    String.raw`|(https?:\/\/(?:${URL_PIECE})*(?:${URL_END}))`,
+    String.raw`|(https?:\/\/${BARE_ADDRESS})`,
   'gi'
 );
+
+// GFM also turns bare www addresses into HTTP links. Require a boundary
+// before www and exclude the @ of an email address.
+const DRAFT_LINK = new RegExp(
+  LINK.source +
+    String.raw`|(?:^|(?!@)[\s\p{P}])(www\.(?=[\p{L}\p{N}])${BARE_ADDRESS})`,
+  'giu'
+);
+
+/** Only a hint for the composer. Actual previews use the rendered anchors. */
+export function hasDraftLink(text: string): boolean {
+  for (const [, , labelled, autolink, bare, www] of text.matchAll(DRAFT_LINK)) {
+    try {
+      const url = new URL(
+        www ? `http://${www}` : (labelled ?? autolink ?? bare)
+      );
+      if (!url.username && !url.password) return true;
+    } catch {
+      // Continue past incomplete addresses while the user types.
+    }
+  }
+  return false;
+}
 
 /**
  * A media item's caption with its links tappable, as they are in the thread.

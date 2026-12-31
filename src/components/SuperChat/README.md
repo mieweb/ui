@@ -30,6 +30,7 @@ in the composer while you watch a clip.
 - [Vocabulary](#vocabulary)
 - [Props](#props)
 - [Conversation media](#conversation-media)
+- [Link previews](#link-previews)
 - [Rich Markdown plugins](#rich-markdown-plugins)
 - [Accessibility](#accessibility)
 - [Related chat surfaces](#related-chat-surfaces) — how SuperChat compares to the AI, Messaging, and standalone chat modules
@@ -403,6 +404,7 @@ styling (`[data-slot="…"]`), querying in tests, or discussing the UI.
 | **Message actions slot** | `superchat-message-actions-slot`       | `div`                                  | Beside the text bubble, on its outer side by the avatar: the overflow (⋯) and the actions bar.                                             |
 | **Message meta**         | `superchat-message-meta`               | `div`                                  | Author name, role label, and timestamp.                                                                                                    |
 | **Bubble**               | `superchat-bubble`                     | `div`                                  | The styled container holding rendered Markdown / rich blocks.                                                                              |
+| **Link preview**         | `superchat-link-preview`               | `a`                                    | Optional text or image card that opens the original URL in a new tab.                                                                      |
 | **Tool-call group**      | `ai-tool-call-group`                   | `div`                                  | A run of consecutive tool calls (with `toolCallGroup`), with approve/deny controls.                                                        |
 | **Thinking**             | `ai-message-thinking`                  | `div` → `button` (disclosure)          | Collapsible reasoning from a `thinking` block, outside the answer body.                                                                    |
 | **Message actions**      | `superchat-message-actions`            | `div`                                  | Hover-revealed icon stack in the actions slot, in the avatar's column level with the bubble; buttons expose `superchat-action-{id}` slots. |
@@ -466,6 +468,7 @@ there.
 | `currentParticipantId`        | `string`                                                                  | —                   | The local user's id (drives alignment + compose identity).                                                                                                                                                                                                          |
 | `renderPlugins`               | `SuperChatRenderPlugin[]`                                                 | —                   | Opt-in rich Markdown plugins.                                                                                                                                                                                                                                       |
 | `renderTextContent`           | `AIRenderTextContent`                                                     | Markdown core       | Replace the entire text renderer (advanced).                                                                                                                                                                                                                        |
+| `resolveLinkPreview`          | `SuperChatLinkPreviewResolver`                                            | —                   | Opt in to [link previews](#link-previews) for the first eligible URL in each settled message.                                                                                                                                                                       |
 | `trustedContent`              | `boolean`                                                                 | `false`             | Skip sanitization — **only** for host-authored content.                                                                                                                                                                                                             |
 | `readOnly`                    | `boolean`                                                                 | `false`             | Disable the composer.                                                                                                                                                                                                                                               |
 | `composerProps`               | `SuperChatComposerProps`                                                  | —                   | Props for the message box (`ChatComposer`) over SuperChat's defaults: `placeholder`, `leadingSlot`, `headerSlot`, `layout`, `maxFileSize`, `canSendWhenEmpty`, `mentionOptions`, `onMentionSearch`, `onMentionSelect`, `resolveAttachments`, `onAttachmentsChange`. |
@@ -544,6 +547,7 @@ Renders exactly one conversation.
 | `currentParticipantId`     | `string`                                                                   | —                                    | The local user's id (drives alignment + compose identity).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `renderPlugins`            | `SuperChatRenderPlugin[]`                                                  | —                                    | Opt-in rich Markdown plugins.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `renderTextContent`        | `AIRenderTextContent`                                                      | Markdown core                        | Replace the entire text renderer (advanced).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `resolveLinkPreview`       | `SuperChatLinkPreviewResolver`                                             | —                                    | Opt in to [link previews](#link-previews) for the first eligible URL in each settled message.                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `trustedContent`           | `boolean`                                                                  | `false`                              | Skip sanitization — **only** for host-authored content.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `readOnly`                 | `boolean`                                                                  | `false`                              | Disable the composer.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `composerProps`            | `SuperChatComposerProps`                                                   | —                                    | Props for the message box (`ChatComposer`) over SuperChat's defaults: `placeholder`, `leadingSlot`, `headerSlot` (above the card), `layout`, `maxFileSize`, `canSendWhenEmpty`, `mentionOptions`. With `onMentionSearch` (candidates from the host, e.g. a server search), `onMessageSent`'s `mentions` holds the ids picked from its results that are still in the text; `onMentionSelect` can confirm a pick first (return `false` to cancel); `resolveAttachments(incoming, staged)` returns what stays staged; `onAttachmentsChange` reports the staged files. |
@@ -1055,6 +1059,84 @@ least-recently-used entries are evicted on the next `put`. Tune or disable it:
 attachmentCache.configure({ maxBytes: 250 * 1024 * 1024 }); // 250 MB
 attachmentCache.configure({ maxBytes: Infinity }); // never evict
 const bytes = await attachmentCache.usage(); // current total
+```
+
+---
+
+## Link previews
+
+Try [Link Preview Choices](https://ui.mieweb.org/?path=/story/superchat-superchat-panel--link-preview-choices).
+Paste `https://www.enterprisehealth.com`, choose the presentation in the composer and send.
+The demo uses a local copy of the thumbnail that mxchat generated from the
+[Enterprise Health homepage](https://www.enterprisehealth.com/).
+In [Link Previews](https://ui.mieweb.org/?path=/story/superchat-superchat-panel--link-previews),
+edit the last message and remove the arrival guide to see the next link take its place.
+
+Use a preview to help readers decide whether to open a webpage. For a person
+or ticket your app recognizes, use the [References plugin](https://ui.mieweb.org/?path=/story/superchat-superchat-panel--references)
+to show a [ReferenceChip](https://ui.mieweb.org/?path=/docs/editors-referencechip--docs) inline.
+
+Pass a stable `resolveLinkPreview` to [SuperChat](https://ui.mieweb.org/?path=/docs/superchat-superchat-panel--docs)
+or [SuperChatInbox](https://ui.mieweb.org/?path=/docs/superchat-inbox--docs) to opt in.
+The composer shows the choice when a link is in the draft. Typing makes no preview request.
+
+| Choice   | Persist as `linkPreviewMode` | What the reader sees                                                           |
+| -------- | ---------------------------- | ------------------------------------------------------------------------------ |
+| URL only | `url`                        | Original link. SuperChat skips the resolver.                                   |
+| Text     | `text`                       | Title, actual hostname and optional site and description. This is the default. |
+| Image    | `image`                      | Text card with a host-supplied thumbnail when available.                       |
+
+Save `meta.linkPreviewMode` from `onMessageSent(text, meta)` on the new
+`SuperChatMessage`, including an explicit `url`. Preserve it through edits and
+reloads. Each new draft starts in Text mode. The composer select uses
+`data-slot="superchat-link-preview-mode"` and the optional card image uses
+`data-slot="superchat-link-preview-image"`. Localize the control through
+`messageLabels.linkPreview`, `linkPreviewUrl`, `linkPreviewText` and `linkPreviewImage`.
+
+**Enable previews only with reader consent.** A mounted message can trigger a
+lookup even offscreen or while the mobile inbox shows its list. Omit the resolver
+in private or encrypted rooms. Replace it when the reader or access policy changes.
+The first eligible rendered link wins. The default Markdown renderer recognizes
+absolute HTTP and HTTPS destinations without credentials. Custom renderers can use
+`MarkdownLink` or mark eligible anchors with `data-superchat-link`. Pending, failed,
+streaming and scheduled messages skip previews. Inline editing hides the card.
+
+### Matrix and native app resolvers
+
+The resolver receives `(url, { mode, messageId, signal })`. Return plain text
+and, for Image, an optional bounded raster `Blob` and `imageAlt`. Forward the
+abort signal so work stops on edits and unmount. SuperChat makes a temporary
+object URL for the bytes and revokes it on cleanup. Permit `blob:` in your
+`img-src` policy. The card always opens the original message URL. A missing
+title, a rejected lookup or `null` leaves the original link intact.
+
+With mxchat, the [Matrix preview endpoint](https://spec.matrix.org/latest/client-server-api/#get_matrixclientv1mediapreview_url)
+returns an authenticated local media reference for an image. The host retrieves
+the thumbnail from its own server using the current account. Keep the access
+token out of URLs and do not load a page-supplied remote image in the browser.
+The [mxchat integration guide](https://github.com/mieweb/mxchat/blob/87455ad799134c3b97b317972a42a2e5f8decc88/docs/link-previews.md)
+covers the server policy and an alternative for Capacitor apps that supply
+their own native resolver.
+
+```tsx
+import {
+  SuperChat,
+  type SuperChatLinkPreviewResolver,
+} from '@mieweb/ui/components/SuperChat';
+
+// appPreviews owns the approved destinations and authenticated transport.
+const preview: SuperChatLinkPreviewResolver = async (url, { mode, signal }) => {
+  if (!appPreviews.allows(url)) return null;
+  return appPreviews.lookup(url, { includeImage: mode === 'image', signal });
+};
+
+<SuperChat
+  conversation={conversation}
+  resolveLinkPreview={previewsEnabled && !encrypted ? preview : undefined}
+  onMessageSent={(text, { linkPreviewMode }) =>
+    sendMessage({ text, linkPreviewMode })
+  }
+/>;
 ```
 
 ---
