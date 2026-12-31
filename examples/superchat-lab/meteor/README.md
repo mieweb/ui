@@ -6,17 +6,22 @@ connection per operation. It authenticates with the deployment secret and
 selects the simulated participant before calling the package's registered
 SuperChat methods. Only the gateway should be reachable from the browser.
 
-The server imports [the lab store](../store.mjs) through the
-`server/lab-store.mjs` symlink because Meteor bundles files inside its app
-directory. Meteor keeps up to 100 recently written standalone chats in memory.
-Restarting Meteor clears those chats. No MongoDB daemon is needed.
+The [Meteor store client](server/room-store-client.mjs) sends reads and conditional
+writes to the gateway's [private HTTP listener](../room-store.mjs) on
+`127.0.0.1:4104`. The gateway checks the deployment secret and commits each
+version atomically with its events. The storage mode determines which threads
+use that connection.
 
-For live rooms, all three adapters share the gateway's in-memory store.
-The [Meteor store client](server/room-store-client.mjs) sends reads and
-conditional writes for `room-` threads to the [private HTTP listener](../room-store.mjs)
-on `127.0.0.1:4104`. The gateway checks the deployment secret and commits
-each version atomically, including its events. If the gateway is unavailable,
-room operations fail. Restarting the gateway clears all live rooms.
+- **Memory mode** is the default. Meteor keeps up to 100 standalone chats in
+  [the lab store](../store.mjs), bundled via the `server/lab-store.mjs` symlink.
+  Live rooms use the gateway's shared memory. Restarting Meteor clears its
+  standalone chats. Restarting the gateway clears live rooms.
+- **Persistent mode** requires the [gateway databases](../databases.mjs).
+  Set `SC_LAB_PERSISTENT=1` on the Meteor service only. Meteor then uses the
+  private connection for every thread, including standalone chats. The gateway
+  stores Meteor's records in MongoDB and keeps the database credentials.
+  If the gateway is unavailable, Meteor fails the operation without creating
+  a separate in-memory copy.
 
 ## Build for Linux x64
 
@@ -54,7 +59,8 @@ node examples/superchat-lab/meteor/tests/ddp.mjs
 
 The test writes to a unique disposable thread and checks authentication,
 author permissions, stale edits, recipient-specific events and reconfirmation.
-It runs without a gateway. To check the store bridge separately, run
+Run it in memory mode with `SC_LAB_PERSISTENT` unset so it needs no gateway.
+To check the store bridge separately, run
 `node --test examples/superchat-lab/test/room-store.test.mjs`. For live rooms,
 start the [lab gateway](../README.md#run-locally) with the same secret and
 run `node examples/superchat-lab/smoke.mjs` against it. This checks that

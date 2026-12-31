@@ -23,9 +23,9 @@ history and choose any demo participant. Roles are for testing and can be change
 
 Sharing keeps the chat's original times, history and confirmations. The unlisted
 link carries a random room ID and starting role and backend in its URL fragment.
-The lab keeps up to 100 recently written rooms in memory, separate from the
-100 standalone threads per engine. A restart or eviction expires the link.
-**Export** to keep a replay of your experiment.
+The lab keeps the 100 most recently written rooms and up to 100 standalone
+threads per backend. Eviction expires the link. Persistent rooms survive a
+gateway restart. **Export** to keep a replay of your experiment.
 
 ## Explore standalone samples
 
@@ -38,7 +38,8 @@ The lab keeps up to 100 recently written rooms in memory, separate from the
 3. **Export** saves a JSON file. Start on a different backend and **Import**
    the file. **Compare all** replays the current archive on the two other
    engines and checks the three results for the selected participant.
-   The inspector's **JSON** tab shows the snapshot, events and portable archive.
+   The **Inspector** shows the active database and lists the databases that
+   matched. Its **JSON** tab shows the snapshot, events and portable archive.
 
 The shell follows the browser language for English and Spanish. Use
 `/?lang=es&dir=rtl` to exercise text expansion and right-to-left layout.
@@ -58,11 +59,8 @@ and React. A new transport only needs three asynchronous operations.
 
 [Hono and Fastify](adapters.mjs) use their actual HTTP routers in process.
 The [Meteor bridge](meteor-client.mjs) authenticates a separate private DDP
-connection for each operation. Standalone samples and **Compare all** use
-separate [stores](store.mjs). In a live room, all three adapters use the same
-conditional-write store. Hono and Fastify reach it in process. Meteor uses a
-[private loopback connection](room-store.mjs). Each backend still checks
-versions and filters the events for the selected role. There is no device push delivery.
+connection for each operation. Each backend checks versions and filters
+events for the selected role. The lab does not deliver device push notifications.
 
 ```mermaid
 sequenceDiagram
@@ -93,13 +91,43 @@ IDs and derives versions during replay. Demo personas and permissive
 authorization belong only in the lab. A real host must authenticate people,
 authorize access, persist data and handle notification delivery.
 
+### Storage and recovery
+
+All four addresses share one [gateway](server.mjs). Its `GET /api/config`
+response identifies the starting backend, Meteor availability and the database
+behind each backend. Standalone replays use separate stores.
+
+| Backend | Persistent database | Gateway environment variable |
+| ------- | ------------------- | ---------------------------- |
+| Hono    | SQLite              | `SC_LAB_DB_PATH`             |
+| Fastify | ChimeraDB           | `SC_LAB_CHIMERA_URI`         |
+| Meteor  | MongoDB             | `SC_LAB_MONGO_URI`           |
+
+One gateway orders requests per thread. Its [SQLite catalog](databases.mjs)
+records every archive, the last writer and pending writes. For a live room,
+the selected backend commits the messages and events first. The gateway then
+copies that record, including the original timestamps, to both peers. If a
+peer misses an update, its next request fetches the committed version from
+either other database. If neither has it, the request fails. This is a
+single-gateway demo with replication. It does not provide a transaction across
+the three databases.
+
+On restart the gateway checks pending writes against the writer's stored
+version. It finishes committed updates, discards unwritten actions and cleans
+up incomplete imports. Keep the catalog and database files across restarts.
+Run a single gateway per catalog.
+
+With all three variables unset, the lab uses [memory stores](store.mjs).
+Live rooms share gateway memory and expire when the gateway restarts.
+Each backend keeps standalone chats only for the lifetime of its process.
+
 ### Live updates
 
 Call `/share` with `{threadId, actorId, expectedVersion}` to create a room from
 the current thread. It returns a session with a new room ID. Use that ID with
 `/view` and `/act` on any backend. The gateway serializes operations within
-a room and rejects stale commands with HTTP 409. It never automatically
-reconfirms a reply against a newer edit.
+a room and rejects stale commands with HTTP 409. A stale request cannot
+reconfirm a reply against an unseen edit.
 
 ```mermaid
 sequenceDiagram
@@ -108,7 +136,10 @@ sequenceDiagram
     participant Alex as Alex on Meteor
     Sam->>Gateway: POST /api/hono/watch with room ID and last version
     Alex->>Gateway: POST /api/meteor/act with an edit
-    Gateway->>Gateway: Commit the edit and its event batch
+    Gateway->>Gateway: Validate the version and commit the event batch
+    opt Persistent storage
+        Gateway->>Gateway: Record the writer and replicate the room
+    end
     Gateway-->>Alex: Updated session for Alex
     Gateway-->>Sam: New version only
     Sam->>Gateway: POST /api/hono/view as Sam
@@ -121,6 +152,7 @@ for up to 20 seconds. It returns `{version}` immediately when a write commits
 or a client reconnects behind the current version. A timeout renews the watch.
 The browser requests a new view only when the version advances. This keeps
 other participants' private review notices out of the shared notification.
+The gateway allows up to 256 pending watches and 12 concurrent operations.
 
 ## Portable replay format
 
@@ -183,7 +215,33 @@ Fastify and Meteor respectively. Set `PORT` to move the block of four ports.
 Without a Meteor process and shared secret, Hono and Fastify work locally,
 and the app reports that Meteor is unavailable.
 
-For all three, follow [the Meteor instructions](meteor/README.md). Run
+### Enable persistent storage
+
+Set all three [gateway variables](#storage-and-recovery) together. Use a
+writable SQLite file and distinct MongoDB-compatible connection URIs naming
+dedicated databases for [MIE ChimeraDB](https://github.com/mieweb/chimeraDB)
+and MongoDB. Both use a `threads` collection with the same MongoDB driver.
+ChimeraDB stores its records in MariaDB. Supply the ChimeraDB wire protocol
+endpoint, separate from the SQL listener.
+Keep credentials on the gateway. Set `SC_LAB_PERSISTENT=1` on the **Meteor
+process only** so it uses the [private store connection](room-store.mjs) for
+every thread. Leave that flag unset in memory mode.
+
+### Test the databases and live chat
+
+From the example directory, export the two URI variables for disposable test
+databases and run the database tests. They create their own temporary SQLite
+file and remove only their generated document IDs.
+
+```sh
+node --test test/document-store.test.mjs test/databases.test.mjs
+```
+
+`npm test` includes these tests. Each document store suite skips when its URI
+is absent. The three-database tests require both URIs and exercise replication,
+concurrent writes, restart recovery and repair of a missing peer.
+
+To test all three backends, follow [the Meteor instructions](meteor/README.md). Run
 Meteor on loopback port 4103 and pass the same private
 `SC_LAB_METEOR_SECRET` to the gateway. Run `npm run smoke` from the example
 directory against the running gateway. It compares every participant in
@@ -201,7 +259,7 @@ contains `dist/`, the example's production `node_modules/`, `package.json`
 and the top-level `.mjs` files. Run `node server.mjs` from that directory
 with `BIND_IP=0.0.0.0` behind four public HTTPS routes. Run the
 [private Meteor bundle](meteor/README.md) on its matching Node runtime.
-Keep ports 4103 and 4104 on loopback and the shared secret outside both releases. Restarting services clears
-their memory. Check `/api/config` on each port and run `node smoke.mjs`
+Keep ports 4103 and 4104 on loopback and the database files and secrets
+outside both releases. Check `/api/config` on each port and run `node smoke.mjs`
 inside the guest. Open all four URLs in a fresh browser session and verify
 that a sample loads without a sign-in prompt.
