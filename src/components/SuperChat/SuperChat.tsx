@@ -1895,7 +1895,12 @@ export function SuperChat({
           </MessageFooterContext.Provider>
           {!!dates?.size && (
             <FloatingDate
-              key={JSON.stringify([conversation.id, virtualized, order])}
+              key={JSON.stringify([
+                conversation.id,
+                currentParticipantId,
+                virtualized,
+                order,
+              ])}
               labels={dates}
               threadRef={threadRef}
               contentRef={threadContentRef}

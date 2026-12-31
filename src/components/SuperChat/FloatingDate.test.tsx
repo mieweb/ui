@@ -1,17 +1,28 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { expect, it } from 'vitest';
 import { SuperChat } from './SuperChat';
 
-it('leaves a divider visible when the initial measurement finds it at the pin line', async () => {
+it('leaves one visible date at the pin line on mount and after switching participants', async () => {
   // In jsdom the only row sits at the top of the log. No scroll or focus
   // has requested a floating replacement.
-  render(
+  const panel = (currentParticipantId: string) => (
     <SuperChat
+      currentParticipantId={currentParticipantId}
       floatingDate
       conversation={{
         id: 'plans',
         title: 'Plans',
-        participants: [],
+        participants: [
+          { id: 'sam', name: 'Sam', kind: 'human' },
+          { id: 'pat', name: 'Pat', kind: 'human' },
+        ],
         thread: [
           {
             id: 'day',
@@ -25,12 +36,27 @@ it('leaves a divider visible when the initial measurement finds it at the pin li
       }}
     />
   );
+  const { container, rerender } = render(panel('sam'));
   await act(
     () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
   );
-  expect(
-    within(screen.getByRole('log')).getByRole('status')
-  ).not.toHaveAttribute('data-pinned');
+  const log = screen.getByRole('log');
+  const original = within(log).getByRole('status');
+  expect(original).not.toHaveAttribute('data-pinned');
+  fireEvent.scroll(log);
+  await waitFor(() => expect(original).toHaveAttribute('data-pinned'));
+  const badge = () =>
+    container.querySelector('[data-slot="superchat-floating-date"]');
+  expect(badge()).toHaveTextContent('Today');
+
+  rerender(panel('pat'));
+  const replacement = within(log).getByRole('status');
+  expect(replacement).not.toHaveAttribute('data-pinned');
+  expect(badge()).toBeNull();
+
+  fireEvent.scroll(log);
+  await waitFor(() => expect(replacement).toHaveAttribute('data-pinned'));
+  expect(badge()).toHaveTextContent('Today');
 });
 
 it('updates the inspected date when the host relabels a day without scrolling or resizing', async () => {
