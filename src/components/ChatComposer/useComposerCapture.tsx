@@ -1,6 +1,9 @@
 import * as React from 'react';
 import { useMessages } from '../../utils/messages';
-import type { ScanDocument } from '../RichMediaCaptureEditor/captureCore';
+import type {
+  CaptureAction,
+  ScanDocument,
+} from '../RichMediaCaptureEditor/captureCore';
 import { useFileCaptures } from '../RichMediaCaptureEditor/useFileCaptures';
 import { useRecordingCaptures } from '../RichMediaCaptureEditor/useRecordingCaptures';
 
@@ -17,6 +20,8 @@ export interface ChatComposerCaptureRibbonOptions {
   defaultMode?: 'menu' | 'docked';
   /** Which built-in actions to offer. Defaults to all supported actions. */
   actions?: readonly ChatComposerCaptureAction[];
+  /** Host actions shared by the + menu and dock. Use unique IDs distinct from the built-ins. */
+  extraCaptures?: readonly CaptureAction[];
   /** Omit for native discovery, or pass null to hide. Changing the adapter discards pending scans. */
   scanDocument?: ScanDocument | null;
   /** Return false to decline a screen screenshot or recording before sharing. */
@@ -160,6 +165,16 @@ export function useComposerCapture({
     []
   );
 
+  // A host action owns its result (it may outlive this composer). The host
+  // must check the originating conversation before staging a returned file.
+  const extras = enabled ? (options?.extraCaptures ?? []) : [];
+  const ids = new Set<string>(actionIds);
+  const hostActions = extras.filter((action) => {
+    if (action.available === false || ids.has(action.id)) return false;
+    ids.add(action.id);
+    return true;
+  });
+
   return {
     actions: [...recordings, ...captures]
       .filter(
@@ -168,7 +183,8 @@ export function useComposerCapture({
       )
       .map((action) =>
         action.id === 'file' ? { ...action, label: fileLabel } : action
-      ),
+      )
+      .concat(hostActions),
     inputs,
     status,
     attach,

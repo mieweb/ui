@@ -104,6 +104,7 @@ export default defineConfig(() => ({
     // is bundled into the datavis entry — like its CSS — instead of externalized.
     // Its shared peers (react*, datavis-ace, @dnd-kit/*, lucide-react) stay
     // external below/via root deps; datavis-only libs are baked in.
+    '@mieweb/pulse-embed',
     '@mieweb/q',
     'datavis-ace',
     'mermaid',

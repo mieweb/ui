@@ -50,7 +50,7 @@ const DEFAULT_OFFSET = 8;
 const VIEWPORT_PADDING = 8;
 
 /**
- * An accessible tooltip component that displays on hover/focus.
+ * An accessible tooltip that opens on hover or keyboard focus.
  * Features smart positioning that automatically flips to avoid going off-screen.
  *
  * @example
@@ -95,7 +95,8 @@ function Tooltip({
   const hideTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(
     null
   );
-  const isHoveringRef = React.useRef(false);
+  const [pendingHover, setPendingHover] = React.useState(false);
+  const touchFocus = React.useRef(false);
   const wrapperRef = React.useRef<HTMLDivElement>(null);
   const tooltipRef = React.useRef<HTMLDivElement>(null);
   const tooltipId = React.useId();
@@ -271,7 +272,7 @@ function Tooltip({
     return () => observer.disconnect();
   }, []);
 
-  // Recalculate position when open or on scroll/resize
+  // Recalculate position when opened or resized.
   React.useEffect(() => {
     if (!isOpen) {
       setPosition(null);
@@ -283,62 +284,92 @@ function Tooltip({
       calculatePosition();
     });
 
-    // Recalculate on scroll/resize
     const handleUpdate = () => calculatePosition();
-    window.addEventListener('scroll', handleUpdate, true);
     window.addEventListener('resize', handleUpdate);
 
     return () => {
       window.cancelAnimationFrame(rafId);
-      window.removeEventListener('scroll', handleUpdate, true);
       window.removeEventListener('resize', handleUpdate);
     };
   }, [isOpen, calculatePosition]);
 
-  const handleMouseEnter = React.useCallback(() => {
-    if (disabled) return;
-    isHoveringRef.current = true;
+  const dismiss = React.useCallback(() => {
     clearTimeouts();
-    showTimeoutRef.current = setTimeout(() => {
-      if (isHoveringRef.current) {
-        setOpen(true);
-      }
-    }, delay);
-  }, [disabled, delay, setOpen, clearTimeouts]);
+    setPendingHover(false);
+    if (isOpen) setOpen(false);
+  }, [clearTimeouts, isOpen, setOpen]);
 
-  const handleMouseLeave = React.useCallback(() => {
-    isHoveringRef.current = false;
-    clearTimeouts();
-    hideTimeoutRef.current = setTimeout(() => {
-      if (!isHoveringRef.current) {
-        setOpen(false);
-      }
-    }, 100);
-  }, [setOpen, clearTimeouts]);
-
-  const handleFocus = React.useCallback(() => {
-    if (disabled) return;
-    clearTimeouts();
-    setOpen(true);
-  }, [disabled, setOpen, clearTimeouts]);
-
-  const handleBlur = React.useCallback(() => {
-    clearTimeouts();
-    setOpen(false);
-  }, [setOpen, clearTimeouts]);
-
-  // Cleanup timeouts on unmount
+  // Listen only while visible or waiting for the hover delay. A scroll in
+  // a nested container or a press elsewhere can move focus under a dialog.
   React.useEffect(() => {
-    return () => {
+    if (!isOpen && !pendingHover) return;
+    if (disabled) {
       clearTimeouts();
+      setPendingHover(false);
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') dismiss();
     };
-  }, [clearTimeouts]);
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('scroll', dismiss, true);
+    window.addEventListener('pointerdown', dismiss, true);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('scroll', dismiss, true);
+      window.removeEventListener('pointerdown', dismiss, true);
+    };
+  }, [clearTimeouts, disabled, dismiss, isOpen, pendingHover]);
 
-  // Clone the child to add aria attributes and focus handlers
+  React.useEffect(() => clearTimeouts, [clearTimeouts]);
+
+  // Pointer events let a mouse on a touch-capable device still hover,
+  // without interpreting a tap's compatibility mouse events as hover.
+  const handlePointerEnter = (event: React.PointerEvent) => {
+    if (disabled || event.pointerType === 'touch') return;
+    clearTimeouts();
+    if (isOpen) return;
+    setPendingHover(true);
+    showTimeoutRef.current = setTimeout(() => {
+      setPendingHover(false);
+      setOpen(true);
+    }, delay);
+  };
+
+  const handlePointerLeave = (event: React.PointerEvent) => {
+    if (event.pointerType === 'touch') return;
+    clearTimeouts();
+    setPendingHover(false);
+    if (isOpen) hideTimeoutRef.current = setTimeout(() => setOpen(false), 100);
+  };
+
+  // A click handler or a closing dialog can restore focus well after a tap.
+  // Text inputs still match :focus-visible then. Tab can start elsewhere.
+  const resetTouchFocus = React.useCallback(function reset() {
+    touchFocus.current = false;
+    window.removeEventListener('keydown', reset, true);
+  }, []);
+  React.useEffect(() => resetTouchFocus, [resetTouchFocus]);
+
+  const handleFocus = (event: React.FocusEvent) => {
+    if (
+      disabled ||
+      touchFocus.current ||
+      !event.target.matches(':focus-visible')
+    )
+      return;
+    clearTimeouts();
+    setPendingHover(false);
+    if (!isOpen) setOpen(true);
+  };
+
+  // Listen on the wrapper so the trigger keeps its own focus handlers.
+  const description = children.props['aria-describedby'];
   const trigger = React.cloneElement(children, {
-    onFocus: handleFocus,
-    onBlur: handleBlur,
-    'aria-describedby': isOpen ? tooltipId : undefined,
+    'aria-describedby':
+      isOpen && !disabled
+        ? [description, tooltipId].filter(Boolean).join(' ')
+        : description,
   });
 
   // Arrow styles based on actual placement - using inline styles for border triangle
@@ -407,8 +438,19 @@ function Tooltip({
     <div
       ref={wrapperRef}
       className="relative inline-flex"
-      onMouseEnter={handleMouseEnter}
-      onMouseLeave={handleMouseLeave}
+      onPointerEnter={handlePointerEnter}
+      onPointerLeave={handlePointerLeave}
+      onPointerDownCapture={(event) => {
+        if (event.pointerType !== 'touch') {
+          resetTouchFocus();
+          return;
+        }
+        touchFocus.current = true;
+        window.addEventListener('keydown', resetTouchFocus, true);
+      }}
+      onPointerCancel={resetTouchFocus}
+      onFocus={handleFocus}
+      onBlur={dismiss}
     >
       {trigger}
       {isOpen &&

@@ -210,6 +210,10 @@ const ENTRY_POINTS = [
     '`@mieweb/ui/motion`',
     'MotionProvider (keeps the motion dependency optional)',
   ],
+  [
+    '`@mieweb/ui/pulse`',
+    'Native video recording, drafts, editing and playback (peer `@mieweb/pulse-embed`)',
+  ],
   ['`@mieweb/ui/q`', 'Q editor (peer: @mieweb/q)'],
   [
     '`@mieweb/ui/components/SuperChat`',

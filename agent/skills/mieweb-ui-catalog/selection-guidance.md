@@ -254,13 +254,18 @@ lists of options in [Choice inputs](https://ui.mieweb.org/?path=/docs/inputs-cho
 
 ---
 
+<!-- source: src/catalog/Deprecated.mdx (Deprecated) -->
+# Deprecated components
+
+---
+
 <!-- source: src/catalog/Editors.mdx (Modules) -->
 # Editors
 
 > **What is the stored format, and who edits it?** Markdown that people write (and maybe
 > co-write) → `RichEditor`. HTML in a surface that should look like a plain textarea until
 > asked → `TextAreaRich`. A **multi-section guided document** — referral letters, support
-> tickets — where an eSheet definition supplies the sections and memory aids →
+> tickets — where a native eSheet form supplies the sections and memory aids →
 > `RichTextEsheet`. An **email** laid out from blocks and compiled to MJML → `EmailEditor`.
 > Markdown that is only **read** → `MarkdownRenderer`. A structured agent
 > configuration with a YAML/JSON pane → `Q`. Plain text storage with rich composing →
@@ -274,9 +279,10 @@ lists of options in [Choice inputs](https://ui.mieweb.org/?path=/docs/inputs-cho
 | --- | --- | --- |
 | [RichEditor](https://ui.mieweb.org/?path=/docs/editors-richeditor--docs) | The document is **Markdown**: headings, lists, tables, code; `getContent()` on submit; `collab.room` for Yjs co-editing; `CodeEditor` for source | The stored format is HTML — `TextAreaRich` (same entry); plain text — `Textarea` |
 | [TextAreaRich](https://ui.mieweb.org/?path=/docs/editors-textarearich-kerebron--docs) | A **textarea-like** HTML surface on the Kerebron engine (`@mieweb/ui/kerebron`): starts one Input row tall and auto-grows, toolbar hidden until asked, markdown block shortcuts, a Notion-style `+` gutter menu, `.shortcut` macros | The value must be **plain text** (form posts, bindings) — `Textarea` (this surface with a plain-text contract); a full Markdown document with an always-on toolbar — `RichEditor` |
-| [RichTextEsheet](https://ui.mieweb.org/?path=/docs/editors-richtextesheet--docs) | A **multi-section guided document** — referral letters, support tickets, incident write-ups — where an eSheet definition drives section prompts, memory-aid phrases and party macros; exports portable MDY | One free-form letter — `RichEditor` (Markdown) or `TextAreaRich` (HTML); a single rich input — `TextAreaRich`; arbitrary native `FormDefinition` forms — EsheetRenderer (Composite forms); coded clinical visits — EncounterVisit (Encounter & orders) |
+| [RichTextEsheet](https://ui.mieweb.org/?path=/docs/editors-richtextesheet--docs) | A **multi-section guided document** — referral letters, support tickets, incident write-ups — where a native eSheet form drives section prompts, memory-aid phrases and party macros; eSheet/RichEdit/View/Export modes share one draft, and portable MDY round-trips via `initialMdy` | One free-form letter — `RichEditor` (Markdown) or `TextAreaRich` (HTML); a single rich input — `TextAreaRich`; arbitrary native `FormDefinition` forms — EsheetRenderer (Composite forms); coded clinical visits — EncounterVisit (Encounter & orders) |
 | [EmailEditor](https://ui.mieweb.org/?path=/docs/editors-emaileditor--docs) | The document is an **email**: hero, columns, buttons, images, social, footer blocks on a drag-to-reorder canvas; `renderEmailMjml` serialises it | A single formatted body — `RichEditor` (Markdown) or `TextAreaRich` (HTML); sending, recipients and templates are the host's |
 | [Markdown](https://ui.mieweb.org/?path=/docs/editors-markdown--docs) | **Displaying** Markdown: sanitised HTML, code highlighting, `mermaid` / `csv` / `survey` / `html` fences, `streaming` for token-by-token AI output | The user edits the text — `RichEditor`; the source is HTML |
+| [Pulse](https://ui.mieweb.org/?path=/docs/editors-pulse--docs) | A Capacitor or Cordova user records a video or reopens a native PulseKit draft | The document needs a browser capture ribbon — [RichMediaCaptureEditor](https://ui.mieweb.org/?path=/docs/editors-richmediacaptureeditor--docs). For a transcript, choose [MediaEditor](https://ui.mieweb.org/?path=/docs/media-mediaeditor--docs). |
 | [Q](https://ui.mieweb.org/?path=/docs/editors-q--docs) | Admins configure an **agent** (prompt, tools, telephony) through a schema-generated form and see the YAML/JSON; `onSubmit(yaml)`, `onConfigChange` | Free-form prose — `RichEditor`; general clinical/business forms — ESheet (Composite forms) |
 | [RichTextEditor (Legacy)](https://ui.mieweb.org/?path=/docs/deprecated-richtexteditor--docs) _(deprecated)_ | Never for new work — the `document.execCommand` engine behind templated HTML letters with `{{variables}}` and dictation; use [TextAreaRich (Kerebron)](https://ui.mieweb.org/?path=/docs/editors-textarearich-kerebron--docs) for HTML with `variableGroups` and dictation, or [RichEditor](https://ui.mieweb.org/?path=/docs/editors-richeditor--docs) for Markdown (mieweb/ui#692) | — |
 | [TextAreaRich (Legacy)](https://ui.mieweb.org/?path=/docs/deprecated-textarearich--docs) _(deprecated)_ | Never for new work — the `document.execCommand` engine; use [TextAreaRich (Kerebron)](https://ui.mieweb.org/?path=/docs/editors-textarearich-kerebron--docs) | — |
@@ -350,6 +356,8 @@ Loading states are their own family: [Loading](https://ui.mieweb.org/?path=/docs
 | [DropzoneOverlay](https://ui.mieweb.org/?path=/docs/files-dropzoneoverlay--docs) | An existing panel should accept drops; `useDropzone` gives `isDragging`, `getRootProps`, `getInputProps`, `open()` and you render the list/progress yourself | You need a visible upload area and a file table — `FileManager`; files need validation, preview or camera — `DocumentScanner` |
 | [FileManager](https://ui.mieweb.org/?path=/docs/files-filemanager--docs) | A record's attachment list: drop/click card, `Progress` while `isUploading`, storage used/limit, table with Preview / Download / Delete via `onPreview` etc. | Only a drag target — `DropzoneOverlay`; scanned documents with extraction — `DocumentScanner`; sortable/multi-column lists — `Table` |
 | [DocumentScanner](https://ui.mieweb.org/?path=/docs/files-documentscanner--docs) | Intake of an ID/card/form: MIME + size validation, `FilePreview`, mobile camera or desktop `WebcamModal` with auto-capture, `onScan` → `onResult` | Plain attachments with no server extraction step — `FileManager` / `DropzoneOverlay`; multi-page capture, cropping or client-side OCR |
+| [FileViewer](https://ui.mieweb.org/?path=/docs/files-fileviewer--docs) | Showing a text file you already have: Markdown rendered like a chat reply, code highlighted by extension, plain text for unknown or very large files | The user should edit it — `FileDocument`; the file is binary — a preview/download; the text isn't a file — the SuperChat renderer |
+| [FileDocument](https://ui.mieweb.org/?path=/docs/files-filedocument--docs) | Read a text file by default and edit it in place: View/Edit toggle, draft preview, "Unsaved changes", busy Save, Cancel with `confirmDiscard` | Read-only — `FileViewer`; rich Markdown or collaboration — `RichEditor`; source code — `CodeEditor`; a form field — `Textarea` |
 
 ---
 
@@ -565,6 +573,8 @@ Related, in other families: `Button isLoading` (inline spinner), `ReadingProgres
 
 | Component | Use it when | Not when |
 | --- | --- | --- |
+| [ContactImport](https://ui.mieweb.org/?path=/docs/records-contact-import--docs) | Enter a contact or review a business card, contact QR or license before saving | [EntitySearch](https://ui.mieweb.org/?path=/docs/records-entity-search--docs) for finding an existing chart |
+| [EntitySearch](https://ui.mieweb.org/?path=/docs/records-entity-search--docs) | Select a person or organization across local and authorized directory sources | Full-text search across unrelated pages or documents |
 | [RecordLayout](https://ui.mieweb.org/?path=/docs/records-recordlayout--docs) | A record page: header, fields sidebar, tabbed main column, optional aside | A dashboard the user rearranges — `CustomizableDashboard` |
 | [ActivityFeed](https://ui.mieweb.org/?path=/docs/records-activityfeed--docs) | Mixed events (calls, notes, emails, meetings) grouped by day, with filters and pins | Steps in a fixed process — `Timeline`; field-level changes — `FieldHistory` |
 | [FieldHistory](https://ui.mieweb.org/?path=/docs/records-fieldhistory--docs) | Who changed which field, from what to what, and when | Business events — `ActivityFeed` |
@@ -698,6 +708,7 @@ layout forever.
 | [CalendarView](https://ui.mieweb.org/?path=/docs/views-calendarview--docs) | Items land on, or span, calendar days and the month grid is the point | Timed appointments in day/week slots — [ScheduleCalendar](https://ui.mieweb.org/?path=/docs/date-time-schedulecalendar--docs) |
 | [GanttView](https://ui.mieweb.org/?path=/docs/views-ganttview--docs) | Items have a start and an end and overlap matters across a date range — including as a roadmap | One record's progress through steps — [Timeline](https://ui.mieweb.org/?path=/docs/data-display-timeline--docs) |
 | [ViewSet](https://ui.mieweb.org/?path=/docs/views-viewset--docs) | A whole page: switcher, the enabled views, and shared filter / overview / detail / toolbar slots | You render exactly one layout forever — use that view directly |
+| [ReorderableList](https://ui.mieweb.org/?path=/docs/views-reorderablelist--docs) | A short list whose order the user chooses (priorities, a running order); drag, Alt+↑/↓ and move buttons; reports `onReorder(ids)` | Rows have stages, groups or selection — `ListView`; users sort or filter columns — DataVis NITRO; dashboard widgets — `CustomizableDashboard` |
 
 **A roadmap is not its own component.** It is
 [GanttView](https://ui.mieweb.org/?path=/docs/views-ganttview--docs) at `cadence="month"` or `"quarter"` with
@@ -708,6 +719,13 @@ this family exists to remove. The `roadmap` view id remains, so a switcher can s
 compliance calendar on a marketing page — reach for
 [YearTimeline](https://ui.mieweb.org/?path=/docs/data-display-yeartimeline--docs) instead: it is
 authored a year at a time rather than driven from records through accessors.
+
+**A hand-made order is a list, not a view.**
+[ReorderableList](https://ui.mieweb.org/?path=/docs/views-reorderablelist--docs) takes `items` and reports
+`onReorder(ids)` like the views, but only needs `getId` and a `renderItem` slot, since the
+order the user chose is the whole point and no accessor decides it. A `storageKey` keeps that
+order in the browser; to keep it on a server, save it in `onReorder`. `ViewSwitcher` does not
+offer it; a page that wants a manual order alongside the views renders it directly.
 
 **Tables are not a view here.** A tabular layout of the same collection is
 `DataVisNitroGrid` (see [Grids](https://ui.mieweb.org/?path=/docs/components-grids-overview--docs)); `ViewSet`

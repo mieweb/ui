@@ -14,6 +14,8 @@ const meta: Meta<typeof Tooltip> = {
 
 A short label that appears on hover or keyboard focus of a single child element. Portalled to \`document.body\`, positioned with \`placement\` (auto-flips to stay on screen), \`delay\` (200 ms), \`offset\`, \`maxWidth\`. The trigger receives \`aria-describedby\` pointing at the \`role="tooltip"\` element, so the text is read as the control's description.
 
+Mouse and pen hover use the configured delay. Keyboard focus opens the tip immediately. Touch taps leave it closed, including after a control restores focus. Escape, scrolling or pressing a control dismisses a tip and cancels a pending hover. In controlled mode, handle \`onOpenChange\` to apply these requests.
+
 ### Use it when
 
 - Naming an icon-only control ("Delete", "Copy MRN") or clarifying an abbreviation — a few words, no interaction inside.
@@ -38,7 +40,7 @@ A short label that appears on hover or keyboard focus of a single child element.
 
 ### Limitations
 
-- The child must accept \`onFocus\` / \`onBlur\` / \`aria-describedby\` props (any \`Button\` or native element does). A disabled button fires no events, so wrap it in a span.
+- The child must accept the \`aria-describedby\` prop (any \`Button\` or native element does). A disabled button fires no events, so wrap it in a span.
 - The tooltip is a description, not a name: an icon button still needs \`aria-label\`.
 - Respects \`prefers-reduced-motion\` by skipping the fade.
 - Rendered at \`z-[9999]\` so it clears modals; \`placement\` accepts physical (\`left\`/\`right\`) and logical (\`start\`/\`end\`) values — logical ones follow the trigger's text direction, so \`start\` is the right side in RTL.`,

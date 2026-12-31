@@ -151,6 +151,8 @@ Captures stage files under the usual attachment rules and use \`uploadAttachment
 
 \`document\` uses the native Capacitor/Cordova scanner when detected, or your \`scanDocument\` adapter producing \`File[]\`; pass \`null\` to hide it. Native plugins and platform permissions are host-owned. The document story mocks the adapter; bundled plugin detection has not been validated on devices. Use [DocumentScanner](?path=/docs/files-documentscanner--docs) for a web workflow that extracts fields, or [RichMediaCaptureEditor](?path=/docs/editors-richmediacaptureeditor--docs) to insert media at a document's caret instead of attaching it to a message.
 
+Pass host actions through \`captureRibbon.extraCaptures\` to make them follow the ribbon between the menu and dock. For a native camera, use [PulseKit’s Record video action](?path=/story/editors-pulse--chat-attachment) from \`@mieweb/ui/pulse\`. Keep a separate app shortcut in \`leadingSlot\`. Use a unique action ID and a localized label. The host owns completion and must check the original destination before attaching a result.
+
 SuperChat gets the default menu without configuration. To customize it, pass \`composerProps.captureRibbon\` as in the [SuperChat Inbox example](?path=/story/superchat-inbox--with-capture-ribbon). Hosts can keep \`headerSlot\`, \`addMenuItems\`, and \`ref.addFiles()\`. Remove now-duplicated host capture controls to use the built-in ones, or pass \`captureRibbon={false}\` to keep a custom capture workflow. \`allowAttachments={false}\` hides all built-in attachment controls without changing the imperative host path. Capture text is localized through \`MessagesProvider\` (the existing \`attachFilesLabel\` still overrides the file action).
 
 ### Inline references and the rich input
@@ -215,6 +217,11 @@ const composerRef = useRef<ChatComposerHandle>(null);
     catalog: {
       entry: '@mieweb/ui',
       relationships: [
+        {
+          type: 'composes with',
+          target: 'editors-pulse',
+          why: 'Pass usePulseCapture().extraCaptures to captureRibbon for native video in the menu or dock. Pass the exported file to the composer’s addFiles handle.',
+        },
         {
           type: 'composes with',
           target: 'editors-richeditor',

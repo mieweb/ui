@@ -7,7 +7,7 @@ description: Component inventory and selection guidance for the @mieweb/ui desig
 
 # @mieweb/ui component catalog
 
-273 cataloged components. Full docs: https://ui.mieweb.org/ (Storybook; sidebar is Tier / Family / Component, every family has an Overview page).
+286 cataloged components. Full docs: https://ui.mieweb.org/ (Storybook; sidebar is Tier / Family / Component, every family has an Overview page).
 
 For per-component "Which one?" comparison tables, read [selection-guidance.md](./selection-guidance.md) in this skill and jump to the family's section.
 
@@ -36,6 +36,7 @@ For per-component "Which one?" comparison tables, read [selection-guidance.md](.
 | `@mieweb/ui/globe` | Globe showcase (peers: react-globe.gl, three) |
 | `@mieweb/ui/org-chart` | OrgChart (peers: @xyflow/react, elkjs) |
 | `@mieweb/ui/motion` | MotionProvider (keeps the motion dependency optional) |
+| `@mieweb/ui/pulse` | Native video recording, drafts, editing and playback (peer `@mieweb/pulse-embed`) |
 | `@mieweb/ui/q` | Q editor (peer: @mieweb/q) |
 | `@mieweb/ui/components/SuperChat` | SuperChat, SuperChatInbox, SuperChatConversations — not exported from the root; plugins at `/components/SuperChat/plugins` |
 | `@mieweb/ui/components/<Name>` | Any single component, when the inventory annotates it with a `/components/…` entry |
@@ -47,7 +48,7 @@ Components by tier and family. Annotations: maturity when not stable, the import
 
 ### Foundations
 
-- Colors, Icons, Motion _(experimental, `/motion`)_, Text, ThemeProvider, VisuallyHidden
+- Colors, Icons, Loco i18n _(experimental)_, Motion _(experimental, `/motion`)_, Text, ThemeProvider, VisuallyHidden
 
 ### Inputs
 
@@ -61,25 +62,25 @@ Components by tier and family. Annotations: maturity when not stable, the import
 
 - **Data display:** Avatar, Badge, CalendarHeatmap _(experimental)_, ClampedText, CountBadge, FilterSummaryBar, FreshnessBadge, Timeline, YChart _(experimental)_, YearTimeline _(experimental)_
 - **Feedback:** Alert, AlertDialog, CollabStatus, ConnectionStatus, ErrorPage, NotificationCenter, Toast
-- **Grids:** DataVis NITRO _(`/datavis`)_, DataVis NITRO Demos, DataVis NITRO Graph _(`/datavis`)_, Pagination, Sparkline, Table
+- **Grids:** DataVis Chat _(experimental, `@mieweb/datavis/chat`)_, DataVis NITRO _(`/datavis`)_, DataVis NITRO Demos, DataVis NITRO Graph _(`/datavis`)_, Pagination, Sparkline, Table
 - **Layout:** Accordion, AppHeader, Card, Collapsible, PageHeader, ProductVersion, ScrollArea, Separator, SiteFooter, SiteHeader
 - **Loading:** LoadingPage, Progress, Skeleton, Spinner
-- **Navigation:** Breadcrumb, CommandPalette, MegaMenu _(experimental)_, OnboardingWizard, ReadingProgressBar, SectionSpyNav, StepIndicator, TableOfContents, Tabs
+- **Navigation:** Breadcrumb, CommandPalette, MegaMenu _(experimental)_, OnboardingWizard, ReadingProgressBar, SectionSpyNav, SidePanel _(experimental)_, StepIndicator, TableOfContents, Tabs
 - **Overlays:** CookieConsent, DockablePanel, FloatingWindow, GlossaryTooltip, KeyboardShortcutsOverlay, Modal, Sheet, Sidebar, SourceTip, Tooltip
 - **Record details:** AvatarGroup _(experimental)_, CompletenessMeter _(experimental)_, PhiMask _(experimental)_, PropertyList _(experimental)_, Rating _(experimental)_, RecordHeader _(experimental)_, ReviewCard _(experimental)_
-- **Showcase:** Globe _(experimental, `/globe`)_, OrbitRing _(experimental)_, RadialExplorer _(experimental)_
+- **Showcase:** AppHeader Loco i18n _(experimental)_, Globe _(experimental, `/globe`)_, OrbitRing _(experimental)_, RadialExplorer _(experimental)_
 
 ### Modules
 
 - **Chat:** AIChat, AIChat (Voice), AIMessage, ChatComposer _(beta)_, ComposerModelSelector, MCPToolCall, Messaging, OzwellChat, ReconciliationPanel
 - **Dashboards:** CustomizableDashboard, Dashboard (Demo) _(experimental)_, Dashboard Widgets (Demo) _(experimental)_, DashboardCustomizePanel, DashboardWidget, QuickLinksCard, ReportDashboard
-- **Editors:** EmailEditor _(experimental)_, MacroLibrary _(experimental)_, Markdown, Q _(`/q`)_, RichEditor _(`/kerebron`)_, RichTextEsheet _(experimental, `/esheet`)_, TextAreaRich (Kerebron) _(experimental, `/kerebron`)_
-- **Files:** DocumentScanner, DropzoneOverlay, FileManager
+- **Editors:** EmailEditor _(experimental)_, MacroLibrary _(experimental)_, Markdown, Pulse _(experimental, `/pulse`)_, Q _(`/q`)_, ReferenceChip _(experimental)_, RichEditor _(`/kerebron`)_, RichMediaCaptureEditor _(experimental)_, RichTextEsheet _(experimental, `/esheet`)_, TextAreaRich (Kerebron) _(experimental, `/kerebron`)_
+- **Files:** DocumentScanner, DropzoneOverlay, FileDocument _(beta, `/components/FileViewer`)_, FileManager, FileViewer _(beta, `/components/FileViewer`)_
 - **Media:** AudioPlayer, AudioRecorder, DictationButton _(experimental)_, MediaEditor, MediaEditor Live Demo, MediaFeed _(experimental, `/components/MediaFeed`)_, MediaPlayer, RecordButton, TranscriptView, VideoCard _(experimental)_
 - **Presentations:** Deck _(experimental, `/deck`)_, PointMap _(experimental, `/maps`)_
-- **Records:** ActionPlan _(experimental)_, ActivityFeed _(experimental)_, AssociationList _(experimental)_, FieldHistory _(experimental)_, OrgChart _(experimental, `/org-chart`)_, RecordLayout _(experimental)_
+- **Records:** ActionPlan _(experimental)_, ActivityFeed _(experimental)_, AssociationList _(experimental)_, ContactImport _(experimental)_, Device contacts _(experimental)_, EntitySearch _(experimental)_, FieldHistory _(experimental)_, OrgChart _(experimental, `/org-chart`)_, RecordLayout _(experimental)_
 - **SuperChat:** Conversations (List) _(`/components/SuperChat`)_, Inbox _(`/components/SuperChat`)_, SuperChat (Panel) _(`/components/SuperChat`)_
-- **Views:** BoardView _(alpha)_, CalendarView _(alpha)_, GanttView _(alpha)_, ListView _(alpha)_, ViewSet _(alpha)_, ViewSwitcher _(alpha)_
+- **Views:** BoardView _(alpha)_, CalendarView _(alpha)_, GanttView _(alpha)_, ListView _(alpha)_, ReorderableList _(experimental)_, ViewSet _(alpha)_, ViewSwitcher _(alpha)_
 - **Voice:** Hands-Free Chat, Hey Ozwell Demo, Hey Ozwell Selector _(experimental)_, Speaker Scribe _(experimental, not exported yet)_, Speaker Verify _(experimental)_, Transcript Player _(experimental)_, Visit Scribe, Voice Manager, Voice Setup, Wake Word
 
 ### Templates
@@ -199,7 +200,7 @@ The one-line rule that governs each family. When a task touches a family, read i
 > **What is the stored format, and who edits it?** Markdown that people write (and maybe
 > co-write) → `RichEditor`. HTML in a surface that should look like a plain textarea until
 > asked → `TextAreaRich`. A **multi-section guided document** — referral letters, support
-> tickets — where an eSheet definition supplies the sections and memory aids →
+> tickets — where a native eSheet form supplies the sections and memory aids →
 > `RichTextEsheet`. An **email** laid out from blocks and compiled to MJML → `EmailEditor`.
 > Markdown that is only **read** → `MarkdownRenderer`. A structured agent
 > configuration with a YAML/JSON pane → `Q`. Plain text storage with rich composing →

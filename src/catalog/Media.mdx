@@ -11,6 +11,11 @@ import { Meta } from '@storybook/addon-docs/blocks';
 > words of a recording → `MediaEditor`, which already contains a `MediaPlayer`. The
 > **MediaEditor Live Demo** is a Storybook page, not a component.
 
+For native video capture and draft editing in Capacitor or Cordova, use
+[Pulse](?path=/docs/editors-pulse--docs) from `@mieweb/ui/pulse`. Its `PulsePlayer`
+passes the exported file’s WebView URL to `MediaPlayer`. Use `MediaPlayer` directly
+when the host already has a playback URL.
+
 ## Which one?
 
 | Component                                                              | Use it when                                                                                                                                                                                                                    | Not when                                                                                                                                                                     |

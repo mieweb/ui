@@ -101,7 +101,12 @@ actions, using one recording state and the normal file staging path. Moving
 between views must not stop a take. The File action opens the composer's
 accepted-types picker; do not introduce a second general picker.
 
-`clearStaged()` (including a SuperChat conversation switch), disabling the
+Host actions in `captureRibbon.extraCaptures` use the same menu and dock.
+Keep `@mieweb/pulse-embed` out of the shared composer. The optional
+[Pulse integration](../Pulse/MAINTAINERS.md) provides the action. The host
+checks destination and account before applying asynchronous results.
+
+For built-in captures, `clearStaged()` (including a SuperChat conversation switch), disabling the
 composer, removing any selected action, or unmounting invalidates outstanding
 capture results. A native plugin or browser chooser may still return after
 invalidation: ignore that result and release any acquired media tracks.
