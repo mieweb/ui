@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import {
@@ -227,6 +228,56 @@ describe('SuperChat preview choices', () => {
   const choice = () => screen.getByRole('combobox', { name: 'Link preview' });
   const change = (value: string) =>
     fireEvent.change(input(), { target: { value } });
+
+  it.each(['url', 'image'] as const)(
+    'honors the %s choice when GFM turns a bare www address into a link',
+    async (mode) => {
+      const user = userEvent.setup();
+      const resolve = vi.fn(async () => preview);
+      function Room() {
+        const [thread, setThread] = useState<SuperChatMessage[]>([]);
+        return (
+          <SuperChat
+            conversation={conversation(...thread)}
+            currentParticipantId="me"
+            resolveLinkPreview={resolve}
+            onMessageSent={(text, { linkPreviewMode }) =>
+              setThread([{ ...message, text, linkPreviewMode }])
+            }
+          />
+        );
+      }
+      render(<Room />);
+      const address = 'WWW.example.org/guide';
+      change(`Read (${address}).`);
+      await user.selectOptions(choice(), mode);
+      expect(resolve).not.toHaveBeenCalled();
+      await user.click(screen.getByLabelText('Send message'));
+      const href = `http://${address}`;
+      expect(link(address)).toHaveAttribute('href', href);
+      if (mode === 'url') expect(resolve).not.toHaveBeenCalled();
+      else {
+        await screen.findByText(preview.title);
+        expect(resolve).toHaveBeenCalledExactlyOnceWith(
+          href,
+          expect.objectContaining({ mode })
+        );
+      }
+    }
+  );
+
+  it('ignores www inside a word, an email address or inline code', () => {
+    render(panel(vi.fn()));
+    for (const text of [
+      'mywww.example.org',
+      'sam@www.example.org',
+      'www.sam@example.org',
+      '`www.example.org`',
+    ]) {
+      change(text);
+      expect(screen.queryByLabelText('Link preview')).toBeNull();
+    }
+  });
 
   it('keeps the host controls and sends the selected mode without looking up a draft', async () => {
     const user = userEvent.setup();
