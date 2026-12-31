@@ -68,9 +68,13 @@ describe('VirtualThread', () => {
     expect(height(container)).toBe(`${items.length * ROW}px`);
   });
 
-  it.each(['asc', 'desc'] as const)(
-    'handles a page inserted after a retained day label (%s)',
-    (order) => {
+  it.each([
+    { order: 'asc', position: 'before' },
+    { order: 'desc', position: 'before' },
+    { order: 'asc', position: 'after' },
+  ] as const)(
+    'handles an insertion $position the first visible post with a retained day label ($order)',
+    ({ order, position }) => {
       // One visible row and some overscan. The reader is 20px into the
       // divider, which stays first even as the previous page is added.
       const height = vi
@@ -83,7 +87,7 @@ describe('VirtualThread', () => {
           type: 'system',
           dayDivider: true,
         };
-        const earlier = { ...items[0], id: 'earlier' };
+        const incoming = { ...items[0], id: 'incoming' };
         const renderPage = (messages: SuperChatMessage[]) => (
           <Thread
             layoutKey="first"
@@ -100,8 +104,12 @@ describe('VirtualThread', () => {
         thread.scrollTop = 20;
         const scroll = vi.fn();
         thread.scrollTo = scroll;
-        rerender(renderPage([earlier, ...items]));
-        if (order === 'asc') {
+        // A later post in the overscan window can move without any
+        // change above the reader, which must not scroll the thread.
+        const next = [...items];
+        next.splice(position === 'before' ? 0 : 1, 0, incoming);
+        rerender(renderPage(next));
+        if (order === 'asc' && position === 'before') {
           // The inserted row starts at its estimate until it is measured.
           expect(scroll).toHaveBeenCalledWith(
             expect.objectContaining({ top: ESTIMATE + 20 })

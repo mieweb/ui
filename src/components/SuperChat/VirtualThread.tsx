@@ -78,7 +78,7 @@ export function VirtualThread({
   // Preserve a visible post, even if the first day marker moved to the
   // beginning of an older page. scrollToIndex tracks changing measurements.
   const previous = React.useRef<
-    { rows: VirtualItem[]; count: number; key?: string } | undefined
+    { rows: VirtualItem[]; items: SuperChatMessage[]; key?: string } | undefined
   >(undefined);
   const anchor = React.useMemo(() => {
     const last = previous.current;
@@ -86,17 +86,21 @@ export function VirtualThread({
       !last ||
       last.key !== layoutKey ||
       order === 'desc' ||
-      items.length <= last.count
+      items.length <= last.items.length
     )
       return;
-    const added = items.length - last.count;
     const top = scrollRef.current?.scrollTop ?? 0;
+    // Select the reader's post before comparing indices. A later arrival
+    // can shift rows in the overscan window without moving this post.
     const row = last.rows.find(
-      (r) => r.end > top && items[r.index + added]?.id === r.key
+      (r) => r.end > top && !last.items[r.index]?.dayDivider
     );
+    if (!row || items[row.index]?.id === row.key) return;
+    const index = items.findIndex((item) => item.id === row.key);
+    if (index <= row.index) return;
     // The sender header can shrink above the visible text when posts group.
     // Track the bottom of the retained post via the start of the next row.
-    if (row) return { index: row.index + added + 1, inset: row.end - top };
+    return { index: index + 1, inset: row.end - top };
   }, [items, layoutKey, order, scrollRef]);
   const virtualizer = useVirtualizer({
     // Keep the retained keys in the mounted window during the prepend.
@@ -136,7 +140,7 @@ export function VirtualThread({
   React.useLayoutEffect(() => {
     previous.current = {
       rows: virtualItems,
-      count: items.length,
+      items,
       key: layoutKey,
     };
   });
