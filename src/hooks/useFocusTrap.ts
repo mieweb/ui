@@ -5,12 +5,15 @@ import { useIsomorphicLayoutEffect } from './useIsomorphicLayoutEffect';
 const CANDIDATES =
   'button, a[href], area[href], input, select, textarea, iframe, [tabindex], [contenteditable="true"]';
 
-/** Whether Tab can land on `element`: enabled, in the tab order, not inert, shown. */
-function isTabbable(element: HTMLElement): boolean {
-  if (element.tabIndex < 0 || element.matches(':disabled')) return false;
-  if (element.closest('[inert]')) return false;
-  // Hidden by CSS (display: none, visibility: hidden) on any ancestor.
+/** Whether no CSS (display: none, visibility: hidden) hides `element`. */
+export function isShown(element: Element): boolean {
   return element.checkVisibility?.({ visibilityProperty: true }) ?? true;
+}
+
+/** Whether Tab can land on `element`: enabled, in the tab order, not inert, shown. */
+export function isTabbable(element: HTMLElement): boolean {
+  if (element.tabIndex < 0 || element.matches(':disabled')) return false;
+  return !element.closest('[inert]') && isShown(element);
 }
 
 /** The elements under `root` that Tab can reach, in document order. */

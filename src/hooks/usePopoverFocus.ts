@@ -15,6 +15,37 @@ const ARROW_KEY_ITEMS = '[role^="menuitem"], [role="option"]';
 
 const NO_REFS: ReadonlyArray<RefObject<HTMLElement | null>> = [];
 
+interface OpenPopover {
+  popover: HTMLElement;
+  triggerRef: RefObject<HTMLElement | null>;
+  handleKeyDown: (event: globalThis.KeyboardEvent) => void;
+}
+
+const openPopovers: OpenPopover[] = [];
+
+/**
+ * The innermost popover goes first. One opened from inside another, such as a
+ * `Dropdown` in a list, closes and puts focus back on its trigger; the outer
+ * one then carries on from there. Which holds the other's trigger decides, not
+ * which opened first: when both mount open, React runs the inner effect first.
+ */
+function handleTab(event: globalThis.KeyboardEvent) {
+  const waiting = [...openPopovers];
+  while (waiting.length > 0) {
+    const innermost = waiting.findIndex(
+      ({ popover }) =>
+        !waiting.some(
+          (other) =>
+            other.popover !== popover &&
+            popover.contains(other.triggerRef.current)
+        )
+    );
+    const [next] = waiting.splice(Math.max(innermost, 0), 1);
+    // An inner one's close may have closed it too.
+    if (openPopovers.includes(next)) next.handleKeyDown(event);
+  }
+}
+
 export interface UsePopoverFocusOptions {
   /** Whether the popover is shown. */
   open: boolean;
@@ -176,17 +207,21 @@ export function usePopoverFocus({
     const popover = popoverRef.current;
     if (!open || !popover) return;
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
-      const target = event.target as Node;
+      // Not the event's target: a popover opened from this one may have just
+      // closed and moved focus back here.
+      const active = document.activeElement as HTMLElement;
       // The popover itself, or the one inside it that focus is in.
-      const panels = [popover, ...nestedRefs.map((ref) => ref.current)];
-      const panel = panels.find((element) => element?.contains(target));
+      const panels = [
+        popover,
+        ...latestNestedRefs.current.map((ref) => ref.current),
+      ];
+      const panel = panels.find((element) => element?.contains(active));
       if (!panel) return;
       // A press outside that didn't close it no longer decides where focus goes.
       pressedOutside.current = false;
       if (event.key !== 'Tab' || event.defaultPrevented) return;
       const trigger = triggerRef.current;
       if (!trigger) return;
-      const active = document.activeElement as HTMLElement;
       const onItem = tabBehavior === 'close' && active.matches(ARROW_KEY_ITEMS);
       // A nested popover's controls come right after the one that opened it.
       // From an item, the other items are skipped; so are another panel's.
@@ -227,7 +262,13 @@ export function usePopoverFocus({
     // On the body: after React's handlers, which run there for a portal, so the
     // content can handle Tab itself, and before a focus trap's on the document.
     const { body } = document;
-    body.addEventListener('keydown', handleKeyDown);
-    return () => body.removeEventListener('keydown', handleKeyDown);
-  }, [nestedRefs, open, popoverRef, tabBehavior, triggerRef]);
+    const entry = { popover, triggerRef, handleKeyDown };
+    if (openPopovers.push(entry) === 1)
+      body.addEventListener('keydown', handleTab);
+    return () => {
+      openPopovers.splice(openPopovers.indexOf(entry), 1);
+      if (openPopovers.length === 0)
+        body.removeEventListener('keydown', handleTab);
+    };
+  }, [open, popoverRef, tabBehavior, triggerRef]);
 }

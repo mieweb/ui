@@ -2234,7 +2234,7 @@ test.describe('Visual Regression Tests - Core Components', () => {
     await page.getByRole('button', { name: 'Open Enc 5' }).click();
     const actionBtn = page.locator('button[aria-label^="Actions for"]').first();
     await actionBtn.click();
-    const menu = page.locator('[role="menu"]');
+    const menu = page.locator('[data-slot="dropdown-menu"]');
     await menu.waitFor({ state: 'visible' });
     // Geometry, not just pixels: the 5% page-diff tolerance can swallow a
     // side swap on a small menu. Poll: positioning lands in a layout effect.

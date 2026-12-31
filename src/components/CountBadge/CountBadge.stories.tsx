@@ -57,11 +57,11 @@ The host owns the items and the mutations; the component owns popover open state
 
 ### Limitations
 
-- Accessibility: the trigger sets \`aria-expanded\` when \`items\` exist but **no \`aria-haspopup\` or \`aria-controls\`**, and the popover has no role or label — it is a plain \`<div>\` with a \`<table>\`. Row "⋯" buttons are \`aria-haspopup="menu"\` + \`aria-label="Actions for {label}"\` and open a \`role="menu"\` of \`menuitem\`s. Escape and outside-click close the popover and menus; **no arrow-key navigation** inside either, and focus is not returned to the trigger.
+- **Accessibility:** with \`items\`, the badge has \`aria-haspopup="dialog"\` and opens a \`role="dialog"\` named by \`label\`. **Keyboard:** Enter or Space opens it and moves focus to the first row's "⋯" button (labelled "Actions for {label}"). Tab and Shift+Tab move between the rows; leaving at either end closes the list and carries on from the badge. The "⋯" menus are \`Dropdown\`s, with its arrow keys, Home, End and type-ahead. Escape closes one layer at a time and returns focus to the button that opened it. When a View, Edit or Delete dialog closes, focus returns to the row, or to a row that's left if it was deleted, then the badge, then the nearest control on the page. The arrow keys scroll a list that has no row actions.
 - Built-in English strings that are **not props**: popover header "N item(s)", column heads "#", "Label", "Status", status labels (Active / Pending / Overdue / Completed / Cancelled), action labels View / Edit / Delete, the delete-confirmation copy, and the edit form's fields (Label, Status, Priority, Assigned To, Due Date, Notes). The edit form seeds \`priority: 'Normal'\` and \`assignedTo: 'Dr. Smith'\` and returns everything through \`onEdit(item, formData)\`; the view modal's Share / Export / Open in Chart buttons only \`console.warn\`. Treat the default modals as a prototype — pass your own \`actions\` for production flows.
-- Layout: popover is portaled to \`<body>\` via \`useAnchoredPosition\` (\`bottom-end\`, 320px wide, 240px scroll area); row menus use \`useAnchoredPosition\` too, with a reactive \`useDirection\`-resolved placement (\`bottom-end\` in LTR, \`bottom-start\` in RTL) and \`dir\` restated on the portal root. Table cells are \`text-start\`.
+- Layout: popover is portaled to \`<body>\` via \`useAnchoredPosition\` (\`bottom-end\`, 320px wide, 240px scroll area); row menus are \`Dropdown\`s at \`bottom-end\`, so they mirror in RTL. Table cells are \`text-start\`.
 - Theming: pill and chip use \`primary-*\` for \`info\`, semantic \`border-border\` / \`text-muted-foreground\` for \`default\`, but \`informative\` / \`success\` / \`warning\` / \`alert\` are hard-coded \`blue|green|yellow|red-*\`; popover surfaces are \`bg-white\` / \`dark:bg-neutral-800\`.
-- Depends on \`Modal\`, \`Button\`, \`Input\`, \`Icons\`, \`class-variance-authority\`, \`useAnchoredPosition\`, \`useClickOutside\`.`,
+- Depends on \`Modal\`, \`Dropdown\`, \`Button\`, \`Input\`, \`Icons\`, \`class-variance-authority\`, \`useAnchoredPosition\`, \`usePopoverFocus\`.`,
       },
     },
     catalog: {
@@ -81,6 +81,11 @@ The host owns the items and the mutations; the component owns popover open state
           type: 'uses',
           target: 'overlays-modal',
           why: 'The default View / Edit / Delete row actions open built-in Modals.',
+        },
+        {
+          type: 'uses',
+          target: 'choice-inputs-dropdown',
+          why: 'The row "⋯" menus and the view modal\'s Share menu are Dropdowns.',
         },
         {
           type: 'uses',
@@ -344,6 +349,19 @@ export const HoverMenuCustomActions: Story = {
       ]}
     />
   ),
+};
+
+/** No row actions: the list takes focus itself, so the arrow keys scroll it. */
+export const ListWithoutActions: Story = {
+  args: {
+    label: 'Allergies',
+    count: 12,
+    items: Array.from({ length: 12 }, (_, index) => ({
+      id: String(index + 1),
+      label: `Allergy record ${index + 1}`,
+      status: 'active',
+    })),
+  },
 };
 
 /** Row of badges — some with hover menus, some without. */
