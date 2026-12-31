@@ -50,6 +50,7 @@ const MIN_PANEL_WIDTH = 240;
 type SuperChatPanelPassthroughProps = Pick<
   SuperChatProps,
   | 'showHeader'
+  | 'floatingDate'
   | 'headerActions'
   | 'placeholder'
   | 'allowAttachments'
@@ -247,6 +248,7 @@ export function SuperChatInbox({
   onComposerError,
   order,
   virtualized,
+  floatingDate,
   showSidebar = true,
   listTitle,
   listHeader,
@@ -447,6 +449,7 @@ export function SuperChatInbox({
           onComposerError={onComposerError}
           order={order}
           virtualized={virtualized}
+          floatingDate={floatingDate}
           linkBuilder={linkBuilder}
           defaultCopyFormat={defaultCopyFormat}
           showHeader={showHeader}

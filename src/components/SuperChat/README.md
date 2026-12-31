@@ -26,6 +26,7 @@ in the composer while you watch a clip.
 - [Install & entry points](#install--entry-points)
 - [Quick start](#quick-start)
 - [Visual layout & anatomy](#visual-layout--anatomy)
+- [Narrow threads and dates](#narrow-threads-and-dates)
 - [Vocabulary](#vocabulary)
 - [Props](#props)
 - [Conversation media](#conversation-media)
@@ -313,6 +314,41 @@ list) without the `superchat-inbox` frame.
 
 ---
 
+## Narrow threads and dates
+
+[Compact Dividers](https://ui.mieweb.org/?path=/story/superchat-superchat-panel--compact-dividers)
+shows how the conversation adapts when its own pane is narrower than 640 CSS
+pixels, including beside a resizable inbox sidebar. Long messages can fill the
+column up to the opposite inset. Short bubbles fit their contents. Consecutive
+messages by one sender share a name and avatar until another sender, a system
+notice, a reference or a new local day interrupts the group. Each message
+retains its own time, accessible author name and actions.
+
+To show a date between days, supply a system message with `dayDivider: true`
+and localized `text`. Give the divider a timestamp on the same local calendar
+day as the messages it labels. For oldest-first threads, place it just before
+that day's first message. Other system rows remain plain notices.
+
+```tsx
+const divider: SuperChatMessage = {
+  id: dayId,
+  type: 'system',
+  dayDivider: true,
+  participantId: system.id,
+  time: firstMessage.time,
+  text: localizedDay,
+};
+```
+
+Enable `floatingDate` on `SuperChat` or `SuperChatInbox` to repeat the label
+while scrolling, hovering over a sender or timestamp, or focusing a message
+action. The date uses the open side of the row where possible and centers when
+space is tight. It disappears after scrolling stops or when dismissed with
+Escape. The inline divider remains in the log. Without a marked divider for
+that day, no label floats. Try the
+[Floating Date story](https://ui.mieweb.org/?path=/story/superchat-superchat-panel--floating-date)
+with 25 messages on one day and switch `virtualized` to compare both renderers.
+
 ## Vocabulary
 
 The canonical terms for SuperChat and its sub-components. Use these names when
@@ -444,6 +480,7 @@ there.
 | `maxFileSize`                 | `number \| (file) => number \| undefined`                                 | 25 MB               | Largest file the composer takes; a function sets it per file.                                                                                                                                                                                                       |
 | `order`                       | `'asc' \| 'desc'`                                                         | `'asc'`             | Thread ordering: `asc` (oldest→newest, messenger style) or `desc` (newest→oldest, feed style).                                                                                                                                                                      |
 | `virtualized`                 | `boolean`                                                                 | `false`             | Windowed thread rendering — only mount rows near the viewport. Enable for long histories.                                                                                                                                                                           |
+| `floatingDate`                | `boolean`                                                                 | `false`             | Repeat the [day divider](#narrow-threads-and-dates) during scroll, hover and focus.                                                                                                                                                                                 |
 | `showSidebar`                 | `boolean`                                                                 | `true`              | Show the conversation list.                                                                                                                                                                                                                                         |
 | `listFooter`                  | `ReactNode`                                                               | —                   | Content after the last conversation in the list (e.g. a "load older" control).                                                                                                                                                                                      |
 | `defaultMobileView`           | `'list' \| 'chat'`                                                        | `'list'`            | Pane shown first below the `sm` breakpoint; `'chat'` opens the active conversation.                                                                                                                                                                                 |
@@ -507,6 +544,7 @@ Renders exactly one conversation.
 | `maxFileSize`              | `number \| (file) => number \| undefined`                                  | 25 MB                                | Largest file the composer takes; a function sets it per file.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `order`                    | `'asc' \| 'desc'`                                                          | `'asc'`                              | Thread ordering: `asc` (oldest→newest, messenger style) or `desc` (newest→oldest, feed style).                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `virtualized`              | `boolean`                                                                  | `false`                              | Windowed thread rendering — only mount rows near the viewport. Enable for long histories.                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `floatingDate`             | `boolean`                                                                  | `false`                              | Repeat the [day divider](#narrow-threads-and-dates) during scroll, hover and focus.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `linkBuilder`              | `SuperChatLinkBuilder`                                                     | —                                    | Build hrefs for `ref` thread items.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `className`                | `string`                                                                   | —                                    | Extra classes on the root.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `showHeader`               | `boolean`                                                                  | `true`                               | Show the title/participants header. When `false`, the title stays as a visually hidden heading so the panel keeps its accessible name, and with `onBack` small screens keep a bar with just Back.                                                                                                                                                                                                                                                                                                                                                                  |
@@ -1058,7 +1096,7 @@ SuperChat ships with assistive-tech support built in:
   title, and the participant face-pile is a labelled `group`.
 - **Live message log** — the thread is `role="log"` with `aria-live="polite"`, so
   screen readers announce new messages. It is keyboard-focusable for scrolling.
-- **Per-message context** — each message is an `article` named `"{author}, {time}"`.
+- **Per-message context** — each message is an `article` named with its author and time, including the day when a floating date is available.
 - **Mention combobox** — the composer is an `aria-autocomplete="list"` combobox
   wired to a `listbox` via `aria-controls` / `aria-activedescendant`. Keyboard:
   `↑`/`↓` move, `Enter`/`Tab` accept, `Esc` dismisses; `Enter` (no `Shift`) sends.

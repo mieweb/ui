@@ -3001,6 +3001,50 @@ describe('SuperChat', () => {
       expect(screen.getByLabelText('Scroll to bottom')).toBeInTheDocument();
     });
 
+    it.each([false, true])(
+      'preserves the reader when prepending own history (retained divider %s)',
+      (withDivider) => {
+        const earlier = {
+          id: 'earlier',
+          participantId: 'u1',
+          text: 'Earlier post',
+          time: '2026-06-07T08:50:00Z',
+        };
+        const history = (prepend: boolean): SuperChatConversation => {
+          const posts = prepend
+            ? [earlier, ...conversation.thread]
+            : conversation.thread;
+          const divider = {
+            id: 'day',
+            type: 'system' as const,
+            dayDivider: true,
+            participantId: 'system',
+            text: 'Sun, Jun 7',
+            time: posts[0].time,
+          };
+          return {
+            ...conversation,
+            thread: withDivider ? [divider, ...posts] : posts,
+          };
+        };
+        const { container, rerender } = render(
+          <SuperChat conversation={history(false)} currentParticipantId="u1" />
+        );
+        const thread = getThread(container);
+        mockMetrics(thread);
+        thread.scrollTop = 120;
+        fireEvent.scroll(thread);
+        const first = thread.querySelector('[role="article"]')!;
+        first.getBoundingClientRect = () => new window.DOMRect(0, 78, 390, 60);
+        rerender(
+          <SuperChat conversation={history(true)} currentParticipantId="u1" />
+        );
+        expect(thread.scrollTop).toBe(198);
+        expect(thread.querySelector('[data-slot="superchat-turn"]')).toBeNull();
+        expect(screen.queryByText('New messages')).toBeNull();
+      }
+    );
+
     it('preserves the reading position when a message arrives while scrolled up, and flags it', async () => {
       const { fireEvent } = await import('@testing-library/react');
       const { container, rerender } = render(

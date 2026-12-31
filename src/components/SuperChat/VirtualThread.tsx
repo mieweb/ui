@@ -28,7 +28,14 @@ export interface VirtualThreadProps {
   /** The messages to render, already sorted in display order. */
   items: SuperChatMessage[];
   /** Use the ordinary thread's row, including its revision and action state. */
-  renderMessageRow: (message: SuperChatMessage) => React.ReactNode;
+  renderMessageRow: (
+    message: SuperChatMessage,
+    index: number
+  ) => React.ReactNode;
+  /** Match the regular thread's row gaps inside each measured item. */
+  compact?: boolean;
+  /** In newest-first mode insertions at the start are new messages. */
+  order: 'asc' | 'desc';
   /**
    * Host-owned ref for the scroll container. {@link SuperChat} owns all
    * scroll anchoring (bottom-pinning, jump-to-bottom) through this ref.
@@ -57,6 +64,8 @@ export interface VirtualThreadProps {
 export function VirtualThread({
   items,
   renderMessageRow,
+  compact,
+  order,
   scrollRef,
   contentRef,
   layoutRef,
@@ -66,13 +75,38 @@ export function VirtualThread({
   const [initialLayout] = React.useState(() =>
     layoutRef?.current?.key === layoutKey ? layoutRef?.current : undefined
   );
+  // Preserve a visible post, even if the first day marker moved to the
+  // beginning of an older page. scrollToIndex tracks changing measurements.
+  const previous = React.useRef<
+    { rows: VirtualItem[]; count: number; key?: string } | undefined
+  >(undefined);
+  const anchor = React.useMemo(() => {
+    const last = previous.current;
+    if (
+      !last ||
+      last.key !== layoutKey ||
+      order === 'desc' ||
+      items.length <= last.count
+    )
+      return;
+    const added = items.length - last.count;
+    const top = scrollRef.current?.scrollTop ?? 0;
+    const row = last.rows.find(
+      (r) => r.end > top && items[r.index + added]?.id === r.key
+    );
+    if (row) return { index: row.index + added, inset: row.start - top };
+  }, [items, layoutKey, order, scrollRef]);
   const virtualizer = useVirtualizer({
+    scrollPaddingStart: anchor?.inset ?? 0,
     count: items.length,
     getScrollElement: () => scrollRef.current,
     // Rough first guess; real heights are measured via measureElement.
     estimateSize: () => 88,
     overscan: 10,
-    getItemKey: (index) => items[index]?.id ?? index,
+    getItemKey: React.useCallback(
+      (index: number) => items[index]?.id ?? index,
+      [items]
+    ),
     initialMeasurementsCache: initialLayout?.measurements,
     initialOffset: initialLayout?.offset,
   });
@@ -90,10 +124,23 @@ export function VirtualThread({
 
   const virtualItems = virtualizer.getVirtualItems();
 
+  React.useLayoutEffect(() => {
+    if (anchor) virtualizer.scrollToIndex(anchor.index, { align: 'start' });
+  }, [anchor, virtualizer]);
+  React.useLayoutEffect(() => {
+    previous.current = {
+      rows: virtualItems,
+      count: items.length,
+      key: layoutKey,
+    };
+  });
+
   return (
     <div {...containerProps} ref={scrollRef}>
       <div
         ref={contentRef}
+        // The sizer and rows must move in the same frame as scroll anchoring.
+        className="motion-reduce:transition-none"
         style={{
           height: virtualizer.getTotalSize(),
           position: 'relative',
@@ -108,6 +155,7 @@ export function VirtualThread({
               key={virtualRow.key}
               data-index={virtualRow.index}
               ref={virtualizer.measureElement}
+              className="motion-reduce:transition-none"
               style={{
                 position: 'absolute',
                 top: 0,
@@ -116,9 +164,17 @@ export function VirtualThread({
                 transform: `translateY(${virtualRow.start}px)`,
               }}
             >
-              {/* Bottom padding stands in for the non-virtual `space-y-4` gap
-                  and is included in the measured height. */}
-              <div className="pb-4">{renderMessageRow(message)}</div>
+              <div
+                className={
+                  compact
+                    ? virtualRow.index < items.length - 1
+                      ? 'pb-2'
+                      : undefined
+                    : 'pb-4'
+                }
+              >
+                {renderMessageRow(message, virtualRow.index)}
+              </div>
             </div>
           );
         })}

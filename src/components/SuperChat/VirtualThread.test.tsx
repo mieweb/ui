@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { render } from '@testing-library/react';
 import { VirtualThread, type VirtualThreadLayout } from './VirtualThread';
 import type { SuperChatMessage } from './types';
@@ -31,16 +31,21 @@ const stored = (key: string): VirtualThreadLayout => ({
 function Thread({
   layoutKey,
   layout,
+  messages = items,
+  order = 'asc',
 }: {
   layoutKey: string;
   layout: VirtualThreadLayout;
+  messages?: SuperChatMessage[];
+  order?: 'asc' | 'desc';
 }) {
   const scrollRef = React.useRef<HTMLDivElement>(null);
   const contentRef = React.useRef<HTMLDivElement>(null);
   const layoutRef = React.useRef<VirtualThreadLayout | undefined>(layout);
   return (
     <VirtualThread
-      items={items}
+      items={messages}
+      order={order}
       renderMessageRow={(message) => message.text}
       scrollRef={scrollRef}
       contentRef={contentRef}
@@ -62,6 +67,53 @@ describe('VirtualThread', () => {
     );
     expect(height(container)).toBe(`${items.length * ROW}px`);
   });
+
+  it.each(['asc', 'desc'] as const)(
+    'handles a page inserted after a retained day label (%s)',
+    (order) => {
+      // One visible row and some overscan. The reader is 20px into the
+      // divider, which stays first even as the previous page is added.
+      const height = vi
+        .spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
+        .mockReturnValue(ROW);
+      try {
+        const divider: SuperChatMessage = {
+          ...items[0],
+          id: 'day',
+          type: 'system',
+          dayDivider: true,
+        };
+        const earlier = { ...items[0], id: 'earlier' };
+        const renderPage = (messages: SuperChatMessage[]) => (
+          <Thread
+            layoutKey="first"
+            layout={stored('first')}
+            messages={[divider, ...messages]}
+            order={order}
+          />
+        );
+        const { container, rerender } = render(renderPage(items));
+        const thread = container.querySelector<HTMLElement>(
+          '[data-slot="thread"]'
+        )!;
+        Object.defineProperty(thread, 'scrollHeight', { value: ROW * 4 });
+        thread.scrollTop = 20;
+        const scroll = vi.fn();
+        thread.scrollTo = scroll;
+        rerender(renderPage([earlier, ...items]));
+        if (order === 'asc') {
+          // The inserted row starts at its estimate until it is measured.
+          expect(scroll).toHaveBeenCalledWith(
+            expect.objectContaining({ top: ESTIMATE + 20 })
+          );
+        } else {
+          expect(scroll).not.toHaveBeenCalled();
+        }
+      } finally {
+        height.mockRestore();
+      }
+    }
+  );
 
   it('ignores rows stored under another key', () => {
     const { container } = render(
