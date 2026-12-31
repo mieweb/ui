@@ -63,6 +63,15 @@ import {
 } from './parts';
 import { VirtualThread, type VirtualThreadLayout } from './VirtualThread';
 import { useTurnLayout } from './useTurnLayout';
+import { messageDay } from './messageTime';
+import {
+  continuesGroup,
+  dayLabels,
+  newestFirst,
+  useCompactThread,
+} from './threadLayout';
+import { FloatingDate } from './FloatingDate';
+import { HistoryAnchor } from './HistoryAnchor';
 import { getReplyContexts, isReplyReconfirmed } from './revisions';
 import { useReplyConfirmations } from './useReplyConfirmations';
 import {
@@ -210,6 +219,8 @@ export interface SuperChatProps {
    * messages) stay responsive. Off by default — enable for long histories.
    */
   virtualized?: boolean;
+  /** Pin the current day divider at the top while scrolling or inspecting a message. */
+  floatingDate?: boolean;
   /** Build hrefs for `ref` thread items. */
   linkBuilder?: SuperChatLinkBuilder;
   /**
@@ -487,6 +498,7 @@ export function SuperChat({
   onComposerError,
   order = 'asc',
   virtualized = false,
+  floatingDate = false,
   linkBuilder,
   defaultCopyFormat,
   className,
@@ -966,19 +978,36 @@ export function SuperChat({
       return;
     }
     if (threadLength === prevThreadLengthRef.current) return;
-    const grew = threadLength > prevThreadLengthRef.current;
+    const added = threadLength - prevThreadLengthRef.current;
+    const grew = added > 0;
     prevThreadLengthRef.current = threadLength;
+    const prevIds = prevMessageIdsRef.current;
+    const sorted = grew ? [...conversation.thread].sort(byTime) : [];
+    // An older page can contain our own messages. It must never start a
+    // fresh turn, jump to the end or signal unread messages below the fold.
+    // A retained day divider can move to the start of the new page.
+    // Anchor on the first retained post, not its divider.
+    const firstPost = sorted.findIndex(
+      (m) => m.type !== 'system' && prevIds.has(m.id)
+    );
+    if (
+      grew &&
+      firstPost >= added &&
+      sorted.slice(firstPost).every((m) => prevIds.has(m.id))
+    ) {
+      // HistoryAnchor and VirtualThread preserve the visible post during layout.
+      return;
+    }
     if (grew && activeView === 'media') pendingMediaAppendRef.current = true;
     if (order === 'desc') {
       const el = threadRef.current;
       if (el) el.scrollTop = 0;
       return;
     }
-    const prevIds = prevMessageIdsRef.current;
     // The latest newly appended own message (in thread order) starts a turn.
     let turnStart: string | undefined;
     if (grew && currentParticipantId) {
-      for (const message of [...conversation.thread].sort(byTime)) {
+      for (const message of sorted) {
         if (
           !prevIds.has(message.id) &&
           message.participantId === currentParticipantId
@@ -998,7 +1027,7 @@ export function SuperChat({
         setTurnStartId(turnStart);
       }
     } else if (grew) {
-      const newest = [...conversation.thread].sort(byTime).at(-1);
+      const newest = sorted.at(-1);
       if (newest?.status === 'streaming') {
         // An incoming stream fills below the fold instead of pushing the
         // view: reveal its first line if we were following, then hold
@@ -1116,7 +1145,7 @@ export function SuperChat({
     const sorted = [...conversation.thread].sort(byTime);
     const replyContexts = getReplyContexts(sorted, previousContexts.current);
     return {
-      orderedThread: order === 'desc' ? sorted.reverse() : sorted,
+      orderedThread: order === 'desc' ? newestFirst(sorted) : sorted,
       replyContexts,
     };
   }, [conversation.thread, order]);
@@ -1180,7 +1209,18 @@ export function SuperChat({
     }
   }, [turnLayout, anchorToTurnStart, prefersReducedMotion, threadRef]);
 
-  const renderMessageRow = (m: SuperChatMessage) => {
+  const compact = useCompactThread(viewportRef, activeView === 'thread');
+  const dates = React.useMemo(
+    () => (floatingDate ? dayLabels(orderedThread) : undefined),
+    [floatingDate, orderedThread]
+  );
+  const threadClassName = cn(
+    'flex-1 overflow-y-auto',
+    compact ? 'px-3 py-4' : 'p-4'
+  );
+  const rowSpacing = compact ? 'space-y-2' : 'space-y-4';
+  const renderMessageRow = (m: SuperChatMessage, index: number) => {
+    const day = dates?.size ? messageDay(m.time) : undefined;
     const sources = replyContexts.get(m.id);
     const isSelf =
       !!currentParticipantId && m.participantId === currentParticipantId;
@@ -1188,6 +1228,10 @@ export function SuperChat({
       <MessageRow
         key={JSON.stringify([conversation.id, currentParticipantId, m.id])}
         message={m}
+        compact={compact}
+        continuation={compact && continuesGroup(m, orderedThread[index - 1])}
+        dateKey={day ?? undefined}
+        dateLabel={day ? dates?.get(day) : undefined}
         participant={participantById.get(m.participantId)}
         isSelf={isSelf}
         renderText={renderText}
@@ -1785,6 +1829,8 @@ export function SuperChat({
             {virtualized ? (
               <VirtualThread
                 items={orderedThread}
+                compact={compact}
+                order={order}
                 renderMessageRow={renderMessageRow}
                 scrollRef={threadRef}
                 contentRef={threadContentRef}
@@ -1797,7 +1843,7 @@ export function SuperChat({
                   'aria-live': 'polite',
                   // Focusable so keyboard-only users can scroll the message history.
                   tabIndex: 0,
-                  className: 'flex-1 overflow-y-auto p-4',
+                  className: threadClassName,
                 }}
               />
             ) : (
@@ -1812,10 +1858,17 @@ export function SuperChat({
                 tabIndex={0}
                 // The log and the turn must resize in the same frame, even
                 // with the global reduced-motion transition duration.
-                className="flex-1 overflow-y-auto p-4 motion-reduce:transition-none"
+                className={cn(threadClassName, 'motion-reduce:transition-none')}
                 style={{ marginBlockStart: turnLayout?.inset || undefined }}
               >
-                <div ref={threadContentRef} className="space-y-4">
+                {order === 'asc' && !isAtBottom && (
+                  <HistoryAnchor
+                    key={conversation.id}
+                    threadRef={threadRef}
+                    items={orderedThread}
+                  />
+                )}
+                <div ref={threadContentRef} className={rowSpacing}>
                   {(turnIndex === -1
                     ? orderedThread
                     : orderedThread.slice(0, turnIndex)
@@ -1823,16 +1876,36 @@ export function SuperChat({
                   {turnIndex !== -1 && (
                     <div
                       data-slot="superchat-turn"
-                      className="space-y-4 motion-reduce:transition-none"
+                      className={cn(
+                        rowSpacing,
+                        'motion-reduce:transition-none'
+                      )}
                       style={{ minHeight: turnLayout?.minHeight }}
                     >
-                      {orderedThread.slice(turnIndex).map(renderMessageRow)}
+                      {orderedThread
+                        .slice(turnIndex)
+                        .map((message, i) =>
+                          renderMessageRow(message, turnIndex + i)
+                        )}
                     </div>
                   )}
                 </div>
               </div>
             )}
           </MessageFooterContext.Provider>
+          {!!dates?.size && (
+            <FloatingDate
+              key={JSON.stringify([
+                conversation.id,
+                currentParticipantId,
+                virtualized,
+                order,
+              ])}
+              labels={dates}
+              threadRef={threadRef}
+              contentRef={threadContentRef}
+            />
+          )}
           {/* The wrapper is a zero-height strip pinned to the viewport bottom:
             the button keeps its own absolute placement (now relative to the
             strip, which lands it in the same spot) and the strip carries the

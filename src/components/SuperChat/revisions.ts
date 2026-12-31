@@ -1,4 +1,5 @@
 import { DateTime } from 'luxon';
+import { messageDate } from './messageTime';
 import type {
   SuperChatMessage,
   SuperChatMessageEdits,
@@ -6,8 +7,7 @@ import type {
 } from './types';
 
 export function revisionDate(time: Date | string): DateTime {
-  // Match the existing thread's date parsing, including legacy non-ISO strings.
-  return DateTime.fromJSDate(typeof time === 'string' ? new Date(time) : time);
+  return DateTime.fromJSDate(messageDate(time));
 }
 
 /**

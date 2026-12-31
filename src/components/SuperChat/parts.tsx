@@ -23,6 +23,7 @@ import { cn } from '../../utils/cn';
 import { Avatar } from '../Avatar';
 import { Badge } from '../Badge';
 import { Dropdown, DropdownItem, DropdownSubmenu } from '../Dropdown';
+import { Separator } from '../Separator';
 import { MCPToolCallDisplay } from '../AI/MCPToolCall';
 import {
   MCPToolCallGroup,
@@ -33,6 +34,7 @@ import type { MCPToolCall } from '../AI/types';
 import { SparklesIcon } from '../AI/icons';
 import { MessageFiles } from './MessageFiles';
 import { messageSource } from './messageSource';
+import { messageDate } from './messageTime';
 import { RevisionTime, type RevisionView } from './RevisionDialog';
 import { getReviewedEdit } from './revisions';
 import type { ReplyConfirmation } from './useReplyConfirmations';
@@ -64,7 +66,7 @@ import type {
 // ============================================================================
 
 export function formatTime(time: Date | string): string {
-  return new Date(time).toLocaleTimeString(undefined, {
+  return messageDate(time).toLocaleTimeString(undefined, {
     hour: 'numeric',
     minute: '2-digit',
   });
@@ -72,7 +74,7 @@ export function formatTime(time: Date | string): string {
 
 /** "Thu, Oct 1, 9:00 AM" in the user's locale — for times that may not be today. */
 export function formatDateTime(time: Date | string): string {
-  return new Date(time).toLocaleString(undefined, {
+  return messageDate(time).toLocaleString(undefined, {
     weekday: 'short',
     month: 'short',
     day: 'numeric',
@@ -82,13 +84,13 @@ export function formatDateTime(time: Date | string): string {
 }
 
 export function byTime(a: SuperChatMessage, b: SuperChatMessage): number {
-  return new Date(a.time).getTime() - new Date(b.time).getTime();
+  return messageDate(a.time).getTime() - messageDate(b.time).getTime();
 }
 
 export function lastActivityOf(c: SuperChatConversation): number {
-  if (c.lastActivity) return new Date(c.lastActivity).getTime();
+  if (c.lastActivity) return messageDate(c.lastActivity).getTime();
   const last = lastMessageByTime(c.thread);
-  return last ? new Date(last.time).getTime() : 0;
+  return last ? messageDate(last.time).getTime() : 0;
 }
 
 export function lastMessageByTime(
@@ -97,7 +99,7 @@ export function lastMessageByTime(
   let latest: SuperChatMessage | undefined;
   let latestTime = -Infinity;
   for (const message of thread) {
-    const t = new Date(message.time).getTime();
+    const t = messageDate(message.time).getTime();
     if (t >= latestTime) {
       latest = message;
       latestTime = t;
@@ -866,6 +868,12 @@ interface MessageRowProps {
   message: SuperChatMessage;
   participant?: Participant;
   isSelf: boolean;
+  compact: boolean;
+  continuation: boolean;
+  /** Local calendar day, independent of its translated label. */
+  dateKey?: string;
+  /** Keeps the floating day available on each message to assistive technology. */
+  dateLabel?: string;
   renderText: AIRenderTextContent;
   linkBuilder?: SuperChatLinkBuilder;
   onReferenceClick?: (ref: SuperChatRef) => void;
@@ -977,6 +985,10 @@ export const MessageRow = React.memo(function MessageRow({
   message,
   participant,
   isSelf,
+  compact,
+  continuation,
+  dateKey,
+  dateLabel,
   renderText,
   linkBuilder,
   onReferenceClick,
@@ -1167,13 +1179,30 @@ export const MessageRow = React.memo(function MessageRow({
   }, [hasActions, collapseToMenu]);
 
   if (message.type === 'system') {
+    const divider = compact && message.dayDivider;
     return (
       <div
         data-slot="superchat-system-message"
+        data-day-divider={message.dayDivider || undefined}
+        data-date-key={dateLabel && dateKey}
         role="status"
-        className="my-1 text-center text-xs text-neutral-500 dark:text-neutral-400"
+        className={cn(
+          'text-center text-xs data-[pinned]:opacity-0',
+          compact
+            ? 'text-muted-foreground [overflow-wrap:anywhere]'
+            : 'my-1 text-neutral-500 dark:text-neutral-400',
+          divider && 'flex items-center gap-2'
+        )}
       >
-        {message.text}
+        {divider ? (
+          <>
+            <Separator className="flex-1" />
+            <span dir="auto">{message.text}</span>
+            <Separator className="flex-1" />
+          </>
+        ) : (
+          message.text
+        )}
       </div>
     );
   }
@@ -1182,6 +1211,7 @@ export const MessageRow = React.memo(function MessageRow({
     return (
       <div
         data-slot="superchat-reference"
+        data-date-key={dateLabel && dateKey}
         className={cn('flex', isSelf && 'justify-end')}
       >
         <RefItemCard
@@ -1202,6 +1232,8 @@ export const MessageRow = React.memo(function MessageRow({
   const sentTime = showDate
     ? messageLabels.formatRevisionTime(message.time)
     : formatTime(message.time);
+  const accessibleTime =
+    dateLabel && !showDate ? `${dateLabel}, ${sentTime}` : sentTime;
   const scheduled = message.scheduledFor
     ? `${messageLabels.scheduled} · ${formatDateTime(message.scheduledFor)}`
     : null;
@@ -1416,23 +1448,24 @@ export const MessageRow = React.memo(function MessageRow({
   return (
     <div
       data-slot="superchat-message"
+      data-date-key={dateLabel && dateKey}
+      data-self={isSelf}
+      data-continuation={continuation || undefined}
       role="article"
-      aria-label={`${authorName}, ${sentTime}${scheduled ? `, ${scheduled}` : ''}`}
+      aria-label={`${authorName}, ${accessibleTime}${scheduled ? `, ${scheduled}` : ''}`}
       className={cn(
         'group flex gap-2',
         isSelf ? 'flex-row-reverse' : 'flex-row'
       )}
     >
-      {/* The avatar's column; the message's actions sit beside its bubble. */}
+      {/* Keep the avatar column for each message's actions throughout a group. */}
       <div
         data-slot="superchat-message-gutter"
-        className="flex shrink-0 flex-col items-center gap-1"
+        className="flex w-6 shrink-0 flex-col items-center gap-1"
       >
-        <ParticipantAvatar participant={participant} />
+        {!continuation && <ParticipantAvatar participant={participant} />}
       </div>
-      {/* flex-1 makes the column span the remaining row width so the bubble's
-          max-w-[85%] resolves against the thread, not a shrink-wrapped column
-          (which would clamp complex content toward its min-content width). */}
+      {/* Size the message column independently of its author and content. */}
       <div
         className={cn(
           'flex min-w-0 flex-1 flex-col gap-1',
@@ -1443,19 +1476,23 @@ export const MessageRow = React.memo(function MessageRow({
           data-slot="superchat-message-meta"
           className={cn(
             'flex flex-wrap items-baseline gap-x-2 gap-y-1',
+            compact && 'max-w-full [overflow-wrap:anywhere]',
+            dateLabel && 'w-fit max-w-full',
             isSelf && 'justify-end'
           )}
         >
           {/* Each in its own direction: "9:05 AM" must not read "AM 9:05" in
               an RTL page, nor a Latin name take the page's. */}
-          <span
-            dir="auto"
-            className="text-xs font-medium"
-            style={accentTextColor ? { color: accentTextColor } : undefined}
-          >
-            {authorName}
-          </span>
-          {participant?.role && (
+          {!continuation && (
+            <span
+              dir="auto"
+              className="text-xs font-medium"
+              style={accentTextColor ? { color: accentTextColor } : undefined}
+            >
+              {authorName}
+            </span>
+          )}
+          {!continuation && participant?.role && (
             <span
               dir="auto"
               className="text-[10px] text-neutral-500 dark:text-neutral-400"
@@ -1553,9 +1590,8 @@ export const MessageRow = React.memo(function MessageRow({
           )}
         </div>
 
-        {/* w-full keeps this row at thread width even under the column's
-            items-end (self messages), preserving the 85% cap's meaning; the
-            row direction places the bubble on the correct side. */}
+        {/* The row fills the column. The bubble keeps its intrinsic width
+            up to the available space, including on the self-aligned side. */}
         {showBubble && (
           <div
             className={cn(
@@ -1576,14 +1612,24 @@ export const MessageRow = React.memo(function MessageRow({
                 'text-sm has-[[data-slot=superchat-nitro-table]]:w-full has-[[data-slot=superchat-nitro-table]]:max-w-full',
                 tentative && tentativeOutline,
                 tentative &&
-                  'text-foreground bg-transparent px-3.5 py-2 dark:bg-transparent'
+                  'text-foreground bg-transparent px-3.5 py-2 dark:bg-transparent',
+                compact &&
+                  'max-w-full min-w-0 px-3 py-1.5 [overflow-wrap:anywhere]',
+                compact && isEditing && 'w-full'
               )}
             >
               {isEditing ? (
                 <div
                   data-slot="superchat-message-editor"
-                  className="flex w-80 max-w-full flex-col gap-2"
-                  style={editMinWidth ? { minWidth: editMinWidth } : undefined}
+                  className={cn(
+                    'flex max-w-full flex-col gap-2',
+                    compact ? 'w-full' : 'w-80'
+                  )}
+                  style={
+                    !compact && editMinWidth
+                      ? { minWidth: editMinWidth }
+                      : undefined
+                  }
                 >
                   <textarea
                     value={draft}

@@ -3,6 +3,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { RotateCcw } from 'lucide-react';
 import { DateTime } from 'luxon';
 import { SuperChat, applyMessageEdit } from './index';
+import { createCompactThread } from './compactThreadStoryData';
 import { getReplyContexts, getReviewedEdit } from './revisions';
 import {
   createCodePlugin,
@@ -131,6 +132,12 @@ const meta: Meta<typeof SuperChat> = {
       control: 'boolean',
       description:
         'Windowed rendering — only mount rows near the viewport. Recommended for long threads.',
+      table: { category: 'Behavior' },
+    },
+    floatingDate: {
+      control: 'boolean',
+      description:
+        'Pin the current day at the top center as messages scroll. Supply a localized system message with `dayDivider: true` for each day.',
       table: { category: 'Behavior' },
     },
     currentParticipantId: {
@@ -536,6 +543,60 @@ export const Playground: Story = {
       linkBuilder={(ref) => `#/${ref.refType}/${ref.refId}`}
     />
   ),
+};
+
+function NarrowThreadDemo({
+  extended = false,
+  ...args
+}: React.ComponentProps<typeof SuperChat> & { extended?: boolean }) {
+  const [scenario] = React.useState(() => createCompactThread(extended));
+  return (
+    <InteractivePanel
+      {...args}
+      {...scenario}
+      className="ring-border mx-auto max-w-[430px] ring-1"
+    />
+  );
+}
+
+export const CompactDividers: Story = {
+  args: {
+    currentParticipantId: 'u1',
+    showHeader: false,
+    virtualized: false,
+  },
+  argTypes: {
+    currentParticipantId: {
+      options: ['u1', 'u2'],
+      control: {
+        type: 'inline-radio',
+        labels: { u1: 'Dana Hart', u2: 'Quinn Avery' },
+      },
+    },
+  },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'The long bubble reaches the opposite thread margin. The short reply fits its text. Change `currentParticipantId` to swap sides and edit the other message. Toggle `virtualized` to compare both layouts.',
+      },
+    },
+  },
+  render: (args) => <NarrowThreadDemo {...args} />,
+};
+
+export const FloatingDate: Story = {
+  ...CompactDividers,
+  args: { ...CompactDividers.args, virtualized: true, floatingDate: true },
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Scroll up to Tuesday’s 25 messages, then scroll back down. Watch Wednesday’s date push Tuesday’s off the top. Reverse direction to bring Tuesday back. Pause for 1.2 seconds to see the pinned date fade. Hover a sender or time, or tab to an action, to show the date again. Escape hides it. Switch `virtualized` to compare both renderers.',
+      },
+    },
+  },
+  render: (args) => <NarrowThreadDemo {...args} extended />,
 };
 
 // Use yesterday in the viewer's timezone so live edits always follow the
