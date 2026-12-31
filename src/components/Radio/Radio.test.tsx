@@ -23,6 +23,25 @@ describe('RadioGroup', () => {
     expect(screen.getByLabelText('Email')).toBeInTheDocument();
   });
 
+  it.each(['stacked', 'floating'] as const)(
+    'keeps horizontal options in the same group when the %s layout wraps',
+    (labelVariant) => {
+      const { container } = renderGroup({
+        orientation: 'horizontal',
+        labelVariant,
+      });
+      const choices = container.querySelector(
+        '[data-slot="radio-group-items"]'
+      );
+      expect(choices).toHaveClass('flex-wrap');
+      const [email, phone] = screen.getAllByRole('radio');
+      fireEvent.click(email);
+      fireEvent.click(phone);
+      expect(phone).toBeChecked();
+      expect(email).not.toBeChecked();
+    }
+  );
+
   it('selects a radio on click', () => {
     renderGroup();
     const email = screen.getByLabelText('Email');

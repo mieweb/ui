@@ -102,6 +102,8 @@ const [plan, setPlan] = useState('pro');
 
 State lives on the group; a \`Radio\` never takes \`checked\` or \`onChange\` of its own (its \`checked\` is derived from the group's value).
 
+Horizontal groups wrap between options when translated labels need more room. Use a vertical group when each option includes a long description.
+
 ### Limitations
 
 - Accessibility: \`<fieldset role="radiogroup">\` + \`<legend>\`; each \`<label htmlFor>\` is bound to its input's \`id\` (auto \`useId\`); \`aria-describedby\` on the fieldset lists the group description / error ids, on each input its own description id. Error is a \`<p role="alert">\`. Arrow-key movement between radios is the browser's native behaviour. Neither the group nor the inputs set \`aria-invalid\` or \`aria-required\`.
@@ -169,7 +171,7 @@ State lives on the group; a \`Radio\` never takes \`checked\` or \`onChange\` of
     orientation: {
       control: 'select',
       options: ['horizontal', 'vertical'],
-      description: 'Layout orientation of radio items',
+      description: 'Horizontal groups wrap between choices on narrow screens',
     },
     disabled: {
       control: 'boolean',

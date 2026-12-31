@@ -90,7 +90,7 @@ export interface RadioGroupProps {
   disabled?: boolean;
   /** Size of all radios */
   size?: 'sm' | 'md' | 'lg';
-  /** Orientation of radio items */
+  /** Horizontal choices wrap onto another row when space is limited. */
   orientation?: 'horizontal' | 'vertical';
   /** Children radio items */
   children: React.ReactNode;
@@ -153,7 +153,7 @@ function RadioGroup({
       data-slot="radio-group-items"
       className={cn(
         'flex gap-4',
-        orientation === 'vertical' && 'flex-col gap-3'
+        orientation === 'vertical' ? 'flex-col gap-3' : 'flex-wrap gap-y-2'
       )}
     >
       {children}

@@ -289,8 +289,10 @@ export const CustomLabels: Story = {
     employeeFirstName: 'Carlos',
     employeeLastName: 'García',
     showFileUpload: true,
+    showSentToLab: true,
     labels: {
       testResults: 'Resultados de la Prueba',
+      sentToLab: 'Enviado al laboratorio',
       passed: 'Aprobado',
       failed: 'Fallido',
       alternateResultsText: 'Texto de Resultado Alternativo',
