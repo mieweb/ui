@@ -118,6 +118,43 @@ test.describe('MediaFeed - native playback and conversation integration', () => 
     await expect.poll(() => playingCount(page)).toBe(1);
   });
 
+  test('Inbox Playground plays the selected recording and returns to the draft', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await gotoStory(page, 'superchat-inbox--playground');
+    const thread = page.getByRole('log', { name: 'Messages' });
+    const card = thread.getByRole('button', { name: 'Play Rhythm detail' });
+    await expect(card).toBeInViewport({ timeout: 15000 });
+    await expect(card.locator('img')).toBeVisible();
+    await expect(thread.locator('video')).toHaveCount(0);
+
+    const draft = page.getByRole('textbox', { name: 'Message', exact: true });
+    await draft.fill('Can we review these together?');
+    await card.click();
+    const feed = page.getByRole('feed');
+    const detail = feed.getByRole('article', { name: 'Rhythm detail' });
+    await expect(detail).toHaveAttribute('data-active', 'true');
+    await expect(detail.locator('video')).toHaveJSProperty('paused', false);
+    await page.getByRole('button', { name: 'Previous item' }).click();
+    const overview = feed.getByRole('article', { name: 'Intake recording' });
+    await expect(overview).toHaveAttribute('data-active', 'true');
+    await expect
+      .poll(() =>
+        overview
+          .locator('video')
+          .evaluate(
+            (video: HTMLVideoElement) => !video.paused && video.currentTime > 0
+          )
+      )
+      .toBe(true);
+    await expect.poll(() => playingCount(page)).toBe(1);
+    await page.getByRole('button', { name: 'Back to conversation' }).click();
+    await expect(card).toBeFocused();
+    await expect(draft).toHaveValue('Can we review these together?');
+    await expect.poll(() => playingCount(page)).toBe(0);
+  });
+
   test('thread Play opens and plays the chosen clip; Back preserves draft and another conversation opens its thread', async ({
     page,
   }) => {
@@ -358,10 +395,12 @@ test.describe('MediaPlayer - overlay controls', () => {
         await expect(speed).toBeHidden();
       }
       await page.evaluate(() => document.fonts.ready);
-      // Video frames aren't deterministic; the controls around them are.
+      // Keep the phone story's static poster visible. The other examples
+      // generate video frames at runtime, so compare only their controls.
       await expect(page).toHaveScreenshot(`mediaplayer-overlay-${name}.png`, {
         animations: 'disabled',
-        stylePath: 'tests/visual/hide-video.css',
+        stylePath:
+          name === 'phone-portrait' ? undefined : 'tests/visual/hide-video.css',
       });
     });
   }
@@ -386,6 +425,101 @@ test.describe('MediaPlayer - overlay controls', () => {
         .evaluate((bar) => getComputedStyle(bar).direction)
     ).toBe('ltr');
   });
+});
+
+test.describe('MediaPlayer - touch seeking', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  for (const direction of ['ltr', 'rtl']) {
+    test(`${direction}: drag from either endpoint clear of edge gestures`, async ({
+      page,
+      context,
+      browserName,
+    }) => {
+      test.skip(
+        browserName !== 'chromium',
+        'Touch drags use the DevTools Protocol.'
+      );
+      // The Storybook preview host returns the entire clip even for byte
+      // ranges. Reproduce that response with the real recording locally.
+      await page.route('**/superchat/*.{mp4,webm}', async (route) => {
+        const response = await page.request.get(route.request().url());
+        await route.fulfill({
+          body: await response.body(),
+          contentType: response.headers()['content-type'],
+        });
+      });
+      await gotoStory(
+        page,
+        'media-mediaplayer--overlay-controls-phone-portrait',
+        {
+          globals: `direction:${direction}`,
+        }
+      );
+      const seek = page.getByRole('slider', { name: 'Seek' });
+      await expect(seek).toBeEnabled({ timeout: 15000 });
+      const track = (await seek.boundingBox())!;
+      const thumb = seek.locator('[data-slot="slider-thumb"]');
+      const video = page.locator('video');
+      const cdp = await context.newCDPSession(page);
+      // The thumb extends past the track. Check the whole thumb, then start
+      // a real touch drag on its center, just as a viewer would.
+      for (const key of ['Home', 'End']) {
+        await seek.press(key);
+        const box = (await thumb.boundingBox())!;
+        const x = box.x + box.width / 2;
+        const y = box.y + box.height / 2;
+        expect(box.x).toBeGreaterThanOrEqual(24);
+        expect(
+          page.viewportSize()!.width - box.x - box.width
+        ).toBeGreaterThanOrEqual(24);
+        expect(x).toBeCloseTo(
+          key === 'Home' ? track.x : track.x + track.width,
+          0
+        );
+
+        await cdp.send('Input.dispatchTouchEvent', {
+          type: 'touchStart',
+          touchPoints: [{ x, y }],
+        });
+        // Check the preview before release. A player that seeks only on
+        // touchend would still pass the final position check below.
+        const previewX = Math.round(track.x + track.width * 0.73);
+        await cdp.send('Input.dispatchTouchEvent', {
+          type: 'touchMove',
+          touchPoints: [{ x: previewX, y }],
+        });
+        const fraction = (previewX - track.x) / track.width;
+        await expect
+          .poll(() =>
+            video.evaluate((el: HTMLVideoElement) =>
+              el.seeking ? null : el.currentTime / el.duration
+            )
+          )
+          .toBeCloseTo(fraction, 3);
+        const range = seek.locator('[data-slot="slider-range"]');
+        await expect(range).toHaveCSS('transition-property', 'none');
+        const fill = (await range.boundingBox())!;
+        expect(fill.x + fill.width).toBeCloseTo(previewX, 0);
+        await cdp.send('Input.dispatchTouchEvent', {
+          type: 'touchMove',
+          touchPoints: [{ x: track.x + track.width / 2, y }],
+        });
+        await cdp.send('Input.dispatchTouchEvent', {
+          type: 'touchEnd',
+          touchPoints: [],
+        });
+        await expect
+          .poll(() =>
+            video.evaluate(
+              (el: HTMLVideoElement) => el.currentTime / el.duration
+            )
+          )
+          .toBeCloseTo(0.5, 1);
+        await expect(video).toHaveJSProperty('paused', true);
+      }
+    });
+  }
 });
 
 test.describe('SuperChat - overlay media view', () => {

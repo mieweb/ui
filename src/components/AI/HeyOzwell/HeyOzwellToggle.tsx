@@ -26,6 +26,8 @@ const READY_GREEN = 'var(--mieweb-success, #10B981)';
 const ozA = (pct: number) => `color-mix(in srgb, ${OZ} ${pct}%, transparent)`;
 
 export interface HeyOzwellToggleProps {
+  /** Button id. A `Dropdown` it triggers sets this to name its menu. */
+  id?: string;
   /** Whether Hey Ozwell is on. Off → gray + muted; on → colour + volume pulse. */
   active?: boolean;
   /** Called with the next active state when clicked. */
@@ -74,6 +76,7 @@ export interface HeyOzwellToggleProps {
  * long-press opens settings.
  */
 export function HeyOzwellToggle({
+  id,
   active = false,
   onToggle,
   level = 0,
@@ -212,6 +215,7 @@ export function HeyOzwellToggle({
 
   return (
     <button
+      id={id}
       type="button"
       data-slot="hey-ozwell-toggle"
       aria-pressed={active}

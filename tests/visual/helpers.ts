@@ -107,6 +107,7 @@ export async function setKeyboardViewport(
     Object.defineProperties(viewport, {
       height: { configurable: true, value: height },
       offsetTop: { configurable: true, value: offsetTop },
+      pageTop: { configurable: true, value: window.scrollY + offsetTop },
     });
     viewport.dispatchEvent(new Event('resize'));
     viewport.dispatchEvent(new Event('scroll'));

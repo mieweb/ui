@@ -5,10 +5,7 @@ import { useMediaTransport } from '../../hooks/useMediaTransport';
 import { MediaControls } from './MediaControls';
 import { MediaPlayer, type MediaPlayerRef } from './MediaPlayer';
 import { getSampleAudio } from '../AudioPlayer/sampleAudio';
-import {
-  getSampleVideo,
-  type SampleVideoShape,
-} from '../AudioPlayer/sampleVideo';
+import { getSampleVideo } from '../AudioPlayer/sampleVideo';
 import { Button } from '../Button';
 
 // ============================================================================
@@ -73,7 +70,8 @@ The host owns the position as plain state; the player and the transcript never t
 - Accessibility: with native \`controls\` the browser supplies labelled, keyboard-operable controls; the component adds the \`aria-label\` you pass (no default). Overlay controls are labelled icon buttons and a \`Slider\` whose \`aria-valuetext\` reads the time; the tap-to-play surface is a pointer convenience (\`aria-hidden\`), and the bar's Play is the keyboard path. Override their English labels, including the \`time\` and \`rate\` formatters, through \`labels\`. The speed button cycles 1×, 1.5×, 2×; pass \`playbackRates\` (a \`MediaPlayer\` and \`MediaControls\` prop) for another set. The captions toggle shows the first caption or subtitle track; its label (Show captions / Hide captions) says what a press does. \`controls={false}\` leaves **no visible or keyboard control** — supply controls through the ref, as \`MediaFeed\` does. The error panel is \`role="alert"\`; override its English defaults with \`labels={{ error, retry }}\`.
 - Caption tracks belong to the host’s media resource. Supply \`<track>\` elements through \`children\`; the component does not generate subtitles.
 - \`kind\` inference is by extension only — signed URLs without an extension fall back to audio; pass \`kind="video"\` explicitly. The transport reports \`durationMs\` as \`0\` until metadata is known or when it is non-finite (live streams).
-- Layout: \`<video>\` is \`object-contain\` inside a full-height flex box; \`<audio>\` is \`w-[90%] max-w-lg\` with \`my-4\`. The native container is symmetric, so RTL is unaffected; the browser's control bar follows the platform. The overlay bar stays left to right in RTL, as media timelines do (Play on the left, the seek fill growing to the right); its labels are still translated. Overlay controls fill the player's box: give it a height. A narrow player (under 28rem) puts the seek bar on its own row; under 20rem (a card in a chat) speed and picture in picture drop out, leaving play, time, seek, mute and full screen on two short rows. Picture in picture and full screen show only where the browser supports them; on an iPhone, full screen opens the system player. Audio always uses the browser's controls. Captions left on the default line are lifted above the bar, and move when the player changes size; cues the host positions keep their place, and lifted cues go back to the default line when the overlay controls unmount. Switching \`controlsStyle\` keeps the same \`<video>\`, so playback carries on.
+- Layout: \`<video>\` is \`object-contain\` inside a full-height flex box; \`<audio>\` is \`w-[90%] max-w-lg\` with \`my-4\`. The native container is symmetric, so RTL is unaffected; the browser's control bar follows the platform. The overlay bar stays left to right in RTL, as media timelines do (Play on the left, the seek fill growing to the right); its labels are still translated. Overlay controls fill the player's box: give it a height. A narrow player (under 28rem) puts the seek bar on its own row. On touchscreens, both ends sit farther in so a drag can start clear of the screen’s back gesture. Under 20rem (a card in a chat) speed and picture in picture drop out, leaving play, time, seek, mute and full screen on two short rows. Picture in picture and full screen show only where the browser supports them; on an iPhone, full screen opens the system player. Audio always uses the browser's controls. Captions left on the default line are lifted above the bar, and move when the player changes size; cues the host positions keep their place, and lifted cues go back to the default line when the overlay controls unmount. Switching \`controlsStyle\` keeps the same \`<video>\`, so playback carries on.
+- When you scrub, the thumb and time label follow the pointer. While the browser decodes a frame, the overlay keeps only the latest requested preview. Releasing the slider seeks directly to the selected time. If you encode video for frequent seeking, try keyframes one second apart, as in the phone examples. Closer keyframes can speed up previews at the cost of larger files.
 - Overlay controls are a dark surface in every theme (\`data-theme="dark"\` on the box), so the controls read over any frame. The narrow- and small-player layouts use container queries, which need Tailwind 4.1 or the prebuilt \`styles.css\`.
 - Theming: \`card\` uses \`border-border bg-card\`; the error surface uses \`destructive\` tokens. Overlay controls use black scrims (\`bg-black/*\`) and white text over the picture, as \`VideoCard\` does, since they must read over any frame. Depends on \`Button\`, \`Slider\`, \`useMediaTransport\`, \`lucide-react\`, \`class-variance-authority\`, and \`AudioPlayer\`'s time formatter. Entry \`@mieweb/ui\`.
 
@@ -138,17 +136,17 @@ export default meta;
 type Story = StoryObj<typeof MediaPlayer>;
 
 /** The synthetic video sample's URL, once it has been generated. */
-function useSampleVideo(shape: SampleVideoShape) {
+function useSampleVideo() {
   const [src, setSrc] = React.useState<string | null>(null);
   React.useEffect(() => {
     let active = true;
-    void getSampleVideo(shape).then((url) => {
+    void getSampleVideo().then((url) => {
       if (active) setSrc(url);
     });
     return () => {
       active = false;
     };
-  }, [shape]);
+  }, []);
   return src;
 }
 
@@ -157,13 +155,10 @@ const generatingSample = (
 );
 
 /** Resolves the async synthetic video sample before rendering. */
-function VideoSample({
-  shape = 'landscape',
-  ...props
-}: Omit<React.ComponentProps<typeof MediaPlayer>, 'src'> & {
-  shape?: SampleVideoShape;
-}) {
-  const src = useSampleVideo(shape);
+function VideoSample(
+  props: Omit<React.ComponentProps<typeof MediaPlayer>, 'src'>
+) {
+  const src = useSampleVideo();
   if (!src) return generatingSample;
   return <MediaPlayer {...props} src={src} />;
 }
@@ -221,7 +216,7 @@ export const OverlayControlsSmall: Story = {
 function HostVideoControls() {
   const transport = useMediaTransport();
   const boxRef = React.useRef<HTMLDivElement>(null);
-  const src = useSampleVideo('landscape');
+  const src = useSampleVideo();
   if (!src) return generatingSample;
   return (
     <div
@@ -342,36 +337,118 @@ export const OverlayControlsWithCaptions: Story = {
   ),
 };
 
-/** On a phone held upright, an upright clip fills the screen; the narrow
- * player gives the seek bar a row of its own. */
-export const OverlayControlsPhonePortrait: Story = {
-  name: 'Overlay controls, phone portrait',
-  globals: { viewport: { value: 'mobile2', isRotated: false } },
-  parameters: { layout: 'fullscreen' },
-  args: { controlsStyle: 'overlay' },
-  render: (args) => (
-    <div className="h-dvh w-full">
-      <VideoSample
-        {...args}
-        shape="portrait"
-        kind="video"
-        aria-label="Sample recording"
-      />
-    </div>
-  ),
+// A fixed Storybook device viewport can be larger than the phone displaying
+// it, putting the timeline offscreen. Bound the demo inside the actual canvas.
+const phoneParameters = {
+  layout: 'fullscreen',
+  githubSourceFooter: false,
+  mobilePreview: { mode: 'standalone' },
+  docs: {
+    description: {
+      story:
+        'Play the simulated intake recording, pause, then drag from either end of the timeline to review a beat. See the [SuperChat Inbox Playground](?path=/story/superchat-inbox--playground) to open the recording from a conversation and return to a draft.',
+    },
+  },
 };
 
-/** The same phone turned sideways, with a wide clip. */
+// Prefer H.264 on iOS and keep WebM for browsers without an AVC decoder.
+const recordingFormat =
+  typeof document !== 'undefined' &&
+  document.createElement('video').canPlayType('video/mp4; codecs="avc1.4D401F"')
+    ? 'mp4'
+    : 'webm';
+
+function PhoneRecording({
+  portrait,
+  src,
+  ...args
+}: React.ComponentProps<typeof MediaPlayer> & { portrait?: boolean }) {
+  // Cloudflare Pages serves the entire clip for range requests. A local blob
+  // lets the browser seek anywhere in these small recordings before playback.
+  const [recording, setRecording] = React.useState<string>();
+  React.useEffect(() => {
+    const controller = new AbortController();
+    let url: string | undefined;
+    async function loadRecording() {
+      try {
+        const response = await fetch(src, { signal: controller.signal });
+        if (!response.ok) throw new Error(response.statusText);
+        const clip = await response.blob();
+        if (controller.signal.aborted) return;
+        url = URL.createObjectURL(clip);
+        setRecording(url);
+      } catch {
+        // Let the player handle a failed load with its usual error and retry.
+        if (!controller.signal.aborted) setRecording(src);
+      }
+    }
+    void loadRecording();
+    return () => {
+      controller.abort();
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [src]);
+
+  return (
+    <div
+      className={
+        portrait
+          ? 'mx-auto flex h-dvh max-h-[56rem] w-full max-w-[26rem] flex-col'
+          : 'mx-auto flex h-dvh max-h-[26rem] w-full max-w-[56rem] flex-col'
+      }
+    >
+      <div className="min-h-0 flex-1">
+        {recording ? (
+          <MediaPlayer
+            {...args}
+            src={recording}
+            preload="metadata"
+            kind="video"
+            aria-label="Intake recording, simulated ECG"
+          />
+        ) : (
+          <img
+            className="size-full bg-black object-contain"
+            src={args.poster}
+            alt=""
+          />
+        )}
+      </div>
+      {/* Leave room for Storybook's floating assistant below the controls. */}
+      <div className="bg-background text-foreground px-4 py-2 text-center text-sm landscape:py-5">
+        <p>Drag the timeline to review a beat.</p>
+        <a
+          className="text-primary-900 focus-visible:ring-ring dark:text-primary-200 inline-block min-h-6 rounded-sm font-medium underline underline-offset-2 focus-visible:ring-2"
+          href="./?path=/story/superchat-inbox--playground"
+          target="_top"
+        >
+          Open SuperChat Inbox
+        </a>
+      </div>
+    </div>
+  );
+}
+
+export const OverlayControlsPhonePortrait: Story = {
+  name: 'Overlay controls, phone portrait',
+  parameters: phoneParameters,
+  args: {
+    controlsStyle: 'overlay',
+    src: `/superchat/intake-portrait.${recordingFormat}`,
+    poster: '/superchat/intake-portrait.webp',
+  },
+  render: (args) => <PhoneRecording {...args} portrait />,
+};
+
 export const OverlayControlsPhoneLandscape: Story = {
   name: 'Overlay controls, phone landscape',
-  globals: { viewport: { value: 'mobile2', isRotated: true } },
-  parameters: { layout: 'fullscreen' },
-  args: { controlsStyle: 'overlay' },
-  render: (args) => (
-    <div className="h-dvh w-full">
-      <VideoSample {...args} kind="video" aria-label="Sample recording" />
-    </div>
-  ),
+  parameters: phoneParameters,
+  args: {
+    controlsStyle: 'overlay',
+    src: `/superchat/rhythm-strip.${recordingFormat}`,
+    poster: '/superchat/intake-landscape.webp',
+  },
+  render: (args) => <PhoneRecording {...args} />,
 };
 
 export const CardVariant: Story = {

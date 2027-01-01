@@ -1,0 +1,217 @@
+{
+  "everywhere": {
+    "popup-axe": [
+      "chat-composer-agent-trigger (color-contrast)",
+      "collab-status-trigger (color-contrast)",
+      "composer-model-selector-trigger (color-contrast)",
+      "composer-selector-trigger (color-contrast)",
+      "country-dropdown-trigger (aria-required-children)",
+      "date-range-trigger (color-contrast)",
+      "language-selector-trigger (color-contrast)",
+      "superchat-action-copy (color-contrast)",
+      "user-picker-trigger (aria-required-children)"
+    ],
+    "popup-escape": [
+      "user-picker-trigger"
+    ],
+    "popup-focus": [
+      "date-input-trigger",
+      "date-range-trigger",
+      "language-selector-trigger",
+      "user-picker-trigger"
+    ],
+    "popup-return": [
+      "country-dropdown-trigger",
+      "select-trigger",
+      "superchat-overflow-button"
+    ]
+  },
+  "components": {
+    "BlueHive/Providers/ProviderSearchFilters": {
+      "popup-axe": [
+        "provider-service-select > button: All services (aria-input-field-name)",
+        "provider-service-select > button: All services (aria-required-children)",
+        "provider-service-select > button: All services (color-contrast)"
+      ],
+      "popup-enter": [
+        "provider-service-select > button: All services"
+      ]
+    },
+    "Components/Grids/DataVis Chat": {
+      "tab-lost": [
+        "*"
+      ]
+    },
+    "Components/Grids/DataVis NITRO Demos": {
+      "tab-unnamed": [
+        "application"
+      ]
+    },
+    "Components/Grids/DataVis NITRO Graph": {
+      "tab-unnamed": [
+        "application",
+        "g"
+      ]
+    },
+    "Components/Grids/Table": {
+      "popup-axe": [
+        "table-head > button: Options for … (aria-required-children)"
+      ]
+    },
+    "Components/Layout/SiteHeader": {
+      "popup-escape": [
+        "site-header-user-menu > button",
+        "site-header-user-menu > button: JD"
+      ],
+      "popup-focus": [
+        "site-header-user-menu > button",
+        "site-header-user-menu > button: JD"
+      ]
+    },
+    "Healthcare/Clinical lists/ConditionEditor": {
+      "popup-axe": [
+        "button: Grid actions (aria-required-children)"
+      ]
+    },
+    "Healthcare/Encounter & orders/EncounterVisit": {
+      "popup-focus": [
+        "encounter-visit-document > button: Heading",
+        "encounter-visit-document > button: More tools",
+        "encounter-visit-document > button: Table",
+        "encounter-visit-document > button: Type"
+      ]
+    },
+    "Healthcare/Encounter & orders/HealthSurveillance": {
+      "popup-axe": [
+        "button: Grid actions (aria-required-children)"
+      ]
+    },
+    "Healthcare/Encounter & orders/PatientHeader": {
+      "popup-focus": [
+        "button: Patient actions menu"
+      ]
+    },
+    "Inputs/Composite forms/ESheet Builder": {
+      "focus-hidden": [
+        "button: Add sheet",
+        "button: Build",
+        "button: Code",
+        "button: Collapse all",
+        "button: Collapse field",
+        "button: Delete field",
+        "button: Edit title of Sheet #",
+        "button: Export",
+        "button: Go to Sheet #",
+        "button: MATRIX FIELDS",
+        "button: ORGANIZATION",
+        "button: Preview",
+        "button: RATING & RANKING",
+        "button: RICH CONTENT",
+        "button: Remove option",
+        "button: SELECTION FIELDS",
+        "button: TEXT FIELDS"
+      ]
+    },
+    "Modules/Dashboards/CustomizableDashboard": {
+      "popup-return": [
+        "button: Customize"
+      ]
+    },
+    "Modules/Dashboards/Dashboard Widgets (Demo)": {
+      "popup-focus": [
+        "button: Patient actions menu",
+        "table-cell > button: Row actions for …"
+      ]
+    },
+    "Modules/Dashboards/DashboardWidget": {
+      "popup-focus": [
+        "table-cell > button: Row actions for …"
+      ]
+    },
+    "Modules/Editors/RichEditor": {
+      "popup-focus": [
+        "button: Heading",
+        "button: Lists",
+        "button: More tools",
+        "button: Type"
+      ],
+      "tab-trap": [
+        "div"
+      ],
+      "tab-unnamed": [
+        "div"
+      ]
+    },
+    "Modules/Editors/RichMediaCaptureEditor": {
+      "popup-focus": [
+        "rich-media-capture-editor > button: Heading",
+        "rich-media-capture-editor > button: Table",
+        "rich-media-capture-editor > button: Type"
+      ]
+    },
+    "Modules/Editors/RichTextEsheet": {
+      "popup-focus": [
+        "richtext-esheet-document > button: Heading",
+        "richtext-esheet-document > button: More tools",
+        "richtext-esheet-document > button: Table",
+        "richtext-esheet-document > button: Type"
+      ]
+    },
+    "Modules/Editors/TextAreaRich (Kerebron)": {
+      "popup-focus": [
+        "textarea-rich-body > button: Heading",
+        "textarea-rich-body > button: Lists",
+        "textarea-rich-body > button: More tools",
+        "textarea-rich-body > button: Type"
+      ]
+    },
+    "Modules/Files/FileManager": {
+      "popup-focus": [
+        "file-manager-actions > button: File actions for …"
+      ]
+    },
+    "Modules/Media/MediaPlayer": {
+      "tab-unnamed": [
+        "audio"
+      ]
+    },
+    "Modules/Presentations/Deck": {
+      "focus-hidden": [
+        "deck > button: Enter fullscreen",
+        "deck > button: Open slide outline",
+        "deck > button: Print or save as PDF"
+      ]
+    },
+    "Modules/Presentations/PointMap": {
+      "tab-unnamed": [
+        "point-map > path"
+      ]
+    },
+    "Modules/Records/RecordLayout": {
+      "popup-axe": [
+        "button: More actions (color-contrast)"
+      ]
+    },
+    "Modules/SuperChat/Inbox": {
+      "popup-axe": [
+        "button: Grid actions (aria-required-children)"
+      ],
+      "tab-lost": [
+        "*"
+      ]
+    },
+    "Modules/SuperChat/SuperChat (Panel)": {
+      "popup-axe": [
+        "button: Grid actions (aria-required-children)"
+      ],
+      "tab-lost": [
+        "*"
+      ]
+    },
+    "Modules/Voice/Visit Scribe": {
+      "focus-hidden": [
+        "button: ▸ Advanced"
+      ]
+    }
+  }
+}

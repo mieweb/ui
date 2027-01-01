@@ -14,19 +14,7 @@
 
 import * as React from 'react';
 import { useVirtualizer, type VirtualItem } from '@tanstack/react-virtual';
-import { MessageRow } from './parts';
-import type { MCPToolCallGroupOptions } from '../AI/MCPToolCallGroup';
-import type {
-  AIRenderTextContent,
-  Participant,
-  SuperChatCopyFormat,
-  SuperChatLinkBuilder,
-  SuperChatMessage,
-  SuperChatRef,
-  SuperChatRenderMessageMedia,
-  SuperChatAttachmentLabels,
-  SuperChatMessageEdits,
-} from './types';
+import type { SuperChatMessage } from './types';
 
 /** What a remounted thread needs to come back on the same rows. */
 export interface VirtualThreadLayout {
@@ -39,45 +27,15 @@ export interface VirtualThreadLayout {
 export interface VirtualThreadProps {
   /** The messages to render, already sorted in display order. */
   items: SuperChatMessage[];
-  /** Lookup from participant id to participant. */
-  participantById: Map<string, Participant>;
-  /** The local user id (drives self-alignment). */
-  currentParticipantId?: string;
-  /** Text renderer (Markdown pipeline). */
-  renderText: AIRenderTextContent;
-  /** Build hrefs for `ref` items. */
-  linkBuilder?: SuperChatLinkBuilder;
-  /** Fired when a reference chip is activated. */
-  onReferenceClick?: (ref: SuperChatRef) => void;
-  /** Whether self-authored text messages expose an inline "Edit" affordance. */
-  editable?: boolean;
-  /** Save handler for an inline message edit (bound to the message's id). */
-  onMessageEdited?: (
-    messageId: string,
-    text: string,
-    edits: SuperChatMessageEdits
-  ) => void;
-  /** Format for a message's default copy action (Ctrl/Cmd-click on copy). */
-  defaultCopyFormat?: SuperChatCopyFormat;
-  onOpenMedia?: (
-    messageId: string,
-    attachmentId: string,
-    play?: boolean
-  ) => void;
-  openMediaLabel?: string;
-  playMediaLabel?: string;
-  attachmentLabels?: SuperChatAttachmentLabels;
-  /** Localized preview load-error/retry text, forwarded to each row. */
-  mediaErrorLabel?: string;
-  mediaRetryLabel?: string;
-  /** Prefix of a scheduled message's indicator, forwarded to each row. */
-  scheduledLabel?: string;
-  /** The host's card for an attachment, forwarded to each row. */
-  renderMessageMedia?: SuperChatRenderMessageMedia;
-  /** The attachment cards' box, a CSS length, forwarded to each row. */
-  mediaMaxSize?: string;
-  /** Tool-call grouping options, forwarded to each row. */
-  toolCallGroup?: MCPToolCallGroupOptions;
+  /** Use the ordinary thread's row, including its revision and action state. */
+  renderMessageRow: (
+    message: SuperChatMessage,
+    index: number
+  ) => React.ReactNode;
+  /** Match the regular thread's row gaps inside each measured item. */
+  compact?: boolean;
+  /** In newest-first mode insertions at the start are new messages. */
+  order: 'asc' | 'desc';
   /**
    * Host-owned ref for the scroll container. {@link SuperChat} owns all
    * scroll anchoring (bottom-pinning, jump-to-bottom) through this ref.
@@ -105,24 +63,9 @@ export interface VirtualThreadProps {
 
 export function VirtualThread({
   items,
-  participantById,
-  currentParticipantId,
-  renderText,
-  linkBuilder,
-  onReferenceClick,
-  editable,
-  onMessageEdited,
-  defaultCopyFormat,
-  onOpenMedia,
-  openMediaLabel,
-  playMediaLabel,
-  attachmentLabels,
-  mediaErrorLabel,
-  mediaRetryLabel,
-  scheduledLabel,
-  renderMessageMedia,
-  mediaMaxSize,
-  toolCallGroup,
+  renderMessageRow,
+  compact,
+  order,
   scrollRef,
   contentRef,
   layoutRef,
@@ -132,13 +75,48 @@ export function VirtualThread({
   const [initialLayout] = React.useState(() =>
     layoutRef?.current?.key === layoutKey ? layoutRef?.current : undefined
   );
+  // Preserve a visible post, even if the first day marker moved to the
+  // beginning of an older page. scrollToIndex tracks changing measurements.
+  const previous = React.useRef<
+    { rows: VirtualItem[]; items: SuperChatMessage[]; key?: string } | undefined
+  >(undefined);
+  const anchor = React.useMemo(() => {
+    const last = previous.current;
+    if (
+      !last ||
+      last.key !== layoutKey ||
+      order === 'desc' ||
+      items.length <= last.items.length
+    )
+      return;
+    const top = scrollRef.current?.scrollTop ?? 0;
+    // Select the reader's post before comparing indices. A later arrival
+    // can shift rows in the overscan window without moving this post.
+    const row = last.rows.find(
+      (r) => r.end > top && !last.items[r.index]?.dayDivider
+    );
+    if (!row || items[row.index]?.id === row.key) return;
+    const index = items.findIndex((item) => item.id === row.key);
+    if (index <= row.index) return;
+    // The sender header can shrink above the visible text when posts group.
+    // Track the bottom of the retained post via the start of the next row.
+    return { index: index + 1, inset: row.end - top };
+  }, [items, layoutKey, order, scrollRef]);
   const virtualizer = useVirtualizer({
-    count: items.length,
+    // Keep the retained keys in the mounted window during the prepend.
+    anchorTo: anchor ? 'end' : 'start',
+    scrollPaddingStart: anchor?.inset ?? 0,
+    // A zero-height end marker lets scrollToIndex track the bottom of a
+    // tall final message while the inserted rows are still being measured.
+    count: items.length + 1,
     getScrollElement: () => scrollRef.current,
     // Rough first guess; real heights are measured via measureElement.
-    estimateSize: () => 88,
+    estimateSize: (index) => (index === items.length ? 0 : 88),
     overscan: 10,
-    getItemKey: (index) => items[index]?.id ?? index,
+    getItemKey: React.useCallback(
+      (index: number) => items[index]?.id ?? -1,
+      [items]
+    ),
     initialMeasurementsCache: initialLayout?.measurements,
     initialOffset: initialLayout?.offset,
   });
@@ -156,10 +134,23 @@ export function VirtualThread({
 
   const virtualItems = virtualizer.getVirtualItems();
 
+  React.useLayoutEffect(() => {
+    if (anchor) virtualizer.scrollToIndex(anchor.index, { align: 'start' });
+  }, [anchor, virtualizer]);
+  React.useLayoutEffect(() => {
+    previous.current = {
+      rows: virtualItems,
+      items,
+      key: layoutKey,
+    };
+  });
+
   return (
     <div {...containerProps} ref={scrollRef}>
       <div
         ref={contentRef}
+        // The sizer and rows must move in the same frame as scroll anchoring.
+        className="motion-reduce:transition-none"
         style={{
           height: virtualizer.getTotalSize(),
           position: 'relative',
@@ -168,12 +159,13 @@ export function VirtualThread({
       >
         {virtualItems.map((virtualRow) => {
           const message = items[virtualRow.index];
-          if (!message) return null;
+          if (!message) return null; // The end marker has no DOM or gap.
           return (
             <div
               key={virtualRow.key}
               data-index={virtualRow.index}
               ref={virtualizer.measureElement}
+              className="motion-reduce:transition-none"
               style={{
                 position: 'absolute',
                 top: 0,
@@ -182,33 +174,16 @@ export function VirtualThread({
                 transform: `translateY(${virtualRow.start}px)`,
               }}
             >
-              {/* Bottom padding stands in for the non-virtual `space-y-4` gap
-                  and is included in the measured height. */}
-              <div className="pb-4">
-                <MessageRow
-                  message={message}
-                  participant={participantById.get(message.participantId)}
-                  isSelf={
-                    !!currentParticipantId &&
-                    message.participantId === currentParticipantId
-                  }
-                  renderText={renderText}
-                  linkBuilder={linkBuilder}
-                  onReferenceClick={onReferenceClick}
-                  editable={editable}
-                  onMessageEdited={onMessageEdited}
-                  defaultCopyFormat={defaultCopyFormat}
-                  onOpenMedia={onOpenMedia}
-                  openMediaLabel={openMediaLabel}
-                  playMediaLabel={playMediaLabel}
-                  attachmentLabels={attachmentLabels}
-                  mediaErrorLabel={mediaErrorLabel}
-                  mediaRetryLabel={mediaRetryLabel}
-                  scheduledLabel={scheduledLabel}
-                  renderMessageMedia={renderMessageMedia}
-                  mediaMaxSize={mediaMaxSize}
-                  toolCallGroup={toolCallGroup}
-                />
+              <div
+                className={
+                  compact
+                    ? virtualRow.index < items.length - 1
+                      ? 'pb-2'
+                      : undefined
+                    : 'pb-4'
+                }
+              >
+                {renderMessageRow(message, virtualRow.index)}
               </div>
             </div>
           );

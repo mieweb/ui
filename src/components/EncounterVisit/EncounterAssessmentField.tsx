@@ -148,17 +148,21 @@ export function EncounterAssessmentField({
                 const existingAssertion =
                   existingConcern && currentAssertion(existingConcern);
                 if (existingConcern && existingAssertion) {
+                  const item = {
+                    concernId: existingConcern.concernId,
+                    assertionId: existingAssertion.id,
+                  };
                   commit((next) => ({
                     ...next,
-                    items: [
-                      ...next.items.filter(
-                        (item) => item.concernId !== existingConcern.concernId
-                      ),
-                      {
-                        concernId: existingConcern.concernId,
-                        assertionId: existingAssertion.id,
-                      },
-                    ],
+                    // Re-selecting an assessed code preserves its position and
+                    // visit note even if the owning assertion was refined.
+                    items: next.items.some(
+                      (i) => i.concernId === item.concernId
+                    )
+                      ? next.items.map((i) =>
+                          i.concernId === item.concernId ? { ...i, ...item } : i
+                        )
+                      : [...next.items, item],
                   }));
                   return;
                 }
@@ -184,6 +188,8 @@ export function EncounterAssessmentField({
                                   system: pick.code.codetype,
                                   code: pick.code.fullcode,
                                   display: pick.label,
+                                  purpose: pick.code.purpose,
+                                  version: pick.code.version,
                                 },
                               ]
                             : undefined,

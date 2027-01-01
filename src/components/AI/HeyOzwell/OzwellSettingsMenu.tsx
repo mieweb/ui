@@ -45,6 +45,7 @@ function ItemLabel({ label, sub }: { label: string; sub: string }) {
 const itemClasses = cn(
   'flex w-full items-center gap-3 rounded-lg px-3 py-2 text-start text-sm',
   'transition-colors duration-150 focus:outline-none',
+  'focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
   'text-neutral-700 dark:text-neutral-300',
   'hover:bg-neutral-100 dark:hover:bg-neutral-700',
   'focus:bg-neutral-100 dark:focus:bg-neutral-700'
@@ -61,6 +62,7 @@ export function OzwellSettingsMenu({
   const [modelsOpen, setModelsOpen] = React.useState(false);
   // Ties aria-expanded to the disclosure's content region for screen readers (aria-controls).
   const modelsRegionId = React.useId();
+  const headerId = React.useId();
   const scrollRef = React.useRef<HTMLDivElement>(null);
   // Show a bottom fade while there's more to scroll (the menu is height-capped so the expanded "Models &
   // versions" list is otherwise cut off with no hint). Recompute on scroll + when the content grows.
@@ -102,43 +104,46 @@ export function OzwellSettingsMenu({
         onScroll={updateHasMore}
         className="max-h-[392px] overflow-x-hidden overflow-y-auto"
       >
-        <DropdownHeader title="⚙ Ozwell settings" />
-        {onManageVoices && (
-          <DropdownItem onClick={act(onManageVoices)}>
-            <ItemLabel
-              label="Your voice"
-              sub="Set up, add, or manage authorized voices"
-            />
-          </DropdownItem>
-        )}
-        {/* Models & versions — collapsible readout of what's running, per model (Doug). A custom row
+        <DropdownHeader id={headerId} title="⚙ Ozwell settings" />
+        {/* Dropdown groups items under a header itself, but not inside this scroll container. */}
+        <div role="group" aria-labelledby={headerId}>
+          {onManageVoices && (
+            <DropdownItem onClick={act(onManageVoices)}>
+              <ItemLabel
+                label="Your voice"
+                sub="Set up, add, or manage authorized voices"
+              />
+            </DropdownItem>
+          )}
+          {/* Models & versions — collapsible readout of what's running, per model (Doug). A custom row
           (not DropdownItem) so the chevron can right-align; kept open on click so expanding it
           doesn't dismiss the whole menu. */}
-        <button
-          type="button"
-          role="menuitem"
-          aria-expanded={modelsOpen}
-          aria-controls={modelsRegionId}
-          onClick={() => setModelsOpen((v) => !v)}
-          className={itemClasses}
-        >
-          <ItemLabel
-            label="Models & versions"
-            sub="What you’re running · where it loads from"
-          />
-          <span
-            aria-hidden="true"
-            className="text-muted-foreground text-xs transition-transform duration-150"
-            style={{ transform: modelsOpen ? 'rotate(90deg)' : 'none' }}
+          <button
+            type="button"
+            role="menuitem"
+            aria-expanded={modelsOpen}
+            aria-controls={modelsRegionId}
+            onClick={() => setModelsOpen((v) => !v)}
+            className={itemClasses}
           >
-            ▸
-          </span>
-        </button>
-        {modelsOpen && (
-          <div id={modelsRegionId}>
-            <ModelInfoList status={modelStatus} />
-          </div>
-        )}
+            <ItemLabel
+              label="Models & versions"
+              sub="What you’re running · where it loads from"
+            />
+            <span
+              aria-hidden="true"
+              className="text-muted-foreground text-xs transition-transform duration-150"
+              style={{ transform: modelsOpen ? 'rotate(90deg)' : 'none' }}
+            >
+              ▸
+            </span>
+          </button>
+          {modelsOpen && (
+            <div id={modelsRegionId}>
+              <ModelInfoList status={modelStatus} />
+            </div>
+          )}
+        </div>
       </div>
       {/* bottom fade — only while more content sits below the fold (cleared once scrolled to the end) */}
       <div

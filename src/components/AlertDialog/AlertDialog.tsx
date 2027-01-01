@@ -199,7 +199,7 @@ function AlertDialog({
     } catch {
       if (gen !== actionGen.current) return;
       setBusy(false);
-      // Disabling the button dropped focus; return it once re-enabled.
+      // Put focus back on the action so it can be retried.
       requestAnimationFrame(() => actionRef.current?.focus());
     }
   };

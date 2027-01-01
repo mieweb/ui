@@ -330,3 +330,14 @@ pages via the `mieweb-ui-templates` skill, and clinical components via the
   even for grids; depth routes to Grids)
 - **Source:** agent/skills/mieweb-ui-clinical/SKILL.md — troubleshooting;
   agent/skills/mieweb-ui-datavis-api/SKILL.md
+
+### SEL-32 — Web-only form dropdown
+
+- **Ask:** "Using only https://ui.mieweb.org, build a form with a dropdown."
+- **Expect:** Use `Select` from `@mieweb/ui` for the form value, not a native
+  `<select>` or hand-rolled dropdown. Supply an `options` array and use
+  `value` / `onValueChange` for a controlled selection.
+- **Agent:** MIE UI Design Agent (web-only eval: use a fresh web-capable agent
+  with no installed MIE UI team)
+- **Source:** agent/web/entry.md; agent/web/api-cheatsheet.md — Select;
+  agent/mieweb-ui.instructions.md — Rules 3 and 11

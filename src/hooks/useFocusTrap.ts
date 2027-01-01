@@ -1,5 +1,6 @@
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { isStorybookDocsMode } from '../utils/environment';
+import { useIsomorphicLayoutEffect } from './useIsomorphicLayoutEffect';
 
 const CANDIDATES =
   'button, a[href], area[href], input, select, textarea, iframe, [tabindex], [contenteditable="true"]';
@@ -12,10 +13,16 @@ function isTabbable(element: HTMLElement): boolean {
   return element.checkVisibility?.({ visibilityProperty: true }) ?? true;
 }
 
-function tabbablesIn(root: Element): HTMLElement[] {
+/** The elements under `root` that Tab can reach, in document order. */
+export function tabbablesIn(root: Element): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(CANDIDATES)).filter(
     isTabbable
   );
+}
+
+/** The focused element, or `null` on the server. */
+function focusedElement(): Element | null {
+  return typeof document === 'undefined' ? null : document.activeElement;
 }
 
 /** The traps that are on, so a portaled key goes to the innermost owner. */
@@ -45,12 +52,12 @@ export function controlledElements(control: Element): HTMLElement[] {
 }
 
 /**
- * The trap's stops in Tab order. A popup that a control inside opened
+ * The stops in `container`, in Tab order. A popup that a control inside opened
  * elsewhere on the page (a `Dropdown` portals its menu to the body) comes
  * right after that control, found through its `aria-expanded` and
  * `aria-controls`; so do popups opened from that popup (a submenu).
  */
-function tabStops(container: HTMLElement): HTMLElement[] {
+export function tabStops(container: HTMLElement): HTMLElement[] {
   const stops = new Set<HTMLElement>();
   const visited = new Set<HTMLElement>([container]);
   const visit = (root: HTMLElement) => {
@@ -83,6 +90,11 @@ function tabStops(container: HTMLElement): HTMLElement[] {
  * @param options - `initialFocus`: focus the first focusable element when the
  *   trap turns on (default `true`). Pass `false` when the caller moves focus
  *   itself, e.g. to a selected item.
+ *   `restoreFocus`: when the trap turns off, move focus back to the element
+ *   that had it when the trap turned on (default `false`). Focus the user
+ *   moved elsewhere on the page is left where it is.
+ *   `returnFocusRef`: with `restoreFocus`, the element to focus instead, for
+ *   when the opener may be gone. The opener is the fallback.
  * @returns ref to attach to the container element
  *
  * @example
@@ -100,10 +112,61 @@ function tabStops(container: HTMLElement): HTMLElement[] {
  */
 export function useFocusTrap<T extends HTMLElement>(
   enabled = true,
-  options: { initialFocus?: boolean } = {}
+  options: {
+    initialFocus?: boolean;
+    restoreFocus?: boolean;
+    returnFocusRef?: RefObject<HTMLElement | null>;
+  } = {}
 ): RefObject<T | null> {
-  const { initialFocus = true } = options;
+  const { initialFocus = true, restoreFocus = false, returnFocusRef } = options;
   const containerRef = useRef<T>(null);
+
+  // The element that had focus when the trap turned on. Read during render,
+  // before commit: a field inside that autofocuses takes focus during commit,
+  // before any effect could look.
+  const [opener, setOpener] = useState<Element | null>(() =>
+    enabled ? focusedElement() : null
+  );
+  const [wasEnabled, setWasEnabled] = useState(enabled);
+  if (wasEnabled !== enabled) {
+    setWasEnabled(enabled);
+    if (enabled) setOpener(focusedElement());
+  }
+
+  // The caller's latest restore options, kept out of the restore effect's
+  // dependencies: changing one while the trap is on must not run its cleanup
+  // and pull focus out.
+  const latestRestore = useRef({ restoreFocus, returnFocusRef });
+  useIsomorphicLayoutEffect(() => {
+    latestRestore.current = { restoreFocus, returnFocusRef };
+  });
+
+  useEffect(() => {
+    if (!enabled || isStorybookDocsMode()) return;
+    const container = containerRef.current;
+    return () => {
+      // Read now, as the trap turns off: both may have changed while it was on.
+      const { restoreFocus, returnFocusRef } = latestRestore.current;
+      if (!restoreFocus) return;
+      const active = document.activeElement;
+      // Focus the user moved elsewhere on the page stays there. Focus inside,
+      // in a popup the trap owns (a portaled menu opened from inside), or
+      // dropped to the page when the content unmounted, comes back.
+      const owned =
+        !!container &&
+        (container.contains(active) ||
+          (container.isConnected &&
+            tabStops(container).includes(active as HTMLElement)));
+      if (active && active !== document.body && !owned) return;
+      const target = [returnFocusRef?.current, opener].find(
+        (element): element is HTMLElement =>
+          element instanceof HTMLElement &&
+          element.isConnected &&
+          !container?.contains(element)
+      );
+      target?.focus();
+    };
+  }, [enabled, opener]);
 
   useEffect(() => {
     // Skip focus trap in Storybook docs mode to prevent auto-scroll

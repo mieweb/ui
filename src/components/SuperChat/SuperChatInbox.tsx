@@ -22,7 +22,7 @@ import {
   SuperChatConversations,
   type SuperChatConversationsProps,
 } from './SuperChatConversations';
-import { SidebarResizeHandle } from './SidebarResizeHandle';
+import { ResizeHandle } from '../ResizeHandle/ResizeHandle';
 import type {
   AIRenderTextContent,
   AttachmentKind,
@@ -50,6 +50,7 @@ const MIN_PANEL_WIDTH = 240;
 type SuperChatPanelPassthroughProps = Pick<
   SuperChatProps,
   | 'showHeader'
+  | 'floatingDate'
   | 'headerActions'
   | 'placeholder'
   | 'allowAttachments'
@@ -204,9 +205,10 @@ export interface SuperChatInboxProps extends SuperChatPanelPassthroughProps {
    * the composer (same contract as {@link SuperChatProps.onMessageSent}).
    */
   onMessageSent?: SuperChatProps['onMessageSent'];
-  /** Fired when the local user saves an edit to one of their own messages. */
-  /** See {@link SuperChatProps.onMessageEdited}: the new text, and attachments taken off. */
+  /** Save the edit and any earlier versions it acknowledges. See {@link SuperChatProps.onMessageEdited}. */
   onMessageEdited?: SuperChatProps['onMessageEdited'];
+  /** Save each reply confirmed individually or through Reconfirm all. */
+  onMessageReconfirmed?: SuperChatProps['onMessageReconfirmed'];
   onConversationOpened?: (conversation: SuperChatConversation) => void;
   onConversationClosed?: (conversation: SuperChatConversation) => void;
   onNewConversation?: () => void;
@@ -246,6 +248,7 @@ export function SuperChatInbox({
   onComposerError,
   order,
   virtualized,
+  floatingDate,
   showSidebar = true,
   listTitle,
   listHeader,
@@ -279,6 +282,7 @@ export function SuperChatInbox({
   dictation,
   onMessageSent,
   onMessageEdited,
+  onMessageReconfirmed,
   onConversationOpened,
   onConversationClosed,
   onNewConversation,
@@ -404,13 +408,15 @@ export function SuperChatInbox({
         />
       )}
       {showSidebar && resizableSidebar && (
-        <SidebarResizeHandle
+        <ResizeHandle
           width={width}
           minWidth={narrowestSidebar}
           maxWidth={widestSidebar}
           onResize={resizeSidebar}
           onReset={() => resizeSidebar(defaultSidebarWidth, true, true)}
           label={sidebarResizeLabel}
+          side="end"
+          slot="superchat-sidebar-resize-handle"
           // One pane at a time below `sm`: nothing to divide.
           className="hidden sm:block"
         />
@@ -443,6 +449,7 @@ export function SuperChatInbox({
           onComposerError={onComposerError}
           order={order}
           virtualized={virtualized}
+          floatingDate={floatingDate}
           linkBuilder={linkBuilder}
           defaultCopyFormat={defaultCopyFormat}
           showHeader={showHeader}
@@ -461,6 +468,7 @@ export function SuperChatInbox({
           dictation={dictation}
           onMessageSent={onMessageSent}
           onMessageEdited={onMessageEdited}
+          onMessageReconfirmed={onMessageReconfirmed}
           onConversationClosed={onConversationClosed}
           onReferenceClick={onReferenceClick}
           onBack={showSidebar ? () => setMobileView('list') : undefined}

@@ -617,7 +617,7 @@ export function MegaMenuBar({
           menu={m}
           open={openKey === m.key}
           onOpenChange={(o) =>
-            setOpenKey(o ? m.key : openKey === m.key ? null : openKey)
+            setOpenKey((key) => (o ? m.key : key === m.key ? null : key))
           }
           {...rest}
         />

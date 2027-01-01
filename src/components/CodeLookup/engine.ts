@@ -16,6 +16,8 @@
 
 export interface CodifyShard {
   domain: string;
+  /** Terminology release supplied by the catalog manifest, independent of MCDX format. */
+  catalogRelease?: string;
   /** BCP-47-ish locale the shard was built for ('en' when absent, v1) */
   locale: string;
   docCount: number;
@@ -55,6 +57,8 @@ export interface CodifyShard {
 
 export interface CodifyResult {
   fullid: string;
+  /** Release actually loaded, including when the index came from the offline cache. */
+  catalogRelease?: string;
   label: string;
   codetype: string;
   fullcode: string;
@@ -116,9 +120,12 @@ export function familyTerm(domain: string, label: string): string {
 export function familyKey(
   domain: string,
   label: string,
-  fullcode: string
+  fullcode: string,
+  codetype?: string
 ): string {
   if (domain === 'condition') {
+    // Every international category is directly selectable, including its root.
+    if (codetype === 'ICD10WHO') return 'condition:who:' + fullcode;
     // ICD-10: letter + digit prefix; family = code root before the dot
     if (/^[a-z]\d/i.test(fullcode))
       return 'condition:#' + fullcode.split('.')[0];
@@ -139,7 +146,8 @@ export function familyKey(
  */
 export function findByCodes(
   shards: CodifyShard[],
-  keys: string[]
+  keys: string[],
+  billableOnly = false
 ): CodifyResult[] {
   const out: CodifyResult[] = [];
   const remaining = new Set(keys);
@@ -156,7 +164,10 @@ export function findByCodes(
       }
     });
     if (wanted.size === 0) continue;
+    const billable =
+      billableOnly && s.domain === 'condition' ? billableMask(s) : null;
     for (let d = 0; d < s.docCount && remaining.size > 0; d++) {
+      if (billable && !billable[d]) continue;
       const ct = wanted.get(s.docCodetype[d]);
       if (ct === undefined) continue;
       const code = td.decode(
@@ -175,6 +186,7 @@ export function findByCodes(
         codetype: ct,
         fullcode: code,
         domain: s.domain,
+        ...(s.catalogRelease && { catalogRelease: s.catalogRelease }),
         score: 0,
         viaAlias: false,
       });
@@ -187,6 +199,33 @@ export function findByCodes(
       (pos.get(b.codetype + '|' + b.fullcode) ?? 0)
   );
   return out;
+}
+
+/** Resolve previous diagnosis picks against the active index. Retired codes
+ * drop out; renames and release metadata come from the current shard. */
+export function resolveRememberedCodes(
+  entries: CodifyResult[],
+  shards: Map<string, CodifyShard>,
+  billableOnly: boolean
+): CodifyResult[] {
+  const key = (r: CodifyResult) => `${r.codetype}|${r.fullcode}`;
+  const condition = shards.get('condition');
+  const keys = entries.filter((r) => r.domain === 'condition').map(key);
+  const resolved = new Map(
+    findByCodes(condition ? [condition] : [], keys, billableOnly).map((r) => [
+      key(r),
+      r,
+    ])
+  );
+  return entries.flatMap((entry) => {
+    if (!shards.get(entry.domain)?.codetypes.includes(entry.codetype))
+      return [];
+    if (entry.domain !== 'condition') return [entry];
+    const match = resolved.get(key(entry));
+    if (!match) return [];
+    resolved.delete(key(entry));
+    return [{ ...match, score: entry.score, viaMemory: true }];
+  });
 }
 
 // =============================================================================
@@ -486,7 +525,7 @@ function codeKey(s: string): string {
 
 /** A query "looks like a code" when it is a single word containing a digit
  * (e.g. "I50.9", "j45", "2345-7"). Returns the normalized key, else null. */
-function codeQueryKey(query: string): string | null {
+export function codeQueryKey(query: string): string | null {
   const trimmed = query.trim();
   if (trimmed === '' || /\s/.test(trimmed)) return null;
   const key = codeKey(trimmed);
@@ -610,7 +649,14 @@ export function searchShards(
   let results: CodifyResult[] = [];
 
   for (const s of shards) {
-    if (qTokens.length > 0)
+    // A complete ICD-shaped query is a code prefix in the WHO catalog.
+    // Fuzzy label matching would suggest unrelated diagnoses (J45 → U45).
+    const whoCodeQuery =
+      codeQ &&
+      /^[a-z]\d{2,}$/.test(codeQ) &&
+      s.codetypes.length === 1 &&
+      s.codetypes[0] === 'ICD10WHO';
+    if (qTokens.length > 0 && !whoCodeQuery)
       searchShard(s, qTokens, results, limit, collapse, opts);
     if (codeQ) searchShardCodes(s, codeQ, results, limit, opts);
   }
@@ -629,7 +675,7 @@ export function searchShards(
       // label row); members stay reachable through the drill-down.
       const fams = new Map<string, CodifyResult>();
       for (const r of results) {
-        const key = familyKey(r.domain, r.label, r.fullcode);
+        const key = familyKey(r.domain, r.label, r.fullcode, r.codetype);
         const prev = fams.get(key);
         if (!prev || r.score > prev.score) fams.set(key, r);
       }
@@ -796,7 +842,12 @@ function searchShard(
                 s.codeBlob.subarray(s.codeOffsets[d], s.codeOffsets[d + 1])
               )
             : '';
-        const key = familyKey(s.domain, label, fullcode);
+        const key = familyKey(
+          s.domain,
+          label,
+          fullcode,
+          s.codetypes[s.docCodetype[d]]
+        );
         const fam = fams.get(key);
         if (!fam) {
           fams.set(key, { best: score, d, len: labelLen, alias, fuzzy });
@@ -856,6 +907,7 @@ function pushResult(
       s.codeBlob.subarray(s.codeOffsets[d], s.codeOffsets[d + 1])
     ),
     domain: s.domain,
+    ...(s.catalogRelease && { catalogRelease: s.catalogRelease }),
     score,
     viaAlias,
     viaFuzzy,

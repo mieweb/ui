@@ -1,11 +1,23 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
+import { useMessages } from '../../utils/messages';
 import {
   Assessment,
   type AssessmentItem,
   type AssessmentOrder,
 } from './Assessment';
-import { CodeLookup, type CodifyDomain } from '../CodeLookup';
+import {
+  CodeLookup,
+  type CodifyDomain,
+  type AssessmentCodingConfig,
+} from '../CodeLookup';
+import { CodeLookupProvider } from '../CodeLookup/context';
+import { currentAssertion } from '../ProblemList';
+import { sameConditionCoding } from '../ProblemList/conditionCoding';
+import {
+  assessmentDemoCatalog,
+  AssessmentDemoLookup,
+} from './assessmentDemoCatalog';
 import {
   ConditionEditor,
   type ConditionAssertionDraft,
@@ -28,8 +40,10 @@ The visit's **Assessment & Plan**: an ordered list (\`items: AssessmentItem[]\` 
 ### Use it when
 
 - You are building the **encounter note's A&P** — what was concluded about each problem today and what was ordered for it — and want orders visibly tied to their indication.
+- For clinical reporting, use [Clinical Reporting](?path=/story/encounter-orders-assessment--clinical-reporting) with a versioned WHO index. Set \`assessmentCoding={{ whoIndexUrl: '/catalogs/who/2019-covid-expanded' }}\` directly or via \`CodeLookupProvider\`. For a dedicated US billing field outside Assessment, use [CodeLookup · Billing Diagnosis](?path=/story/clinical-lists-codelookup--billing-diagnosis).
 - The host owns the encounter's items and orders and can persist link, order and sequence changes; the chart concerns come from the same model \`ProblemList\` renders.
 - Orders should be **coded** at entry — inject \`CodeLookup\` through \`renderOrderSearch\` (or an ambient \`CodeLookupProvider\`); omit both and the add forms degrade to free text.
+- In a custom \`renderOrderSearch\`, pass \`domains\` to \`CodeLookup.searchDomains\` to limit visible matches. For clinical reporting, also pass \`loadDomains ?? domains\` to \`CodeLookup.domains\`. In the legacy examples, leave the download list unset so all program orders remain available. In Clinical Reporting, **Add concern** shows diagnoses and programs. Open an OSHA program to see its required labs, procedures and vaccines. Selecting an order adds it to the unlinked orders list.
 - You need to tailor controls to a workflow: use \`rowActions\`, \`orderActions\`, and \`addModes\` to select from actions the supplied callbacks can execute. Use explicit lists for a restricted workflow; omit them for callback-driven defaults.
 - For a problem-only capture layout, pair \`addModes={['problem']}\` with \`hideSingleAddModeSelector\` and supply \`onAddAssessment\` (see below). Visibility is based on executable modes after callback filtering: \`problem\` requires \`onAddAssessment\`, \`order\` requires \`onAddOrder\`, and \`auto\` requires both. The sole mode still applies automatically when the selector is hidden. The selector remains visible by default or whenever multiple executable modes remain.
 
@@ -66,8 +80,8 @@ const [orderEditing, setOrderEditing] = useState<AssessmentOrder | null>(null);
   onRemoveAssessment={(item) => setItems((prev) => prev.filter((i) => i.concernId !== item.concernId))}
   onReorderItems={(ids) => setItems((prev) => [...prev].sort((a, b) => ids.indexOf(a.concernId) - ids.indexOf(b.concernId)))}
   onReorderOrders={(ids) => setOrders((prev) => [...prev].sort((a, b) => ids.indexOf(a.orderId) - ids.indexOf(b.orderId)))}
-  renderOrderSearch={({ domains, preferDomains, preferCodetypes, billableOnly, placeholder, onPick, onFreeText }) => (
-    <CodeLookup indexUrl="/codify" bare searchDomains={domains} preferDomains={preferDomains} preferCodetypes={preferCodetypes} billableOnly={billableOnly} placeholder={placeholder} onSelect={onPick} onFreeText={onFreeText} />
+  renderOrderSearch={({ domains, loadDomains, preferDomains, preferCodetypes, billableOnly, codingPurpose, whoIndexUrl, placeholder, onPick, onFreeText }) => (
+    <CodeLookup indexUrl="/codify" bare codingPurpose={codingPurpose} whoIndexUrl={whoIndexUrl} domains={codingPurpose === 'clinical' ? (loadDomains ?? domains) : undefined} searchDomains={domains} preferDomains={preferDomains} preferCodetypes={preferCodetypes} billableOnly={billableOnly} placeholder={placeholder} onSelect={onPick} onFreeText={onFreeText} />
   )}
 />
 <ConditionEditor mode={editor?.mode ?? 'refine'} open={editor !== null} onOpenChange={(o) => !o && setEditor(null)} concern={editor?.concern} onSave={appendAssertionAndRepointItem} />
@@ -76,7 +90,7 @@ const [orderEditing, setOrderEditing] = useState<AssessmentOrder | null>(null);
 
 \`items\` and \`orders\` are encounter state; \`concerns\` is chart state — when a refine / revise lands, append the assertion to the concern **and** repoint the item's \`assertionId\`.
 
-For problem-only capture, keep the host-owned concern and item updates while hiding the redundant mode selector:
+For [Conditions Only](?path=/story/encounter-orders-assessment--conditions-only), limit both the add row and the lookup. The problem mode by itself still includes surveillance programs. Load only the WHO condition index, omit free-text entry and keep only actions that preserve the selected codes. The category catalog accepts three or four characters excluding the decimal. A longer code is never shortened automatically.
 
 \`\`\`tsx
 <Assessment
@@ -84,6 +98,17 @@ For problem-only capture, keep the host-owned concern and item updates while hid
   items={items}
   addModes={['problem']}
   hideSingleAddModeSelector
+  showPlan={false}
+  rowActions={['remove']}
+  onRemoveAssessment={(item) => setItems((prev) =>
+    prev.filter((entry) => entry.concernId !== item.concernId)
+  )}
+  assessmentCoding={{ whoIndexUrl: '/catalogs/who/2019-covid-expanded' }}
+  renderOrderSearch={({ onPick, whoIndexUrl }) => (
+    <CodeLookup indexUrl="/codify" codingPurpose="clinical" whoIndexUrl={whoIndexUrl}
+      domains={['condition']} memory={false} bare onSelect={onPick}
+      placeholder="Search WHO ICD-10 conditions" />
+  )}
   onAddAssessment={(pick) => {
     const concern = addConcernFromPick(pick);
     setItems((prev) => [...prev, {
@@ -97,6 +122,7 @@ For problem-only capture, keep the host-owned concern and item updates while hid
 ### Limitations
 
 - **Accessibility as implemented.** Problem blocks are an \`<ol>\` of \`<li>\` that are **not** focus stops — reordering a problem block is drag-only, with no keyboard equivalent. Order rows *are* focusable (\`tabIndex={0}\`, \`aria-label\` spelling out the keys): ↑/↓ move between orders in a plan, Alt+↑/↓ reorder, Alt+←/→ move the order to the adjacent problem; a \`Dropdown\` move menu (\`aria-label="Move …"\`) offers the same. Each plan is a \`<ul aria-label="Plan for …">\`; the unlinked bucket is \`aria-label="Orders not linked to a concern"\`; add forms are \`role="form"\` with labelled selects and inputs. Row actions use \`RowActionToolbar\` (hover-revealed on fine pointers, visible on touch, Tab-reachable), and Add order reports its expanded state and controlled form. Reorders, re-links, edits, removals and per-problem order additions are announced via \`useLiveAnnouncement\` (\`sr-only\` \`aria-live="polite"\`); link-chip clicks are **not**.
+- **Clinical reporting.** The host chooses the catalog. WHO categories include three-character groups and four-character subcategories. Existing saved diagnoses retain their original system and wording. Orders and programs use the standard catalog.
 - **Clinical safety.** No duplicate-order detection, no indication-required rule, no interaction / allergy / dose checking, no order-set logic; \`orderTypeForCodetype\` is a heuristic (imaging is never inferred — it is a manual pick) and \`isConditionCodetype\` treats OSHA / FMCSA / NFPA / FAA programs as concerns by design. Free-text picks arrive **uncoded**.
 - **Inline order edit** covers only \`display\` and \`detail\`; everything else needs \`onEditOrderStart\` + \`OrderEditor\`.
 - **Responsive / RTL.** Blocks \`flex-wrap\`; plan indents (\`ml-2.5 pl-4\`), the unlinked bucket and toolbar overlays are physical — no RTL mirroring. The add row's search needs \`min-w-64\`.
@@ -259,12 +285,23 @@ const sampleOrders: AssessmentOrder[] = [
 
 function InteractiveTemplate({
   billableOnly = false,
+  assessmentCoding,
+  conditionsOnly = false,
 }: {
   billableOnly?: boolean;
+  assessmentCoding?: AssessmentCodingConfig;
+  conditionsOnly?: boolean;
 }) {
-  const [concernList, setConcernList] = useState<ConditionConcern[]>(concerns);
-  const [items, setItems] = useState<AssessmentItem[]>(sampleItems);
-  const [orders, setOrders] = useState<AssessmentOrder[]>(sampleOrders);
+  const m = useMessages();
+  const [concernList, setConcernList] = useState<ConditionConcern[]>(
+    assessmentCoding ? [] : concerns
+  );
+  const [items, setItems] = useState<AssessmentItem[]>(
+    assessmentCoding ? [] : sampleItems
+  );
+  const [orders, setOrders] = useState<AssessmentOrder[]>(
+    assessmentCoding ? [] : sampleOrders
+  );
   const [showPlan, setShowPlan] = useState(true);
   const [editor, setEditor] = useState<{
     mode: 'refine' | 'revise';
@@ -287,7 +324,9 @@ function InteractiveTemplate({
     const newAssertion: ConditionAssertion = {
       ...draft,
       id: `A-${Date.now()}`,
-      date: new Date().toISOString().slice(0, 10),
+      date: assessmentCoding
+        ? '2026-10-10'
+        : new Date().toISOString().slice(0, 10),
     };
     setConcernList((prev) =>
       prev.map((c) => {
@@ -315,13 +354,52 @@ function InteractiveTemplate({
   return (
     <div className="mx-auto max-w-3xl">
       <Assessment
+        title={conditionsOnly ? 'Conditions · WHO ICD-10' : undefined}
+        addFormLabel={conditionsOnly ? 'Add a WHO ICD-10 condition' : undefined}
+        addModes={conditionsOnly ? ['problem'] : undefined}
+        hideSingleAddModeSelector={conditionsOnly}
+        rowActions={conditionsOnly ? ['remove'] : undefined}
+        defaultAddMode={assessmentCoding ? 'problem' : 'auto'}
+        assessmentCoding={assessmentCoding}
         concerns={concernList}
         items={items}
         orders={orders}
         billableOnly={billableOnly}
-        showPlan={showPlan}
-        onShowPlanChange={setShowPlan}
+        showPlan={!conditionsOnly && showPlan}
+        onShowPlanChange={conditionsOnly ? undefined : setShowPlan}
         onAddAssessment={(pick) => {
+          const code = pick.code;
+          if (
+            conditionsOnly &&
+            (code?.codetype !== 'ICD10WHO' ||
+              !/^[A-Z]\d{2}(?:\.\d)?$/.test(code.fullcode))
+          )
+            return;
+          if (assessmentCoding && code) {
+            const previous = concernList.find((c) =>
+              currentAssertion(c)?.coding?.some((entry) =>
+                sameConditionCoding(entry, {
+                  system: code.codetype,
+                  code: code.fullcode,
+                })
+              )
+            );
+            const assertion = previous && currentAssertion(previous);
+            if (previous && assertion) {
+              setItems((prev) =>
+                prev.some((i) => i.concernId === previous.concernId)
+                  ? prev
+                  : [
+                      ...prev,
+                      {
+                        concernId: previous.concernId,
+                        assertionId: assertion.id,
+                      },
+                    ]
+              );
+              return;
+            }
+          }
           const concernId = `C-${Date.now()}`;
           const assertionId = `A-${Date.now()}`;
           setConcernList((prev) => [
@@ -332,7 +410,9 @@ function InteractiveTemplate({
               assertions: [
                 {
                   id: assertionId,
-                  date: new Date().toISOString().slice(0, 10),
+                  date: assessmentCoding
+                    ? '2026-10-10'
+                    : new Date().toISOString().slice(0, 10),
                   text: pick.label,
                   // free text arrives uncoded and unconfirmed
                   verificationStatus: pick.code ? 'confirmed' : 'unconfirmed',
@@ -343,6 +423,9 @@ function InteractiveTemplate({
                             codetypeToSystem[pick.code.codetype] ??
                             pick.code.codetype,
                           code: pick.code.fullcode,
+                          display: pick.label,
+                          version: pick.code.version,
+                          purpose: pick.code.purpose,
                           primary: true,
                         },
                       ]
@@ -384,26 +467,49 @@ function InteractiveTemplate({
         }
         renderOrderSearch={({
           domains,
+          loadDomains,
           preferDomains,
           preferCodetypes,
           billableOnly,
+          codingPurpose,
+          whoIndexUrl,
           placeholder,
           onPick,
           onFreeText,
-        }) => (
-          <CodeLookup
-            indexUrl="/codify"
-            searchDomains={domains as CodifyDomain[] | undefined}
-            preferDomains={preferDomains as CodifyDomain[] | undefined}
-            preferCodetypes={preferCodetypes}
-            billableOnly={billableOnly}
-            onSelect={onPick}
-            onFreeText={onFreeText}
-            limit={10}
-            placeholder={placeholder}
-            bare
-          />
-        )}
+        }) =>
+          conditionsOnly ? (
+            <AssessmentDemoLookup
+              indexUrl="/codify"
+              codingPurpose="clinical"
+              whoIndexUrl={whoIndexUrl}
+              domains={['condition']}
+              memory={false}
+              onSelect={onPick}
+              placeholder={m('Search WHO ICD-10 conditions by name or code')}
+              bare
+            />
+          ) : (
+            <AssessmentDemoLookup
+              indexUrl="/codify"
+              codingPurpose={codingPurpose}
+              whoIndexUrl={whoIndexUrl}
+              domains={
+                codingPurpose === 'clinical'
+                  ? (loadDomains ?? (domains as CodifyDomain[] | undefined))
+                  : undefined
+              }
+              searchDomains={domains as CodifyDomain[] | undefined}
+              preferDomains={preferDomains as CodifyDomain[] | undefined}
+              preferCodetypes={preferCodetypes}
+              billableOnly={billableOnly}
+              onSelect={onPick}
+              onFreeText={onFreeText}
+              limit={10}
+              placeholder={placeholder}
+              bare
+            />
+          )
+        }
         onLinkOrder={(order, concernId) =>
           setOrders((prev) =>
             prev.map((o) =>
@@ -444,7 +550,29 @@ function InteractiveTemplate({
           }
         }}
       />
+      {assessmentCoding && items.length > 0 && (
+        <details className="text-muted-foreground mt-4 text-sm">
+          <summary className="cursor-pointer">Inspect saved assessment</summary>
+          <pre className="bg-muted mt-2 overflow-auto rounded-md p-3 text-xs">
+            {JSON.stringify(
+              items.map((item) => {
+                const assertion = concernList
+                  .find((c) => c.concernId === item.concernId)
+                  ?.assertions.find((a) => a.id === item.assertionId);
+                return {
+                  concernId: item.concernId,
+                  text: assertion?.text,
+                  coding: assertion?.coding,
+                };
+              }),
+              null,
+              2
+            )}
+          </pre>
+        </details>
+      )}
       <ConditionEditor
+        assessmentCoding={assessmentCoding}
         mode={editor?.mode ?? 'refine'}
         open={editor !== null}
         onOpenChange={(open) => !open && setEditor(null)}
@@ -481,10 +609,68 @@ export const Interactive: Story = {
   render: () => <InteractiveTemplate />,
 };
 
-/** Interactive with `billableOnly`: concern searches return only billable
- * (leaf) ICD-10 codes — category roots (E11) and SNOMED synonyms are dropped.
- * Try "diabetes" and compare with the plain Interactive story. */
+function ClinicalExample({
+  conditionsOnly = false,
+}: {
+  conditionsOnly?: boolean;
+}) {
+  const m = useMessages();
+  return (
+    <CodeLookupProvider
+      component={AssessmentDemoLookup}
+      indexUrl="/codify"
+      assessmentCoding={assessmentDemoCatalog}
+    >
+      <div className="mx-auto max-w-3xl">
+        <p className="text-muted-foreground mb-1 text-sm">
+          {conditionsOnly ? (
+            m(
+              'Try asthma or benzene. Choose a code like J45 or J45.0. The four-character limit excludes the decimal.'
+            )
+          ) : (
+            <>
+              Search for <strong>asthma</strong>, <strong>J45</strong> or{' '}
+              <strong>occupational exposure</strong> and select a concern.
+            </>
+          )}
+        </p>
+        <p className="text-muted-foreground mb-4 text-xs">
+          <a
+            className="underline"
+            href="https://icdcdn.who.int/icd10/index.html"
+            target="_blank"
+            rel="noreferrer"
+          >
+            WHO ICD-10 (2019 with COVID-19 updates)
+          </a>{' '}
+          · First use requires an internet connection. Use fictional examples
+          only.
+        </p>
+        <InteractiveTemplate
+          assessmentCoding={assessmentDemoCatalog}
+          conditionsOnly={conditionsOnly}
+        />
+      </div>
+    </CodeLookupProvider>
+  );
+}
+
+/** Select only WHO ICD-10 categories and subcategories, with no free-text or program entries. */
+export const ConditionsOnly: Story = {
+  name: 'Conditions Only (3–4 characters)',
+  render: () => <ClinicalExample conditionsOnly />,
+};
+
+/** Record a concern for reporting using the WHO ICD-10 category list alongside programs and orders. */
+export const ClinicalReporting: Story = {
+  render: () => <ClinicalExample />,
+};
+
+/** Legacy Assessment integrations can use `billableOnly` to restrict diagnoses
+ * to billable ICD-10-CM codes. For new billing forms, use
+ * [CodeLookup · Billing Diagnosis](?path=/story/clinical-lists-codelookup--billing-diagnosis). */
 export const BillableOnly: Story = {
+  name: 'Billable Only (legacy)',
   render: () => <InteractiveTemplate billableOnly />,
 };
 

@@ -132,11 +132,9 @@ export const conversation: SuperChatConversation = {
   ],
 };
 
-// A richer thread that also exercises the mermaid, NITRO-table, and image
-// plugins (used by the WithRichPlugins / ReadOnly stories).
-export const richConversation: SuperChatConversation = {
+// The panel and inbox examples share the same review up to the recordings.
+const intakeReview: SuperChatConversation = {
   ...conversation,
-  id: 'c1-rich',
   thread: [
     ...conversation.thread,
     {
@@ -169,6 +167,15 @@ export const richConversation: SuperChatConversation = {
       ].join('\n'),
       time: '2026-06-07T09:05:30Z',
     },
+  ],
+};
+
+// The panel's rich plugin examples include a Markdown image.
+export const richConversation: SuperChatConversation = {
+  ...intakeReview,
+  id: 'c1-rich',
+  thread: [
+    ...intakeReview.thread,
     {
       id: 'm10',
       participantId: 'u2',
@@ -178,6 +185,44 @@ export const richConversation: SuperChatConversation = {
         '![12-lead ECG rhythm strip](https://placehold.co/640x320/png?text=ECG+rhythm+strip)',
       ].join('\n'),
       time: '2026-06-07T09:06:00Z',
+    },
+  ],
+};
+
+// Locally bundled simulations. The thread loads just the two posters until Play.
+export const inboxConversation: SuperChatConversation = {
+  ...intakeReview,
+  thread: [
+    ...intakeReview.thread,
+    {
+      id: 'intake-video',
+      participantId: 'u2',
+      time: '2026-06-07T10:16:00Z',
+      text: 'Here’s the recording from intake. Can you take a closer look at the rhythm strip?',
+      media: [
+        {
+          id: 'overview',
+          kind: 'video',
+          title: 'Intake recording',
+          src: '/superchat/rhythm-strip.webm',
+          poster: '/superchat/rhythm-strip.webp',
+        },
+      ],
+    },
+    {
+      id: 'intake-reply',
+      participantId: 'u1',
+      time: '2026-06-07T10:18:00Z',
+      text: 'I’ve added a close-up of the same recording.',
+      media: [
+        {
+          id: 'detail',
+          kind: 'video',
+          title: 'Rhythm detail',
+          src: '/superchat/rhythm-detail.webm',
+          poster: '/superchat/rhythm-detail.webp',
+        },
+      ],
     },
   ],
 };

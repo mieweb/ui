@@ -6,6 +6,81 @@ order compendia) **entirely in the browser**: the index is pre-built offline,
 fetched once (then persisted in OPFS), and every keystroke is answered by a Web
 Worker in single-digit milliseconds — no server round-trips, works offline.
 
+## Clinical reporting in Assessment
+
+Enable this only when the host can serve an approved English WHO ICD-10
+release. The ordinary catalog supplies programs, orders and US billing codes.
+Omit `assessmentCoding` to keep the existing Assessment search.
+
+```tsx
+<CodeLookupProvider
+  component={CodeLookup}
+  indexUrl="/codify"
+  assessmentCoding={{
+    whoIndexUrl: '/codify/who/2019-covid-expanded',
+  }}
+>
+  <EncounterVisit {...visitProps} />
+</CodeLookupProvider>
+```
+
+- **Assessment → Conditions Only (3–4 characters)** uses the clinical WHO
+  catalog with `domains={['condition']}` and no `onFreeText`. Only listed
+  categories such as J45 and subcategories such as J45.0 can be selected.
+  Searching for benzene excludes surveillance programs. Longer codes are
+  never shortened to make them fit.
+- **Assessment → Clinical Reporting** also offers programs and orders. It
+  searches WHO categories in Add concern and Auto. When ordering is enabled,
+  Add concern loads the lab, procedure and vaccine indexes so a program can
+  show its required orders. The initial search stays limited to diagnoses
+  and programs. Select a related order to add it to the plan.
+  Users select a concern and can continue documenting the visit. Preserve
+  the original system, code, display, purpose and version of each pick.
+  Historical records and their original wording are unaffected.
+- Use a separate field on a billing form for ICD-10-CM. The **CodeLookup →
+  Billing Diagnosis** story demonstrates a standalone lookup with
+  `domains={['condition']}` and `codingPurpose="billing"`. It uses the existing
+  leaf-code filter and returns a selection to the billing form. Claim
+  eligibility is a separate check. Existing `billableOnly` hosts still work.
+- For a controlled Assessment, pass the configuration to Assessment and
+  its ConditionEditor. Forward `codingPurpose` and `whoIndexUrl` from
+  `renderOrderSearch` to CodeLookup. Use `searchDomains={domains}` for visible
+  matches. Set `domains={loadDomains ?? domains}` for clinical downloads only.
+  Legacy billing examples load all domains so program orders remain available.
+  Return the result's `domain` and `catalogRelease` with the selection.
+  EncounterVisit handles Assessment selections directly.
+- Serve the versioned root with `en/manifest.json` and the compressed
+  `en/condition.mcdx` from Codify's `pnpm import:who` and `pnpm build:who`.
+  Serve the file as raw bytes without an HTTP gzip content encoding.
+  The worker verifies the compressed SHA-256, stores verified releases
+  separately and uses the manifest's `catalogRelease` when saving. Keep the
+  previous URL available for rollback. Change URLs without rewriting records.
+
+### Testing the Assessment examples
+
+The public Storybook preview loads the pinned [WHO ICD-10 2019 archive with
+COVID-19 updates](https://icdcdn.who.int/icd10/index.html) directly in a
+worker on first use. It verifies the ZIP and builds the English category
+index locally. Search terms stay in the browser. The full archive and
+derived index are excluded from this repo. This demo path needs access to
+WHO's CDN on first load and does not run in the library's default worker.
+
+For an end-to-end test with the ordinary worker, serve the generated Codify
+release and set `VITE_ASSESSMENT_WHO_INDEX_URL` to its root before starting
+Storybook. Open either Assessment example above or **EncounterVisit →
+Clinical Reporting**. Try J45, J45.0 and low back pain, then inspect the saved diagnosis.
+
+During an update, compare the demo's release, titles, codes and alias postings
+with the approved local build. Update the demo pin and parser only after
+reviewing the new source. From this repo, with Codify in a sibling checkout,
+run the following checks.
+
+```sh
+export CODIFY_WHO_INDEX_DIR="$PWD/../codify/data/generated/who/2019-covid-expanded"
+export CODIFY_WHO_ARCHIVE="$PWD/../codify/data/imports/who/2019-covid-expanded/source.zip"
+pnpm exec vitest run src/components/CodeLookup src/components/Assessment
+```
+
 ## Source files
 
 The build pipeline and server-side lookup live in an **external `codify`
@@ -190,15 +265,34 @@ Measured: 0.6–30 ms per query over all 770K docs, most under 5 ms.
 The component spawns a module worker which loads `{indexUrl}/{locale}/`:
 
 1. `manifest.json` is always fetched **network-first** (`cache: 'no-cache'`).
-2. Each wanted shard is served **from OPFS** (`/codify-cache/<baseUrl-key>/`)
-   when the fresh manifest's `builtAt`/`version`/`bytes` match the manifest
-   cached alongside it — so any server-side rebuild invalidates the cache and
-   refetches; unchanged shards never re-download.
-3. Fetched shards are written back to OPFS; the manifest is persisted only
-   after every shard it describes is cached (no torn caches).
-4. If the manifest fetch fails and a cached copy exists, the worker serves
-   entirely from OPFS — **full offline operation**. Browsers without OPFS
-   (or in private mode) silently fall back to plain fetching.
+2. In OPFS each standard shard has its own filename keyed by the build
+   timestamp, format version, domain, size and source filename. Concurrent
+   pickers can download different domains without losing each other's files.
+3. The worker reads legacy files only when their manifest matches the build
+   and all shard descriptors. A lab-only refresh of that build preserves
+   offline access to previously cached diagnoses. On a new build, skipped
+   domains remain unavailable until downloaded.
+4. The worker saves a new standard manifest after the requested files have
+   been parsed and written. It then removes the superseded standard files.
+   Web Locks coordinate reads and publication for the same catalog URL.
+   WHO releases at their own versioned URLs and program metadata are kept
+   separately. Cache storage is best effort if the browser runs out of space.
+5. If some requested files are missing, available domains stay searchable.
+  Frequently used suggestions, including matches while typing, are limited
+  to loaded domains. Retry makes stored picks available again when their
+  catalog is restored.
+   The lookup names the unavailable catalogs and offers **Retry**, even when
+   the entire index fails to load. Retry preserves the query. With a fresh
+   manifest, the worker downloads a replacement for any standard file that
+   fails to parse or match its descriptor and validates it before caching.
+   A verified WHO release works even if the standard manifest is unavailable.
+   If the WHO manifest request fails over the network or returns HTTP 408,
+   429 or 5xx, the worker can reuse the cached release at that URL after
+  checksum validation. A WHO manifest response of 401, 403, 404 or 410
+  invalidates that URL's offline manifest. The release stays unavailable
+  through offline restarts and transient outages until verified online again.
+   The host must make its application and worker scripts available offline.
+   Browsers without OPFS fetch again.
 
 `progress` events drive the UI percentage; `ready` reports `fromCache`.
 Shards stay in worker memory (~80 MB for all five `en` domains; load only the
@@ -326,7 +420,9 @@ tunes that default — or turns one box off:
 - **While typing** — remembered codes matching the query (same word-prefix
   rule as the index) are pinned above the index hits and marked with a ☆ and
   their pick count, so typing `f` keeps *Flonase* on top instead of dropping
-  it for the generic matches.
+  it for the generic matches. In clinical and billing mode, a code-shaped
+  query such as `B12` uses only catalog results, even while the search is
+  pending. Typing `vitamin B12` still matches remembered labels.
 
 Storybook's **Signed in as** / **Device** toolbar globals feed exactly these
 two gates through the ambient provider in `.storybook/preview.tsx`, which

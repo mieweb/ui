@@ -1,6 +1,7 @@
 // NOTE: CodeLookup is intentionally NOT exported from src/index.ts yet — the
 // module worker (new Worker(new URL(...))) needs bundler support that the tsup
 // library build doesn't have configured. Storybook (Vite) handles it natively.
+export type { AssessmentCodingConfig, CodingPurpose } from './context';
 export {
   CodeLookup,
   type CodeLookupProps,

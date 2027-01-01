@@ -26,9 +26,18 @@ async function openThreadStart(page: Page) {
   if (await conversation.isVisible()) await conversation.click();
   const thread = page.getByRole('log', { name: 'Messages' });
   await expect(thread).toBeVisible({ timeout: 15000 });
-  await thread.evaluate((log) => log.scrollTo({ top: 0 }));
-  await expect.poll(() => thread.evaluate((log) => log.scrollTop)).toBe(0);
+  // A phone mounts the log after the tap. Let it finish opening at the
+  // newest message before scrolling back to the footer under test.
   await page.evaluate(() => document.fonts.ready);
+  await expect
+    .poll(() =>
+      thread.evaluate(
+        (log) => log.scrollHeight - log.scrollTop - log.clientHeight
+      )
+    )
+    .toBeLessThan(2);
+  await thread.evaluate((log) => log.scrollTo({ top: 0, behavior: 'instant' }));
+  await expect.poll(() => thread.evaluate((log) => log.scrollTop)).toBe(0);
   return thread;
 }
 

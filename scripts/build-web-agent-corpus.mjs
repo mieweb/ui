@@ -296,6 +296,19 @@ if (BASE !== 'https://ui.mieweb.org') {
 // --- self-check + write -------------------------------------------------------
 
 const problems = [];
+// Keep this convention-deviating API example source-verified: the same rules
+// are published as instructions.md, embedded in the Storybook root, and
+// installed into consumer projects by init-agent.
+const instructions = emitted.get('instructions.md') ?? '';
+const modalOpenChangeExample = '<Modal open={open} onOpenChange={setOpen}>';
+if (!instructions.includes(modalOpenChangeExample)) {
+  problems.push(
+    'instructions.md: missing the verified Modal open/onOpenChange example'
+  );
+}
+if (/<Modal\b[^>]*\bonClose\s*=/.test(instructions)) {
+  problems.push('instructions.md: Modal example uses unsupported onClose prop');
+}
 // Match any absolute .md/.txt URL, then compare the origin by plain string
 // prefix (no dynamic RegExp — hostname checks via regex trip CodeQL and are
 // easy to get subtly wrong).
@@ -371,6 +384,16 @@ if (existsSync(indexHtml)) {
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;');
+  const escapedModalExample = modalOpenChangeExample
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;');
+  if (!escaped.includes(escapedModalExample)) {
+    console.error(
+      'web-agent corpus self-check FAILED: root embed is missing the verified Modal example'
+    );
+    process.exit(1);
+  }
   const embed = `<style>#llms-txt{display:none}</style><pre id="llms-txt">\n${escaped}\n</pre>`;
   patched = patched.replace(
     /<style>#llms-txt\{display:none\}<\/style><pre id="llms-txt">[\s\S]*?<\/pre>/,
@@ -379,6 +402,12 @@ if (existsSync(indexHtml)) {
   patched = patched.includes('</body>')
     ? patched.replace('</body>', `${embed}</body>`)
     : patched + embed;
+  if (!patched.includes(escapedModalExample)) {
+    console.error(
+      'web-agent corpus self-check FAILED: Storybook root page is missing the verified Modal example'
+    );
+    process.exit(1);
+  }
   if (patched !== html) {
     writeFileSync(indexHtml, patched);
   }

@@ -1,13 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
-
-// Layout timing in the browser, passive on the server: React's server
-// renderer warns on every useLayoutEffect call, even for a disabled listener
-// in a closed overlay.
-const useIsomorphicLayoutEffect =
-  typeof document !== 'undefined' ? useLayoutEffect : useEffect;
+import { useRef, type RefObject } from 'react';
+import { useIsomorphicLayoutEffect } from './useIsomorphicLayoutEffect';
 
 interface ExclusiveOverlay {
   element: () => Element | null;
+  /** What opened the overlay, for one rendered outside its parent overlay. */
+  trigger: () => Element | null;
 }
 
 /** Currently open exclusive overlays, in effect registration order. */
@@ -42,10 +39,11 @@ function ownerFor(
 
 /**
  * The overlay that owns Escape: the last registered overlay not covered by
- * another overlay rendered inside it. DOM containment outranks registration
- * order because React mounts child effects before the parent's — nested
- * overlays opening in the same commit register child-first, so registration
- * alone would hand ownership to the outer layer.
+ * another overlay rendered or opened from inside it. DOM containment outranks
+ * registration order because React mounts child effects before the parent's —
+ * nested overlays opening in the same commit register child-first, so
+ * registration alone would hand ownership to the outer layer. A portaled
+ * overlay sits outside its parent, so its trigger stands in for it.
  */
 function topmostOverlay(): ExclusiveOverlay | undefined {
   for (let i = exclusiveOverlays.length - 1; i >= 0; i--) {
@@ -56,10 +54,9 @@ function topmostOverlay(): ExclusiveOverlay | undefined {
       exclusiveOverlays.some((other) => {
         if (other === entry) return false;
         const otherElement = other.element();
+        if (otherElement === element) return false;
         return (
-          otherElement !== null &&
-          otherElement !== element &&
-          element.contains(otherElement)
+          element.contains(otherElement) || element.contains(other.trigger())
         );
       });
     if (!covered) return entry;
@@ -79,6 +76,9 @@ function topmostOverlay(): ExclusiveOverlay | undefined {
  *   single keypress. Pass a ref to the overlay element so depth is resolved
  *   from the DOM; `true` opts in on registration order alone. Non-exclusive
  *   consumers are unaffected.
+ * @param triggerRef - The element that opened an exclusive overlay. Pass it
+ *   when the overlay is portaled, so it still ranks above the overlay its
+ *   trigger is in.
  *
  * @example
  * ```tsx
@@ -91,7 +91,8 @@ function topmostOverlay(): ExclusiveOverlay | undefined {
 export function useEscapeKey(
   callback: () => void,
   enabled = true,
-  exclusive: boolean | RefObject<Element | null> = false
+  exclusive: boolean | RefObject<Element | null> = false,
+  triggerRef?: RefObject<Element | null>
 ): void {
   // Ref'd so a new callback identity (inline arrows re-created per render)
   // does not re-register the listener — re-registering would pop and re-push
@@ -111,6 +112,7 @@ export function useEscapeKey(
     if (!enabled) return;
     const entry: ExclusiveOverlay = {
       element: () => (typeof exclusive === 'object' ? exclusive.current : null),
+      trigger: () => triggerRef?.current ?? null,
     };
     if (exclusive) exclusiveOverlays.push(entry);
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
@@ -126,5 +128,5 @@ export function useEscapeKey(
         if (index !== -1) exclusiveOverlays.splice(index, 1);
       }
     };
-  }, [enabled, exclusive]);
+  }, [enabled, exclusive, triggerRef]);
 }

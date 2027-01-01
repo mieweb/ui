@@ -3,6 +3,44 @@
 Breaking-change recipes for `@mieweb/ui` consumers. Each section is anchored
 so release notes and dev-console notices can deep-link to it.
 
+## DataVis CSV parser security
+
+`datavis-ace` 4.1.0 pins PapaParse 5.5.4, which is affected by
+[GHSA-2m3w-6mh6-8j3w](https://github.com/advisories/GHSA-2m3w-6mh6-8j3w).
+This repository overrides it to 5.7.2. **That override does not propagate to
+installed applications.** Until `datavis-ace` releases a patched dependency,
+hosts must configure their own package manager override or resolution:
+
+For pnpm 10, add to `pnpm-workspace.yaml`:
+
+```yaml
+overrides:
+  "datavis-ace@4.1.0>papaparse": "5.7.2"
+```
+
+For npm, add to `package.json`:
+
+```json
+{
+  "overrides": {
+    "datavis-ace@4.1.0": { "papaparse": "5.7.2" }
+  }
+}
+```
+
+For Yarn, add to `package.json`:
+
+```json
+{
+  "resolutions": {
+    "datavis-ace/papaparse": "5.7.2"
+  }
+}
+```
+
+Reinstall and verify the resolved dependency with `pnpm why papaparse`,
+`npm ls papaparse`, or `yarn why papaparse`, respectively.
+
 ## eSheet and EncounterVisit
 
 The `@mieweb/ui/esheet` entry now includes EncounterVisit. Install matching
@@ -92,12 +130,12 @@ dependencies to the same versions. Reinstall and inspect
 must be a single version. Keep this requirement until a tested Kerebron
 release shares the same ProseMirror versions without an override.
 
-**Recommended for EncounterVisit hosts:** resolve `js-yaml` to **4.3.2 or
+**Recommended for EncounterVisit hosts:** resolve `js-yaml` to **4.3.3 or
 newer**. `@mieweb/templit` 0.2.0 (a direct dependency used by
 `renderEncounterMdy` for the document's YAML envelope) pins js-yaml 4.1.0,
 which lacks the parser merge-limit hardening. This library's checkout applies
 the override locally, but overrides do not propagate to installed apps — add
-the same `js-yaml: ">=4.3.2"` override/resolution shown above for
+the same `js-yaml: ">=4.3.3"` override/resolution shown above for
 `prosemirror-view`, until a Templit release ships the corrected parser.
 
 ## Textarea is rich text underneath (0.12.0)

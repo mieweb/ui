@@ -2435,11 +2435,19 @@ describe('SuperChat', () => {
       }
     });
 
-    it('refreshes footers without re-rendering unchanged message bodies', () => {
+    it('refreshes footers without re-rendering unchanged message bodies', async () => {
       const renderTextContent = vi.fn((text: string) => <p>{text}</p>);
+      const question = {
+        id: 'question',
+        participantId: 'a1',
+        text: 'Do you need help?',
+        time: '2026-06-07T08:59:00Z',
+        editedAt: '2026-06-07T09:00:15Z',
+      };
       const withReply = (text: string): SuperChatConversation => ({
         ...conversation,
         thread: [
+          question,
           ...conversation.thread,
           {
             id: 'm3',
@@ -2450,22 +2458,29 @@ describe('SuperChat', () => {
           },
         ],
       });
+      const onMessageEdited = vi.fn();
       const { rerender } = render(
         <SuperChat
           conversation={withReply('Thin')}
           currentParticipantId="u1"
           renderTextContent={renderTextContent}
+          onMessageEdited={onMessageEdited}
+          onMessageReconfirmed={vi.fn()}
           renderMessageFooter={(message) => `v1 ${message.id}`}
         />
       );
       renderTextContent.mockClear();
 
-      // A streamed token for m3, with a fresh inline footer renderer.
+      // Only m3 changes. The host supplies fresh footer and save callbacks.
+      const latest = withReply('Thinking');
+      const save = vi.fn();
       rerender(
         <SuperChat
-          conversation={withReply('Thinking')}
+          conversation={latest}
           currentParticipantId="u1"
           renderTextContent={renderTextContent}
+          onMessageEdited={onMessageEdited}
+          onMessageReconfirmed={save}
           renderMessageFooter={(message) => `v2 ${message.id}`}
         />
       );
@@ -2478,6 +2493,16 @@ describe('SuperChat', () => {
       expect(screen.getByText('v2 m1')).toBeInTheDocument();
       expect(screen.getByText('v2 m2')).toBeInTheDocument();
       expect(screen.getByText('v2 m3')).toBeInTheDocument();
+
+      // The memoized row still saves against the latest conversation.
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Reconfirm' }));
+      });
+      expect(save).toHaveBeenCalledWith('m1', {
+        conversation: latest,
+        replyVersion: conversation.thread[0].time,
+        edits: [{ messageId: question.id, editedAt: question.editedAt }],
+      });
     });
   });
 
@@ -2976,6 +3001,87 @@ describe('SuperChat', () => {
       expect(screen.getByLabelText('Scroll to bottom')).toBeInTheDocument();
     });
 
+    it.each([
+      { withDivider: false, insideFirst: false },
+      { withDivider: true, insideFirst: false },
+      { withDivider: true, insideFirst: true },
+    ])(
+      'preserves visible text when prepending own history (divider $withDivider, inside first post $insideFirst)',
+      ({ withDivider, insideFirst }) => {
+        const earlier = {
+          id: 'earlier',
+          participantId: 'u1',
+          text: 'Earlier post',
+          time: '2026-06-07T08:50:00Z',
+        };
+        const history = (prepend: boolean): SuperChatConversation => {
+          const posts = prepend
+            ? [earlier, ...conversation.thread]
+            : conversation.thread;
+          const divider = {
+            id: 'day',
+            type: 'system' as const,
+            dayDivider: true,
+            participantId: 'system',
+            text: 'Sun, Jun 7',
+            time: posts[0].time,
+          };
+          return {
+            ...conversation,
+            thread: withDivider ? [divider, ...posts] : posts,
+          };
+        };
+        const { container, rerender } = render(
+          <SuperChat conversation={history(false)} currentParticipantId="u1" />
+        );
+        const thread = getThread(container);
+        mockMetrics(thread);
+        thread.scrollTop = 120;
+        fireEvent.scroll(thread);
+        const [first, visible] = thread.querySelectorAll('[role="article"]');
+        // The older page adds 78px, but the first retained author's
+        // wrapped name disappears into the group, removing 36px.
+        const loaded = () =>
+          thread.querySelectorAll('[role="article"]').length > 2;
+        const firstHeight = insideFirst ? 600 : 100;
+        first.getBoundingClientRect = () =>
+          new window.DOMRect(
+            0,
+            loaded() ? -22 : -100,
+            390,
+            firstHeight - (loaded() ? 36 : 0)
+          );
+        const firstBubble = first.querySelector(
+          '[data-slot="superchat-bubble"]'
+        )!;
+        firstBubble.getBoundingClientRect = () =>
+          new window.DOMRect(0, loaded() ? -3 : -45, 320, firstHeight - 55);
+        visible.getBoundingClientRect = () =>
+          new window.DOMRect(
+            0,
+            firstHeight - 94 + (loaded() ? 42 : 0),
+            390,
+            60
+          );
+        const nextBubble = visible.querySelector(
+          '[data-slot="superchat-bubble"]'
+        )!;
+        nextBubble.getBoundingClientRect = () =>
+          new window.DOMRect(
+            0,
+            visible.getBoundingClientRect().top + 19,
+            320,
+            41
+          );
+        rerender(
+          <SuperChat conversation={history(true)} currentParticipantId="u1" />
+        );
+        expect(thread.scrollTop).toBe(162);
+        expect(thread.querySelector('[data-slot="superchat-turn"]')).toBeNull();
+        expect(screen.queryByText('New messages')).toBeNull();
+      }
+    );
+
     it('preserves the reading position when a message arrives while scrolled up, and flags it', async () => {
       const { fireEvent } = await import('@testing-library/react');
       const { container, rerender } = render(
@@ -3023,6 +3129,7 @@ describe('SuperChat', () => {
       );
       const thread = getThread(container);
       mockMetrics(thread);
+      mockMetrics(thread.parentElement!);
       thread.scrollTop = 100; // scrolled up
       fireEvent.scroll(thread);
 
@@ -3040,6 +3147,116 @@ describe('SuperChat', () => {
       expect(turn!.textContent).toContain('more content below');
       // …and the thread is NOT yanked to the bottom (reading mode).
       expect(thread.scrollTop).not.toBe(thread.scrollHeight);
+    });
+
+    it.each([0, 300])('anchors a turn at keyboard offset %i', (offsetTop) => {
+      const visual = Object.assign(new window.EventTarget(), {
+        offsetTop,
+        pageTop: 300,
+        scale: 1,
+      });
+      vi.stubGlobal('visualViewport', visual);
+      const root = vi.spyOn(document.documentElement, 'getBoundingClientRect');
+      try {
+        const { container, rerender } = render(
+          <SuperChat conversation={conversation} currentParticipantId="u1" />
+        );
+        const thread = getThread(container);
+        const viewport = thread.parentElement!;
+        mockMetrics(thread);
+        mockMetrics(viewport);
+        // The browser can scroll the document or pan the visual viewport.
+        // Both put the visible top 200px past the start of the thread.
+        root.mockImplementation(() => new window.DOMRect(0, -visual.pageTop));
+        viewport.getBoundingClientRect = () =>
+          new window.DOMRect(0, 100 - visual.pageTop);
+        rerender(
+          <SuperChat conversation={appended('u1')} currentParticipantId="u1" />
+        );
+        const turn = thread.querySelector<HTMLElement>(
+          '[data-slot="superchat-turn"]'
+        )!;
+        expect(thread.style.marginBlockStart).toBe('200px');
+        expect(turn.style.minHeight).toBe('168px');
+
+        thread.scrollTop = 42;
+        fireEvent.scroll(thread);
+        visual.offsetTop = visual.pageTop = 0;
+        act(() => {
+          if (offsetTop) visual.dispatchEvent(new Event('resize'));
+          else window.dispatchEvent(new Event('scroll'));
+        });
+        expect(thread.style.marginBlockStart).toBe('');
+        expect(turn.style.minHeight).toBe('368px');
+        expect(thread.scrollTop).toBe(42);
+
+        // Panning a zoomed page also changes the visible top.
+        visual.scale = 2;
+        visual.offsetTop = visual.pageTop = 250;
+        act(() => {
+          visual.dispatchEvent(new Event('scroll'));
+        });
+        expect(thread.style.marginBlockStart).toBe('');
+      } finally {
+        root.mockRestore();
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('tracks scrolls around an embedded chat without measuring its own scrolls', () => {
+      const visual = Object.assign(new window.EventTarget(), {
+        pageTop: 0,
+        scale: 1,
+      });
+      vi.stubGlobal('visualViewport', visual);
+      const panel = document.body.appendChild(document.createElement('div'));
+      panel.style.overflowY = 'auto';
+      const frame = panel.appendChild(document.createElement('iframe'));
+      const inner = frame.contentDocument!;
+      const host = inner.body.appendChild(inner.createElement('div'));
+      try {
+        const { rerender, unmount } = render(
+          <SuperChat conversation={conversation} currentParticipantId="u1" />,
+          { container: host }
+        );
+        const thread = getThread(host);
+        const viewport = thread.parentElement!;
+        mockMetrics(thread);
+        mockMetrics(viewport);
+        const rect = vi.spyOn(viewport, 'getBoundingClientRect');
+        // A frame below the page top still clips its own scrolled content.
+        frame.getBoundingClientRect = () => new window.DOMRect(0, 200);
+        rerender(
+          <SuperChat conversation={appended('u1')} currentParticipantId="u1" />
+        );
+        rect.mockReturnValue(new window.DOMRect(0, -80));
+        fireEvent.scroll(host);
+        expect(thread.style.marginBlockStart).toBe('80px');
+
+        rect.mockReturnValue(new window.DOMRect(0, -120));
+        fireEvent.scroll(inner);
+        expect(thread.style.marginBlockStart).toBe('120px');
+
+        frame.getBoundingClientRect = () => new window.DOMRect(0, -20);
+        fireEvent.scroll(document.body);
+        expect(thread.style.marginBlockStart).toBe('140px');
+
+        // The panel clips the frame a further 50px below the page top.
+        panel.getBoundingClientRect = () => new window.DOMRect(0, 50);
+        fireEvent.scroll(panel);
+        expect(thread.style.marginBlockStart).toBe('190px');
+
+        rect.mockClear();
+        fireEvent.scroll(thread);
+        expect(rect).not.toHaveBeenCalled();
+        unmount();
+        fireEvent.scroll(frame.contentWindow!);
+        fireEvent.scroll(window);
+        expect(rect).not.toHaveBeenCalled();
+      } finally {
+        panel.remove();
+        vi.unstubAllGlobals();
+      }
     });
 
     it('does not anchor a turn for own messages arriving with a conversation switch', async () => {

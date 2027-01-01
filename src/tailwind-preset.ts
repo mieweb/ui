@@ -39,6 +39,11 @@
  * @deprecated For Tailwind CSS 4 users — use the `@source` directive instead.
  */
 export const miewebUISafelist = [
+  // Keep small editable fields legible without iOS focus zoom.
+  '[@media(any-pointer:coarse)]:text-[max(16px,0.875rem)]',
+  '[@media(any-pointer:coarse)]:text-[max(16px,1rem)]',
+  'sm:[@media(any-pointer:coarse)]:text-[max(16px,0.875rem)]',
+  '[@media(any-pointer:coarse)]:[--textarea-small-font-size:max(16px,0.875rem)]',
   // EntitySearch: source picker, row metadata and mobile action placement.
   'basis-full',
   'flex-col-reverse',
@@ -161,6 +166,14 @@ export const miewebUISafelist = [
   'gap-x-1.5',
   'space-y-0.5',
   'md:overflow-visible',
+  // Compact SuperChat day dividers and floating date.
+  'py-0',
+  'bg-muted/90',
+  'ring-muted/90',
+  'data-[pinned]:opacity-0',
+  'inset-x-3',
+  'h-px',
+  'bg-border',
   // MediaFeed vertical snapping, bounded captions, fullscreen viewport and
   // SuperChat attachment previews for consumers that do not scan package code.
   'h-[min(48rem,80dvh)]',
@@ -190,6 +203,8 @@ export const miewebUISafelist = [
   'dark:divide-neutral-700',
   'hover:bg-neutral-200/60',
   'dark:hover:bg-neutral-700/60',
+  // SuperChat's message actions, on keyboard focus or with their menu open.
+  'group-has-[:is(:focus-visible,[aria-haspopup=menu][aria-expanded=true])]:opacity-100',
   // SuperChat's phone-only Back, in the header or the header-less bar.
   'sm:hidden',
   // SuperChat's overlay media view: full screen on a phone, upright or
@@ -256,6 +271,7 @@ export const miewebUISafelist = [
   '@max-md:me-auto',
   '@max-md:mx-2',
   '@max-md:order-first',
+  '@max-md:pointer-coarse:mx-7',
   '@max-xs:hidden',
   '@max-xs:pt-2',
   '[text-shadow:0_1px_2px_rgb(0_0_0/0.6)]',
@@ -280,6 +296,8 @@ export const miewebUISafelist = [
   'leading-5',
   'mx-1',
   'pb-10',
+  '[&_[data-slot=slider-range]]:transition-none',
+  '[&_[data-slot=slider-thumb]]:-translate-x-1/2',
   'pointer-coarse:[&_[data-slot=slider-track-wrapper]]:py-4',
   'pointer-events-auto',
   'pointer-fine:h-14',
@@ -448,6 +466,26 @@ export const miewebUISafelist = [
   'grid-cols-[22px_minmax(0,1fr)]',
   // ChatComposer row, SuperChatInbox resizable sidebar, AIMessage user-bubble links
   'grid-cols-[minmax(0,auto)_minmax(0,1fr)_auto]',
+  // SuperChat revision history and replies awaiting review.
+  '-my-1',
+  'min-w-9',
+  'grid-cols-[1fr_fit-content(85%)]',
+  'justify-items-end',
+  '[&>[data-slot=superchat-message-attachment]]:col-start-2',
+  '[&>[data-slot=superchat-message-attachment]]:max-w-full',
+  'h-9',
+  '[container-type:inline-size]',
+  '[@container(min-width:7rem)]:inline',
+  'hover:bg-primary-100',
+  'dark:hover:bg-primary-900',
+  'animate-spin',
+  'border-amber-600',
+  'dark:border-amber-400',
+  'gap-x-2',
+  'gap-y-1',
+  'min-h-6',
+  '[overflow-wrap:anywhere]',
+  'space-y-5',
   'sm:w-[var(--superchat-sidebar-width)]',
   '[&_a:not([data-slot=reference-chip])]:text-current',
   '[&_a:not([data-slot=reference-chip]):hover]:text-current',
@@ -458,6 +496,20 @@ export const miewebUISafelist = [
   'start-[3px]',
   'group-hover:bg-primary-500',
   'group-focus-visible:bg-primary-600',
+  // SidePanel: overlay below md, resizable in-flow column from md.
+  'focus:not-sr-only',
+  'focus:px-2',
+  'focus:py-1',
+  'md:border-border',
+  'md:relative',
+  'md:inset-auto',
+  'md:z-auto',
+  'md:w-[var(--side-panel-width)]',
+  'md:shrink-0',
+  'max-w-[12rem]',
+  'size-6',
+  'size-3.5',
+  'mt-0',
   // AIMessage pending (scheduled) bubble
   'border-neutral-400',
   'text-neutral-900',
@@ -1016,6 +1068,7 @@ export const miewebUISafelist = [
   // Scrollable floating panels (DateInput calendar, Autocomplete, Select, Table, ScrollArea, …)
   'overflow-auto',
   // Select component
+  'flex-auto',
   'truncate',
   // ReferenceChip: sits on the text baseline, underlined only on hover
   'align-baseline',
@@ -1804,7 +1857,9 @@ export const miewebUISafelist = [
   '[&>svg]:w-2.5',
   '[&>svg]:w-3',
   '[&>svg]:w-3.5',
+  'aria-disabled:opacity-50',
   'aria-disabled:opacity-60',
+  'aria-disabled:pointer-events-none',
   'border-spacing-[3px]',
   'empty:hidden',
   'first:ms-0',

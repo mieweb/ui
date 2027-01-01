@@ -48,6 +48,8 @@ export * from './components/Checkbox';
 export {
   CodeLookupProvider,
   useCodeLookupConfig,
+  type AssessmentCodingConfig,
+  type CodingPurpose,
   type CodeLookupComponent,
   type CodeLookupMemoryDefaults,
   type CodeLookupProviderConfig,
@@ -216,6 +218,7 @@ export {
   type ServiceFormData,
 } from './components/SetupServiceModal';
 export * from './components/Sidebar';
+export * from './components/SidePanel';
 export * from './components/SiteFooter';
 export * from './components/SiteHeader';
 export * from './components/Skeleton';

@@ -4,6 +4,7 @@ import { cn } from '../../utils/cn';
 import { isStorybookDocsMode } from '../../utils/environment';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
+import { useIsomorphicLayoutEffect } from '../../hooks/useIsomorphicLayoutEffect';
 import { Animated, AnimatedPresence, useMotionRuntime } from '../../motion';
 
 /**
@@ -86,6 +87,16 @@ const modalContentVariants = cva(
   }
 );
 
+/** User-facing text in a Modal, for localization. */
+export interface ModalLabels {
+  /** Accessible name of `ModalClose`. */
+  close: string;
+}
+
+export const defaultModalLabels: ModalLabels = {
+  close: 'Close',
+};
+
 export interface ModalProps extends VariantProps<typeof modalContentVariants> {
   /** Whether the modal is open */
   open: boolean;
@@ -107,6 +118,14 @@ export interface ModalProps extends VariantProps<typeof modalContentVariants> {
   'aria-labelledby'?: string;
   /** ID of the element that describes the modal */
   'aria-describedby'?: string;
+  /**
+   * Element to focus when the modal closes. By default focus returns to the
+   * element that had it when the modal opened. Pass this when that element
+   * may be gone by then, for example a row the dialog deletes.
+   */
+  returnFocusRef?: React.RefObject<HTMLElement | null>;
+  /** Overrides for user-facing text, for localization. */
+  labels?: Partial<ModalLabels>;
 }
 
 /**
@@ -141,9 +160,28 @@ function Modal({
   'aria-label': ariaLabel,
   'aria-labelledby': ariaLabelledBy,
   'aria-describedby': ariaDescribedBy,
+  returnFocusRef,
+  labels: labelOverrides,
 }: ModalProps) {
   const generatedId = React.useId();
   const modalId = id || generatedId;
+  const labels = { ...defaultModalLabels, ...labelOverrides };
+
+  // `aria-labelledby` points at the default title id, which a rendered
+  // ModalTitle always carries (on a span inside it when it has its own id), so
+  // the name is there from the first commit, before any focus lands. The
+  // attribute is dropped only once a commit shows no ModalTitle rendered:
+  // `hasTitle` is `undefined` until then.
+  const [hasTitle, setHasTitle] = React.useState<boolean>();
+  const renderedTitles = React.useRef(0);
+  const registerTitle = React.useCallback(() => {
+    renderedTitles.current += 1;
+    setHasTitle(true);
+    return () => {
+      renderedTitles.current -= 1;
+      if (renderedTitles.current === 0) setHasTitle(false);
+    };
+  }, []);
   const pointerDownOnOverlay = React.useRef(false);
 
   /*
@@ -173,6 +211,7 @@ function Modal({
   // commit, so the guards never observe the gap.
   if (prevOpen !== open) {
     setPrevOpen(open);
+    if (open) setHasTitle(undefined);
     if (!open && animatesExit) {
       setIsExiting(true);
     }
@@ -189,9 +228,20 @@ function Modal({
 
   const isGuarded = open || isExiting;
 
+  // ModalTitle registers in its own layout effect, which runs before this one.
+  // With no title rendered, drop the default `aria-labelledby` so it doesn't
+  // point at an element that isn't there.
+  useIsomorphicLayoutEffect(() => {
+    if (open && renderedTitles.current === 0) setHasTitle(false);
+  }, [open]);
+
   // Focus trap. Typed as `HTMLElement` because the content element is supplied
-  // by `Animated`, which is element-agnostic.
-  const focusTrapRef = useFocusTrap<HTMLElement>(isGuarded);
+  // by `Animated`, which is element-agnostic. Focus returns to the opener when
+  // the trap turns off.
+  const focusTrapRef = useFocusTrap<HTMLElement>(isGuarded, {
+    restoreFocus: true,
+    returnFocusRef,
+  });
 
   // Handle escape key — exclusive, so a stacked overlay above this modal
   // (nested modal, linked-section resolver) owns Escape and only the topmost
@@ -256,7 +306,12 @@ function Modal({
 
   return (
     <ModalContext.Provider
-      value={{ onClose: () => onOpenChange(false), modalId }}
+      value={{
+        onClose: () => onOpenChange(false),
+        modalId,
+        labels,
+        registerTitle,
+      }}
     >
       {/*
         The `open` check lives inside `AnimatedPresence` rather than as an early
@@ -303,7 +358,10 @@ function Modal({
                   role="dialog"
                   aria-modal="true"
                   aria-label={ariaLabel}
-                  aria-labelledby={ariaLabelledBy || `${modalId}-title`}
+                  aria-labelledby={
+                    ariaLabelledBy ||
+                    (hasTitle === false ? undefined : `${modalId}-title`)
+                  }
                   aria-describedby={ariaDescribedBy}
                   id={modalId}
                   tabIndex={-1}
@@ -333,6 +391,9 @@ Modal.displayName = 'Modal';
 interface ModalContextValue {
   onClose: () => void;
   modalId: string;
+  labels: ModalLabels;
+  /** Called by ModalTitle when it mounts; returns the unregister function. */
+  registerTitle: () => () => void;
 }
 
 const ModalContext = React.createContext<ModalContextValue | undefined>(
@@ -383,12 +444,14 @@ export type ModalTitleProps = React.HTMLAttributes<HTMLHeadingElement>;
  * Title for a Modal.
  */
 const ModalTitle = React.forwardRef<HTMLHeadingElement, ModalTitleProps>(
-  ({ className, children, ...props }, ref) => {
-    const { modalId } = useModalContext();
+  ({ className, children, id, ...props }, ref) => {
+    const { modalId, registerTitle } = useModalContext();
+    const defaultTitleId = `${modalId}-title`;
+    useIsomorphicLayoutEffect(() => registerTitle(), [registerTitle]);
     return (
       <h2
         ref={ref}
-        id={`${modalId}-title`}
+        id={id ?? defaultTitleId}
         data-slot="modal-title"
         className={cn(
           'text-lg leading-none font-semibold tracking-tight',
@@ -396,7 +459,14 @@ const ModalTitle = React.forwardRef<HTMLHeadingElement, ModalTitleProps>(
         )}
         {...props}
       >
-        {children}
+        {id && id !== defaultTitleId ? (
+          // `contents`: no box of its own, so a flex title keeps its layout.
+          <span id={defaultTitleId} className="contents">
+            {children}
+          </span>
+        ) : (
+          children
+        )}
       </h2>
     );
   }
@@ -415,7 +485,7 @@ export type ModalCloseProps = React.ButtonHTMLAttributes<HTMLButtonElement>;
  */
 const ModalClose = React.forwardRef<HTMLButtonElement, ModalCloseProps>(
   ({ className, children, onClick, ...props }, ref) => {
-    const { onClose } = useModalContext();
+    const { onClose, labels } = useModalContext();
 
     const handleClick = React.useCallback(
       (e: React.MouseEvent<HTMLButtonElement>) => {
@@ -440,7 +510,7 @@ const ModalClose = React.forwardRef<HTMLButtonElement, ModalCloseProps>(
           'focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none',
           className
         )}
-        aria-label="Close"
+        aria-label={labels.close}
         {...props}
       >
         {children || <CloseIcon />}

@@ -115,9 +115,18 @@ const [open, setOpen] = useState(false);
 
 Choosing an item does **not** close the menu by itself — close it from \`onClick\` (as above) or leave it open for \`multiSelect\`.
 
+### Keyboard
+
+- **Enter**, **Space** or **ArrowDown** on the trigger opens the menu on its first item, **ArrowUp** on its last. Opening it with the mouse leaves focus where it was; an arrow key or **Tab** on the trigger then goes into the menu.
+- **ArrowUp**, **ArrowDown**, **Home** and **End** move between items, and typing goes to the next item that starts with those letters. Disabled items are skipped.
+- **Escape** closes only the menu, not a \`Modal\` or \`Sheet\` behind it, and returns focus to the trigger.
+- **Tab** closes the menu and carries on from the trigger. When the menu also holds fields, Tab goes to them first, and they keep their own keys.
+- With \`searchable\`, focus starts in the search field and **ArrowDown** goes to the results.
+- An item, or a wrapper inside the menu, can handle a key itself by calling \`preventDefault()\`.
+
 ### Limitations
 
-- Accessibility: \`role="menu"\` with \`role="menuitem"\` / \`role="menuitemcheckbox"\` (\`aria-checked\`, \`"mixed"\` for indeterminate) buttons; the trigger gets \`aria-haspopup="menu"\`, \`aria-expanded\`, \`aria-controls\`. **No arrow-key navigation, Home/End or typeahead** — items are reached with Tab; Escape and outside click close (via \`useEscapeKey\` / \`useClickOutside\`). Focus is not moved into the menu on open unless \`searchable\` (then the search input is focused) and is not returned to the trigger on close.
+- Accessibility: \`role="menu"\` with \`role="menuitem"\` / \`role="menuitemcheckbox"\` (\`aria-checked\`, \`"mixed"\` for indeterminate) buttons; the trigger gets \`aria-haspopup="menu"\`, \`aria-expanded\`, \`aria-controls\`. The menu is named after its trigger, and \`DropdownLabel\` and \`DropdownHeader\` name a \`role="group"\` around the items after them, so screen readers read them. A label's group ends at the next separator or label. The label must be a direct child of \`Dropdown\`, \`DropdownContent\`, \`DropdownSubmenu\` or a fragment in one of them.
 - Selecting an item does not close the menu; the consumer must call \`onOpenChange(false)\` or control \`open\`.
 - Scrolling a container that holds the trigger (a thread, a list) closes the menu, which would otherwise float on over whatever scrolled under. It stays open for a scroll inside the menu, the page's own scroll, and the scroll iOS makes as its keyboard opens for the search field.
 - \`searchable\` filtering inspects rendered children (\`getNodeText\` + \`searchText\`) — it only understands \`DropdownItem\`, \`DropdownContent\`, \`DropdownSeparator\`, \`DropdownLabel\`, \`DropdownHeader\` and fragments; arbitrary wrappers are filtered by their nested children.

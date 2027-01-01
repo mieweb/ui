@@ -92,7 +92,7 @@ Components ship structural sub-components — use them instead of bespoke divs i
 ```tsx
 // ❌ <Modal open={open}><div className="p-4 border-b font-bold">Title</div>...</Modal>
 // ✅
-<Modal open={open} onClose={close}>
+<Modal open={open} onOpenChange={setOpen}>
   <ModalHeader>Title</ModalHeader>
   <ModalBody>...</ModalBody>
   <ModalFooter>...</ModalFooter>

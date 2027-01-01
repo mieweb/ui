@@ -8,7 +8,10 @@ import {
   type FieldDefinition,
   type FieldResponse,
 } from '@esheet/core';
-import { CodeLookupProvider } from '../CodeLookup/context';
+import {
+  CodeLookupProvider,
+  type AssessmentCodingConfig,
+} from '../CodeLookup/context';
 import type { CodeLookupProps } from '../CodeLookup/CodeLookup';
 import type { CodifyResult } from '../CodeLookup/engine';
 import type { ConditionConcern } from '../ProblemList';
@@ -58,6 +61,7 @@ export function renderClinicalField(
   initialValue?: unknown,
   options: {
     provider?: boolean;
+    assessmentCoding?: AssessmentCodingConfig;
     pick?: CodifyResult;
     props?: Partial<FieldComponentProps>;
     seedConcerns?: ConditionConcern[];
@@ -162,7 +166,11 @@ export function renderClinicalField(
         {options.provider === false ? (
           child
         ) : (
-          <CodeLookupProvider component={Lookup} indexUrl="/clinical-codify">
+          <CodeLookupProvider
+            component={Lookup}
+            indexUrl="/clinical-codify"
+            assessmentCoding={options.assessmentCoding}
+          >
             {child}
           </CodeLookupProvider>
         )}

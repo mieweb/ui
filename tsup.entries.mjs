@@ -94,6 +94,7 @@ export const entries = {
   'components/Select/index': 'src/components/Select/index.ts',
   'components/Separator/index': 'src/components/Separator/index.ts',
   'components/Sheet/index': 'src/components/Sheet/index.ts',
+  'components/SidePanel/index': 'src/components/SidePanel/index.ts',
   'components/Skeleton/index': 'src/components/Skeleton/index.ts',
   'components/Slider/index': 'src/components/Slider/index.ts',
   'components/SourceTip/index': 'src/components/SourceTip/index.ts',

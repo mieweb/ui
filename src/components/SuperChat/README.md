@@ -18,18 +18,70 @@ The module ships **three composable components** from one import path:
 | **`SuperChat`**              | A single-conversation **panel**: header, message thread, composer.       | You manage conversation selection yourself, or only ever show one conversation.         |
 | **`SuperChatConversations`** | The conversation **list** (sidebar).                                     | You want the switcher on its own, or a custom layout pairing it with `SuperChat`.       |
 
-`SuperChatInbox` is simply `SuperChatConversations` + `SuperChat` composed
-together, so anything the inbox does you can rebuild from the two parts.
+`SuperChatInbox` pairs `SuperChatConversations` with `SuperChat`. The panel
+can show the message thread or the same conversation's media. A draft stays
+in the composer while you watch a clip.
 
+- [From conversation to playback](#from-conversation-to-playback)
 - [Install & entry points](#install--entry-points)
 - [Quick start](#quick-start)
 - [Visual layout & anatomy](#visual-layout--anatomy)
+- [Narrow threads and dates](#narrow-threads-and-dates)
 - [Vocabulary](#vocabulary)
 - [Props](#props)
 - [Conversation media](#conversation-media)
 - [Rich Markdown plugins](#rich-markdown-plugins)
 - [Accessibility](#accessibility)
 - [Related chat surfaces](#related-chat-surfaces) — how SuperChat compares to the AI, Messaging, and standalone chat modules
+
+---
+
+## From conversation to playback
+
+In the [Inbox Playground](https://ui.mieweb.org/?path=/story/superchat-inbox--playground),
+start a reply in **Intake review**. Play **Intake recording**, move to
+**Rhythm detail**, then choose **Back to conversation**. SuperChat restores
+your place in the thread and returns focus to the first card. Your draft
+is still in the composer.
+
+In TimeHuddle, `PulseVideoPlayer` shows a video card in the thread. When you
+tap **Play**, `SuperChat` switches from the thread to `MediaFeed`. The shared
+`MediaPlayer` from `@mieweb/ui` plays the selected clip. Dashed boxes mark
+TimeHuddle components.
+
+```mermaid
+flowchart TD
+    accTitle: SuperChat video playback in TimeHuddle
+    accDescr: Huddle renders SuperChatInbox and its SuperChat panel. The panel shows a PulseVideoPlayer card in the thread or a MediaFeed with a shared MediaPlayer in the media view.
+    huddle[Huddle] --> inbox[SuperChatInbox] --> panel[SuperChat]
+    panel --> card[PulseVideoPlayer]
+    panel --> feed[MediaFeed]
+    feed --> player[MediaPlayer]
+    player --> video["#60;video#62;"]
+    player --> controls[MediaControls]
+    classDef host stroke-width:2px,stroke-dasharray:6 3
+    class huddle,card host
+```
+
+| Component                                                                | Responsibility                                                                                                        |
+| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| **Huddle**                                                               | Supplies the conversations and uses `renderMessageMedia` to show a Pulse card in the thread.                          |
+| **SuperChatInbox**                                                       | Shows the conversation list and passes the selected conversation to `SuperChat`.                                      |
+| **SuperChat**                                                            | Opens the selected attachment, keeps the composer mounted and brings the reader back to the thread.                   |
+| **PulseVideoPlayer**                                                     | Shows the thumbnail, Play button and video menu. Play calls `open(true)` to request playback.                         |
+| [MediaFeed](https://ui.mieweb.org/?path=/docs/media-mediafeed--docs)     | Moves between clips and photos, manages autoplay and remembers each native clip's position while the feed is mounted. |
+| [MediaPlayer](https://ui.mieweb.org/?path=/docs/media-mediaplayer--docs) | Renders the native `<video>` with browser controls or the shared overlay controls.                                    |
+| **MediaControls**                                                        | Provides play, pause, seeking, mute, speed, fullscreen and picture-in-picture in the overlay, where supported.        |
+
+For native video, `MediaFeed` uses two internal components, `FeedMedia` and
+`NativeFeedMedia`, to render `MediaPlayer`. TimeHuddle sets `mediaFeedProps.layout`
+to `'overlay'`. The overlay lets you mute and unmute the video. Use the device's
+volume controls to adjust the sound level.
+
+The [Host media card](https://ui.mieweb.org/?path=/story/superchat-inbox--host-media-card)
+example shows how to customize the thumbnail and keep the same playback path.
+Put `data-media-launch-id={launchId}` on the Play button so Back can restore
+focus. Disable the button when `open` is unavailable during an edit.
 
 ---
 
@@ -262,6 +314,52 @@ list) without the `superchat-inbox` frame.
 
 ---
 
+## Narrow threads and dates
+
+[Compact Dividers](https://ui.mieweb.org/?path=/story/superchat-superchat-panel--compact-dividers)
+shows how the conversation adapts when its own pane is narrower than 640 CSS
+pixels, including beside a resizable inbox sidebar. Long messages can fill the
+column up to the opposite inset. Short bubbles fit their contents. Consecutive
+messages by one sender share a name and avatar until another sender, a system
+notice, a reference or a new local day interrupts the group. Each message
+retains its own time, accessible author name and actions.
+
+To show a date between days, supply a system message with `dayDivider: true`
+and localized `text`. Give the divider a timestamp on the same local calendar
+day as the messages it labels. A date such as `2026-12-08` means local
+midnight. Timestamps with an offset belong to the local day of that instant.
+For oldest-first threads, place the divider just before
+that day's first message. With `order="desc"`, the same divider appears
+above the newest message of that day. Other system rows remain plain notices.
+
+```tsx
+const divider: SuperChatMessage = {
+  id: dayId,
+  type: 'system',
+  dayDivider: true,
+  participantId: system.id,
+  time: firstMessage.time,
+  text: localizedDay,
+};
+```
+
+Enable `floatingDate` on `SuperChat` or `SuperChatInbox` to keep the day in
+view as you scroll. The date moves with the messages until it reaches the top
+center of the thread, where it stays without the horizontal rules. The next
+date pushes it up and takes its place. Scrolling back reverses the handoff.
+
+The pinned date fades after 1.2 seconds without scrolling. Hover a sender or
+timestamp, or focus a message action, to show the date at the top center.
+It stays visible while that control remains in view and belongs to the day
+at the top of the log. Press Escape to hide it. A date still visible in the thread stays
+in place. Only days with a marked divider have a floating date, and the
+original divider stays in the message log. When the host updates the divider’s
+localized text, the pinned date updates immediately.
+
+In the [Floating Date story](https://ui.mieweb.org/?path=/story/superchat-superchat-panel--floating-date),
+scroll up to Tuesday’s 25 messages and then back down to Wednesday. Toggle
+`virtualized` to compare both renderers.
+
 ## Vocabulary
 
 The canonical terms for SuperChat and its sub-components. Use these names when
@@ -339,7 +437,7 @@ styling (`[data-slot="…"]`), querying in tests, or discussing the UI.
 | **Participant**      | [`Participant`](types.ts)              | An actor: `kind` is `human` \| `agent` \| `system`; carries `name`, optional `color`, `avatar`, `role`, `status`.                                               |
 | **Conversation**     | [`SuperChatConversation`](types.ts)    | `participants` + an ordered `thread`, plus `title`, `unread`, `lastActivity`.                                                                                   |
 | **Thread**           | `SuperChatMessage[]`                   | Append-only list, **ordered by `time`**; concurrent agent replies interleave.                                                                                   |
-| **Message**          | [`SuperChatMessage`](types.ts)         | A thread item: `participantId`, `text` and/or rich `content` blocks, `time`, `status`, optional `editedAt`/`ref`/`mentions`/`media`/`files`/`label`/`progress`. |
+| **Message**          | [`SuperChatMessage`](types.ts)         | A thread item: `participantId`, `text` and/or rich `content` blocks, `time`, `status`, optional `editedAt`/`revisions`/`reconfirmation`/`ref`/`mentions`/`media`/`files`/`label`/`progress`. |
 | **Media attachment** | [`SuperChatMediaAttachment`](types.ts) | A picture, clip or recording on a message (`MediaFeedMedia` plus an `id`, `title`, `caption`); shown as a tile and in the media view.                           |
 | **File attachment**  | [`SuperChatFileAttachment`](types.ts)  | A document on a message: `id`, `name`, `url`, optional `size`; listed under the message, opened in a new tab.                                                   |
 | **Reference**        | [`SuperChatRef`](types.ts)             | A linked entity (`doc`/`rx`/`appt`) rendered as a chip.                                                                                                         |
@@ -393,6 +491,7 @@ there.
 | `maxFileSize`                 | `number \| (file) => number \| undefined`                                 | 25 MB               | Largest file the composer takes; a function sets it per file.                                                                                                                                                                                                       |
 | `order`                       | `'asc' \| 'desc'`                                                         | `'asc'`             | Thread ordering: `asc` (oldest→newest, messenger style) or `desc` (newest→oldest, feed style).                                                                                                                                                                      |
 | `virtualized`                 | `boolean`                                                                 | `false`             | Windowed thread rendering — only mount rows near the viewport. Enable for long histories.                                                                                                                                                                           |
+| `floatingDate`                | `boolean`                                                                 | `false`             | Pin the [day divider](#narrow-threads-and-dates) at the top while scrolling.                                                                                                                                                                                        |
 | `showSidebar`                 | `boolean`                                                                 | `true`              | Show the conversation list.                                                                                                                                                                                                                                         |
 | `listFooter`                  | `ReactNode`                                                               | —                   | Content after the last conversation in the list (e.g. a "load older" control).                                                                                                                                                                                      |
 | `defaultMobileView`           | `'list' \| 'chat'`                                                        | `'list'`            | Pane shown first below the `sm` breakpoint; `'chat'` opens the active conversation.                                                                                                                                                                                 |
@@ -406,7 +505,9 @@ there.
 | `linkBuilder`                 | `SuperChatLinkBuilder`                                                    | —                   | Build hrefs for `ref` thread items.                                                                                                                                                                                                                                 |
 | `className`                   | `string`                                                                  | —                   | Extra classes on the root.                                                                                                                                                                                                                                          |
 | `onMessageSent`               | `(text, { conversation, mentions, mentionRecords }) => void`              | —                   | Fired on send. `mentionRecords` lists all mentioned records. `mentions` lists the addressed person and agent IDs.                                                                                                                                                   |
-| `onMessageEdited`             | `(messageId, text, { conversation, removedMedia, removedFiles }) => void` | —                   | Enables the inline "Edit" affordance on the local user's own messages; fired when an edit is saved.                                                                                                                                                                 |
+| `onMessageEdited`             | `(messageId, text, { conversation, removedMedia, removedFiles, reconfirmEdits? }) => void` | —                   | Enables the inline "Edit" affordance on the local user's own messages; fired when an edit is saved.                                                                                                                                                                 |
+| `onMessageReconfirmed`        | `(messageId, { conversation, replyVersion, edits }) => void \| Promise<void>`           | —                   | Lets authors reconfirm one or all of their affected replies. See [Editing messages](#editing-messages).                                                                                                                                                              |
+| `messageLabels`               | `Partial<SuperChatMessageLabels>`                                         | English             | Localize scheduled messages, revision history, review controls and dates (`formatRevisionTime`).                                                                                                                                                                    |
 | `onConversationOpened`        | `(conversation) => void`                                                  | —                   | Fired when a conversation is selected.                                                                                                                                                                                                                              |
 | `onConversationClosed`        | `(conversation) => void`                                                  | —                   | Shows a close button when provided.                                                                                                                                                                                                                                 |
 | `onNewConversation`           | `() => void`                                                              | —                   | Shows a "+" button in the list when provided.                                                                                                                                                                                                                       |
@@ -454,6 +555,7 @@ Renders exactly one conversation.
 | `maxFileSize`              | `number \| (file) => number \| undefined`                                  | 25 MB                                | Largest file the composer takes; a function sets it per file.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `order`                    | `'asc' \| 'desc'`                                                          | `'asc'`                              | Thread ordering: `asc` (oldest→newest, messenger style) or `desc` (newest→oldest, feed style).                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `virtualized`              | `boolean`                                                                  | `false`                              | Windowed thread rendering — only mount rows near the viewport. Enable for long histories.                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `floatingDate`             | `boolean`                                                                  | `false`                              | Pin the [day divider](#narrow-threads-and-dates) at the top while scrolling.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `linkBuilder`              | `SuperChatLinkBuilder`                                                     | —                                    | Build hrefs for `ref` thread items.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `className`                | `string`                                                                   | —                                    | Extra classes on the root.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `showHeader`               | `boolean`                                                                  | `true`                               | Show the title/participants header. When `false`, the title stays as a visually hidden heading so the panel keeps its accessible name, and with `onBack` small screens keep a bar with just Back.                                                                                                                                                                                                                                                                                                                                                                  |
@@ -471,7 +573,9 @@ Renders exactly one conversation.
 | `composerSelectorsEndSlot` | `ReactNode`                                                                | —                                    | Extra controls at the end of the composer's agent/model row (e.g. a display setting).                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `dictation`                | `boolean \| Omit<DictationButtonProps, 'onText'>`                          | —                                    | Show a dictation (voice typing) button in the composer; the transcript is appended to the draft, never sent. `true` uses on-device Whisper; pass `{ transcribe }` for a server provider.                                                                                                                                                                                                                                                                                                                                                                           |
 | `onMessageSent`            | `(text, { conversation, mentions, mentionRecords }) => void`               | —                                    | Fired on send. `mentionRecords` lists all mentioned records. `mentions` lists the addressed person and agent IDs.                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `onMessageEdited`          | `(messageId, text, { conversation, removedMedia, removedFiles }) => void`  | —                                    | Enables the inline "Edit" affordance on the local user's own messages; fired when an edit is saved.                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `onMessageEdited`          | `(messageId, text, { conversation, removedMedia, removedFiles, reconfirmEdits? }) => void`  | —                                    | Enables the inline "Edit" affordance on the local user's own messages; fired when an edit is saved.                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `onMessageReconfirmed`     | `(messageId, { conversation, replyVersion, edits }) => void \| Promise<void>`            | —                                    | Lets authors reconfirm one or all of their affected replies. See [Editing messages](#editing-messages).                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `messageLabels`            | `Partial<SuperChatMessageLabels>`                                          | English                              | Localize scheduled messages, revision history, review controls and dates (`formatRevisionTime`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `onConversationClosed`     | `(conversation) => void`                                                   | —                                    | Shows a close button when provided.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `onReferenceClick`         | `(ref) => void`                                                            | —                                    | Fired when a reference chip is activated.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `view`                     | `'thread' \| 'media'`                                                      | —                                    | Controlled view: the message thread, or the conversation's media.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -513,6 +617,9 @@ The conversation switcher. Supports controlled or uncontrolled selection.
 
 ## Conversation media
 
+See [From conversation to playback](#from-conversation-to-playback) for the
+component hierarchy and an interactive example.
+
 A message's pictures, clips and recordings are `media` records
 (`SuperChatMediaAttachment`) and its documents are `files`
 (`SuperChatFileAttachment`). You upload what the composer hands you and write
@@ -531,11 +638,11 @@ and if the promise rejects the text and files go back into the composer. To
 show the message while it uploads, give it `status: 'pending'` and `progress`
 (0–1): its tiles dim and "Sending… 45%" shows under them.
 
-**The media view.** Opening an attachment replaces the thread with the
+**The media view.** Opening a photo or video replaces the thread with the
 conversation's media, every picture and clip in time order, starting at the
-one chosen. The header stays above it and the message box below, so people can
-reply while they watch; **Back to conversation** (or Escape) returns them to
-where they were reading. Links in a caption are tappable, as in the thread.
+one chosen. The message box stays below the media so people can reply while
+they watch. **Back to conversation** (or Escape) returns them to where they
+were reading. Links in a caption are tappable, as in the thread.
 Documents never appear there. Use `view` / `onViewChange` to drive it from your
 own navigation.
 
@@ -553,8 +660,8 @@ editing is opt-in: provide `onMessageEdited` and the local user's own plain-text
 messages (matched by `currentParticipantId`) offer **Edit message** from the
 ⋯ menu beside the message (editable messages also offer Copy, so the two
 collapse into that menu — see [Copying messages](#copying-messages)). Saving
-calls back with the message id and new text;
-apply it to your state and stamp `editedAt` to surface the "(edited)" indicator.
+calls back with the message id and new text. Use `applyMessageEdit` to save
+the previous text in `revisions` and keep the original send time.
 The editor also lists the message's attachments, each with a **Remove** button.
 A removed one leaves the tiles while editing and Cancel brings it back; on save
 the callback's `removedMedia` / `removedFiles` are the ids the author took off,
@@ -566,30 +673,110 @@ A message's `label` (Markdown, such as its team or plan) shows small under it.
 It isn't part of the text, so editing, copying and the conversation list's
 preview leave it out.
 
+### Revision history and reply confirmation
+
+Changing a question after someone replies can make “yes” to a trip to the store
+look like agreement to get a cheeseburger. To help prevent bait-and-switch
+gaslighting, SuperChat shows what the author actually answered.
+Open **(edited)** for the original, earlier versions and current text with
+local dates and times. Tap the history icon or the reply's timestamp to
+open **Review changes** and compare the wording in effect when the reply
+was sent with the wording now. Try both participants in
+[Revision History — Prevent Bait-and-Switch Gaslighting](https://ui.mieweb.org/?path=/story/superchat-superchat-panel--revision-history).
+
+In [Group Chat — Prevent Bait-and-Switch Gaslighting](https://ui.mieweb.org/?path=/story/superchat-superchat-panel--four-person-edit),
+choose **Show edit** after three people answer Alex’s coffee invitation. Then
+choose **Show late reply**. Riley first opens the thread after the edit and
+misunderstands Sam’s “Absolutely, I’m in!” Riley’s reply has no outline because
+it came after Alex’s edit. Choose **Show reactions**. When Sam corrects the
+answer, Riley’s reply gets an outline. Tap its timestamp to compare Sam’s
+original answer with the correction. Maya reconfirms her refusal, while
+Jordan’s separate clarification leaves the earlier offer flagged.
+
+The simulation starts at 9:15 AM local time and advances one minute for each
+message, edit or confirmation, including actions you take between steps.
+
+SuperChat outlines replies sent after the original message and before its edit.
+The dashed outline and history icon signal a possible change in meaning.
+**Review changes** explains why the reply is flagged. The thread has no
+explicit reply targets, so this applies to all sent messages in that interval.
+Authors have three ways to respond.
+
+- Tap the **Reconfirm** checkmark beside a reply. The label fits beside
+  short replies and collapses to the checkmark when space is tight.
+  For [replies with only a photo or file](https://ui.mieweb.org/?path=/story/superchat-inbox--reconfirming-attachments),
+  the checkmark sits beside the attachment so you can open either one independently.
+  **Review changes** also offers **Reconfirm reply**.
+- With two or more eligible replies, choose **Reconfirm all** in the header.
+  The count covers the author's own flagged replies in the loaded conversation,
+  including offscreen replies. Open drafts are excluded. With custom header
+  actions, look for the double checkmark and count. When the header is hidden,
+  the same control sits beside the composer input.
+- Edit and save the reply. Saving a change confirms the new wording against
+  the earlier versions visible when the editor opened. Cancel leaves its status
+  unchanged. An edit arriving during drafting or saving still needs confirmation.
+
+After confirmation, everyone sees a check beside the timestamp. Tap the
+timestamp to see when the author reconfirmed. A new edit flags replies again,
+including later messages that may have answered a reply the author just corrected.
+
+This example keeps the thread in React state.
+
 ```tsx
+import { SuperChat, applyMessageEdit } from '@mieweb/ui/components/SuperChat';
+
 <SuperChat
   conversation={conversation}
   currentParticipantId="u1"
-  onMessageEdited={(messageId, text) =>
+  onMessageEdited={(id, text, meta) => {
+    const time = new Date().toISOString();
     setConversation((prev) => ({
       ...prev,
       thread: prev.thread.map((m) =>
-        m.id === messageId
-          ? { ...m, text, editedAt: new Date().toISOString() }
-          : m
+        m.id === id ? applyMessageEdit(m, text, time, meta) : m
       ),
-    }))
-  }
+    }));
+  }}
+  onMessageReconfirmed={(id, { replyVersion, edits }) => {
+    const time = new Date().toISOString();
+    setConversation((prev) => ({
+      ...prev,
+      thread: prev.thread.map((m) =>
+        m.id === id ? { ...m, reconfirmation: { replyVersion, edits, time } } : m
+      ),
+    }));
+  }}
 />
 ```
 
-Notes:
+For a shared conversation, persist the following data in your application
+and return the updated thread to every reader.
 
-- Only self-authored, non-streaming **text** messages are editable;
-  messages with rich `content` blocks, references, and system notices are not.
-- Editing is disabled when `readOnly` is set or `onMessageEdited` is omitted.
-- In the editor, **Enter** adds a newline, **Ctrl/Cmd+Enter** or the **Save**
-  button saves, and **Escape** cancels.
+- Keep `time` as the send time. Assign a distinct, increasing `editedAt`
+  per message using a server timestamp (ISO 8601 or `Date`, millisecond
+  precision). Store previous `{ text, time }` versions oldest first, with
+  the time each became current. History shows plain source text. Removed
+  attachments stay removed. Older records with only `editedAt` show that
+  the original is unavailable.
+- Pass the full edit metadata to `applyMessageEdit`. For affected replies it
+  includes `reconfirmEdits`. The helper uses the new edit time for both the
+  reply version and the confirmation time. This save uses only `onMessageEdited`.
+- **Reconfirm all** calls `onMessageReconfirmed` once per eligible reply with
+  the same conversation snapshot. Merge each result into the latest state
+  as in the example. Reject the promise for a failed save so the author can
+  retry it. Successful replies keep their confirmations.
+- Check the author's identity and versions atomically on the server. Save
+  `replyVersion` (the reply's edit or send time) and the supplied `edits`
+  array of `{ messageId, editedAt }` with the confirmation time. The warning
+  remains until the host supplies a matching confirmation.
+- Give the panel all relevant earlier messages in `thread`. Windowed
+  rendering uses the entire supplied thread. An edit outside a page of
+  loaded messages cannot be inferred from that page alone.
+- `readOnly` allows inspection and disables all changes. Omitting
+  `onMessageReconfirmed` hides the confirmation buttons. Omitting
+  `onMessageEdited` disables editing. The editor accepts the author's own text or attachments
+  after streaming finishes. **Enter** adds a line, **Ctrl/Cmd+Enter** or
+  **Save** saves, and **Escape** cancels.
 
 ---
 
@@ -920,7 +1107,7 @@ SuperChat ships with assistive-tech support built in:
   title, and the participant face-pile is a labelled `group`.
 - **Live message log** — the thread is `role="log"` with `aria-live="polite"`, so
   screen readers announce new messages. It is keyboard-focusable for scrolling.
-- **Per-message context** — each message is an `article` named `"{author}, {time}"`.
+- **Per-message context** — each message is an `article` named with its author and time, including the day when a floating date is available.
 - **Mention combobox** — the composer is an `aria-autocomplete="list"` combobox
   wired to a `listbox` via `aria-controls` / `aria-activedescendant`. Keyboard:
   `↑`/`↓` move, `Enter`/`Tab` accept, `Esc` dismisses; `Enter` (no `Shift`) sends.

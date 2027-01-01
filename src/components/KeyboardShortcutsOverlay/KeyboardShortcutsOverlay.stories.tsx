@@ -43,7 +43,7 @@ useKeyboardShortcut('?', () => setHelp(true));
 
 ### Limitations
 
-- Inherits \`Modal\`'s behaviour and limits (no focus return on close, fixed \`z-50\`, body scroll lock).
+- Inherits \`Modal\`'s behaviour and limits (fixed \`z-50\`, body scroll lock). Focus returns to the opener on close.
 - Key names are displayed as given; translate descriptions and \`alternativesLabel\` ("or") in the host.
 - Does not detect the platform — pass \`keys\` alternatives (Mod/Ctrl) yourself.`,
       },

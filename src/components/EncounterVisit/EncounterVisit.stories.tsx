@@ -13,6 +13,10 @@ import { MotionProvider } from '../../motion/MotionProvider';
 import { Button } from '../Button';
 import { ButtonGroup } from '../ButtonGroup';
 import { CodeLookup } from '../CodeLookup';
+import {
+  assessmentDemoCatalog,
+  AssessmentDemoLookup,
+} from '../Assessment/assessmentDemoCatalog';
 
 const PATIENT_CONTEXT =
   '45 yo male with pre-diabetes, back pain and hypertension';
@@ -85,6 +89,8 @@ The stock MedicationReconciliation and AllergyManager lists, ProblemList and Ass
 The visit mode dropdown at the start of the always-visible narrative toolbar switches one draft between four projections: **eSheet** offers memory aids and coded capture, **RichEdit** uses Kerebron for headings and free Markdown prose with protected data links, **View** renders the flattened MDY through mieweb/templit for a final report check, and **Export** shows the raw portable MDY document with a button that downloads it as Markdown. View omits uncaptured field prompts and empty section headings, while retaining authored prose and entered values such as zero or a negative choice. Select a linked value in RichEdit to open its eSheet section with related inputs. Changes update every projection of that field. Free prose stays in the document body; it is not automatically promoted to a coded observation.
 
 The visit reads as a continuous report with small outer insets and no nested section cards. Narrative inputs and the document editor grow with their content. A compact sticky section selector is available in eSheet on desktop and phone.
+
+The [clinical reporting example](?path=/story/encounter-orders-encountervisit--clinical-reporting) uses WHO ICD-10 categories for Assessment through \`codeLookup.assessmentCoding\`. Diagnosis picks retain the selected system, original label and known catalog version. Orders and surveillance programs continue to use the standard index.
 
 ### Use it when
 
@@ -194,6 +200,17 @@ export default meta;
 type Story = StoryObj<typeof EncounterVisit>;
 
 export const AnonymousVisit: Story = {};
+
+/** Use the Assessment section to record a WHO ICD-10 diagnosis for reporting. */
+export const ClinicalReporting: Story = {
+  args: {
+    codeLookup: {
+      component: AssessmentDemoLookup,
+      indexUrl: '/codify',
+      assessmentCoding: assessmentDemoCatalog,
+    },
+  },
+};
 
 export const RichEdit: Story = { args: { defaultMode: 'rich' } };
 
