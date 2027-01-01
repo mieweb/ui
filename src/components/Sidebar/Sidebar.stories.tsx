@@ -431,10 +431,14 @@ The application's primary navigation rail. \`SidebarProvider\` holds collapsed /
 
 ### Limitations
 
-- Collapsed items expose their label through \`aria-label\`; icons are decorative. The mobile drawer has a backdrop and close button but no focus trap.
+- Collapsed items expose their label through \`aria-label\`; icons are decorative. On mobile, Tab and Shift+Tab stay inside the open drawer. Escape closes it and returns focus to the navigation toggle.
 - Active state is controlled (\`isActive\`); the sidebar does not read the router.
 - Positioned with logical properties (\`start-0\`), so it mirrors in RTL; widths are CSS strings you supply.
 - Only one group expands at a time (accordion); \`defaultExpanded\` seeds the initial one.
+
+### Link activation
+
+A SidebarNavItem with an href follows the link even when its onClick handler records a visit. Call event.preventDefault() to let a client router handle the click. The browser handles modified clicks. PortalShell does this for its navigation callbacks.
 
 ### Group items: unmounted by default
 

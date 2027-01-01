@@ -8,6 +8,12 @@ const meta: Meta<typeof ProviderUsersTable> = {
   tags: ['autodocs', 'scope:product-specific', 'maturity:stable'],
   parameters: {
     layout: 'padded',
+    docs: {
+      description: {
+        component:
+          'The table responds to its own width. Below 42 rem each row groups details under the name. More room reveals separate columns for role, status and optional activity. With Tailwind 3, include the UI preset to generate the container rules.',
+      },
+    },
   },
   argTypes: {
     onEditRole: { action: 'onEditRole' },

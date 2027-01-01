@@ -322,7 +322,9 @@ describe('SidebarNavGroup', () => {
   });
 });
 
-function renderNavItem(onClick: () => void) {
+function renderNavItem(
+  onClick: React.MouseEventHandler<HTMLAnchorElement | HTMLButtonElement>
+) {
   renderWithTheme(
     <SidebarProvider persistCollapsed={false}>
       <SidebarNavItem label="Orders" href="#orders" onClick={onClick} />
@@ -333,8 +335,17 @@ function renderNavItem(onClick: () => void) {
 }
 
 describe('SidebarNavItem', () => {
+  it('follows the link when a callback only records a visit', () => {
+    const recordVisit = vi.fn();
+    const link = renderNavItem(recordVisit);
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true });
+    fireEvent(link, event);
+    expect(event.defaultPrevented).toBe(false);
+    expect(recordVisit).toHaveBeenCalledTimes(1);
+  });
+
   it('prevents document navigation when a normal click is handled by the client', () => {
-    const onClick = vi.fn();
+    const onClick = vi.fn((event: React.MouseEvent) => event.preventDefault());
     const link = renderNavItem(onClick);
     const event = new MouseEvent('click', { bubbles: true, cancelable: true });
 

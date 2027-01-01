@@ -39,7 +39,7 @@ The page supplies coordinates and a directionsUrl. Add a public, origin-restrict
 
 ### Limitations
 
-Import the component from @mieweb/ui/components/ProviderMap and install mapbox-gl if your bundler resolves the optional import at build time. Both map providers receive the clinic coordinates. Only mount the map when the portal allows that third-party request. Keep patient and order details out of map URLs. Interactive uses a placeholder token. Geolocation requires browser permission.`,
+Import the component from @mieweb/ui/components/ProviderMap and install mapbox-gl if your bundler resolves the optional import at build time. Both map providers receive the clinic coordinates. Only mount the map when the portal allows that third-party request. Keep patient and order details out of map URLs. A missing tile leaves the rest of the map usable. An access denial, an unavailable source or a provider failure shows the directions link instead. Interactive uses a placeholder token. Geolocation requires browser permission.`,
       },
     },
   },

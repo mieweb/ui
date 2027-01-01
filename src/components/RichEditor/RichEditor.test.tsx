@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { createRef } from 'react';
-import { waitFor } from '@testing-library/react';
+import { createRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { act, waitFor } from '@testing-library/react';
 import { renderWithTheme } from '../../test/test-utils';
 import { RichEditor, type RichEditorHandle } from './RichEditor';
 import { CodeEditor } from './CodeEditor';
@@ -635,6 +636,81 @@ describe('RichEditor', () => {
       );
       hasFocus.mockRestore();
       input.remove();
+    }
+  );
+
+  it.each([
+    { strict: true, pending: 'Before' },
+    { strict: false, pending: 'S' },
+  ])(
+    'keeps the caret through an intermediate render while typing (strictValue=$strict)',
+    async ({ strict, pending }) => {
+      const onReady = vi.fn();
+      const accepted = vi.fn();
+      function Host() {
+        const [value, setValue] = useState('Before');
+        const [, renderForm] = useState(0);
+        return (
+          <RichEditor
+            strictValue={strict}
+            value={value}
+            onReady={onReady}
+            onChange={(next) => {
+              // An unrelated render or a delayed echo of the first letter can
+              // land before the host accepts the latest text.
+              flushSync(() => {
+                setValue(pending);
+                renderForm((tick) => tick + 1);
+              });
+              setValue(next);
+              accepted(next);
+            }}
+          />
+        );
+      }
+      renderWithTheme(<Host />);
+      await waitFor(() => expect(onReady).toHaveBeenCalled());
+      editorMock.loadDocumentText.mockClear();
+      editorMock.saveDocument.mockResolvedValueOnce(
+        new globalThis.TextEncoder().encode('Shortcut bullet')
+      );
+      docMock.current = { id: 'typed' };
+      await act(async () => {
+        await transactionHandler()();
+      });
+      expect(accepted).toHaveBeenCalledExactlyOnceWith('Shortcut bullet');
+      expect(editorMock.loadDocumentText).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([true, false])(
+    'handles a host that ignores the edit (strictValue=%s)',
+    async (strict) => {
+      const onReady = vi.fn();
+      const onChange = vi.fn();
+      renderWithTheme(
+        <RichEditor
+          strictValue={strict}
+          value="Before"
+          onReady={onReady}
+          onChange={onChange}
+        />
+      );
+      await waitFor(() => expect(onReady).toHaveBeenCalled());
+      editorMock.loadDocumentText.mockClear();
+      docMock.current = { id: 'declined' };
+      await act(async () => {
+        await transactionHandler()();
+      });
+      expect(onChange).toHaveBeenCalledTimes(1);
+      if (strict) {
+        expect(editorMock.loadDocumentText).toHaveBeenCalledExactlyOnceWith(
+          'text/x-markdown',
+          'Before'
+        );
+      } else {
+        expect(editorMock.loadDocumentText).not.toHaveBeenCalled();
+      }
     }
   );
 

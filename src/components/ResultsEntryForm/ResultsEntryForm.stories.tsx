@@ -43,7 +43,7 @@ const meta: Meta<typeof ResultsEntryForm> = {
     docs: {
       description: {
         component:
-          'A form for entering test/service results including pass/fail status, dates, recommendations, file uploads, and provider selection.',
+          'A form for entering test/service results including pass/fail status, dates, recommendations, file uploads, and provider selection. Removing an attachment moves focus to the next file action or the preceding one at the end of the list. After the final removal, focus returns to Browse.',
       },
     },
   },
@@ -289,8 +289,10 @@ export const CustomLabels: Story = {
     employeeFirstName: 'Carlos',
     employeeLastName: 'García',
     showFileUpload: true,
+    showSentToLab: true,
     labels: {
       testResults: 'Resultados de la Prueba',
+      sentToLab: 'Enviado al laboratorio',
       passed: 'Aprobado',
       failed: 'Fallido',
       alternateResultsText: 'Texto de Resultado Alternativo',

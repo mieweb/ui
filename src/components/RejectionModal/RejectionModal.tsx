@@ -79,6 +79,9 @@ export function RejectionModal({
   variant = 'danger',
 }: RejectionModalProps) {
   const [selectedReasonId, setSelectedReasonId] = React.useState('');
+  const reasonsId = React.useId();
+  const detailsId = React.useId();
+  const errorId = React.useId();
   const [details, setDetails] = React.useState('');
 
   // Reset form when modal closes
@@ -91,8 +94,9 @@ export function RejectionModal({
 
   const selectedReason = reasons.find((r) => r.id === selectedReasonId);
   const needsDetails = requireDetails || selectedReason?.requiresDetails;
-  const isValid =
-    selectedReasonId && (!needsDetails || details.trim().length > 0);
+  const missingDetails = needsDetails && !details.trim();
+  const isValid = selectedReasonId && !missingDetails;
+  const showDetailsError = Boolean(selectedReasonId && missingDetails);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -160,10 +164,17 @@ export function RejectionModal({
 
           {/* Reason selection */}
           <div data-slot="rejection-modal-reasons">
-            <span className="text-foreground mb-2 block text-sm font-medium">
+            <span
+              id={reasonsId}
+              className="text-foreground mb-2 block text-sm font-medium"
+            >
               Reason for rejection
             </span>
-            <div className="space-y-2">
+            <div
+              className="space-y-2"
+              role="radiogroup"
+              aria-labelledby={reasonsId}
+            >
               {reasons.map((reason) => (
                 <label
                   key={reason.id}
@@ -199,13 +210,21 @@ export function RejectionModal({
           {/* Details textarea */}
           {showDetails && (
             <div data-slot="rejection-modal-details">
-              <label className="text-foreground mb-1 block text-sm font-medium">
+              <label
+                htmlFor={detailsId}
+                className="text-foreground mb-1 block text-sm font-medium"
+              >
                 {detailsLabel}
                 {needsDetails && (
-                  <span className="text-destructive ms-1">*</span>
+                  <span aria-hidden="true" className="text-destructive ms-1">
+                    *
+                  </span>
                 )}
               </label>
               <textarea
+                id={detailsId}
+                aria-invalid={showDetailsError || undefined}
+                aria-describedby={showDetailsError ? errorId : undefined}
                 className="bg-background text-foreground border-input focus:ring-ring w-full rounded-md border px-3 py-2 shadow-sm focus:ring-2 focus:outline-none"
                 rows={3}
                 value={details}
@@ -213,8 +232,8 @@ export function RejectionModal({
                 placeholder={detailsPlaceholder}
                 required={needsDetails}
               />
-              {needsDetails && !details.trim() && selectedReasonId && (
-                <p className="text-destructive mt-1 text-xs">
+              {showDetailsError && (
+                <p id={errorId} className="text-destructive mt-1 text-xs">
                   Please provide additional details for this rejection reason.
                 </p>
               )}

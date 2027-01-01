@@ -131,7 +131,11 @@ it('names each remove action, displays each date and validation error once, and 
         employee: 'Empleado',
         noFiles: 'Ninguno',
       }}
-      initialData={{ files: [new File(['example'], 'example.txt')] }}
+      initialData={{
+        files: ['example', 'second', 'third'].map(
+          (name) => new File([name], name + '.txt')
+        ),
+      }}
     />
   );
   expect(screen.getByText(/^Empleado/)).toHaveTextContent(
@@ -142,7 +146,15 @@ it('names each remove action, displays each date and validation error once, and 
   ).toHaveAccessibleDescription('Revisa los datos de contacto.');
   expect(screen.getAllByText(/^Date Drawn/)).toHaveLength(1);
   expect(screen.getAllByText(/^Date Completed/)).toHaveLength(1);
-  fireEvent.click(screen.getByRole('button', { name: 'Quitar example.txt' }));
+  const remove = (name: string) =>
+    screen.getByRole('button', { name: 'Quitar ' + name + '.txt' });
+  remove('second').focus();
+  fireEvent.click(remove('second'));
+  expect(remove('third')).toHaveFocus();
+  fireEvent.click(remove('third'));
+  expect(remove('example')).toHaveFocus();
+  fireEvent.click(remove('example'));
+  expect(screen.getByRole('button', { name: 'Browse' })).toHaveFocus();
   expect(screen.getByLabelText('Archivos')).toHaveAttribute(
     'placeholder',
     'Ninguno'

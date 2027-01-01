@@ -260,3 +260,39 @@ test('only acknowledge an incoming message once after receipts are enabled', asy
   ).toBeVisible();
   await expect(count).toHaveText('Receipts recorded 1');
 });
+
+test('cancel a form with an autofocused field and continue from the opening button', async ({
+  page,
+}) => {
+  await gotoStory(page, 'overlays-modal--form-modal');
+  const open = page.getByRole('button', { name: 'Add New User' });
+  await open.focus();
+  await open.press('Enter');
+  await expect(page.getByRole('textbox', { name: 'Full Name' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(open).toBeFocused();
+});
+
+test('remove result files by keyboard and return to Browse', async ({
+  page,
+}) => {
+  await gotoStory(page, 'operations-resultsentryform--with-file-upload');
+  await page
+    .locator('input[type=file]')
+    .setInputFiles(
+      ['one.txt', 'two.txt', 'three.txt'].map((name) => ({
+        name,
+        mimeType: 'text/plain',
+        buffer: Buffer.from('example'),
+      }))
+    );
+  const remove = (name: string) =>
+    page.getByRole('button', { name: 'Remove file ' + name + '.txt' });
+  await remove('two').focus();
+  await page.keyboard.press('Enter');
+  await expect(remove('three')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(remove('one')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Browse' })).toBeFocused();
+});

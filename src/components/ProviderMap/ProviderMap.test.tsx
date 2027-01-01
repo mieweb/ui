@@ -179,6 +179,33 @@ describe('ProviderMap', () => {
     expect(mock.remove).toHaveBeenCalledOnce();
   });
 
+  it.each([401, 403])(
+    'shows directions when a tile request is denied with status %i',
+    async (status) => {
+      renderWithTheme(
+        <ProviderMap {...props} mapboxToken="public-test-token" />
+      );
+      await waitFor(() => expect(mock.events.error).toBeTypeOf('function'));
+      act(() =>
+        mock.events.error({ tile: {}, sourceId: 'roads', error: { status } })
+      );
+      expect(screen.getByRole('alert')).toHaveTextContent('Map unavailable');
+      expect(screen.getByRole('link', { name: /directions/i })).toBeVisible();
+      expect(mock.remove).toHaveBeenCalledOnce();
+    }
+  );
+
+  it('keeps a partial map after one missing tile', async () => {
+    renderWithTheme(<ProviderMap {...props} mapboxToken="public-test-token" />);
+    await waitFor(() => expect(mock.events.error).toBeTypeOf('function'));
+    act(() => mock.events.error({ tile: {}, error: { status: 404 } }));
+    act(() => mock.events.load());
+    expect(
+      screen.getByRole('button', { name: 'Satellite view' })
+    ).toBeVisible();
+    expect(mock.remove).not.toHaveBeenCalled();
+  });
+
   it('exposes a fallback after an asynchronous provider error', async () => {
     renderWithTheme(<ProviderMap {...props} mapboxToken="public-test-token" />);
     await waitFor(() => expect(mock.events.error).toBeTypeOf('function'));

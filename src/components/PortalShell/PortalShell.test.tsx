@@ -1,7 +1,32 @@
 import { fireEvent, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { renderWithTheme } from '../../test/test-utils';
 import { PortalShell } from './PortalShell';
+
+it('returns focus to the mobile navigation toggle after a pointer click and Escape', () => {
+  const matchMedia = window.matchMedia.bind(window);
+  const media = vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
+    ...matchMedia(query),
+    matches: query.includes('max-width'),
+  }));
+  try {
+    renderWithTheme(
+      <PortalShell brand="Example" navGroups={[]}>
+        <h1>Page</h1>
+      </PortalShell>
+    );
+    const open = screen.getByRole('button', { name: 'Open navigation' });
+    screen.getByRole('main').focus();
+    // A click alone, as in WebKit, does not first move focus to the button.
+    fireEvent.click(open);
+    const close = screen.getByRole('button', { name: 'Close navigation' });
+    expect(close).toHaveFocus();
+    fireEvent.keyDown(close, { key: 'Escape' });
+    expect(open).toHaveFocus();
+  } finally {
+    media.mockRestore();
+  }
+});
 
 describe('PortalShell nested navigation', () => {
   it('hides empty navigation trees and permits localized skip text', () => {
@@ -66,7 +91,7 @@ describe('PortalShell nested navigation', () => {
       );
       const inbox = screen.getByRole('link', { name: 'Inbox' });
       const billing = screen.getByRole('link', { name: 'Billing' });
-      fireEvent.click(inbox);
+      expect(fireEvent.click(inbox)).toBe(false);
       expect(inbox).toHaveAttribute('aria-current', 'page');
       fireEvent.click(billing);
       expect(billing).toHaveAttribute('aria-current', 'page');

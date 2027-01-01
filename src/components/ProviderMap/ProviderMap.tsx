@@ -202,16 +202,21 @@ export function ProviderMap({
             if (!cancelled) setMapLoaded(true);
           });
           map.on('error', (event) => {
-            // Mapbox also reports individual tile failures on the map. A
-            // source can recover without losing zoom or navigation controls.
-            if (
+            // A missing tile can recover. A denied request or an unavailable
+            // source needs the directions fallback even when tagged as a tile.
+            const status = event?.error?.status;
+            const fatal =
+              status === 400 ||
+              status === 401 ||
+              status === 403 ||
+              status === 410 ||
+              (status === 404 && !event?.tile);
+            const partial =
               event?.sourceId ||
               event?.source ||
               event?.tile ||
-              event?.dataType === 'source'
-            )
-              return;
-            fail();
+              event?.dataType === 'source';
+            if (fatal || !partial) fail();
           });
         }
       } catch {
@@ -419,6 +424,7 @@ interface MapboxMap {
     callback: (event?: {
       source?: unknown;
       sourceId?: string;
+      error?: { status?: number };
       tile?: unknown;
       dataType?: string;
     }) => void
