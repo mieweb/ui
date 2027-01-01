@@ -4,6 +4,29 @@ import { createFakePulse } from '@mieweb/pulse-embed/testing';
 
 const clip = '../../.storybook/public/superchat/rhythm-strip.webm';
 
+test('switching language translates the Pulse ribbon and its controls', async ({
+  page,
+}) => {
+  await page.goto('/#pulse');
+  await expect(
+    page.getByRole('toolbar', { name: 'Record and capture' })
+  ).toBeVisible();
+  await page
+    .getByRole('button', { name: 'Change language to Spanish' })
+    .click();
+  const ribbon = page.getByRole('toolbar', { name: 'Grabar y capturar' });
+  await expect(ribbon.getByText('Grabar:', { exact: true })).toBeVisible();
+  await expect(
+    ribbon.getByRole('button', { name: 'Abrir la app de Pulse' })
+  ).toBeVisible();
+  await ribbon
+    .getByRole('button', { name: 'Desanclar barra de captura' })
+    .click();
+  await page.getByRole('button', { name: 'Añadir al mensaje' }).click();
+  await page.getByText('Fijar barra de captura', { exact: true }).click();
+  await expect(ribbon).toBeVisible();
+});
+
 test('Pulse offers local playback without the native plugin', async ({
   page,
 }) => {

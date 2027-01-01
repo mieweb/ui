@@ -1,7 +1,7 @@
 import { AppLauncher } from '@capacitor/app-launcher';
 import { Capacitor } from '@capacitor/core';
 import { contextKey, getPulse, type FlowResult } from '@mieweb/pulse-embed';
-import { Button, ChatComposer } from '@mieweb/ui';
+import { Button, ChatComposer, MessagesProvider } from '@mieweb/ui';
 import {
   createPulseAppCaptureAction,
   PulseDrafts,
@@ -10,6 +10,24 @@ import {
   usePulseCapture,
 } from '@mieweb/ui/pulse';
 import { useCallback, useEffect, useRef, useState } from 'react';
+
+const spanishCaptureMessages = {
+  labels: {
+    'Record and capture': 'Grabar y capturar',
+    Record: 'Grabar',
+    'Record:': 'Grabar:',
+    Capture: 'Capturar',
+    'Capture:': 'Capturar:',
+    'More capture actions': 'Más opciones de captura',
+    'Dock capture ribbon': 'Fijar barra de captura',
+    'Undock capture ribbon': 'Desanclar barra de captura',
+    'No capture files attached': 'No se adjuntó ningún archivo',
+    'Capture files attached: {count}': 'Archivos adjuntos: {count}',
+    Attached: 'Adjunto',
+    'Could not complete the video request. Try again.':
+      'No se pudo procesar el vídeo. Inténtalo de nuevo.',
+  },
+};
 
 const labels = {
   en: {
@@ -26,6 +44,9 @@ const labels = {
     choose: 'Choose a video',
     record: 'Record video',
     add: 'Add to message',
+    remove: (name: string) => `Remove ${name}`,
+    keyboard: 'Dismiss keyboard',
+    drop: 'Drop files here',
     note: 'Add a caption…',
     send: 'Preview message',
     drafts: 'Drafts on this device',
@@ -52,6 +73,9 @@ const labels = {
     choose: 'Elige un vídeo',
     record: 'Grabar vídeo',
     add: 'Añadir al mensaje',
+    remove: (name: string) => `Quitar ${name}`,
+    keyboard: 'Ocultar teclado',
+    drop: 'Suelta los archivos aquí',
     note: 'Añade una descripción…',
     send: 'Vista previa del mensaje',
     drafts: 'Borradores en el dispositivo',
@@ -119,7 +143,11 @@ export function Pulse({ lang }: { lang: keyof typeof labels }) {
         <p className="muted">{t.privacy}</p>
       </div>
       {(state === 'ready' || state === 'unavailable') && (
-        <VideoComposer t={t} ready={state === 'ready'} />
+        <MessagesProvider
+          messages={lang === 'es' ? spanishCaptureMessages : undefined}
+        >
+          <VideoComposer t={t} ready={state === 'ready'} />
+        </MessagesProvider>
       )}
     </div>
   );
@@ -205,6 +233,9 @@ function VideoComposer({ t, ready }: { t: Copy; ready: boolean }) {
         sendLabel={t.send}
         addMenuLabel={t.add}
         attachFilesLabel={t.choose}
+        removeAttachmentLabel={t.remove}
+        dismissKeyboardLabel={t.keyboard}
+        dropFilesLabel={t.drop}
         captureRibbon={{
           defaultMode: 'docked',
           actions: ['file'],

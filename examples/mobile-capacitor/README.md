@@ -112,6 +112,9 @@ save or upload files before acknowledging them. See the
 - The Keyboard plugin resizes the native WebView. `useKeyboardInset` tracks
   the resulting visual viewport and Safari's keyboard pan. The shell uses
   its height and offset directly without subtracting keyboard height twice.
+- [Use MessagesProvider](src/Pulse.tsx) from `@mieweb/ui` for the capture
+  ribbon's shared labels and announcements. The Pulse tab pairs these with
+  translated action labels when you switch between English and Spanish.
 
 ## Verification
 
