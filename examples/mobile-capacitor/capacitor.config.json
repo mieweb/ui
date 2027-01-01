@@ -1,0 +1,7 @@
+{
+  "appId": "org.mieweb.ui.playground",
+  "appName": "MIE UI",
+  "webDir": "dist",
+  "ios": { "contentInset": "never" },
+  "plugins": { "Keyboard": { "resize": "native" } }
+}

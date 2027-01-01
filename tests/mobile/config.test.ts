@@ -1,6 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const originalArgv = process.argv;
+
 // These config tests run in the root suite on Linux without Xcode or Appium.
 vi.mock('node:child_process', () => {
   const execFileSync = vi.fn();
@@ -15,11 +17,58 @@ beforeEach(() => {
   }
   vi.stubEnv('APPIUM_URL', undefined);
   vi.stubEnv('STORYBOOK_URL', undefined);
+  vi.stubEnv('PLAYGROUND_URL', undefined);
   vi.stubEnv('IOS_REAL_DEVICE', '1');
   vi.stubEnv('IOS_UDID', 'test-device');
 });
 
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  process.argv = originalArgv;
+  vi.unstubAllEnvs();
+});
+
+it('targets the web playground in Safari and requires a reachable device host', async () => {
+  process.argv = [...originalArgv, '--playground'];
+  await expect(import('./config.mjs')).rejects.toThrow('Set PLAYGROUND_URL');
+  vi.resetModules();
+  vi.stubEnv('PLAYGROUND_URL', 'https://example.org/');
+  const { baseUrl, options } = await import('./config.mjs');
+  expect(baseUrl.href).toBe('https://example.org/');
+  expect(options.capabilities.browserName).toBe('Safari');
+});
+
+describe('installed Capacitor app', () => {
+  beforeEach(() => {
+    process.argv = [...originalArgv, '--capacitor'];
+  });
+
+  it('starts the packaged WebView without a Safari target or server', async () => {
+    const { baseUrl, options } = await import('./config.mjs');
+    expect(baseUrl.href).toBe('capacitor://localhost/');
+    expect(options.capabilities).toMatchObject({
+      'appium:bundleId': 'org.mieweb.ui.playground',
+      'appium:autoWebview': true,
+      'appium:forceAppLaunch': true,
+      'appium:noReset': true,
+      'appium:udid': 'test-device',
+    });
+    expect(options.capabilities).not.toHaveProperty('browserName');
+    expect(options.capabilities).not.toHaveProperty('appium:safariInitialUrl');
+  });
+
+  it('uses a custom signed bundle identifier', async () => {
+    vi.stubEnv('IOS_BUNDLE_ID', 'example.test.playground');
+    const { options } = await import('./config.mjs');
+    expect(options.capabilities['appium:bundleId']).toBe(
+      'example.test.playground'
+    );
+  });
+
+  it('still requires an explicit device', async () => {
+    vi.stubEnv('IOS_UDID', undefined);
+    await expect(import('./config.mjs')).rejects.toThrow('explicit IOS_UDID');
+  });
+});
 
 describe('real-device Storybook URL', () => {
   it.each([
@@ -95,6 +144,8 @@ describe('real-device Storybook URL', () => {
     );
     const config = await import('./config.mjs');
     expect(config.baseUrl.hostname).toBe('127.0.0.1');
+    expect(config.options.capabilities.browserName).toBe('Safari');
+    expect(config.options.capabilities).not.toHaveProperty('appium:bundleId');
     expect(config.options.capabilities['appium:udid']).toBe('test-device');
     expect(execFileSync).toHaveBeenCalledOnce();
   });

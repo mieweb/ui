@@ -1,0 +1,48 @@
+{
+  "name": "@mieweb/ui-mobile-capacitor",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:bare": "tsc && vite build --assetsDir playground-assets && node scripts/assets.mjs",
+    "build": "tsc && vite build --mode catalog --assetsDir playground-assets && node scripts/assets.mjs --catalog",
+    "preview": "vite preview",
+    "test": "playwright test",
+    "test:bare": "npm run build:bare && playwright test --grep-invert 'bundled catalog'",
+    "ios:sync": "node scripts/ios.mjs",
+    "ios:open": "cap open ios",
+    "ios:run": "cap run ios"
+  },
+  "dependencies": {
+    "@capacitor/app-launcher": "8.0.2",
+    "@capacitor/core": "8.6.2",
+    "@capacitor/ios": "8.6.2",
+    "@capacitor/keyboard": "8.0.7",
+    "@kerebron/editor": "0.8.12",
+    "@kerebron/editor-kits": "0.8.12",
+    "@kerebron/extension-basic-editor": "0.8.12",
+    "@kerebron/extension-menu": "0.8.12",
+    "@kerebron/wasm": "0.8.12",
+    "@mieweb/capacitor-pulse": "https://github.com/mieweb/pulse/releases/download/pulsekit-v0.2.0-rc.2/mieweb-capacitor-pulse-0.2.0-rc.2.tgz",
+    "@mieweb/pulse-embed": "https://github.com/mieweb/pulse/releases/download/pulsekit-v0.2.0-rc.2/mieweb-pulse-embed-0.2.0-rc.2.tgz",
+    "@mieweb/ui": "file:../..",
+    "lucide-react": "0.562.0",
+    "react": "19.2.4",
+    "react-dom": "19.2.4"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.2",
+    "@playwright/test": "1.58.2",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "typescript": "5.9.3",
+    "vite": "7.3.5"
+  },
+  "overrides": {
+    "prosemirror-view": "1.42.3",
+    "js-yaml": "4.3.3",
+    "papaparse": "5.7.2",
+    "prosemirror-model": "1.25.9",
+    "prosemirror-state": "1.4.3",
+    "prosemirror-transform": "1.10.4"
+  }
+}

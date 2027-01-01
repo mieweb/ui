@@ -1,0 +1,90 @@
+import { expect, test } from '@playwright/test';
+import type { BridgeEvent, PulseAdapter } from '@mieweb/pulse-embed';
+import { createFakePulse } from '@mieweb/pulse-embed/testing';
+
+const clip = '../../.storybook/public/superchat/rhythm-strip.webm';
+
+test('Pulse offers local playback without the native plugin', async ({
+  page,
+}) => {
+  await page.goto('/#pulse');
+  await expect(page.getByText(/PulseKit needs the iPhone app/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Record video' })).toHaveCount(
+    0
+  );
+  await page.getByRole('button', { name: 'Open Pulse app' }).click();
+  await expect(page.getByRole('alert')).toContainText('Pulse Camera');
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Choose a video' }).click();
+  await (await chooser).setFiles(clip);
+  await page.getByRole('button', { name: 'Preview message' }).click();
+  await expect(page.getByLabel('Local preview')).toHaveAttribute(
+    'src',
+    /^blob:/
+  );
+});
+
+type Bridge = Window & {
+  callPulse?: PulseAdapter['call'];
+  emitPulse?: (event: BridgeEvent) => void;
+};
+
+test('Pulse ribbon records, edits and recovers an export until dismissal', async ({
+  page,
+}) => {
+  // Keep the SDK fake outside the WebView so its drafts and inbox survive reload.
+  const fake = createFakePulse({
+    account: null,
+    flows: [{ result: 'kept' }, { result: 'file' }],
+  });
+  await page.exposeFunction('callPulse', fake.adapter.call);
+  fake.adapter.subscribe(
+    (event) =>
+      void page.evaluate(
+        (data) => (window as Bridge).emitPulse?.(JSON.parse(data)),
+        JSON.stringify(event)
+      )
+  );
+  await page.route('**/clip.webm*', (route) => route.fulfill({ path: clip }));
+  await page.addInitScript(() => {
+    const host = window as Bridge;
+    window.__PULSE_ADAPTER__ = {
+      kind: 'fake',
+      present: async () => true,
+      call: (...args) => host.callPulse!(...args),
+      subscribe: (listener) => {
+        host.emitPulse = listener;
+        return () => {
+          delete host.emitPulse;
+        };
+      },
+      toWebUrl: () => '/clip.webm',
+    };
+  });
+  await page.goto('/#pulse');
+  const ribbon = page.getByRole('toolbar', { name: 'Record and capture' });
+  await expect(
+    ribbon.getByRole('button', { name: 'Open Pulse app' })
+  ).toBeEnabled();
+  await ribbon.getByRole('button', { name: 'Record video' }).click();
+  await expect(page.getByText('Draft saved.')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Dismiss' }).click();
+  await page.getByRole('listitem').getByRole('button').click();
+  await page.getByRole('button', { name: 'Edit video' }).click();
+  const preview = page.getByLabel('Local preview');
+  await expect(preview).toBeVisible();
+  await expect
+    .poll(() =>
+      preview.evaluate((video) => (video as HTMLVideoElement).readyState)
+    )
+    .toBeGreaterThan(0);
+  await page.reload();
+  await expect(preview).toBeVisible();
+  await page.getByRole('button', { name: 'Dismiss' }).click();
+  await expect(preview).toHaveCount(0);
+  expect(await fake.client.pendingResults()).toEqual([]);
+  expect(
+    fake.calls.find((call) => call.method === 'configure')?.args
+  ).toMatchObject({ uploadMode: 'file' });
+  fake.dispose();
+});

@@ -5,7 +5,9 @@
   "scripts": {
     "appium": "appium --address 127.0.0.1 --port 4723 --use-drivers xcuitest",
     "doctor": "appium driver doctor xcuitest",
-    "test": "node smoke.mjs"
+    "test": "node smoke.mjs",
+    "test:playground": "node smoke.mjs --playground",
+    "test:capacitor": "node smoke.mjs --capacitor"
   },
   "devDependencies": {
     "appium": "3.8.0",

@@ -2,7 +2,15 @@ import { execFileSync } from 'node:child_process';
 
 const env = process.env;
 export const realDevice = env.IOS_REAL_DEVICE === '1';
-export const baseUrl = new URL(env.STORYBOOK_URL || 'http://127.0.0.1:6006/');
+export const capacitor = process.argv.includes('--capacitor');
+export const playground = capacitor || process.argv.includes('--playground');
+const urlVariable = playground ? 'PLAYGROUND_URL' : 'STORYBOOK_URL';
+export const baseUrl = new URL(
+  capacitor
+    ? 'capacitor://localhost/'
+    : env[urlVariable] ||
+        (playground ? 'http://127.0.0.1:4173/' : 'http://127.0.0.1:6006/')
+);
 
 function isDeviceLocalHostname(hostname) {
   const host = hostname.replace(/\.$/, '');
@@ -20,12 +28,12 @@ function isDeviceLocalHostname(hostname) {
   );
 }
 
-if (!['http:', 'https:'].includes(baseUrl.protocol)) {
-  throw new Error('STORYBOOK_URL must be an http(s) URL.');
+if (!capacitor && !['http:', 'https:'].includes(baseUrl.protocol)) {
+  throw new Error(`${urlVariable} must be an http(s) URL.`);
 }
-if (realDevice && isDeviceLocalHostname(baseUrl.hostname)) {
+if (!capacitor && realDevice && isDeviceLocalHostname(baseUrl.hostname)) {
   throw new Error(
-    'Set STORYBOOK_URL to a URL reachable from the iPhone (e.g. your Mac LAN IP).'
+    `Set ${urlVariable} to a URL reachable from the iPhone (e.g. your Mac LAN IP).`
   );
 }
 
@@ -75,16 +83,23 @@ if (realDevice) {
 
 const capabilities = {
   platformName: 'iOS',
-  browserName: 'Safari',
+  ...(capacitor
+    ? {
+        'appium:bundleId': env.IOS_BUNDLE_ID || 'org.mieweb.ui.playground',
+        'appium:autoWebview': true,
+        'appium:forceAppLaunch': true,
+      }
+    : { browserName: 'Safari', 'appium:safariInitialUrl': baseUrl.href }),
   'appium:automationName': 'XCUITest',
   'appium:udid': udid,
   'appium:deviceName': deviceName,
   'appium:noReset': true,
   'appium:shouldTerminateApp': false,
-  'appium:nativeWebTap': true,
+  // Safari's expanding toolbar can offset synthetic screen coordinates.
+  // The playground taps text fields directly through XCUITest in both hosts.
+  'appium:nativeWebTap': !playground || capacitor,
   'appium:newCommandTimeout': 180,
   'appium:wdaLaunchTimeout': 120000,
-  'appium:safariInitialUrl': baseUrl.href,
 };
 if (platformVersion) capabilities['appium:platformVersion'] = platformVersion;
 

@@ -1,6 +1,34 @@
-# iPhone Safari smoke tests
+# iPhone Safari and Capacitor smoke tests
 
 These tests open the existing Storybook component canvases and mobile previews in Safari through Appium and XCUITest. Use the iPhone 17 Pro simulator shown in DeviceHub for the first run, then select a physical iPhone explicitly. DeviceHub displays the simulator; Appium connects to its underlying Xcode simulator by UDID.
+
+## Capacitor reference app
+
+Follow the [example build and iOS instructions](../../examples/mobile-capacitor/README.md)
+to install a Debug build on an iPhone simulator. Start the Appium server with
+`pnpm mobile:install` and then `pnpm mobile:server` from the repository root.
+In another terminal, choose the same simulator and run the installed app.
+
+```sh
+export IOS_UDID='<simulator-udid>'
+pnpm test:mobile:capacitor
+```
+
+This launches the installed WebView directly. It needs no Storybook server.
+Set `IOS_BUNDLE_ID` if your signed build uses a different identifier.
+For the same comparison in Safari, serve the **full** example in a separate
+terminal with `npm --prefix examples/mobile-capacitor run preview` and run
+`pnpm test:mobile:playground`. Set `PLAYGROUND_URL` if the preview is outside
+`http://127.0.0.1:4173/`. Use the device and signing settings below for a
+physical phone and a reachable LAN URL for Safari.
+
+Both runs exercise the category popover, native keyboard entry and focus scale,
+review and save, the bundled Textarea story, return navigation, rotation and
+Pulse. WKWebView must offer both recording and standalone launch. Safari
+must show the browser fallback. The tests leave camera permissions and the
+standalone app untouched. Screenshots and measurements go to the same
+ignored artifacts directory as the Storybook suite. The original
+`pnpm test:mobile` still targets Storybook in Safari.
 
 ## Install and start the services
 
