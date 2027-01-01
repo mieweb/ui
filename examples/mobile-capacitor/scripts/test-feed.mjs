@@ -156,6 +156,9 @@ test('runtime tracks Swift and Pulse changes independently from web assets', (t)
   };
   const first = fingerprint();
   assert.match(first.trim(), /^ios-[a-f0-9]{64}$/);
+  const config = JSON.parse(read('capacitor.config.json'));
+  write('capacitor.config.json', JSON.stringify(config));
+  assert.equal(fingerprint(), first);
   write('dist/index.json', '{"stories":{}}');
   assert.equal(fingerprint(), first);
   write('native/Host.swift', '// updated');

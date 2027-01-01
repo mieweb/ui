@@ -2,6 +2,12 @@
   "name": "@mieweb/mobile-builds",
   "version": "1.0.0",
   "private": true,
-  "files": ["*.swift"],
-  "capacitor": { "ios": { "src": "." } }
+  "files": [
+    "*.swift"
+  ],
+  "capacitor": {
+    "ios": {
+      "src": "."
+    }
+  }
 }

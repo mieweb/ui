@@ -24,9 +24,10 @@ export function nativeRuntime() {
       files.push(`native/${file}`);
   }
   for (const path of files) {
-    hash.update(
-      JSON.stringify([path, readFileSync(resolve(root, path), 'utf8')])
-    );
+    const source = readFileSync(resolve(root, path), 'utf8');
+    // Whitespace in the plugin manifest doesn't change the installed runtime.
+    const value = path.endsWith('.json') ? JSON.parse(source) : source;
+    hash.update(JSON.stringify([path, value]));
   }
   return `ios-${hash.digest('hex')}`;
 }
