@@ -436,6 +436,20 @@ describe('useEditorReferences', () => {
     expect(chips()).toBe(1);
   });
 
+  it('keeps working when the editor is cloned off the page, as copy does', async () => {
+    // Kerebron's copy clones the editor into a view with no element; its
+    // plugins, this one too, run there and must leave the real editor be.
+    await act(async () => {
+      editors.push(refEditor.clone());
+    });
+    expect(view.dom.getAttribute('aria-autocomplete')).toBe('list');
+    await type('@an');
+    await answer('@an', [ann]);
+    expect(menu().menuOpen).toBe(true);
+    act(() => menu().insert(ann));
+    expect(chips()).toBe(1);
+  });
+
   it('respects a cancelled person pick and inserts a ticket without asking', async () => {
     onMentionSelect.mockReturnValue(false);
     await type('@an');
