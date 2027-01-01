@@ -8,6 +8,7 @@ export function capacitorTests({
   browser,
   capacitor,
   typeWithKeyboard,
+  dismissKeyboard,
   assertFitsViewport,
   capture,
   report,
@@ -46,8 +47,7 @@ export function capacitorTests({
     report.titleBox = await enter(title, 'Title', 'Mobile check');
     report.notesBox = await enter(notes, 'Notes', 'Test note');
     report.keyboard = await capture('capacitor-keyboard');
-    await browser.execute(() => document.activeElement.blur());
-    await browser.waitUntil(async () => !(await browser.isKeyboardShown()));
+    await dismissKeyboard();
 
     await (await visible('button=Review')).click();
     const review = await visible(dialog);
