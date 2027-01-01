@@ -889,7 +889,12 @@ export function SidebarMobileToggle({
 
   return (
     <button
-      onClick={openMobile}
+      onClick={(event) => {
+        // WebKit leaves clicked buttons unfocused. Give the drawer a focus
+        // target to restore before it makes the page inert.
+        event.currentTarget.focus({ preventScroll: true });
+        openMobile();
+      }}
       className={cn(
         'text-muted-foreground rounded-lg p-2',
         'transition-colors hover:bg-neutral-100 dark:hover:bg-neutral-800',
