@@ -30,6 +30,25 @@ standalone app untouched. Screenshots and measurements go to the same
 ignored artifacts directory as the Storybook suite. The original
 `pnpm test:mobile` still targets Storybook in Safari.
 
+### Switch between pull requests
+
+With a [configured feed](../../examples/mobile-capacitor/PR-BUILDS.md)
+and Appium running, select published builds using their full commit SHAs.
+Use `0` for main. Both selected revisions need the two Pulse actions from #935.
+
+```sh
+export MOBILE_PR=939 MOBILE_SHA='<first full SHA>'
+export MOBILE_SECOND_PR='<second PR>' MOBILE_SECOND_SHA='<second full SHA>'
+pnpm test:mobile:switch
+```
+
+The [switch test](switch.mjs) uses the native picker, reacquires each WebView,
+checks the playground and Storybook commit markers, saves a form and checks
+both Pulse actions. It returns through the first cached revision to the bundled
+app. Omit both `MOBILE_SECOND_*` variables to test one build. Screenshots
+are saved under `tests/mobile/artifacts/switch-*`. This test uses sample
+data and does not record video.
+
 ## Install and start the services
 
 Requirements: macOS, Xcode selected as the active developer directory, an installed iOS simulator runtime, and Node.js `^20.19.0 || ^22.12.0 || >=24.0.0` with npm 10 or newer. Open Xcode once to finish its initial setup and license prompts.

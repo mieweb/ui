@@ -52,6 +52,65 @@ type Bridge = Window & {
   emitPulse?: (event: BridgeEvent) => void;
 };
 
+test('switching PRs isolates drafts and explains a native restart', async ({
+  page,
+}) => {
+  const fake = createFakePulse({ account: null });
+  const accounts: unknown[] = [];
+  await page.exposeFunction(
+    'callPulse',
+    (...args: Parameters<PulseAdapter['call']>) => {
+      const [method, account, callId] = args;
+      if (method === 'setAccount') {
+        accounts.push(account);
+        if (accounts.length > 1) {
+          return {
+            v: 1,
+            callId,
+            ok: false,
+            error: {
+              code: 'restart_required',
+              message: 'Restart required',
+              callId,
+            },
+          };
+        }
+      }
+      return fake.adapter.call(...args);
+    }
+  );
+  await page.addInitScript(() => {
+    window.__PULSE_ADAPTER__ = {
+      kind: 'fake',
+      present: async () => true,
+      call: (...args) => (window as Bridge).callPulse!(...args),
+      subscribe: () => () => {},
+      toWebUrl: (path) => path,
+    };
+  });
+  for (const pr of ['939', '940']) {
+    await page.goto('/?pr=' + pr);
+    await page.evaluate(
+      (value) => (document.documentElement.dataset.buildPr = value),
+      pr
+    );
+    await page.getByRole('link', { name: 'Pulse' }).click();
+    if (pr === '939')
+      await expect(page.getByText('Drafts on this device')).toBeVisible();
+  }
+  await expect(page.getByRole('status')).toContainText(
+    'quit and reopen MIE UI'
+  );
+  await expect(page.getByRole('button', { name: 'Record video' })).toHaveCount(
+    0
+  );
+  expect(accounts).toMatchObject([
+    { userId: 'demo-939' },
+    { userId: 'demo-940' },
+  ]);
+  fake.dispose();
+});
+
 test('Pulse ribbon records, edits and recovers an export until dismissal', async ({
   page,
 }) => {

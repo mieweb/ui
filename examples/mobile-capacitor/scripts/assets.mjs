@@ -1,10 +1,22 @@
 import { access, cp, readFile, readdir, writeFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
 
 const source = '../../storybook-static';
 await cp('node_modules/@kerebron/wasm/assets', 'dist/kerebron-wasm', {
   recursive: true,
 });
 if (process.argv.includes('--catalog')) {
+  const sha = execFileSync('git', ['rev-parse', 'HEAD'], {
+    encoding: 'utf8',
+  }).trim();
+  const entry = await readFile('dist/index.html', 'utf8');
+  await writeFile(
+    'dist/index.html',
+    entry.replace(
+      '<head>',
+      `<head><meta name="mobile-build-commit" content="${sha}" />`
+    )
+  );
   // The manager and preview must share a directory. Some stories also load
   // root-relative assets, so give only the manager a new filename.
   for (const name of ['index.html', 'index.json', 'iframe.html']) {
