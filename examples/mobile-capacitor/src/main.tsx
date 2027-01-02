@@ -100,6 +100,7 @@ function App() {
       </nav>
       {view === 'storybook' ? (
         <iframe
+          data-mobile-catalog=""
           title="Storybook"
           src="./storybook.html?path=/story/text-inputs-textarea--default"
         />

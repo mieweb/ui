@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import type { BridgeEvent, PulseAdapter } from '@mieweb/pulse-embed';
 import { createFakePulse } from '@mieweb/pulse-embed/testing';
 
@@ -52,16 +52,14 @@ type Bridge = Window & {
   emitPulse?: (event: BridgeEvent) => void;
 };
 
-test('Pulse ribbon records, edits and recovers an export until dismissal', async ({
-  page,
-}) => {
+async function installPulse(
+  page: Page,
+  adapter: PulseAdapter,
+  call = adapter.call
+) {
   // Keep the SDK fake outside the WebView so its drafts and inbox survive reload.
-  const fake = createFakePulse({
-    account: null,
-    flows: [{ result: 'kept' }, { result: 'file' }],
-  });
-  await page.exposeFunction('callPulse', fake.adapter.call);
-  fake.adapter.subscribe(
+  await page.exposeFunction('callPulse', call);
+  adapter.subscribe(
     (event) =>
       void page.evaluate(
         (data) => (window as Bridge).emitPulse?.(JSON.parse(data)),
@@ -84,6 +82,76 @@ test('Pulse ribbon records, edits and recovers an export until dismissal', async
       toWebUrl: () => '/clip.webm',
     };
   });
+}
+
+test('reopening Pulse retries a transient bridge failure', async ({ page }) => {
+  const fake = createFakePulse({ account: null });
+  let offline = true;
+  await installPulse(page, fake.adapter, async (...args) => {
+    if (offline && args[0] === 'info') throw new Error('Bridge not ready');
+    return fake.adapter.call(...args);
+  });
+  await page.goto('/#pulse');
+  await expect(page.getByText(/PulseKit needs the iPhone app/)).toBeVisible();
+  await page.getByRole('link', { name: 'Playground' }).click();
+  await expect(page.getByRole('heading', { name: 'Pulse' })).toHaveCount(0);
+  offline = false;
+  await page.getByRole('link', { name: 'Pulse' }).click();
+  await expect(page.getByText('No video drafts yet.')).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Record video' })
+  ).toBeVisible();
+  fake.dispose();
+});
+
+test('a delayed inbox cannot replace a newer export', async ({ page }) => {
+  const fake = createFakePulse({ flows: [{ result: 'file' }] });
+  let release!: () => void;
+  const delayed = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await installPulse(page, fake.adapter, async (...args) => {
+    const reply = await fake.adapter.call(...args);
+    if (args[0] !== 'pendingResults' || !reply.ok) return reply;
+    await delayed;
+    const { requestId, endedAt } = fake.lastResult()!;
+    const pending = {
+      entry: 'record',
+      endedOn: 'recorder',
+      stage: 'recorded',
+      context: null,
+      draftId: 'draft',
+      reason: 'interrupted',
+      endedAt: endedAt - 1,
+    };
+    return {
+      ...reply,
+      result: [
+        { ...pending, requestId, status: 'canceled' },
+        { ...pending, requestId: 'other', status: 'closed' },
+      ],
+    };
+  });
+  await page.goto('/#pulse');
+  await page.getByRole('button', { name: 'Record video' }).click();
+  const preview = page.getByLabel('Local preview');
+  await expect(preview).toBeVisible();
+  release();
+  // The unrelated draft confirms the inbox response has been processed.
+  await expect(page.getByText('Draft saved.')).toBeVisible();
+  await expect(preview).toBeVisible();
+  await expect(page.getByText('Recording canceled.')).toHaveCount(0);
+  fake.dispose();
+});
+
+test('Pulse ribbon records, edits and recovers an export until dismissal', async ({
+  page,
+}) => {
+  const fake = createFakePulse({
+    account: null,
+    flows: [{ result: 'kept' }, { result: 'file' }],
+  });
+  await installPulse(page, fake.adapter);
   await page.goto('/#pulse');
   const ribbon = page.getByRole('toolbar', { name: 'Record and capture' });
   await expect(

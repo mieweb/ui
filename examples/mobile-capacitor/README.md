@@ -24,9 +24,11 @@ example alone, run `npm --prefix examples/mobile-capacitor run build`.
 
 ### Run on iOS
 
-Use macOS with Xcode, its command line tools and an iPhone simulator runtime.
-PulseKit requires iPhone and iOS 16.4 or later. The first build needs internet
-access for npm and Swift Package Manager to download Capacitor and PulseKit.
+Use macOS with Xcode 26 or later, its command line tools and an iPhone
+simulator runtime for iOS 16.4 or later. See the
+[PulseKit 0.2.0-rc.2 Capacitor guide](https://github.com/mieweb/pulse/blob/pulsekit-v0.2.0-rc.2/docs/embedding/capacitor.md)
+for the full requirements. The first build needs internet access for npm
+and Swift Package Manager to download Capacitor and PulseKit.
 
 ```sh
 pnpm mobile:sync
