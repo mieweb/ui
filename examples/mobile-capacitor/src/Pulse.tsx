@@ -114,7 +114,11 @@ export function Pulse({ lang }: { lang: keyof typeof labels }) {
   useEffect(() => {
     startup ??= prepare();
     startup.then(
-      (ready) => setState(ready ? 'ready' : 'unavailable'),
+      (ready) => {
+        // Availability can be false while the native bridge is starting.
+        if (!ready) startup = undefined;
+        setState(ready ? 'ready' : 'unavailable');
+      },
       (error) => {
         startup = undefined;
         setState(error?.code === 'restart_required' ? 'restart' : 'failed');
@@ -151,12 +155,12 @@ function VideoComposer({ t, ready }: { t: Copy; ready: boolean }) {
     [url]
   );
 
-  // The promise, event and durable inbox can all deliver the same result.
-  // A changed status supersedes an interrupted flow for the same request.
-  const seen = useRef(new Map<string, FlowResult['status']>());
+  // The promise, event and durable inbox can deliver results out of order.
+  const latestEnd = useRef(new Map<string, number>());
   const onComplete = useCallback((result: FlowResult) => {
-    if (seen.current.get(result.requestId) === result.status) return;
-    seen.current.set(result.requestId, result.status);
+    const previous = latestEnd.current.get(result.requestId);
+    if (previous !== undefined && result.endedAt <= previous) return;
+    latestEnd.current.set(result.requestId, result.endedAt);
     setError(undefined);
     setResults((items) => [
       result,
@@ -224,7 +228,7 @@ function VideoComposer({ t, ready }: { t: Copy; ready: boolean }) {
         captureRibbon={{
           defaultMode: 'docked',
           actions: ['file'],
-          extraCaptures: [...camera.extraCaptures, app],
+          extraCaptures: ready ? [...camera.extraCaptures, app] : [app],
         }}
         maxAttachments={1}
         acceptedFileTypes={['video/*']}

@@ -88,6 +88,9 @@ test('bundled catalog works offline and returns to the draft', async ({
   const catalog = page.frameLocator('iframe[title="Storybook"]');
   const preview = catalog.frameLocator('#storybook-preview-iframe');
   await fits(preview.getByRole('textbox', { name: 'Notes' }));
+  await expect(
+    catalog.getByRole('button', { name: 'Open mobile sandbox' })
+  ).toHaveCount(0);
   await catalog
     .locator('button[aria-controls="storybook-mobile-menu"]')
     .click();

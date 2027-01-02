@@ -292,6 +292,9 @@ addons.setConfig({
 // for real viewport/keyboard testing. Same-tab navigation makes browser Back
 // work for complete examples and the chrome-free full-screen mode, too.
 addons.register('mieweb-mobile-preview', (api) => {
+  // The packaged catalog lives in an iframe. Its preview cannot enter
+  // top-level sandbox mode or provide the link back to the manager.
+  if (window.frameElement?.hasAttribute('data-mobile-catalog')) return;
   addons.add('mieweb-mobile-preview/tool', {
     type: types.TOOL,
     title: 'Open mobile sandbox',
