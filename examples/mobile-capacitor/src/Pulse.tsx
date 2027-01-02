@@ -1,7 +1,7 @@
 import { AppLauncher } from '@capacitor/app-launcher';
 import { Capacitor } from '@capacitor/core';
 import { contextKey, getPulse, type FlowResult } from '@mieweb/pulse-embed';
-import { Button, ChatComposer, MessagesProvider } from '@mieweb/ui';
+import { Button, ChatComposer } from '@mieweb/ui';
 import {
   createPulseAppCaptureAction,
   PulseDrafts,
@@ -10,24 +10,7 @@ import {
   usePulseCapture,
 } from '@mieweb/ui/pulse';
 import { useCallback, useEffect, useRef, useState } from 'react';
-
-const spanishCaptureMessages = {
-  labels: {
-    'Record and capture': 'Grabar y capturar',
-    Record: 'Grabar',
-    'Record:': 'Grabar:',
-    Capture: 'Capturar',
-    'Capture:': 'Capturar:',
-    'More capture actions': 'Más opciones de captura',
-    'Dock capture ribbon': 'Fijar barra de captura',
-    'Undock capture ribbon': 'Desanclar barra de captura',
-    'No capture files attached': 'No se adjuntó ningún archivo',
-    'Capture files attached: {count}': 'Archivos adjuntos: {count}',
-    Attached: 'Adjunto',
-    'Could not complete the video request. Try again.':
-      'No se pudo procesar el vídeo. Inténtalo de nuevo.',
-  },
-};
+import { CaptureMessages } from './CaptureMessages';
 
 const labels = {
   en: {
@@ -38,6 +21,8 @@ const labels = {
     unavailable:
       'PulseKit needs the iPhone app on iOS 16.4 or later. Choose a video and tap the send arrow for a local preview.',
     failed: 'Pulse could not complete the operation.',
+    restart:
+      'To switch video libraries, quit and reopen MIE UI. Choose this build before opening Pulse.',
     missing: 'Open this demo in the iPhone app with Pulse Camera installed.',
     playback: 'Could not play this video.',
     launch: 'Open Pulse app',
@@ -67,6 +52,8 @@ const labels = {
     unavailable:
       'PulseKit requiere la app para iPhone con iOS 16.4 o posterior. Elige un vídeo y toca la flecha de envío para verlo aquí.',
     failed: 'Pulse no pudo completar la operación.',
+    restart:
+      'Para cambiar de biblioteca de vídeos, cierra y vuelve a abrir MIE UI. Elige esta versión antes de abrir Pulse.',
     missing: 'Abre esta demo en la app para iPhone con Pulse Camera instalada.',
     playback: 'No se pudo reproducir este vídeo.',
     launch: 'Abrir la app de Pulse',
@@ -111,7 +98,7 @@ async function prepare() {
   // Only a namespace for local drafts. A production host uses its signed-in user.
   await pulse.setAccount({
     serverOrigin: 'https://example.invalid',
-    userId: 'demo',
+    userId: `demo-${document.documentElement.dataset.buildPr ?? 'bundled'}`,
   });
   return true;
 }
@@ -122,7 +109,7 @@ let startup: Promise<boolean> | undefined;
 export function Pulse({ lang }: { lang: keyof typeof labels }) {
   const t = labels[lang];
   const [state, setState] = useState<
-    'loading' | 'ready' | 'unavailable' | 'failed'
+    'loading' | 'ready' | 'unavailable' | 'failed' | 'restart'
   >('loading');
   useEffect(() => {
     startup ??= prepare();
@@ -132,9 +119,9 @@ export function Pulse({ lang }: { lang: keyof typeof labels }) {
         if (!ready) startup = undefined;
         setState(ready ? 'ready' : 'unavailable');
       },
-      () => {
+      (error) => {
         startup = undefined;
-        setState('failed');
+        setState(error?.code === 'restart_required' ? 'restart' : 'failed');
       }
     );
   }, []);
@@ -147,11 +134,9 @@ export function Pulse({ lang }: { lang: keyof typeof labels }) {
         <p className="muted">{t.privacy}</p>
       </div>
       {(state === 'ready' || state === 'unavailable') && (
-        <MessagesProvider
-          messages={lang === 'es' ? spanishCaptureMessages : undefined}
-        >
+        <CaptureMessages lang={lang}>
           <VideoComposer t={t} ready={state === 'ready'} />
-        </MessagesProvider>
+        </CaptureMessages>
       )}
     </div>
   );

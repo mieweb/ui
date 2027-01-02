@@ -4,6 +4,10 @@ Use this app to compare the same **Notes** field in a plain React form, the
 Storybook catalog, and Safari. The **Pulse** tab exercises the native capture
 ribbon. All three views ship in one Capacitor 8 app. Use sample data only.
 
+To compare branches on the same iPhone, [configure PR switching](PR-BUILDS.md)
+before the first sync. The native picker loads one signed revision across
+all three views. The bundled example also works without a feed.
+
 ## Build from a checkout
 
 Use Node 24, npm 10 or later, pnpm 10.29.1, Git LFS and the repository's
@@ -95,7 +99,7 @@ npm run preview
   pairing link or media from the demo. In a browser, choose a local video and
   preview the message instead. No message or recording is sent.
 
-[The host](src/Pulse.tsx) uses a demo account namespace and file mode.
+[The host](src/Pulse.tsx) uses a separate demo account for each PR and file mode.
 PulseKit can retain drafts on the device. Export results remain available
 across reloads until **Dismiss** acknowledges them and removes the temporary
 inbox copy. A production host must scope the account to its signed-in user and

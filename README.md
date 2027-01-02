@@ -185,6 +185,12 @@ the same Notes field in Safari and WKWebView to compare keyboard, scrolling
 and overlay behavior. The example shows how to open the embedded camera and
 the standalone Pulse app separately, with no upload server.
 
+For internal iPhone testing, [configure the native build picker](https://github.com/mieweb/ui/blob/main/examples/mobile-capacitor/PR-BUILDS.md)
+to switch all three views between signed pull request builds. The native
+header shows the selected PR and commit, even when two PRs share the same
+build. Tap the header to reopen a saved build offline. Web-only changes can
+use the same iOS installation.
+
 Install `@mieweb/pulse-embed` and **one** native plugin at the same exact version.
 [PulseKit releases](https://github.com/mieweb/pulse/releases?q=pulsekit) supply
 the packages and Android Maven archive. Use 0.2.0-rc.2 for Cordova and the

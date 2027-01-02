@@ -1,0 +1,86 @@
+name: Mobile preview
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Reviewed PR number (0 for main)
+        required: true
+      sha:
+        description: Exact reviewed head commit (40 lowercase hex characters)
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    env:
+      MOBILE_SHA: ${{ github.event.pull_request.head.sha || inputs.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: harness
+          sparse-checkout: examples/mobile-capacitor
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.MOBILE_SHA }}
+          path: source
+          submodules: recursive
+          lfs: true
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: source/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test harness/examples/mobile-capacitor/scripts/test-*.mjs
+      - run: node harness/examples/mobile-capacitor/scripts/preview.mjs source bundle
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mobile-${{ env.MOBILE_SHA }}
+          path: bundle/
+          retention-days: 7
+          compression-level: 0
+          if-no-files-found: error
+
+  # Only a manual dispatch from protected main can promote an exact reviewed SHA.
+  # Restrict this environment to main. Never use repository-wide signing secrets.
+  publish:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: bundle
+    runs-on: ubuntu-latest
+    environment: mobile-previews
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: examples/mobile-capacitor/scripts
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: mobile-${{ inputs.sha }}
+          path: bundle
+      - run: node examples/mobile-capacitor/scripts/promote.mjs bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MOBILE_PR: ${{ inputs.pr }}
+          MOBILE_SHA: ${{ inputs.sha }}
+          MOBILE_BUCKET: ${{ vars.MOBILE_BUCKET }}
+          MOBILE_SIGNING_KEY: ${{ secrets.MOBILE_SIGNING_KEY }}
+          AWS_ENDPOINT_URL_S3: ${{ vars.AWS_ENDPOINT_URL_S3 }}
+          AWS_DEFAULT_REGION: auto
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}

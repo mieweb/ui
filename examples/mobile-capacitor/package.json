@@ -23,6 +23,7 @@
     "@kerebron/extension-menu": "0.8.12",
     "@kerebron/wasm": "0.8.12",
     "@mieweb/capacitor-pulse": "https://github.com/mieweb/pulse/releases/download/pulsekit-v0.2.0-rc.2/mieweb-capacitor-pulse-0.2.0-rc.2.tgz",
+    "@mieweb/mobile-builds": "file:native",
     "@mieweb/pulse-embed": "https://github.com/mieweb/pulse/releases/download/pulsekit-v0.2.0-rc.2/mieweb-pulse-embed-0.2.0-rc.2.tgz",
     "@mieweb/ui": "file:../..",
     "lucide-react": "0.562.0",
