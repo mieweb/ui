@@ -179,6 +179,12 @@ for the package-manager configuration and verification command.
 
 ### Add PulseKit to a mobile host
 
+The [Capacitor iPhone example](https://github.com/mieweb/ui/tree/main/examples/mobile-capacitor)
+bundles Storybook alongside a standalone form and a Pulse capture ribbon. Use
+the same Notes field in Safari and WKWebView to compare keyboard, scrolling
+and overlay behavior. The example shows how to open the embedded camera and
+the standalone Pulse app separately, with no upload server.
+
 Install `@mieweb/pulse-embed` and **one** native plugin at the same exact version.
 [PulseKit releases](https://github.com/mieweb/pulse/releases?q=pulsekit) supply
 the packages and Android Maven archive. Use 0.2.0-rc.2 for Cordova and the

@@ -2,7 +2,15 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { remote } from 'webdriverio';
-import { baseUrl, options, realDevice, storyUrl } from './config.mjs';
+import {
+  baseUrl,
+  capacitor,
+  options,
+  playground,
+  realDevice,
+  storyUrl,
+} from './config.mjs';
+import { capacitorTests } from './capacitor.mjs';
 
 const runName = `${realDevice ? 'device' : 'simulator'}-${new Date().toISOString().replaceAll(':', '-')}`;
 const artifacts = fileURLToPath(
@@ -43,20 +51,22 @@ function managerUrl(id) {
   return url.href;
 }
 
+async function dismissKeyboard() {
+  if (!(await browser.isKeyboardShown())) return;
+  // XCUITest cannot reliably find Safari's Done button on every iOS version.
+  await browser.execute(() => document.activeElement?.blur());
+  await browser.waitUntil(async () => !(await browser.isKeyboardShown()), {
+    timeout: 10000,
+    timeoutMsg: 'The keyboard stayed open after the field lost focus.',
+  });
+}
+
 async function openStory(id, selector, mobile = false) {
+  // Blur the previous field while it still belongs to the current document.
+  await dismissKeyboard();
   await browser.url(mobile ? mobileStoryUrl(id) : storyUrl(id));
   const element = await browser.$(selector);
   await element.waitForDisplayed();
-  // Safari can keep the prior fixture's keyboard open after history/navigation.
-  // Start each new story with a closed keyboard; keyboard tests open it by tap.
-  if (await browser.isKeyboardShown()) {
-    await browser.hideKeyboard();
-    await browser.waitUntil(async () => !(await browser.isKeyboardShown()), {
-      timeout: 10000,
-      timeoutMsg:
-        'The previous story keyboard did not dismiss after navigation.',
-    });
-  }
   return element;
 }
 
@@ -67,13 +77,25 @@ async function waitForQuery(key, value) {
   );
 }
 
-async function tapNative(label) {
+async function tapNative(label, { field = false, text } = {}) {
   const context = await browser.getContext();
   try {
     await browser.switchContext('NATIVE_APP');
-    const target = await browser.$(`~${label}`);
+    // WKWebView also exposes a static label with the same accessibility id.
+    const target = await browser.$(
+      field
+        ? `-ios predicate string:type IN {'XCUIElementTypeTextField', 'XCUIElementTypeTextView'} AND label == '${label}'`
+        : `~${label}`
+    );
     await target.waitForDisplayed({ timeout: 10000 });
     await target.click();
+    if (field) {
+      await browser.waitUntil(() => browser.isKeyboardShown(), {
+        timeout: 10000,
+        timeoutMsg: `The keyboard did not open after tapping ${label}.`,
+      });
+      if (text) await target.addValue(text);
+    }
   } finally {
     await browser.switchContext(context);
   }
@@ -82,12 +104,14 @@ async function tapNative(label) {
 async function typeWithKeyboard(element, text, nativeLabel) {
   // Native accessibility bounds avoid Safari's moving browser chrome invalidating
   // Appium's web-to-native coordinate calibration for DOM input taps.
-  await tapNative(nativeLabel);
-  await browser.waitUntil(() => browser.isKeyboardShown(), {
-    timeoutMsg: 'The iOS keyboard did not open after tapping the field.',
-  });
-  await browser.execute('mobile: keys', { keys: [...text] });
-  assert.equal(await element.getValue(), text);
+  // XCTest's individual hardware key events can dismiss WKWebView's
+  // software keyboard mid-word. Type through the native field instead.
+  await tapNative(nativeLabel, { field: true, text });
+  const value =
+    (await element.getAttribute('contenteditable')) === 'true'
+      ? await element.getText()
+      : await element.getValue();
+  assert.equal(value, text);
   assert.equal(await browser.isKeyboardShown(), true);
 }
 
@@ -111,10 +135,7 @@ async function assertFocusDoesNotZoom(story, selector, nativeLabel) {
     `Expected an unzoomed starting viewport (scale=${before.viewportScale}).`
   );
   assert.ok(before.fontSize >= 16, `Input font size is ${before.fontSize}px.`);
-  await tapNative(nativeLabel);
-  await browser.waitUntil(() => browser.isKeyboardShown(), {
-    timeoutMsg: 'The iOS keyboard did not open after tapping the field.',
-  });
+  await tapNative(nativeLabel, { field: true });
   await browser.pause(750);
   const after = await measure();
   assert.ok(after?.focused, 'The intended editable must receive focus.');
@@ -247,7 +268,7 @@ async function capture(name) {
   }));
 }
 
-const tests = [
+const safariTests = [
   [
     'button',
     async () => {
@@ -310,7 +331,7 @@ const tests = [
   ],
 ];
 
-tests.push(
+safariTests.push(
   [
     'mobile-manager-roundtrip',
     async () => {
@@ -477,7 +498,7 @@ tests.push(
     async () => {
       try {
         for (const orientation of ['PORTRAIT', 'LANDSCAPE']) {
-          if (await browser.isKeyboardShown()) await browser.hideKeyboard();
+          await dismissKeyboard();
           await browser.setOrientation(orientation);
           await assertFocusDoesNotZoom(
             smallInputStory,
@@ -499,7 +520,7 @@ tests.push(
           );
         }
       } finally {
-        if (await browser.isKeyboardShown()) await browser.hideKeyboard();
+        await dismissKeyboard();
         await browser.setOrientation('PORTRAIT');
       }
     },
@@ -614,7 +635,7 @@ tests.push(
   ]
 );
 
-try {
+async function checkStorybook() {
   // Fail before starting WDA when Storybook or the selected story IDs are unavailable.
   const indexUrl = new URL('index.json', storyUrl(''));
   const response = await fetch(indexUrl, {
@@ -640,12 +661,28 @@ try {
   ]) {
     assert.ok(index.entries?.[id], `Storybook index is missing ${id}.`);
   }
+}
+
+try {
+  if (!playground) await checkStorybook();
   console.log(
-    `Starting ${realDevice ? 'real iPhone' : 'simulator'} Safari smoke tests. Artifacts: ${artifacts}`
+    `Starting ${realDevice ? 'real iPhone' : 'simulator'} ${capacitor ? 'Capacitor' : 'Safari'} smoke tests. Artifacts: ${artifacts}`
   );
   browser = await remote(options);
   report.session = browser.capabilities;
   await browser.setOrientation('PORTRAIT');
+  if (playground && !capacitor) await browser.url(baseUrl.href);
+  const tests = playground
+    ? capacitorTests({
+        browser,
+        capacitor,
+        typeWithKeyboard,
+        dismissKeyboard,
+        assertFitsViewport,
+        capture,
+        report,
+      })
+    : safariTests;
   for (const [name, run] of tests) {
     try {
       await run();
