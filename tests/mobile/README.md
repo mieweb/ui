@@ -49,6 +49,11 @@ app. Omit both `MOBILE_SECOND_*` variables to test one build. Screenshots
 are saved under `tests/mobile/artifacts/switch-*`. This test uses sample
 data and does not record video.
 
+To check Dynamic Type, leave a PR open and increase the simulator's text size
+to the largest accessibility setting. The header should wrap to show the PR
+number and commit above the tabs. Return to the original text size and check
+that the header shrinks. Repeat with Notes focused to check keyboard resizing.
+
 ## Install and start the services
 
 Requirements: macOS, Xcode selected as the active developer directory, an installed iOS simulator runtime, and Node.js `^20.19.0 || ^22.12.0 || >=24.0.0` with npm 10 or newer. Open Xcode once to finish its initial setup and license prompts.

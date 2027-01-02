@@ -40,7 +40,6 @@ public final class PreviewController: UIViewController {
     private var active: BuildBridge?
     private var watchdog: Task<Void, Never>?
     private var lastBounds = CGRect.zero
-    private var lastInsets = UIEdgeInsets.zero
 
     public override func viewDidLoad() {
         super.viewDidLoad()
@@ -49,22 +48,39 @@ public final class PreviewController: UIViewController {
         button.tintColor = .label
         button.titleLabel?.font = .preferredFont(forTextStyle: .subheadline)
         button.titleLabel?.adjustsFontForContentSizeCategory = true
+        button.titleLabel?.numberOfLines = 0
+        button.titleLabel?.lineBreakMode = .byWordWrapping
+        button.titleLabel?.textAlignment = .center
         button.setImage(UIImage(systemName: "chevron.up.chevron.down"), for: .normal)
         button.addTarget(self, action: #selector(openPicker), for: .touchUpInside)
         view.addSubview(button)
+        NotificationCenter.default.addObserver(self, selector: #selector(contentSizeChanged(_:)),
+                                               name: UIContentSizeCategory.didChangeNotification, object: nil)
         // Always cold-start with the bundled app. A crashed PR cannot start a loop.
         activate(nil, at: nil)
     }
 
+    @objc private func contentSizeChanged(_ notification: Notification) {
+        view.setNeedsLayout()
+    }
+
     public override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        // The Keyboard plugin adjusts the WebView frame itself while typing.
-        guard view.bounds != lastBounds || view.safeAreaInsets != lastInsets else { return }
+        let safe = view.safeAreaLayoutGuide.layoutFrame
+        // UIButton's intrinsic height can underestimate a wrapped Dynamic Type title.
+        let width = max(0, safe.width - (button.currentImage?.size.width ?? 0))
+        let title = button.titleLabel?.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+        let height = max(44, ceil(title?.height ?? 0) + 8)
+        let frame = CGRect(x: safe.minX, y: safe.minY, width: safe.width, height: height)
+        guard view.bounds != lastBounds || button.frame != frame else { return }
+        // A title or Dynamic Type change must preserve the bottom edge set
+        // by Capacitor's Keyboard plugin while the keyboard is on screen.
+        let bottom = view.bounds == lastBounds ? active?.view.frame.maxY : nil
         lastBounds = view.bounds
-        lastInsets = view.safeAreaInsets
-        button.frame = CGRect(x: 0, y: lastInsets.top, width: lastBounds.width,
-                              height: max(44, button.intrinsicContentSize.height))
-        active?.view.frame = contentFrame
+        button.frame = frame
+        var content = contentFrame
+        if let bottom { content.size.height = max(0, bottom - content.minY) }
+        active?.view.frame = content
     }
 
     private var contentFrame: CGRect {
@@ -107,6 +123,7 @@ public final class PreviewController: UIViewController {
         let title = build?.revision ?? localized("Bundled build", "Versión incluida")
         button.setTitle("  " + title, for: .normal)
         button.accessibilityLabel = title
+        view.setNeedsLayout()
         guard let build else { return }
 
         // Wait for the app itself, not only the navigation or the initial HTML.
