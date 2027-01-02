@@ -110,16 +110,25 @@ public final class PreviewController: UIViewController {
         guard let build else { return }
 
         // Wait for the app itself, not only the navigation or the initial HTML.
-        watchdog = Task { [weak self, weak bridge] in
-            for _ in 0..<60 {
+        let probe = Task { [weak self, weak bridge] in
+            while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 250_000_000)
                 guard !Task.isCancelled, let bridge, self?.active === bridge else { return }
                 let ready = try? await bridge.webView?.evaluateJavaScript("""
                   document.querySelector('meta[name="mobile-build-commit"]')?.content === '\(build.sha)' &&
                   !!document.querySelector('#root .shell nav')
                   """)
-                if ready as? Bool == true { return }
+                if ready as? Bool == true, self?.active === bridge {
+                    self?.watchdog?.cancel()
+                    return
+                }
             }
+        }
+        // A stalled JavaScript thread may never answer the probe. Keep the
+        // recovery deadline on the native side, independent of that evaluation.
+        watchdog = Task { [weak self, weak bridge] in
+            defer { probe.cancel() }
+            try? await Task.sleep(nanoseconds: 15_000_000_000)
             guard let self, !Task.isCancelled, self.active === bridge else { return }
             self.activate(nil, at: nil)
             let message = localized("The build did not start. Restored the bundled app.", "La versión no se inició. Se restauró la app incluida.")

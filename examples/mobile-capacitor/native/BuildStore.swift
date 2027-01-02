@@ -6,7 +6,8 @@ struct MobileBuild: Codable, Identifiable, Equatable {
     let pr: Int
     let sha, title, author, runtime, sha256, builtAt: String
     let bytes: Int
-    var id: String { sha256 }
+    // Main and a PR can point at the same commit and archive.
+    var id: String { "\(pr)-\(sha)-\(sha256)" }
 }
 
 enum BuildStoreError: Error {
@@ -71,7 +72,7 @@ actor BuildStore {
     private let files = FileManager.default
     private let root: URL
     private var catalog: [String: SignedBuild] = [:]
-    private var active: (id: String, site: URL)?
+    private var active: (digest: String, site: URL)?
 
     init(feed: URL?, publicKey: Data?, runtime: String,
          root: URL = URL.applicationSupportDirectory.appending(path: "MobileBuilds", directoryHint: .isDirectory)) {
@@ -149,19 +150,24 @@ actor BuildStore {
             .sorted { modified($0) > modified($1) }
     }
 
-    private func metadata(at folder: URL) -> SignedBuild? {
-        try? JSONDecoder().decode(SignedBuild.self, from: Data(contentsOf: folder.appending(path: "entry.json")))
+    private func metadata(at folder: URL) -> [(build: MobileBuild, entry: SignedBuild)] {
+        guard let data = try? Data(contentsOf: folder.appending(path: "entry.json")) else { return [] }
+        let decoder = JSONDecoder()
+        // Older caches kept just one signed entry per ZIP.
+        let entries = (try? decoder.decode([SignedBuild].self, from: data))
+            ?? (try? decoder.decode(SignedBuild.self, from: data)).map { [$0] } ?? []
+        return entries.compactMap { entry in
+            guard let build = try? verified(entry), build.sha256 == folder.lastPathComponent else { return nil }
+            return (build, entry)
+        }
     }
 
     func cached() throws -> [MobileBuild] {
         guard key != nil else { return [] }
         do {
-            return try recent().compactMap { folder in
-                guard let entry = metadata(at: folder), let build = try? verified(entry),
-                      build.id == folder.lastPathComponent,
-                      files.fileExists(atPath: folder.appending(path: "build.zip").path)
-                else { return nil }
-                return build
+            return try recent().flatMap { folder -> [MobileBuild] in
+                guard files.fileExists(atPath: folder.appending(path: "build.zip").path) else { return [] }
+                return metadata(at: folder).map(\.build)
             }
         } catch { throw BuildStoreError.storage }
     }
@@ -174,14 +180,16 @@ actor BuildStore {
 
     func prepare(_ build: MobileBuild) async throws -> URL {
         guard build.runtime == runtime else { throw BuildStoreError.incompatible }
-        guard build.id.wholeMatch(of: #/[a-f0-9]{64}/#) != nil else { throw BuildStoreError.untrusted }
-        let folder = root.appending(path: build.id, directoryHint: .isDirectory)
-        guard let entry = catalog[build.id] ?? metadata(at: folder), try verified(entry) == build
+        guard build.sha256.wholeMatch(of: #/[a-f0-9]{64}/#) != nil else { throw BuildStoreError.untrusted }
+        let folder = root.appending(path: build.sha256, directoryHint: .isDirectory)
+        // A refresh may have changed the title or publication time of a cached row.
+        let saved = metadata(at: folder).first { $0.build == build }
+        guard let entry = saved?.entry ?? catalog[build.id], try verified(entry) == build
         else { throw BuildStoreError.untrusted }
 
         let cachedZip = folder.appending(path: "build.zip")
         let local = matches(cachedZip, build)
-        let zip = local ? cachedZip : try await download(build.id + ".zip", limit: build.bytes)
+        let zip = local ? cachedZip : try await download(build.sha256 + ".zip", limit: build.bytes)
         defer { if !local { try? files.removeItem(at: zip) } }
         guard local || matches(zip, build) else { throw BuildStoreError.untrusted }
 
@@ -199,9 +207,11 @@ actor BuildStore {
                 if files.fileExists(atPath: cachedZip.path) { try files.removeItem(at: cachedZip) }
                 try files.moveItem(at: zip, to: cachedZip)
             }
-            try JSONEncoder().encode(entry).write(to: folder.appending(path: "entry.json"), options: .atomic)
-            prune(keeping: build.id, site: site)
-            active = (build.id, site)
+            // Merge after the download so another activation cannot lose its metadata.
+            let others = metadata(at: folder).filter { $0.build.id != build.id }.map(\.entry)
+            try JSONEncoder().encode([entry] + others).write(to: folder.appending(path: "entry.json"), options: .atomic)
+            prune(keeping: build.sha256, site: site)
+            active = (build.sha256, site)
             return site
         } catch {
             try? files.removeItem(at: site)
@@ -210,8 +220,8 @@ actor BuildStore {
     }
 
     // The old WebView can still be reading its files until the caller switches.
-    private func prune(keeping id: String, site: URL) {
-        let keep = Set([id, active?.id].compactMap { $0 })
+    private func prune(keeping digest: String, site: URL) {
+        let keep = Set([digest, active?.digest].compactMap { $0 })
         let others = (try? recent())?.filter { !keep.contains($0.lastPathComponent) } ?? []
         for folder in others.dropFirst(3 - keep.count) { try? files.removeItem(at: folder) }
         for url in (try? files.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? [] {

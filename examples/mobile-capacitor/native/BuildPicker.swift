@@ -98,7 +98,7 @@ struct BuildPicker: View {
 
     private func row(_ build: MobileBuild, cached: Bool) -> some View {
         let compatible = build.runtime == runtime
-        let id = cached ? "build-cache-\(build.sha)" : "build-pr-\(build.pr)"
+        let id = cached ? "build-cache-\(build.pr)-\(build.sha)" : "build-pr-\(build.pr)"
         return Button {
             loading = id
             error = nil

@@ -11,6 +11,15 @@ const { publicKey, privateKey } = generateKeyPairSync('ed25519');
 const key = publicKey.export({ format: 'jwk' }).x;
 const archives = new Map();
 const catalog = [];
+
+function envelope(build) {
+  const payload = Buffer.from(JSON.stringify(build));
+  return {
+    payload: payload.toString('base64'),
+    signature: sign(null, payload, privateKey).toString('base64'),
+  };
+}
+
 for (const dir of ['playground-assets', 'kerebron-wasm']) {
   mkdirSync('dist/' + dir, { recursive: true });
   writeFileSync('dist/' + dir + '/asset', 'data');
@@ -26,8 +35,8 @@ for (let pr = 0; pr < 8; pr++) {
   execFileSync('zip', ['-qXDry', '../' + pr + '.zip', path], { cwd: 'dist' });
   const data = readFileSync(pr + '.zip');
   const sha256 = createHash('sha256').update(data).digest('hex');
-  const payload = Buffer.from(
-    JSON.stringify({
+  catalog.push(
+    envelope({
       pr,
       sha: 'a'.repeat(40),
       title: 'Preview',
@@ -38,17 +47,24 @@ for (let pr = 0; pr < 8; pr++) {
       bytes: data.length,
     })
   );
-  catalog.push({
-    payload: payload.toString('base64'),
-    signature: sign(null, payload, privateKey).toString('base64'),
-  });
   if (pr === 5) data[0] ^= 1;
   archives.set('/' + sha256 + '.zip', data);
 }
 
+// These feeds intentionally have no archive endpoint. The original ZIP must be reused.
+const main = JSON.parse(Buffer.from(catalog[0].payload, 'base64'));
 const server = createServer(({ url }, response) => {
   if (url === '/catalog.json') response.end(JSON.stringify(catalog));
-  else if (url === '/invalid/catalog.json') {
+  else if (url === '/shared/catalog.json') {
+    response.end(JSON.stringify([catalog[0], envelope({ ...main, pr: 43 })]));
+  } else if (url === '/republished/catalog.json') {
+    const updated = {
+      ...main,
+      title: 'Updated',
+      builtAt: '2027-01-02T00:00:00Z',
+    };
+    response.end(JSON.stringify([envelope(updated)]));
+  } else if (url === '/invalid/catalog.json') {
     response.end(
       JSON.stringify([{ ...catalog[0], signature: catalog[1].signature }])
     );

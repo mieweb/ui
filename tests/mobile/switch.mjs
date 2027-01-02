@@ -14,7 +14,7 @@ function target(prefix) {
     /^[0-9a-f]{40}$/.test(sha),
     `Set ${prefix}_SHA to its full commit SHA.`
   );
-  return { row: `pr-${pr}`, sha };
+  return { row: `pr-${pr}`, pr, sha };
 }
 
 assert.ok(
@@ -25,8 +25,8 @@ const builds = [target('MOBILE')];
 if (process.env.MOBILE_SECOND_PR || process.env.MOBILE_SECOND_SHA) {
   builds.push(target('MOBILE_SECOND'));
   assert.notEqual(builds[0].sha, builds[1].sha, 'Choose two distinct builds.');
-  const first = builds[0].sha;
-  builds.push({ row: `cache-${first}`, sha: first });
+  const { pr, sha } = builds[0];
+  builds.push({ row: `cache-${pr}-${sha}`, pr, sha });
 }
 const bundled = { row: 'bundled', sha: 'bundled' };
 const { baseUrl, options } = await import('./config.mjs');
@@ -99,8 +99,12 @@ async function selectBuild({ row, sha }) {
   );
 }
 
-async function verify({ row, sha }) {
+async function verify({ row, pr, sha }) {
   if (sha !== 'bundled') {
+    const activePR = await browser.execute(
+      () => document.documentElement.dataset.buildPr
+    );
+    assert.equal(activePR, pr, 'Loaded the wrong PR for this commit.');
     const commit = await browser.execute(
       () => document.querySelector('meta[name="mobile-build-commit"]')?.content
     );

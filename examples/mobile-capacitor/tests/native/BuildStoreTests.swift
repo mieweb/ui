@@ -69,6 +69,42 @@ final class BuildStoreTests: XCTestCase {
         }
     }
 
+    func testSharedArchiveRetainsBothRevisionsOnlineAndOffline() async throws {
+        let online = store(feed)
+        let builds = try await online.refresh()
+        for build in builds.prefix(3) { _ = try await online.prepare(build) }
+
+        let shared = store(feed.appending(path: "shared"))
+        let published = try await shared.refresh()
+        XCTAssertEqual(published.map(\.pr), [0, 43])
+        XCTAssertEqual(Set(published.map(\.id)).count, 2)
+        XCTAssertEqual(Set(published.map(\.sha256)).count, 1)
+        for build in published { _ = try await shared.prepare(build) }
+
+        let offline = store(nil)
+        let saved = try await offline.cached()
+        XCTAssertEqual(Set(saved.map(\.pr)), [0, 1, 2, 43])
+        for build in published { _ = try await offline.prepare(build) }
+    }
+
+    func testRepublishedMetadataDoesNotInvalidateCachedSelection() async throws {
+        let online = store(feed)
+        let builds = try await online.refresh()
+        _ = try await online.prepare(builds[0])
+
+        let picker = store(feed.appending(path: "republished"))
+        let saved = try await picker.cached()
+        let refreshed = try await picker.refresh()
+        let original = try XCTUnwrap(saved.first)
+        let updated = try XCTUnwrap(refreshed.first)
+        XCTAssertEqual(original.id, updated.id)
+        XCTAssertNotEqual(original, updated)
+        _ = try await picker.prepare(original)
+        _ = try await picker.prepare(updated)
+        let latest = try await store(nil).cached()
+        XCTAssertEqual(latest, [updated])
+    }
+
     func testIncompatibleTamperedIncompleteAndSymlinkBuildsCannotActivate() async throws {
         let online = store(feed)
         let builds = try await online.refresh()

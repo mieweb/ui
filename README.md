@@ -186,8 +186,9 @@ and overlay behavior. The example shows how to open the embedded camera and
 the standalone Pulse app separately, with no upload server.
 
 For internal iPhone testing, [configure the native build picker](https://github.com/mieweb/ui/blob/main/examples/mobile-capacitor/PR-BUILDS.md)
-to switch all three views between signed pull request builds. Web-only
-changes can use the same iOS installation.
+to switch all three views between signed pull request builds. The native
+header shows the selected PR and commit, even when two PRs share the same
+build. Web-only changes can use the same iOS installation.
 
 Install `@mieweb/pulse-embed` and **one** native plugin at the same exact version.
 [PulseKit releases](https://github.com/mieweb/pulse/releases?q=pulsekit) supply
